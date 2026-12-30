@@ -93,10 +93,10 @@ impl FontMetrics {
                 ),
         );
         Some(Self::from_skrifa_metrics(
-            &skrifa::metrics::Metrics::new(
+            &metrics_of(
                 &font_ref,
                 skrifa::prelude::Size::new(font_size),
-                &location,
+                (&location).into(),
             ),
             font_size,
         ))
@@ -130,6 +130,30 @@ impl FontMetrics {
             cap_height: metrics.cap_height,
         }
     }
+}
+
+/// Euklid Editor: a font's heights as Windows tells them to every program. They are those of the table `OS/2`, and a
+/// font such as Consolas has others in `hhea`, which skrifa prefers.
+fn metrics_of(
+    font: &skrifa::FontRef<'_>,
+    size: skrifa::prelude::Size,
+    location: skrifa::prelude::LocationRef<'_>,
+) -> skrifa::metrics::Metrics {
+    use skrifa::raw::TableProvider;
+    let mut m = skrifa::metrics::Metrics::new(font, size, location);
+    let Ok(os2) = font.os2() else { return m };
+    let typographic = os2
+        .fs_selection()
+        .contains(skrifa::raw::tables::os2::SelectionFlags::USE_TYPO_METRICS);
+    let (up, down) = (os2.us_win_ascent() as f32, os2.us_win_descent() as f32);
+    if !typographic && up > 0.0 && m.units_per_em > 0 {
+        let scale = size.ppem().unwrap_or(m.units_per_em as f32) / m.units_per_em as f32;
+        let whole = m.ascent - m.descent + m.leading;
+        m.ascent = up * scale;
+        m.descent = -down * scale;
+        m.leading = (whole - m.ascent + m.descent).max(0.0);
+    }
+    m
 }
 
 /// The result of shaping.
@@ -306,10 +330,10 @@ impl ShapedText {
             let font = &self.fonts[font_index];
             let font_ref =
                 skrifa::FontRef::from_index(font.font.data.as_ref(), font.font.index).unwrap();
-            skrifa::metrics::Metrics::new(
+            metrics_of(
                 &font_ref,
                 skrifa::prelude::Size::new(options.font_size),
-                normalized_coords,
+                normalized_coords.into(),
             )
         };
         let units_per_em = metrics.units_per_em as f32;

@@ -71,6 +71,8 @@ pub struct DiagramColors {
 }
 
 const SANS: &str = "'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif";
+/// PlantUML asks for `sans-serif` and `monospace`, and a browser on Windows gives it these.
+const PLAIN_SANS: &str = "Arial, 'Liberation Sans', 'Noto Sans', 'DejaVu Sans', sans-serif";
 const MONO: &str = "Consolas, 'DejaVu Sans Mono', monospace";
 
 fn measure(text: &str, family: &str, size: f64, bold: bool, italic: bool) -> (f64, f64, f64) {
@@ -82,7 +84,7 @@ fn measure(text: &str, family: &str, size: f64, bold: bool, italic: bool) -> (f6
     if let Some(m) = SEEN.with_borrow(|s| s.get(&key).copied()) {
         return m;
     }
-    let kind = if mono { FontKind::Code } else { FontKind::Ui };
+    let kind = if mono { FontKind::Code } else { FontKind::Sans };
     let m = with_page_text(|t| {
         let style = SpanStyle { weight: if bold { 700 } else { 400 }, italic, ..SpanStyle::new(kind, size as f32, Color::BLACK) };
         let width = if text.is_empty() { 0.0 } else { t.line(text, &[], style).full_width() };
@@ -104,7 +106,7 @@ fn tidy(svg: &str) -> String {
         let n = &c[2];
         if matches!(n.len(), 3 | 6 | 8) && n.bytes().all(|b| b.is_ascii_hexdigit()) { c[0].to_owned() } else { format!("{}{}{}", &c[1], n.to_lowercase(), &c[3]) }
     });
-    LENGTH.replace_all(&s, "").replace("font-family=\"sans-serif\"", &format!("font-family=\"{SANS}\"")).replace("font-family=\"monospace\"", &format!("font-family=\"{MONO}\""))
+    LENGTH.replace_all(&s, "").replace("font-family=\"sans-serif\"", &format!("font-family=\"{PLAIN_SANS}\"")).replace("font-family=\"monospace\"", &format!("font-family=\"{MONO}\""))
 }
 
 /// The theme's colours as the first directive, where the diagram's own come after it.

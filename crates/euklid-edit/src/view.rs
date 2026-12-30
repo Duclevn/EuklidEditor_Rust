@@ -321,11 +321,14 @@ impl View {
     fn measure(&mut self) {
         let size = self.options.font_size * self.scale;
         self.cell = with_text(|t| t.cell_metrics(euklid_paint::FontKind::Code, size));
-        // 1.3 times the font size, but never less than the font needs.
-        let font = (self.cell.ascent + self.cell.descent).ceil();
-        let want = (size * 1.3).round();
-        self.line_height = want.max(font);
-        self.ascent = (self.cell.ascent + (self.line_height - self.cell.ascent - self.cell.descent) / 2.0).round();
+        // 1.3 times the font size, but never less than the font needs; what is over stands half above the letters, in
+        // whole pixels of a screen at 100 %.
+        let k = self.scale;
+        let (up, down) = if k == 1.0 { (self.cell.ascent.round(), self.cell.descent.round()) } else { (self.cell.ascent, self.cell.descent) };
+        let font = ((up + down) / k).round();
+        let more = ((self.options.font_size * 1.3).round() - font).max(0.0);
+        self.line_height = ((font + more) * k).round();
+        self.ascent = (up + (more / 2.0).floor() * k).round();
         self.lines.clear();
         self.widest = 0.0;
         self.reflow();
@@ -738,6 +741,16 @@ impl View {
         let w = if self.options.word_wrap { 0.0 } else { self.text_x() + (self.widest + 2.0) * self.cell.width };
         (w, self.rows.total() as f64 * self.line_height as f64)
     }
+    /// The size that the text has beside the bars for scrolling, each of which is there when it is needed.
+    pub fn room(&self) -> (f32, f64) {
+        let (w, h) = self.content_size();
+        let (width, height) = (self.width as f32, self.height as f64);
+        let bar = if self.diff.is_some() { 0.0 } else { self.px(12.0) };
+        let tall = h > height - if w > width { bar as f64 } else { 0.0 };
+        let wide = w > width - if tall { bar } else { 0.0 };
+        let tall = tall || wide && h > height - bar as f64;
+        ((width - if tall { bar } else { 0.0 }).max(1.0), (height - if wide { bar as f64 } else { 0.0 }).max(1.0))
+    }
     pub fn view_size(&self) -> (u32, u32) {
         (self.width, self.height)
     }
@@ -754,8 +767,9 @@ impl View {
     }
     fn clamp_scroll(&mut self) {
         let (w, h) = self.content_size();
-        self.scroll_x = self.scroll_x.min(w - self.width as f32).max(0.0).round();
-        self.scroll_y = self.scroll_y.min(h - self.height as f64).max(0.0).round();
+        let room = self.room();
+        self.scroll_x = self.scroll_x.min(w - room.0).max(0.0).round();
+        self.scroll_y = self.scroll_y.min(h - room.1).max(0.0).round();
     }
     pub fn top_line(&self) -> usize {
         self.rows.line_at((self.scroll_y / self.line_height as f64) as usize).0
@@ -782,14 +796,14 @@ impl View {
         let (row, cell) = self.place(self.main_selection().caret);
         let lh = self.line_height as f64;
         let y = row as f64 * lh;
-        let h = self.height as f64;
+        let (w, h) = self.room();
         if y < self.scroll_y {
             self.scroll_y = y;
         } else if y + lh > self.scroll_y + h {
             self.scroll_y = y + lh - h;
         }
         let x = cell * self.cell.width;
-        let room = (self.width as f32 - self.text_x()).max(self.cell.width * 4.0);
+        let room = (w - self.text_x()).max(self.cell.width * 4.0);
         let side = (self.cell.width * 4.0).min(room / 3.0);
         self.widest = self.widest.max(cell);
         if x - self.scroll_x < 0.0 {

@@ -111,3 +111,5 @@ already matched Java byte-for-byte — both the wrapper and the
 
 - `src/font_metrics.rs`: `set_measure` lets the program measure text with the fonts it draws with.
 - `src/parser/component.rs`: a component named in brackets after its keyword (`component [Web] as w`).
+- Sequence diagrams: `skinparam sequenceMessageAlign center`, rounded frames by `skinparam roundcorner`, the number of a
+  message to oneself, and a note of a named participant (`note right of X`) as a row under the message.

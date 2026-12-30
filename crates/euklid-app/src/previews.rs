@@ -131,7 +131,7 @@ enum Contents {
     Pdf(Arc<Vec<u8>>),
     Stage(Source),
 }
-fn contents(f: &OpenFile, theme: &Theme) -> Contents {
+fn contents(f: &OpenFile) -> Contents {
     let problem = |t: String| Contents::Blocks(vec![Block::new(Kind::Problem(t))]);
     let d = f.doc.borrow();
     let Some(format) = format_of(f) else {
@@ -149,11 +149,8 @@ fn contents(f: &OpenFile, theme: &Theme) -> Contents {
         return problem(format!("No preview for {}: it is larger than {} MiB.", f.name(), limit(format) >> 20));
     }
     let text = d.text();
-    let drawing = |language| Contents::Stage(Source::Drawing(language, text.clone(), page_theme(theme).diagram));
     match format {
-        Format::Svg => drawing("svg"),
-        Format::Mermaid => drawing("mermaid"),
-        Format::PlantUml => drawing("plantuml"),
+        Format::Svg => Contents::Stage(Source::Drawing(text)),
         _ => Contents::Blocks(blocks(format, &text)),
     }
 }
@@ -425,7 +422,7 @@ impl App {
         let (what, revision, format, folder) = {
             let f = file.borrow();
             let revision = f.doc.borrow().revision();
-            (contents(&f, &self.theme), revision, format_of(&f), f.path.as_ref().and_then(|p| p.parent().map(|p| p.to_owned())))
+            (contents(&f), revision, format_of(&f), f.path.as_ref().and_then(|p| p.parent().map(|p| p.to_owned())))
         };
         let colors = viewer_colors(&self.theme);
         let now = &mut self.panes[p].now;

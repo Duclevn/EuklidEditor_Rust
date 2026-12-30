@@ -174,7 +174,8 @@ export global Model {
     in-out property <length> terminal-height: 240px;
     in-out property <length> terminal-width: 420px;
     in property <bool> show-preview;
-    in-out property <length> preview-width: 400px;
+    /// The preview's part of the room that it shares with the text.
+    in-out property <float> preview-ratio: 0.4;
     in property <bool> reading;
     in property <bool> can-read;
     in property <bool> document-only;
@@ -290,7 +291,6 @@ export global Model {
     in-out property <string> replace-text;
     in property <bool> find-case;
     in property <bool> find-word;
-    in property <bool> find-keep-case;
     in property <bool> find-regex;
     in property <bool> find-selection;
     in property <string> find-result;
@@ -323,6 +323,7 @@ export global Model {
     callback search-replace-edited();
     callback search-toggle(int);
     callback search-click(int, int);
+    pure callback search-before(string, string, string, float) -> string;
     callback search-replace-row(int);
     callback search-replace-all();
     callback search-key(KeyEvent) -> EventResult;

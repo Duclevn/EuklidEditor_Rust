@@ -35,9 +35,18 @@ export component Tab inherits Rectangle {
         y: 0;
         height: parent.height + 8px;
         border-radius: Shape.surface;
-        background: info.active ? (root.lit ? Palette.accent : Palette.tabs-active) : area.has-hover || close-area.has-hover ? Palette.tabs-hover : transparent;
-        if info.active && root.lit: Rectangle { y: 1px; height: parent.height; border-radius: Shape.surface; background: Palette.tabs-active; }
+        background: info.active ? Palette.tabs-active.mix(Palette.tabs-background, 50%) : area.has-hover || close-area.has-hover ? Palette.tabs-hover : transparent;
+        if info.active: Rectangle { x: 1px; y: 1px; width: parent.width - 2px; height: parent.height; border-radius: Shape.surface - 1px; background: Palette.tabs-active; }
+        // The accent follows the top and goes out in the corners.
+        if info.active && root.lit: Rectangle {
+            y: 0;
+            height: 3px;
+            clip: true;
+            Rectangle { y: 0; height: 24px; border-radius: Shape.surface; background: Palette.accent; }
+            Rectangle { x: 1px; y: 1px; width: parent.width - 2px; height: 24px; border-radius: Shape.surface - 1px; background: Palette.tabs-active; }
+        }
     }
+    if info.active: Rectangle { x: 1px; y: parent.height - 1px; width: parent.width - 2px; height: 1px; background: Palette.tabs-active.mix(Palette.tabs-background, 50%); }
     if info.active: TabJoin { x: -4px; y: parent.height - 4px; fill: Palette.tabs-active; }
     if info.active: TabJoin { after: true; x: parent.width; y: parent.height - 4px; fill: Palette.tabs-active; }
     area := TouchArea {
@@ -55,10 +64,11 @@ export component Tab inherits Rectangle {
             Tips.show(self.has-hover ? root.info.tip : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height);
         }
     }
-    if info.has-icon: Image { x: 12px; width: 16px; height: 16px; source: info.icon; colorize: info.line-icon ? Palette.accent : transparent; }
+    if info.has-icon: Image { x: 12px; y: 8px; width: 16px; height: 16px; source: info.icon; colorize: info.line-icon ? Palette.accent : transparent; }
     title := Text {
         x: info.has-icon ? 38px : 12px;
         width: root.width - self.x - 34px;
+        y: 1px;
         height: 100%;
         vertical-alignment: center;
         text: info.title;
@@ -68,7 +78,7 @@ export component Tab inherits Rectangle {
         overflow: elide;
     }
     Rectangle {
-        x: root.width - 21px;
+        x: root.width - 22px;
         width: 20px;
         height: 20px;
         border-radius: Shape.control;
@@ -166,14 +176,14 @@ component StartPage inherits Rectangle {
     column := VerticalLayout {
         x: (parent.width - self.width) / 2;
         width: min(440px, parent.width - 48px);
-        y: max(24px, (parent.height - self.height) * 4 / 9);
+        y: max(24px, (parent.height - self.height) * 4 / 9 + 3px);
         height: self.preferred-height;
         VerticalLayout { height: 56px; alignment: center; HorizontalLayout { alignment: center; Image { width: 44px; height: 44px; source: Model.document-only ? Icons.eye : Icons.pencil; colorize: Palette.accent; } } }
         Rectangle { height: 14px; }
         Text { text: Model.document-only ? "Open a file to view it" : "Open a file or a folder"; color: Palette.foreground; font-size: 16px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
-        Rectangle { height: 6px; }
+        Rectangle { height: 5px; }
         Text { text: Model.document-only ? "Document Only shows one file at a time: Markdown, PDF, images, CSV, diagrams and more, ready to read." : "Edit text and code, with Markdown, PDF, images, CSV and diagrams previewed beside the editor."; color: Palette.muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
-        Rectangle { height: 20px; }
+        Rectangle { height: 19px; }
         HorizontalLayout {
             alignment: center;
             spacing: 8px;
@@ -290,7 +300,6 @@ component FindBar inherits Rectangle {
         IconButton { hover-background: Palette.pressed; icon: Icons.replace; tip: "Replace (Ctrl+Shift+1)"; clicked => { Model.find-action("replace"); } }
         IconButton { hover-background: Palette.pressed; icon: Icons.replace-all; tip: "Replace All (Ctrl+Alt+Enter)"; clicked => { Model.find-action("replace-all"); } }
     }
-    if Model.find-replace: IconButton { x: query.x + query.width + 4px; y: 37px; option: true; letters: "AB"; hover-background: Palette.pressed; tip: "Preserve Case: the replacement takes the case of each match (Alt+P)"; checked: Model.find-keep-case; clicked => { Model.find-toggle(4); } }
     note := Text {
         visible: root.below;
         x: 30px;
@@ -556,7 +565,7 @@ export component EditorGroup inherits Rectangle {
                 if (Model.focus-target == root.index) { self.take-focus(); }
             }
         }
-        ScrollBar {
+        down := ScrollBar {
             x: parent.width - 12px;
             height: parent.height - (across.visible ? 12px : 0px);
             y: 0;
@@ -564,21 +573,29 @@ export component EditorGroup inherits Rectangle {
             total: root.group.vertical.total;
             page: root.group.vertical.page;
             value: root.group.vertical.value;
+            thumb: root.group.kind == 2 ? Palette.side-scrollbar : Palette.scrollbar;
+            back: root.group.kind == 2 ? transparent : Palette.tabs-background;
+            thumb-hover: root.group.kind == 2 ? Palette.side-scrollbar-hover : Palette.scrollbar-hover;
             moved(v) => { Model.editor-scroll(root.index, false, v); }
         }
+        // The corner between the two.
+        if across.visible && down.visible && root.group.kind != 2: Rectangle { x: parent.width - 12px; y: parent.height - 12px; width: 12px; height: 12px; background: Palette.tabs-background; }
         across := AcrossBar {
             y: parent.height - 12px;
-            width: parent.width - 12px;
+            width: parent.width - (down.visible ? 12px : 0px);
             x: 0;
             visible: root.group.kind != 1 && self.total > self.page + 0.5;
             total: root.group.horizontal.total;
             page: root.group.horizontal.page;
             value: root.group.horizontal.value;
+            thumb: root.group.kind == 2 ? Palette.side-scrollbar : Palette.scrollbar;
+            back: root.group.kind == 2 ? transparent : Palette.tabs-background;
+            thumb-hover: root.group.kind == 2 ? Palette.side-scrollbar-hover : Palette.scrollbar-hover;
             moved(v) => { Model.editor-scroll(root.index, true, v); }
         }
         if root.group.kind == 2 && root.group.stage.contents: ContentsBar { room: body.width; pane: root.index + 1; scrolled: root.group.vertical.value * 1px; parent-height: body.height; }
         if root.group.kind == 1: StartPage { }
-        if root.group.badge != "" && Model.find-group != root.index: Badge { text: root.group.badge; x: parent.width - self.width - (root.group.vertical.total > root.group.vertical.page ? 22px : 11px); y: 8px; }
+        if root.group.badge != "" && Model.find-group != root.index: Badge { text: root.group.badge; x: parent.width - self.width - (root.group.vertical.total > root.group.vertical.page ? 21px : 10px); y: 8px; }
         if Model.find-group == root.index && root.group.kind != 1: FindBar { y: 0; width: min(460px, max(min(360px, body.width - 8px), body.width - 24px)); x: max(4px, body.width - self.width - 18px); }
     }
 }
@@ -591,8 +608,8 @@ export component PreviewPane inherits Rectangle {
         y: 0;
         height: Shape.header-height;
         background: Palette.tabs-background;
-        PaneTitle { x: 12px; text: "PREVIEW"; lit: Model.active-pane == 2; }
-        Text { x: 83px; width: max(0px, parent.width - self.x - 70px); text: Model.preview-title; color: Palette.foreground; font-size: 12px; overflow: elide; }
+        PaneTitle { x: 12px; y: 1px; text: "PREVIEW"; lit: Model.active-pane == 2; }
+        Text { x: 81px; width: max(0px, parent.width - self.x - 70px); text: Model.preview-title; color: Palette.foreground; font-size: 12px; overflow: elide; }
         if Model.can-export: IconButton { x: parent.width - 62px; icon: Icons.file-down; tip: "Export as PDF…"; clicked => { Model.command("file.exportPdf"); } }
         IconButton { x: parent.width - 30px; icon: Icons.x; tip: "Close Preview"; clicked => { Model.command("view.togglePreview"); } }
     }
@@ -725,9 +742,7 @@ export component TerminalPane inherits Rectangle {
         }
     }
     surface := Surface {
-        x: 8px;
-        y: head.height + 4px + (offer.visible ? offer.height : 0px);
-        width: root.width - 8px;
+        y: head.height + (offer.visible ? offer.height : 0px);
         height: root.height - self.y;
         name: "Terminal";
         spoken: Model.terminal-line;

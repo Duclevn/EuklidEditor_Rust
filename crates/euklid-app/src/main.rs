@@ -308,6 +308,7 @@ fn wire(ui: &MainWindow) {
     m.on_search_replace_edited(|| with(|a| a.search_replace_edited()));
     m.on_search_toggle(|i| with(move |a| a.search_toggle(i)));
     m.on_search_click(|i, k| with(move |a| a.search_click(i, k)));
+    m.on_search_before(|a, b, c, w| crate::searching::before(&a, &b, &c, w).into());
     m.on_search_replace_row(|i| with(move |a| a.search_replace_row(i)));
     m.on_search_replace_all(|| with(|a| a.search_replace_all()));
     m.on_search_key(move |e| used(ask(false, |a| a.key(Place::Field(Field::Search), &e))));

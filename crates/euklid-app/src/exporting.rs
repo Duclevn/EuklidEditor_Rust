@@ -23,7 +23,7 @@ impl App {
     pub fn can_export(&self) -> bool {
         let Some(t) = self.active_tab() else { return false };
         let f = t.file.borrow();
-        f.binary.is_none() && matches!(previews::format_of(&f), Some(Format::Markdown | Format::Html | Format::OpenApi | Format::Mermaid | Format::PlantUml | Format::Svg))
+        f.binary.is_none() && matches!(previews::format_of(&f), Some(Format::Markdown))
     }
 
     pub fn export_pdf(&mut self) {

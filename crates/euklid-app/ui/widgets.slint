@@ -165,7 +165,10 @@ component Bar inherits Rectangle {
     in property <color> thumb-hover: Palette.scrollbar-hover;
     callback moved(float);
     private property <length> track: horizontal ? self.width : self.height;
-    private property <length> length: max(32px, track * min(1, page / max(1, total)));
+    // The room beside the text, where it is not drawn over it.
+    in property <color> back: transparent;
+    background: back;
+    private property <length> length: max(36px, track * min(1, page / max(1, total)));
     private property <length> offset: (track - length) * min(1, max(0, value / max(0.0001, total - page)));
     private property <float> grabbed;
     visible: total > page + 0.5;
@@ -175,7 +178,7 @@ component Bar inherits Rectangle {
         y: root.horizontal ? edge : root.offset + 2px;
         width: root.horizontal ? root.length - 4px : root.width - 2 * edge;
         height: root.horizontal ? root.height - 2 * edge : root.length - 4px;
-        border-radius: 5px - edge;
+        border-radius: 6px - edge;
         background: touch.has-hover || touch.pressed ? root.thumb-hover : root.thumb;
     }
     touch := TouchArea {

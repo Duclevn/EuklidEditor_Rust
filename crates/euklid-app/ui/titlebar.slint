@@ -32,7 +32,7 @@ component WindowButton inherits Rectangle {
         viewbox-height: 12;
         stroke: ink;
         stroke-width: 1.25px;
-        commands: "M1 1L11 11M11 1L1 11";
+        commands: "M0.4 0.4L11.6 11.6M11.6 0.4L0.4 11.6";
     }
     touch := TouchArea { clicked => { root.clicked(); } }
 }
@@ -73,8 +73,7 @@ component BackButton inherits Rectangle {
 
 component ReadSwitch inherits Rectangle {
     in property <bool> compact;
-    width: compact ? 69px : 75px + label.preferred-width;
-    opacity: Model.can-read ? 1 : 0.45;
+    width: compact ? 69px : 76px + label.preferred-width;
     accessible-role: switch;
     accessible-label: "Read mode";
     accessible-checked: Model.reading;
@@ -88,10 +87,9 @@ component ReadSwitch inherits Rectangle {
         Switch { x: parent.width - 38px; on: Model.reading; }
     }
     touch := TouchArea {
-        enabled: Model.can-read;
         mouse-cursor: pointer;
         clicked => { Model.command("view.toggleReading"); }
-        changed has-hover => { Tips.show(self.has-hover ? "Read mode (Ctrl+Alt+R)" : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height); }
+        changed has-hover => { Tips.show(self.has-hover ? "Read mode (Ctrl+Alt+R): documents that have a Preview show it" : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height); }
     }
 }
 

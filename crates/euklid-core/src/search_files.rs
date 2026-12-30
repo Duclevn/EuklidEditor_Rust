@@ -68,27 +68,27 @@ pub fn is_built(name: &str) -> bool {
     matches!(if cfg!(windows) { name.to_lowercase() } else { name.to_owned() }.as_str(), "build" | "out" | "dist" | "bin" | "obj" | "target")
 }
 
-/// Files below `root` in the order of their paths, without following links.
+/// Files below `root`, those of a folder before those in the folders under it, without following links.
 /// `keep` gets a relative path and whether it is a folder.
 pub fn walk(root: &Path, limit: usize, stop: &AtomicBool, keep: &dyn Fn(&str, bool) -> bool) -> (Vec<String>, bool) {
     let mut out = vec![];
-    let mut folders = vec![(root.to_owned(), String::new())];
-    while let Some((dir, prefix)) = folders.pop() {
+    let mut folders = std::collections::VecDeque::from([(root.to_owned(), String::new())]);
+    while let Some((dir, prefix)) = folders.pop_front() {
         if stop.load(Ordering::Relaxed) {
             break;
         }
         let Ok(list) = std::fs::read_dir(&dir) else { continue };
-        let mut inside = vec![];
-        for e in list.flatten() {
+        let mut inside: Vec<_> = list.flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e)).collect();
+        inside.sort_by_cached_key(|f| f.0.to_lowercase());
+        for (name, e) in inside {
             let Ok(t) = e.file_type() else { continue };
             if t.is_symlink() || is_junction(&e) {
                 continue;
             }
-            let name = e.file_name().to_string_lossy().into_owned();
             let relative = format!("{prefix}{name}");
             if t.is_dir() {
                 if !is_skipped(&name) && keep(&relative, true) {
-                    inside.push((e.path(), format!("{relative}/")));
+                    folders.push_back((e.path(), format!("{relative}/")));
                 }
             } else if t.is_file() && keep(&relative, false) {
                 if out.len() >= limit {
@@ -97,10 +97,7 @@ pub fn walk(root: &Path, limit: usize, stop: &AtomicBool, keep: &dyn Fn(&str, bo
                 out.push(relative);
             }
         }
-        inside.sort_by_key(|f| std::cmp::Reverse(f.1.to_lowercase()));
-        folders.extend(inside);
     }
-    out.sort_by_key(|p| p.to_lowercase());
     (out, false)
 }
 

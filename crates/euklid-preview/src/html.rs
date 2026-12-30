@@ -167,7 +167,8 @@ impl Builder {
         }
         // White space runs together; none at the start of a line.
         let mut s = String::with_capacity(t.len());
-        let mut space = self.rich.text.ends_with([' ', '\n']) || (self.rich.text.is_empty() && self.rich.insets.is_empty());
+        let after_inset = self.rich.insets.last().is_some_and(|i| i.0 == self.rich.text.len());
+        let mut space = !after_inset && (self.rich.text.is_empty() || self.rich.text.ends_with([' ', '\n']));
         for c in t.chars() {
             if matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c') {
                 if !space {

@@ -317,7 +317,7 @@ impl Flow<'_> {
             let mut s = base;
             for (_, m) in r.marks.iter().filter(|(g, _)| g.start <= w[0] && g.end >= w[1]) {
                 match m {
-                    Mark::Bold => s.weight = s.weight.max(600),
+                    Mark::Bold => s.weight = 700,
                     Mark::Italic => s.italic = true,
                     Mark::Underline => s.underline = true,
                     Mark::Strike => s.strike = true,
@@ -606,8 +606,8 @@ impl Flow<'_> {
                     let space = if k == 1.0 { 4.0 } else { self.px(4.4) };
                     match (item.task, start) {
                         (Some(on), _) if plain => {
-                            let d = self.px(14.0);
-                            self.item(Rect::new(self.x - space - d, self.y + (line - d) / 2.0, d, d), Shape::Box(on));
+                            let d = self.px(13.0);
+                            self.item(Rect::new(self.x - space - d, self.y + (line - d) / 2.0 + self.px(0.5), d, d), Shape::Box(on));
                         }
                         (Some(on), _) => self.item(Rect::new(self.x - self.px(22.0), self.y + (line - self.px(14.0)) / 2.0, self.px(14.0), self.px(14.0)), Shape::Check(on)),
                         (_, Some(s)) => {
@@ -633,9 +633,22 @@ impl Flow<'_> {
                 (self.x, self.width) = old;
             }
             Kind::Code { language, text } => self.code(language, text),
+            Kind::Table(rows) if self.plain() => {
+                // Qt keeps a pixel free around the table's own border, and a little more under it.
+                let old = (self.x, self.width, self.room);
+                self.x += k;
+                self.width -= 2.0 * k;
+                self.room = (old.2 .0 + k, old.2 .1 - 2.0 * k);
+                self.y += k;
+                self.table(rows);
+                self.y += 3.0 * k;
+                (self.x, self.width, self.room) = old;
+            }
             Kind::Table(rows) => self.table(rows),
             Kind::Math(s) => match self.shop.formula(s.trim(), true, self.px(BASE), self.color) {
                 Ok(f) => {
+                    // KaTeX keeps a line's height free around a formula, on top of the paragraph's own.
+                    self.y += self.px(BASE);
                     let (w, h) = (f.picture.width as f32, f.picture.height as f32);
                     let fit = if self.shop.print { (width / w).min(1.0) } else { 1.0 };
                     let (w, h) = (w * fit, h * fit);
@@ -647,7 +660,7 @@ impl Flow<'_> {
                     let left = if wide { x } else { x + (width - w) / 2.0 };
                     self.item(Rect::new(left.round(), self.y.round(), w, h), Shape::Picture(f.picture));
                     self.pane = None;
-                    self.y += h;
+                    self.y += h + self.px(BASE);
                 }
                 Err(e) => self.problem(&format!("The formula could not be read: {e}"), s),
             },

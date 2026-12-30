@@ -293,9 +293,9 @@ impl App {
         }
         let main = v.main_index();
         info.spot = place(v.caret_rect(main));
-        let ((cw, ch), (sx, sy)) = (v.content_size(), v.scroll());
-        info.vertical = Scroller { total: (ch / k as f64) as f32, page: h as f32 / k, value: (sy / k as f64) as f32 };
-        info.horizontal = Scroller { total: cw / k, page: w as f32 / k, value: sx / k };
+        let ((cw, ch), (sx, sy), room) = (v.content_size(), v.scroll(), v.room());
+        info.vertical = Scroller { total: (ch / k as f64) as f32, page: room.1 as f32 / k, value: (sy / k as f64) as f32 };
+        info.horizontal = Scroller { total: cw / k, page: room.0 / k, value: sx / k };
         info.kind = 0;
         // Where no text stands under it.
         let offers = waits || drawn;

@@ -1,5 +1,5 @@
 //! One picture or drawing on a background, to look at closely.
-use crate::draw::{self, DiagramColors, Drawing, Picture};
+use crate::draw::{Drawing, Picture};
 use crate::viewer::{Back, Colors, Extent, Pointer, Viewer, Wake};
 use euklid_paint::{with_page_text, Align, Canvas, FontKind, Rect, SpanStyle};
 use std::sync::{mpsc, Arc};
@@ -11,8 +11,8 @@ const WHOLE: f64 = 8_000_000.0;
 
 pub enum Source {
     Picture(Arc<Vec<u8>>),
-    /// `svg`, `mermaid` or `plantuml`, and its text.
-    Drawing(&'static str, String, DiagramColors),
+    /// The text of an SVG.
+    Drawing(String),
 }
 enum Shown {
     /// The picture, then halves of the one before, for a smooth small one.
@@ -52,8 +52,7 @@ fn load(s: Source) -> Result<Shown, String> {
             }
             Ok(Shown::Pixels(v))
         }
-        Source::Drawing("svg", text, _) => Drawing::new(&text).map(Shown::Vector).map_err(|e| format!("This SVG could not be drawn: {e}.")),
-        Source::Drawing(language, text, colors) => draw::diagram(language, &text, &colors).map(Shown::Vector),
+        Source::Drawing(text) => Drawing::new(&text).map(Shown::Vector).map_err(|e| format!("This SVG could not be drawn: {e}.")),
     }
 }
 
@@ -98,12 +97,8 @@ impl Stage {
     }
     /// Shows something else. What stood there stays until it is ready.
     pub fn show(&mut self, s: Source) {
-        // Mermaid is drawn in the colours of the theme; the others bring colours for a white sheet.
         if !self.chosen {
-            self.back = match &s {
-                Source::Drawing("mermaid", _, c) if c.text.luma() > c.fill.luma() => Back::Dark,
-                _ => Back::Light,
-            };
+            self.back = Back::Light;
         }
         if self.busy {
             self.next = Some(s);
@@ -117,7 +112,7 @@ impl Stage {
             let _ = done.send((turn, r));
             wake();
         };
-        // The diagram engines recurse deeply.
+        // The reader of SVG recurses with the drawing.
         if std::thread::Builder::new().name("stage".into()).stack_size(64 << 20).spawn(run).is_err() {
             self.busy = false;
         }
@@ -362,9 +357,7 @@ mod tests {
 
     #[test]
     fn a_problem_leaves_the_last_drawing() {
-        let c = Color::rgb(0, 0, 0);
-        let colors = DiagramColors { background: c, text: c, fill: c, stroke: c, accent: c, line: c };
-        let svg = |t: &str| Source::Drawing("svg", t.into(), colors.clone());
+        let svg = |t: &str| Source::Drawing(t.into());
         let mut t = stage(svg("<svg xmlns='http://www.w3.org/2000/svg' width='100' height='50'><rect width='100' height='50' fill='#0f0'/></svg>"));
         assert_eq!(t.extent().width, 100.0);
         t.show(svg("<svg"));

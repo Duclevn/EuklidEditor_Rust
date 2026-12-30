@@ -429,3 +429,24 @@ impl App {
         self.search_soon(0);
     }
 }
+
+/// What stands before a match in a row `room` wide. When the match would end past it, the text is cut from its left, to a
+/// third of the row at most.
+pub fn before(text: &str, hit: &str, new: &str, room: f32) -> String {
+    let style = euklid_paint::SpanStyle::new(euklid_paint::FontKind::Ui, 13.0, euklid_paint::Color::BLACK);
+    euklid_paint::with_text(|t| {
+        let mut wide = |s: &str| t.line(s, &[], style).full_width();
+        let rest = wide(&format!("{hit}{new}")) + if new.is_empty() { 0.0 } else { 4.0 };
+        if wide(text) + rest <= room {
+            return text.into();
+        }
+        let most = (room / 3.0).min(room - rest).max(0.0);
+        if wide("…") > most {
+            return String::new();
+        }
+        // The longest end that fits.
+        let starts: Vec<usize> = text.char_indices().map(|c| c.0).collect();
+        let at = starts.partition_point(|&i| wide(&format!("…{}", &text[i..])) > most);
+        format!("…{}", starts.get(at).map_or("", |&i| &text[i..]))
+    })
+}
