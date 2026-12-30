@@ -33,6 +33,7 @@ pub struct Bodier {
     kind: BodierKind,
     raw_body: Vec<String>,
     map: Vec<(String, String)>,
+    json: Option<Rc<crate::json::JsonValue>>,
     hide_visibility: HiddenVisibilities,
 }
 
@@ -48,6 +49,7 @@ impl Bodier {
             kind,
             raw_body: Vec::new(),
             map: Vec::new(),
+            json: None,
             hide_visibility,
         }
     }
@@ -57,6 +59,7 @@ impl Bodier {
             kind: BodierKind::Simple,
             raw_body: Vec::new(),
             map: Vec::new(),
+            json: None,
             hide_visibility: Rc::default(),
         }
     }
@@ -73,6 +76,14 @@ impl Bodier {
 
     pub fn raw_body(&self) -> &[String] {
         &self.raw_body
+    }
+
+    pub fn json(&self) -> Option<Rc<crate::json::JsonValue>> {
+        self.json.clone()
+    }
+
+    pub fn set_json(&mut self, value: crate::json::JsonValue) {
+        self.json = Some(Rc::new(value));
     }
 
     pub fn map_entries(&self) -> &[(String, String)] {

@@ -5,12 +5,13 @@ use super::image_class::{ClassStencil, MembersArea};
 use super::types::{PortGeometry, ShapeType};
 use crate::abel::{Entity, EntityPortion, Member};
 use crate::cucadiagram::CucaDiagram;
+use crate::json::JsonValue;
 use crate::klimt::color::colors::ColorType;
 use crate::klimt::color::HColor;
 use crate::klimt::creole::body::LineBefore;
 use crate::klimt::creole::display::Display;
 use crate::klimt::creole::CreoleMode;
-use crate::klimt::drawing::ugraphic::{UGraphic, URectangle, UShape, UTranslate};
+use crate::klimt::drawing::ugraphic::{UGraphic, ULine, URectangle, UShape, UTranslate};
 use crate::klimt::font::{Dimension, StringBounder};
 use crate::klimt::geom::HorizontalAlignment;
 use crate::klimt::shape::{with_margin, EmptyBlock, InnerRect, TextBlock};
@@ -136,10 +137,86 @@ impl TextBlock for MapBody {
     }
 }
 
+/// Euklid Editor: the value of a `json`, tables in the cells of tables (`TextBlockCucaJSon`).
+enum JsonBody {
+    Text(Rc<dyn TextBlock>),
+    /// Keys and values, or values alone.
+    Rows(Vec<(Option<Rc<dyn TextBlock>>, JsonBody)>),
+}
+
+impl JsonBody {
+    fn new(value: &JsonValue, text: &dyn Fn(&str) -> Rc<dyn TextBlock>) -> Self {
+        let words = match value {
+            JsonValue::Object(all) => {
+                return Self::Rows(all.iter().map(|(k, v)| (Some(text(k)), Self::new(v, text))).collect())
+            }
+            JsonValue::Array(all) => return Self::Rows(all.iter().map(|v| (None, Self::new(v, text))).collect()),
+            JsonValue::String(s) | JsonValue::Number(s) => s.as_str(),
+            JsonValue::True => "true",
+            JsonValue::False => "false",
+            JsonValue::Null => "null",
+        };
+        Self::Text(text(words))
+    }
+
+    fn keys(rows: &[(Option<Rc<dyn TextBlock>>, JsonBody)], sb: &dyn StringBounder) -> f64 {
+        let width = |k: &Rc<dyn TextBlock>| k.calculate_dimension(sb).width;
+        rows.iter().filter_map(|r| r.0.as_ref()).map(width).fold(0.0, f64::max)
+    }
+
+    fn row_height(row: &(Option<Rc<dyn TextBlock>>, JsonBody), sb: &dyn StringBounder) -> f64 {
+        let key = row.0.as_ref().map_or(0.0, |k| k.calculate_dimension(sb).height);
+        key.max(row.1.calculate_dimension(sb).height)
+    }
+
+    fn draw_in(&self, ug: &UGraphic, width: f64) {
+        let sb = ug.string_bounder();
+        let rows = match self {
+            Self::Text(t) => return t.draw(ug),
+            Self::Rows(rows) => rows,
+        };
+        let a = Self::keys(rows, sb);
+        let object = rows.iter().any(|r| r.0.is_some());
+        if object {
+            let height = self.calculate_dimension(sb).height;
+            ug.apply_translate(UTranslate::dx(a)).draw(ULine::vline(height));
+        }
+        let mut y = 0.0;
+        for (i, row) in rows.iter().enumerate() {
+            let line = ug.apply_translate(UTranslate::dy(y));
+            if object || i > 0 {
+                line.draw(ULine::hline(width));
+            }
+            if let Some(key) = &row.0 {
+                key.draw(&line);
+            }
+            row.1.draw_in(&line.apply_translate(UTranslate::dx(a)), width - a);
+            y += Self::row_height(row, sb);
+        }
+    }
+}
+
+impl TextBlock for JsonBody {
+    fn calculate_dimension(&self, sb: &dyn StringBounder) -> Dimension {
+        match self {
+            Self::Text(t) => t.calculate_dimension(sb),
+            Self::Rows(rows) => {
+                let b = rows.iter().map(|r| r.1.calculate_dimension(sb).width).fold(0.0, f64::max);
+                Dimension::new(Self::keys(rows, sb) + b, rows.iter().map(|r| Self::row_height(r, sb)).sum())
+            }
+        }
+    }
+
+    fn draw(&self, ug: &UGraphic) {
+        self.draw_in(ug, self.calculate_dimension(ug.string_bounder()).width);
+    }
+}
+
 pub struct EntityImageObject {
     entity: Entity,
     header: ObjectHeader,
     body: Option<Rc<dyn TextBlock>>,
+    json: Option<Rc<JsonBody>>,
     fields: Vec<Member>,
     round_corner: f64,
     style: Style,
@@ -150,7 +227,10 @@ pub struct EntityImageObject {
 impl EntityImageObject {
     pub fn new(entity: Entity, cuca: &CucaDiagram, skin: &SkinParam) -> EntityImageObject {
         let is_map = entity.leaf_type() == Some(crate::abel::LeafType::Map);
-        let (own, header) = if is_map {
+        let json = entity.get().bodier.json();
+        let (own, header) = if json.is_some() {
+            (&queries::OBJECTDIAG_JSON, &queries::OBJECTDIAG_JSON_HEADER)
+        } else if is_map {
             (&queries::OBJECTDIAG_MAP, &queries::OBJECTDIAG_MAP_HEADER)
         } else {
             (&queries::OBJECTDIAG_OBJECT, &queries::OBJECTDIAG_OBJECT_HEADER)
@@ -176,7 +256,11 @@ impl EntityImageObject {
             0.0,
             0.0,
         );
-        let name = with_margin(name, style.padding());
+        let name = if json.is_some() || is_map {
+            with_margin(name, Margins::new(2.0, 2.0, 2.0, 2.0))
+        } else {
+            with_margin(name, style.padding())
+        };
 
         let stereo = match (
             &entity.stereotype(),
@@ -189,8 +273,10 @@ impl EntityImageObject {
                     .add(SName::Stereotype)
                     .for_stereotype_itself(Some(st));
                 let s = skin.style_builder().merged_style(&q).expect("stereo style");
+                // Euklid Editor: its size is that of `skinparam` alone, whatever the style says.
+                let size = skin.get_value("objectstereotypefontsize").and_then(|v| v.trim().parse().ok());
                 let block = Display::create(&labels).create_block(
-                    &s.font_configuration(None),
+                    &s.font_configuration(None).change_size(size.unwrap_or(12.0)),
                     HorizontalAlignment::Center,
                     &skin_simple,
                     &crate::klimt::creole::LineBreakStrategy::NONE,
@@ -206,7 +292,27 @@ impl EntityImageObject {
         };
 
         let fields = entity.get().bodier.fields_to_display();
-        let body: Option<Rc<dyn TextBlock>> = if is_map {
+        let json = json.map(|value| {
+            let config = style.font_configuration(None);
+            let text = |s: &str| {
+                let block = Display::with_newlines(Some(s)).create_block(
+                    &config,
+                    HorizontalAlignment::Left,
+                    &skin_simple,
+                    &style.wrap_width(),
+                    CreoleMode::Full,
+                    None,
+                    None,
+                    0.0,
+                    0.0,
+                );
+                with_margin(block, Margins::new(2.0, 5.0, 2.0, 5.0))
+            };
+            Rc::new(JsonBody::new(&value, &text))
+        });
+        let body: Option<Rc<dyn TextBlock>> = if let Some(json) = &json {
+            Some(json.clone())
+        } else if is_map {
             Some(Rc::new(MapBody::new(&entity, &style, skin)))
         } else if !show_fields {
             None
@@ -245,6 +351,7 @@ impl EntityImageObject {
             entity,
             header: ObjectHeader { name, stereo },
             body,
+            json,
             fields,
             round_corner,
             style,
@@ -265,7 +372,12 @@ impl TextBlock for EntityImageObject {
         if width < min_class_width {
             width = min_class_width;
         }
-        Dimension::new(width, title.height + body.height)
+        let height = if self.json.is_some() && body.height == 0.0 {
+            13.0
+        } else {
+            body.height
+        };
+        Dimension::new(width, title.height + height)
     }
 
     fn inner_position(&self, member: &str, sb: &dyn StringBounder) -> Option<InnerRect> {
@@ -331,7 +443,9 @@ impl EntityImageObject {
             ug.apply_stroke(stroke).draw(rect);
         }
         self.header.draw(&ug, width_total, dim_header.height);
-        if let Some(body) = &self.body {
+        if let Some(json) = &self.json {
+            json.draw_in(&ug.apply_translate(UTranslate::dy(dim_header.height)), width_total);
+        } else if let Some(body) = &self.body {
             let ug2 = ug.apply_stencil(Rc::new(ClassStencil(width_total)), stroke);
             body.draw(&ug2.apply_translate(UTranslate::dy(dim_header.height)));
         }

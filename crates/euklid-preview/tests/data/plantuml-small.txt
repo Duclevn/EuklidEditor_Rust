@@ -2149,3 +2149,1392 @@ Customer "a" -> "b" Item : x
 Item "p" <-- "q" Order2
 Order2 "left" -left-> "right" Order : zz
 @enduml
+=== fe_act118
+@startuml
+start
+:a;
+if (x?) then (yes)
+ :b;
+else (no)
+ :c;
+endif
+stop
+@enduml
+=== fe_act119
+@startuml
+start
+if (a) then (1)
+ :a;
+elseif (b) then (2)
+ :b;
+elseif (c) then (3)
+ :c;
+else (4)
+ :d;
+endif
+end
+@enduml
+=== fe_act120
+@startuml
+!pragma useVerticalIf on
+start
+if (a) then (1)
+ :a;
+elseif (b) then (2)
+ :b;
+else (4)
+ :d;
+endif
+end
+@enduml
+=== fe_act121
+@startuml
+repeat
+ :a;
+backward: bk;
+repeat while (more?) is (yes) not (no)
+@enduml
+=== fe_act122
+@startuml
+while (x?) is (y)
+ :a;
+endwhile (n)
+:b;
+@enduml
+=== fe_act123
+@startuml
+fork
+ :a;
+fork again
+ :b;
+end fork {or}
+@enduml
+=== fe_act124
+@startuml
+split
+ :a;
+ kill
+split again
+ :b;
+ detach
+split again
+ :c;
+end split
+@enduml
+=== fe_act125
+@startuml
+partition P #pink {
+ :a;
+}
+group G
+ :b;
+end group
+card "C" {
+ :c;
+}
+@enduml
+=== fe_act126
+@startuml
+|A|
+start
+:a;
+|#pink|B|
+:b;
+|A|
+stop
+@enduml
+=== fe_act127
+@startuml
+:a;
+note right
+ x
+ ====
+ * y
+end note
+:b;
+floating note left: f
+@enduml
+=== fe_act129
+@startuml
+:a;
+->lab;
+:b;
+-[#red,dashed]->
+:c;
+@enduml
+=== fe_act130
+@startuml
+switch (x)
+case ( 1 )
+ :a;
+case ( 2 )
+ :b;
+endswitch
+@enduml
+=== fe_act131
+@startuml
+:a;
+#red:b;
+(A)
+:c;
+detach
+(B)
+:d;
+@enduml
+=== fe_act132
+@startuml
+start
+:a;
+label l1
+goto l1
+@enduml
+=== fe_act133
+@startuml
+if (a) then
+ :b;
+ break
+endif
+@enduml
+=== fe_act134
+@startuml
+:a <<input>>;
+:b <<output>>;
+:c <<procedure>>;
+:d <<load>>;
+:e <<save>>;
+:f <<continuous>>;
+:g <<task>>;
+@enduml
+=== fe_act135
+@startuml
+:x\ny
+* l1
+** l2
+# n1;
+@enduml
+=== fe_act137
+@startuml
+if (x) is (a) then
+ :1;
+else (b)
+ :2;
+endif
+@enduml
+=== fe_act138
+@startuml
+while (a)
+ :x;
+ if (q) then (y)
+  break
+ endif
+endwhile
+stop
+@enduml
+=== fe_act139
+@startuml
+repeat :start here;
+ :x;
+repeat while (q)
+:end;
+@enduml
+=== fe_act140
+@startuml
+start
+group "init"
+:x;
+end group
+:y;
+note left: z
+end
+@enduml
+=== fe_act141
+@startuml
+skinparam conditionStyle inside
+start
+if (c) then (y)
+:a;
+endif
+@enduml
+=== fe_act142
+@startuml
+(*) --> "a"
+"a" --> [lab] "b"
+if "t" then
+ -->[y] "c"
+else
+ -->[n] "d"
+endif
+--> (*)
+@enduml
+=== fe_act143
+@startuml
+(*) -> ===B1===
+===B1=== --> "x"
+===B1=== --> "y"
+"y" --> ===B2===
+@enduml
+=== fe_cla036
+@startuml
+class A {
+ -a : int
+ #b
+ ~c()
+ +d(x: int): void
+ {static} e
+ {abstract} f()
+ {field} g()
+ {method} h
+}
+@enduml
+=== fe_cla037
+@startuml
+class A {
+ a
+ ..
+ b
+ ==
+ c
+ __ t __
+ d
+}
+@enduml
+=== fe_cla038
+@startuml
+class Foo<T extends X> {
+}
+Foo *-- "1..*" Bar : has >
+@enduml
+=== fe_cla039
+@startuml
+A <|-- B
+A *-- C
+A o-- D
+A --> E
+A ..> F
+A ..|> G
+A #-- H
+A x-- I
+A }-- J
+A +-- K
+A ^-- L
+@enduml
+=== fe_cla040
+@startuml
+interface I
+abstract class AC
+annotation An
+enum E {
+ A
+ B
+}
+entity En
+circle Ci
+() "lol" as L
+diamond Di
+struct St
+protocol Pr
+exception Ex
+metaclass Me
+stereotype Ste
+record Rec
+dataclass Dc
+@enduml
+=== fe_cla041
+@startuml
+class A
+class B
+class C
+(A, B) .. C
+@enduml
+=== fe_cla042
+@startuml
+class A
+A -left-> B
+A -right-> C
+A -up-> D
+A -[#red,dashed,thickness=3]-> E
+@enduml
+=== fe_cla043
+@startuml
+class A {
+ x
+ y()
+}
+hide A members
+hide circle
+@enduml
+=== fe_cla044
+@startuml
+class A <<Ser>>
+class B <<(S,#FF7700) Singleton>>
+hide <<Ser>> stereotype
+@enduml
+=== fe_cla045
+@startuml
+class A {
+ x
+}
+class B
+remove B
+hide empty members
+@enduml
+=== fe_cla046
+@startuml
+class A $tag1
+class B
+hide $tag1
+@enduml
+=== fe_cla047
+@startuml
+package p.q {
+ class A
+}
+namespace n {
+ class B
+ .p.q.A <|-- B
+}
+@enduml
+=== fe_cla048
+@startuml
+set separator ::
+class X::Y::Z
+@enduml
+=== fe_cla050
+@startuml
+class A
+A --> B
+note on link #red: hi
+@enduml
+=== fe_cla052
+@startuml
+class A #palegreen ##[dashed]blue
+class B #back:lightgreen;line:green;line.dotted
+@enduml
+=== fe_cla053
+@startuml
+class A extends B implements C, D
+@enduml
+=== fe_cla054
+@startuml
+together {
+class A
+class B
+}
+class C
+@enduml
+=== fe_cla055
+@startuml
+class A
+A "1" --> "n" A : self
+@enduml
+=== fe_cla057
+@startuml
+class A {
+ .. s ..
+ |_ x
+}
+@enduml
+=== fe_cla058
+@startuml
+left to right direction
+class A
+A --> B
+@enduml
+=== fe_cla059
+@startuml
+class "This is\nlong" as A
+@enduml
+=== fe_cla060
+@startuml
+interface I
+class A
+I ()- A
+A -( J
+A -0)- K
+@enduml
+=== fe_cla061
+@startuml
+class A
+A::x --> B::y
+class B {
+ y
+}
+class A {
+ x
+}
+@enduml
+=== fe_cla062
+@startuml
+skinparam classAttributeIconSize 0
+class A {
+ +x
+}
+@enduml
+=== fe_cla063
+@startuml
+skinparam linetype ortho
+A --> B
+A --> C
+@enduml
+=== fe_cla064
+@startuml
+class A {
+ + <b>x</b>
+ - <color:red>y
+}
+@enduml
+=== fe_cla065
+@startuml
+!theme plain
+class A
+@enduml
+=== fe_cla066
+@startuml
+class A
+class B
+A -[norank]-> B
+A -[hidden]-> C
+@enduml
+=== fe_cla067
+@startuml
+page 2x2
+class A
+class B
+@enduml
+=== fe_cla069
+@startuml
+class C {
+  void m() throws X
+  List<String> l
+}
+C : +extra()
+@enduml
+=== fe_cla070
+@startuml
+class Station {
+ +qualifier
+}
+Station [q] --> X
+@enduml
+=== fe_com082
+@startuml
+[C1] --> [C2]
+() "I" as I
+[C1] ..> I : use
+@enduml
+=== fe_com083
+@startuml
+component C [
+ multi
+ line
+]
+@enduml
+=== fe_com084
+@startuml
+interface "D A" as DA
+DA - [First]
+@enduml
+=== fe_com085
+@startuml
+package "P" {
+ [A]
+ database "DB" {
+  [T]
+ }
+ cloud {
+  [Z]
+ }
+}
+@enduml
+=== fe_com086
+@startuml
+node N {
+ component c
+ artifact a
+ folder f
+ frame fr
+}
+@enduml
+=== fe_com087
+@startuml
+component c {
+ portin p1
+ portout p2
+ port p3
+ component d
+}
+p1 --> d
+@enduml
+=== fe_com088
+@startuml
+[C] <<st>> #yellow
+@enduml
+=== fe_com089
+@startuml
+skinparam componentStyle rectangle
+[C]
+@enduml
+=== fe_com090
+@startuml
+skinparam componentStyle uml1
+[C]
+@enduml
+=== fe_com091
+@startuml
+hide @unlinked
+[A]
+[B] --> [C]
+@enduml
+=== fe_com092
+@startuml
+component A $t
+component B
+remove $t
+@enduml
+=== fe_com094
+@startuml
+agent a
+card c
+stack s
+queue q
+storage st
+hexagon h
+label l
+process p
+action ac
+collections co
+@enduml
+=== fe_com095
+@startuml
+a #--# b
+a -0- b
+a -(0- c
+a -0)- d
+a ==> e
+a ~~> f
+@enduml
+=== fe_com096
+@startuml
+node n1 #red;line:green;text:white
+@enduml
+=== fe_com097
+@startuml
+[A] -[thickness=4]-> [B]
+[A] -[#red;#blue]-> [C]
+@enduml
+=== fe_com099
+@startuml
+component [long name] as LN
+LN --> [z]
+@enduml
+=== fe_js1
+@startuml
+json J {
+"a":1
+}
+@enduml
+=== fe_js10
+@startuml
+json S [1,2]
+@enduml
+=== fe_js11
+@startuml
+json S {"a":1}
+@enduml
+=== fe_js12
+@startuml
+json S [{"a":1},[2,3]]
+@enduml
+=== fe_js13
+@startuml
+json "Tên dài" as L <<st>> #pink {
+"a":1
+}
+@enduml
+=== fe_js14
+@startuml
+json L <<st>> #pink {"a":1}
+@enduml
+=== fe_js16
+@startuml
+json J {
+"a":null,"b":true,"c":false,"d":[],"e":{}
+}
+@enduml
+=== fe_js17
+@startuml
+class A
+json J {
+"a":1
+}
+A --> J : x
+@enduml
+=== fe_js18
+@startuml
+object A
+json J {
+"a":"**b** <b>c</b>"
+}
+@enduml
+=== fe_js19
+@startuml
+allowmixing
+component C
+json J {
+"a":1
+}
+@enduml
+=== fe_js2
+@startuml
+json J {
+"a":1,
+"bb":"xyz"
+}
+@enduml
+=== fe_js20
+@startuml
+rectangle R
+json J {
+"a":1
+}
+@enduml
+=== fe_js21
+@startuml
+json J {
+"a":1
+}
+json K {
+"b":2
+}
+J -> K
+@enduml
+=== fe_js22
+@startuml
+state A
+json J {
+"a":1
+}
+@enduml
+=== fe_js3
+@startuml
+json J {
+"a":[1,2,3]
+}
+@enduml
+=== fe_js4
+@startuml
+json J {
+"a":{"d":"x","ee":2}
+}
+@enduml
+=== fe_js5
+@startuml
+json J {
+"a":
+{"d":"x",
+"ee":2
+}
+}
+@enduml
+=== fe_js6
+@startuml
+json J {
+"a":{
+"d":"x"
+},
+"b":[
+1,
+2]
+}
+@enduml
+=== fe_js7
+@startuml
+json S 1
+@enduml
+=== fe_js8
+@startuml
+json S true
+@enduml
+=== fe_js9
+@startuml
+json S "text here"
+@enduml
+=== fe_lol_a1
+@startuml
+class A
+I ()- A
+@enduml
+=== fe_lol_a2
+@startuml
+class A
+I ()-- A : lab
+@enduml
+=== fe_lol_a3
+@startuml
+class A
+A -() I
+@enduml
+=== fe_lol_a4
+@startuml
+class A
+A --() "Long name"
+@enduml
+=== fe_lol_a5
+@startuml
+class A
+I ))- A
+@enduml
+=== fe_lol_a6
+@startuml
+class A
+A -(( I
+@enduml
+=== fe_lol_a7
+@startuml
+class A
+I ()- A
+J ()- A
+A -() K
+@enduml
+=== fe_lol_a8
+@startuml
+class A
+I ().. A
+@enduml
+=== fe_lol_a9
+@startuml
+class A
+A "x" -- "y" B
+I "1" ()- "2" A
+@enduml
+=== fe_lol_b1
+@startuml
+class p.A
+I ()- p.A
+@enduml
+=== fe_lol_c1
+@startuml
+:a;
+(A)
+:c;
+detach
+(B)
+:d;
+@enduml
+=== fe_lol_c2
+@startuml
+[A] -[#red;#blue]-> [C]
+@enduml
+=== fe_lol_c3
+@startuml
+{start} A -> B : a
+{end} B -> A : b
+{start} <-> {end} : some time
+@enduml
+=== fe_lol_c4
+@startuml
+{s} A -> B : a
+group x
+B -> C
+{e} C -> A : b
+end
+{s} <-> {e}
+@enduml
+=== fe_ob1
+@startuml
+object A <<st>>
+@enduml
+=== fe_ob2
+@startuml
+object A <<st>> {
+x=1
+}
+@enduml
+=== fe_ob3
+@startuml
+map A <<st>> {
+x=>1
+}
+@enduml
+=== fe_ob4
+@startuml
+map E
+@enduml
+=== fe_ob5
+@startuml
+skinparam objectStereotypeFontSize 20
+object A <<st>>
+@enduml
+=== fe_ob6
+@startuml
+<style>
+stereotype {
+FontSize 20
+}
+</style>
+object A <<st>>
+class B <<uu>>
+@enduml
+=== fe_obj144
+@startuml
+object A {
+ x = 1
+}
+A : y = 2
+object B
+A *-- B
+@enduml
+=== fe_obj145
+@startuml
+object L
+map CC {
+ UK => London
+ US *--> L
+}
+@enduml
+=== fe_obj147
+@startuml
+diamond d
+object a
+a --> d
+@enduml
+=== fe_pk1
+@startuml
+package "Package P1" as P1
+@enduml
+=== fe_pk2
+@startuml
+package P1
+@enduml
+=== fe_pk3
+@startuml
+folder "Folder F" as F1
+@enduml
+=== fe_pk4
+@startuml
+folder F1
+@enduml
+=== fe_pk5
+@startuml
+package "x y" as P <<st>>
+@enduml
+=== fe_pk6
+@startuml
+package P [
+long
+text
+]
+@enduml
+=== fe_pk7
+@startuml
+frame "F f" as F
+@enduml
+=== fe_pk8
+@startuml
+file "F f" as F
+@enduml
+=== fe_pk9
+@startuml
+component c
+package "Package P1" as P1
+c --> P1
+@enduml
+=== fe_seq001
+@startuml
+A -> B ++ : x
+return ok
+@enduml
+=== fe_seq002
+@startuml
+A -> B --++ : x
+@enduml
+=== fe_seq003
+@startuml
+A -> B !! : x
+@enduml
+=== fe_seq004
+@startuml
+create C
+A -> C : new
+destroy C
+@enduml
+=== fe_seq006
+@startuml
+autonumber 1.1.1
+A -> B : a
+autonumber inc A
+A -> B : b
+@enduml
+=== fe_seq007
+@startuml
+A -> B : a
+newpage t2
+A -> B : b
+@enduml
+=== fe_seq008
+@startuml
+A -> B : one
+...5 minutes...
+B -> A : two
+||45||
+@enduml
+=== fe_seq009
+@startuml
+[-> A : in
+A ->] : out
+[<- A
+A <-]
+@enduml
+=== fe_seq010
+@startuml
+?-> A : s
+A ->? : t
+@enduml
+=== fe_seq011
+@startuml
+A ->x B
+A ->> B
+A -\ B
+A -// B
+A ->o B
+A \\- B
+A <->o B
+@enduml
+=== fe_seq012
+@startuml
+A -[#red]> B : r
+A -[#0000FF,dashed]-> B : b
+@enduml
+=== fe_seq013
+@startuml
+{start} A -> B : a
+{end} B -> A : b
+{start} <-> {end} : some time
+@enduml
+=== fe_seq014
+@startuml
+box "In" #LightBlue
+participant A
+participant B
+end box
+participant C
+A -> C : x
+@enduml
+=== fe_seq015
+@startuml
+hide footbox
+A -> B : x
+@enduml
+=== fe_seq016
+@startuml
+hide unlinked
+participant A
+participant B
+participant C
+A -> B : x
+@enduml
+=== fe_seq017
+@startuml
+participant A order 30
+participant B order 10
+A -> B
+@enduml
+=== fe_seq018
+@startuml
+actor A
+boundary B
+control C
+entity E
+database D
+collections F
+queue Q
+A -> B
+@enduml
+=== fe_seq019
+@startuml
+A -> B : x
+note left: l
+note right of A #aqua: r
+note over A,B: o
+hnote over A : h
+rnote over B : r
+note across: ac
+@enduml
+=== fe_seq020
+@startuml
+A -> B : x
+/ note over A : one
+/ note over B : two
+@enduml
+=== fe_seq021
+@startuml
+ref over A, B : init
+ref over A
+ multi
+end ref
+@enduml
+=== fe_seq023
+@startuml
+!pragma teoz true
+A -> B : x
+& B -> C : y
+@enduml
+=== fe_seq024
+@startuml
+skinparam responseMessageBelowArrow true
+A -> B : hi
+B --> A : ok
+@enduml
+=== fe_seq025
+@startuml
+skinparam sequenceMessageAlign center
+A -> B : hi there you
+@enduml
+=== fe_seq026
+@startuml
+mainframe sd X
+A -> B
+@enduml
+=== fe_seq027
+@startuml
+title T1\nT2
+header H
+footer F %page% of %lastpage%
+caption C
+legend right
+ L
+end legend
+A -> B
+@enduml
+=== fe_seq028
+@startuml
+participant "A\nB" as X <<(C,#ADD1B2) Test>>
+X -> X : self\nmsg
+@enduml
+=== fe_seq029
+@startuml
+A -> B : x
+activate B #red
+B -> C
+activate C
+deactivate C
+deactivate B
+@enduml
+=== fe_seq031
+@startuml
+participant P [
+ =Title
+ ----
+ ""Sub""
+]
+P -> P
+@enduml
+=== fe_seq032
+@startuml
+skinparam participantPadding 20
+skinparam style strictuml
+A -> B
+@enduml
+=== fe_seq033
+@startuml
+A -> B as "x y" : t
+@enduml
+=== fe_seq034
+@startuml
+autoactivate on
+A -> B : a
+B -> C : b
+return c
+return d
+@enduml
+=== fe_sta101
+@startuml
+[*] --> S1
+S1 --> [*]
+S1 : text
+S1 -> S2 : ev
+@enduml
+=== fe_sta102
+@startuml
+state S {
+ [*] --> A
+ --
+ [*] --> B
+}
+@enduml
+=== fe_sta103
+@startuml
+state S {
+ [*] --> A
+ ||
+ [*] --> B
+}
+@enduml
+=== fe_sta104
+@startuml
+state fork1 <<fork>>
+[*] --> fork1
+fork1 --> A
+fork1 --> B
+state j <<join>>
+A --> j
+B --> j
+@enduml
+=== fe_sta105
+@startuml
+state c <<choice>>
+A --> c
+c --> B : [x]
+c --> C : [y]
+@enduml
+=== fe_sta106
+@startuml
+state S {
+ state e1 <<entryPoint>>
+ state x1 <<exitPoint>>
+ e1 --> A
+ A --> x1
+}
+[*] --> e1
+@enduml
+=== fe_sta107
+@startuml
+state S {
+ state i <<inputPin>>
+ state o <<outputPin>>
+ state ei <<expansionInput>>
+ state eo <<expansionOutput>>
+ i --> A
+}
+@enduml
+=== fe_sta108
+@startuml
+S1 --> [H]
+S1 --> S2[H*]
+state S2 {
+ A --> B
+}
+@enduml
+=== fe_sta109
+@startuml
+state "Long\nname" as L
+L : d1
+L : d2
+state X #pink ##[bold]red
+@enduml
+=== fe_sta110
+@startuml
+state a <<start>>
+state b <<end>>
+state h <<history>>
+state hh <<history*>>
+a --> b
+@enduml
+=== fe_sta111
+@startuml
+S1 --> S2
+note on link
+ x
+end note
+note left of S1 : n
+note "f" as N
+@enduml
+=== fe_sta112
+@startuml
+hide empty description
+[*] --> A
+A --> B
+@enduml
+=== fe_sta113
+@startuml
+scale 350 width
+[*] --> A
+@enduml
+=== fe_sta114
+@startuml
+[*] -> A
+A -left-> B
+A -[#red,dotted]-> C
+@enduml
+=== fe_sta115
+@startuml
+state A <<sdlreceive>>
+A --> B
+@enduml
+=== fe_sta116
+@startuml
+state A.B.C
+A.B.C --> D
+@enduml
+=== fe_sta117
+@startuml
+skinparam state {
+ BackgroundColor pink
+}
+state A
+@enduml
+=== fe_tim148
+@startuml
+robust "Web" as W
+concise "User" as U
+@0
+U is Idle
+W is Idle
+@100
+U is Wait
+W is Proc
+@300
+W is Idle
+@enduml
+=== fe_tim149
+@startuml
+clock clk with period 50
+binary "en" as EN
+@0
+EN is low
+@100
+EN is high
+@enduml
+=== fe_tim150
+@startuml
+clock c with period 1 pulse 0.4 offset 0.2
+concise U
+U is a
+@+2
+U is b
+@U
+0 is x
++3 is y
+@enduml
+=== fe_tim151
+@startuml
+robust R
+R has a,b,c
+@0
+R is a
+@5
+R is c
+highlight 2 to 4 #Gold;line:red : cap
+@enduml
+=== fe_tim152
+@startuml
+concise U
+@0
+U is a
+@5
+U is {-}
+@9
+U is {hidden}
+@0 <-> @5 : {5 ms}
+U@0 -> U@5 : m
+@enduml
+=== fe_tim153
+@startuml
+analog "V" between 0 and 10 as V
+@0
+V is 1
+@5
+V is 8
+@enduml
+=== fe_tim154
+@startuml
+scale 100 as 50 pixels
+concise U
+@0
+U is a #red
+@100
+U is b : note
+hide time-axis
+@enduml
+=== fe_tim155
+@startuml
+concise U
+@2020/01/02
+U is a
+@2020/01/05
+U is b
+@enduml
+=== fe_tim156
+@startuml
+mode compact
+robust A
+@0
+A is x
+@1
+A is y
+note top of A : n
+@enduml
+=== fe_use071
+@startuml
+:A: --> (U1)
+(U2) as (Long\nname)
+actor "B b" as B
+B --> U1 : x
+A <|-- B
+@enduml
+=== fe_use072
+@startuml
+usecase UC as "a
+--
+b
+==
+c"
+@enduml
+=== fe_use073
+@startuml
+actor A
+rectangle R {
+ usecase "x" as X
+ (y)
+}
+A -> X
+X .> (y) : <<include>>
+@enduml
+=== fe_use074
+@startuml
+skinparam actorStyle awesome
+actor A
+@enduml
+=== fe_use075
+@startuml
+skinparam actorStyle hollow
+actor A
+@enduml
+=== fe_use076
+@startuml
+actor/ A
+usecase/ U
+A --> U
+@enduml
+=== fe_use077
+@startuml
+:Actor:/
+(U)/
+@enduml
+=== fe_use078
+@startuml
+actor A
+note right of A : x
+note "n" as N
+(U) .. N
+@enduml
+=== fe_use079
+@startuml
+person P
+actor A #red
+usecase U #line:blue;back:pink
+@enduml
+=== fe_use080
+@startuml
+left to right direction
+actor g
+g --> (Pay)
+g --> (Buy)
+@enduml
+=== fe_use081
+@startuml
+allowmixing
+class X
+actor A
+json J {"a":1}
+@enduml

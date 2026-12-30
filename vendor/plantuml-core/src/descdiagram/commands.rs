@@ -643,7 +643,9 @@ fn end_group() -> Cmd {
 fn link_element() -> Cmd {
     let code = r"([%pLN_.]+|[%g][^%g]+[%g]|\(\)[%s]*[%pLN_.]+|\(\)[%s]*[%g][^%g]+[%g]|:[^:]+:/?|(?!\[\*\])\[[^\[\]]+\]|\((?!\*\))[^)]+\)/?)";
     let group = |name: &str| IRegex::named(name, code);
-    let rgb = crate::classdiagram::commands::line_style();
+    let one = crate::classdiagram::commands::line_style();
+    // Euklid Editor: an arrow of several colours.
+    let rgb = format!("{one}(?:;{one})*");
     Box::new(SingleLineCommand::new(
         IRegex::concat(vec![
             IRegex::start(),
@@ -711,6 +713,7 @@ pub fn commands() -> Vec<Cmd> {
             ParserPass::One,
         ),
     );
+    cmds.extend(crate::cucadiagram::json::commands());
     cmds.push(link_element());
     cmds.extend(crate::classdiagram::commands_note::multi_commands::<
         ClassDiagram,

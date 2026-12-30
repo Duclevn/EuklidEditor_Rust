@@ -229,6 +229,10 @@ impl Component for PartitionComponent {
 }
 
 impl GroupingTile {
+    pub fn tiles(&self) -> &[Rc<dyn Tile>] {
+        &self.tiles
+    }
+
     /// Reads the events up to the matching `end` (`GroupingTile`).
     pub fn new(
         args: Rc<TileArguments>,

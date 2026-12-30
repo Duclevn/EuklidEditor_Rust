@@ -7,9 +7,9 @@ use euklid_preview::draw::{diagram, diagram_svg, DiagramColors, Drawing};
 use std::collections::BTreeMap;
 
 /// What the engine cannot draw yet; docs/PARITY.md tells it too. A sample that begins to work must leave this list.
-const MISSING: [&str; 16] = [
-    "nwdiag", "regex", "act30", "cls26", "cls64", "kind_board", "kind_chronology", "kind_creole", "kind_dot", "kind_files",
-    "kind_git", "kind_nwdiag", "kind_regex", "kind_wire", "seq04", "seq19",
+const MISSING: [&str; 12] = [
+    "nwdiag", "regex", "kind_board", "kind_chronology", "kind_creole", "kind_dot", "kind_files",
+    "kind_git", "kind_nwdiag", "kind_regex", "kind_wire", "seq04",
 ];
 
 /// Texts that 1.1.1 refuses as well.
@@ -18,11 +18,15 @@ const REFUSED: [&str; 2] = ["bad-syntax", "empty"];
 /// Drawn with all its words, some of them elsewhere, for a reason that docs/PARITY.md gives: themes and `scale` are
 /// honoured, the signs in the middle of a link and every page are drawn, lines are straight where `handwritten` bends
 /// them, a drawing of many boxes may be arranged otherwise.
-const OTHERWISE: [&str; 37] = [
+const OTHERWISE: [&str; 71] = [
     "cjk-emoji", "cls59", "kind_hcl", "seq02",
     "act33", "chen", "class-basic", "class-packages", "cls11", "cls12", "cls42", "cls49", "cls50", "cls51", "cls54", "cls56",
     "cls57", "component", "dsc02", "dsc04", "dsc13", "object-map", "old0", "old1", "rectangles", "seq46", "sequence-style",
     "shape-t7", "shape-u1", "shape-u2", "shape-w2", "shape-w3", "sta06", "sta18", "sta28", "state", "usecase",
+    "fe_act120", "fe_act142", "fe_act143", "fe_cla038", "fe_cla061", "fe_cla065", "fe_com085", "fe_com087", "fe_com095", "fe_lol_a4",
+    "fe_lol_a7", "fe_lol_a8", "fe_lol_c3", "fe_lol_c4", "fe_ob6", "fe_obj145", "fe_seq007", "fe_seq013", "fe_seq032", "fe_sta101", "fe_sta102",
+    "fe_sta104", "fe_sta105", "fe_sta106", "fe_sta107", "fe_sta108", "fe_sta113", "fe_sta114", "fe_sta115", "fe_sta116", "fe_use071", "fe_use072",
+    "fe_use076", "fe_use077",
 ];
 
 fn colors() -> DiagramColors {
@@ -103,7 +107,7 @@ fn words(svg: &str) -> Words {
 fn every_kind_of_diagram_stands_as_plantuml_draws_it() {
     deep(|| {
         let (samples, reference) = (samples(), reference());
-        assert!(samples.len() > 280, "{} samples", samples.len());
+        assert!(samples.len() > 470, "{} samples", samples.len());
         let mut wrong = vec![];
         for (name, theirs) in &reference {
             let ours = diagram_svg("plantuml", &samples[name], &colors());
@@ -135,8 +139,8 @@ fn every_kind_of_diagram_stands_as_plantuml_draws_it() {
                     None => lost.push(w),
                 }
             }
-            // 1.1.1 does not know these kinds.
-            if !lost.is_empty() && !["chen", "kind_hcl"].contains(&&name[..]) {
+            // 1.1.1 does not know the first two kinds, shows the quotes of a name in the third, and writes a text twice in the others.
+            if !lost.is_empty() && !["chen", "kind_hcl", "fe_lol_a4", "fe_lol_c3", "fe_seq013"].contains(&&name[..]) {
                 wrong.push(format!("{name}: without the words {lost:?}"));
             }
             let size = (ours.size.0 - theirs.size.0).abs().max((ours.size.1 - theirs.size.1).abs());

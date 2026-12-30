@@ -2689,3 +2689,1317 @@ yaml	170.0	46.0	region
 yaml	231.3	46.0	Thái Nguyên
 yaml	217.0	84.0	spring
 yaml	217.0	104.0	autumn
+fe_act118	112.0	248.0	
+fe_act118	shapes	3	3	9
+fe_act118	50.0	66.0	a
+fe_act118	47.5	115.0	x?
+fe_act118	12.2	109.0	yes
+fe_act118	77.3	109.0	no
+fe_act118	16.0	154.0	b
+fe_act118	84.3	154.0	c
+fe_act119	253.0	204.0	
+fe_act119	shapes	4	2	15
+fe_act119	43.0	79.0	1
+fe_act119	35.9	61.0	a
+fe_act119	35.7	122.0	a
+fe_act119	111.0	79.0	2
+fe_act119	103.9	61.0	b
+fe_act119	103.7	122.0	b
+fe_act119	179.0	79.0	3
+fe_act119	172.2	61.0	c
+fe_act119	199.0	55.0	4
+fe_act119	172.0	122.0	c
+fe_act119	225.1	119.0	d
+fe_act120	120.0	328.0	
+fe_act120	shapes	3	2	12
+fe_act120	83.0	90.0	a
+fe_act120	83.0	168.0	b
+fe_act120	35.9	61.0	a
+fe_act120	63.0	55.0	1
+fe_act120	35.9	139.0	b
+fe_act120	63.0	133.0	2
+fe_act120	54.0	222.0	d
+fe_act120	39.0	173.0	4
+fe_act121	140.0	159.0	
+fe_act121	shapes	2	0	6
+fe_act121	39.2	70.0	a
+fe_act121	46.6	147.0	no
+fe_act121	27.0	129.0	more?
+fe_act121	70.2	123.0	yes
+fe_act121	104.2	70.0	bk
+fe_act122	115.0	181.0	
+fe_act122	shapes	2	0	6
+fe_act122	51.7	83.0	a
+fe_act122	59.0	40.5	y
+fe_act122	49.2	21.5	x?
+fe_act122	24.9	15.5	n
+fe_act122	51.7	159.0	b
+fe_act123	126.0	102.0	
+fe_act123	shapes	4	0	4
+fe_act123	28.0	53.0	a
+fe_act123	64.7	53.0	b
+fe_act123	98.3	90.5	{or}
+fe_act124	117.0	91.0	
+fe_act124	shapes	3	0	4
+fe_act124	16.0	47.5	a
+fe_act124	52.7	47.5	b
+fe_act124	89.3	47.5	c
+fe_act125	375.0	324.0	
+fe_act125	shapes	7	0	2
+fe_act125	10.0	13.0	Missing '{': write 'group G {' and close it with '}'
+fe_act125	10.0	34.0	'end group' is deprecated: close the group with '}' instead
+fe_act125	9.0	62.0	P
+fe_act125	26.0	98.0	a
+fe_act125	9.0	147.0	G
+fe_act125	26.0	190.0	b
+fe_act125	24.3	240.0	C
+fe_act125	26.3	282.0	c
+fe_act126	103.0	213.0	
+fe_act126	shapes	4	3	3
+fe_act126	26.0	93.5	a
+fe_act126	64.3	147.5	b
+fe_act126	23.2	23.5	A
+fe_act126	60.7	23.5	B
+fe_act127	136.0	118.0	
+fe_act127	shapes	2	1	1
+fe_act127	92.3	22.0	x
+fe_act127	104.3	47.0	y
+fe_act127	49.6	34.0	a
+fe_act127	11.0	96.5	f
+fe_act127	49.6	96.0	b
+fe_act129	49.0	177.0	
+fe_act129	shapes	3	0	2
+fe_act129	16.0	27.0	a
+fe_act129	16.0	101.0	b
+fe_act129	16.3	155.0	c
+fe_act129	23.3	60.5	lab
+fe_act130	122.0	149.0	
+fe_act130	shapes	2	0	6
+fe_act130	55.6	21.0	x
+fe_act130	16.0	92.0	a
+fe_act130	94.0	92.0	b
+fe_act130	19.3	49.5	1
+fe_act130	97.3	49.5	2
+fe_act131	579.0	302.0	
+fe_act131	shapes	5	2	4
+fe_act131	10.0	13.0	This syntax is deprecated and the color is ignored: write ':b; <<#red>>' instead of '#red:b;'
+fe_act131	16.0	48.0	a
+fe_act131	16.0	102.0	b
+fe_act131	19.3	145.0	A
+fe_act131	16.3	196.0	c
+fe_act131	19.3	229.0	B
+fe_act131	16.0	280.0	d
+fe_act132	44.0	109.0	
+fe_act132	shapes	1	1	2
+fe_act132	16.0	66.0	a
+fe_act133	99.0	139.0	
+fe_act133	shapes	1	0	5
+fe_act133	35.7	70.0	b
+fe_act133	35.9	21.0	a
+fe_act134	114.0	373.0	
+fe_act134	shapes	7	0	6
+fe_act134	30.3	27.0	a «input»
+fe_act134	26.7	81.0	b «output»
+fe_act134	16.7	135.0	c «procedure»
+fe_act134	32.0	189.0	d «load»
+fe_act134	30.7	243.0	e «save»
+fe_act134	16.0	297.0	f «continuous»
+fe_act134	32.4	351.0	g «task»
+fe_act135	62.0	91.0	
+fe_act135	shapes	2	1	0
+fe_act135	16.0	27.0	x\ny
+fe_act135	28.0	41.0	l1
+fe_act135	32.0	55.0	l2
+fe_act135	16.0	69.0	1.
+fe_act135	29.3	69.0	n1
+fe_act137	112.0	114.0	
+fe_act137	shapes	2	0	6
+fe_act137	50.6	21.5	x
+fe_act137	23.2	15.5	a
+fe_act137	77.3	15.5	b
+fe_act137	16.0	60.5	1
+fe_act137	84.0	60.5	2
+fe_act138	115.0	252.0	
+fe_act138	shapes	1	2	8
+fe_act138	53.0	70.0	x
+fe_act138	60.0	139.0	y
+fe_act138	52.9	120.5	q
+fe_act138	52.9	21.0	a
+fe_act139	113.0	201.0	
+fe_act139	shapes	3	0	6
+fe_act139	38.3	81.0	x
+fe_act139	16.0	27.0	start here
+fe_act139	38.3	130.5	q
+fe_act139	31.3	179.0	end
+fe_act140	375.0	262.0	
+fe_act140	shapes	4	2	3
+fe_act140	10.0	13.0	Missing '{': write 'group "init" {' and close it with '}'
+fe_act140	10.0	34.0	'end group' is deprecated: close the group with '}' instead
+fe_act140	45.5	91.0	init
+fe_act140	62.5	134.0	x
+fe_act140	11.0	200.5	z
+fe_act140	62.5	200.0	y
+fe_act141	99.0	182.0	
+fe_act141	shapes	1	1	7
+fe_act141	35.7	114.5	a
+fe_act141	43.0	80.0	y
+fe_act141	36.2	61.0	c
+fe_act142	88.0	412.0	
+fe_act142	shapes	4	3	7
+fe_act142	34.5	94.0	a
+fe_act142	34.5	180.0	b
+fe_act142	16.0	328.0	c
+fe_act142	60.5	328.0	d
+fe_act142	40.0	137.0	lab
+fe_act142	34.0	226.7	t
+fe_act142	28.0	285.0	y
+fe_act142	54.0	284.5	n
+fe_act143	156.0	176.0	
+fe_act143	shapes	4	1	4
+fe_act143	59.0	93.0	x
+fe_act143	103.0	93.0	y
+fe_cla036	122.0	198.0	
+fe_cla036	shapes	2	2	1
+fe_cla036	50.2	28.0	C
+fe_cla036	70.6	33.0	A
+fe_cla036	26.0	61.0	a : int
+fe_cla036	26.0	77.0	#b
+fe_cla036	26.0	93.0	e
+fe_cla036	26.0	109.0	g()
+fe_cla036	26.0	133.0	c()
+fe_cla036	26.0	149.0	d(x: int): void
+fe_cla036	26.0	165.0	f()
+fe_cla036	26.0	181.0	h
+fe_cla037	57.0	162.0	
+fe_cla037	shapes	1	1	0
+fe_cla037	21.0	28.0	C
+fe_cla037	35.0	33.0	A
+fe_cla037	12.0	61.0	a
+fe_cla037	12.0	85.0	b
+fe_cla037	12.0	109.0	c
+fe_cla037	12.0	145.0	d
+fe_cla037	24.7	128.5	t
+fe_cla038	151.0	173.0	
+fe_cla038	shapes	3	2	1
+fe_cla038	21.0	28.0	C
+fe_cla038	35.0	33.0	Foo
+fe_cla038	68.1	23.0	T extends X
+fe_cla038	61.5	131.0	C
+fe_cla038	75.5	136.0	Bar
+fe_cla038	75.5	92.0	has
+fe_cla038	53.5	110.9	1..*
+fe_cla039	647.0	154.0	
+fe_cla039	shapes	13	13	7
+fe_cla039	320.0	28.0	C
+fe_cla039	334.0	33.0	A
+fe_cla039	21.0	112.0	C
+fe_cla039	35.0	117.0	B
+fe_cla039	80.5	112.0	C
+fe_cla039	94.5	117.0	C
+fe_cla039	140.5	112.0	C
+fe_cla039	154.5	117.0	D
+fe_cla039	201.0	112.0	C
+fe_cla039	215.0	117.0	E
+fe_cla039	260.0	112.0	C
+fe_cla039	274.0	117.0	F
+fe_cla039	319.0	112.0	C
+fe_cla039	333.0	117.0	G
+fe_cla039	380.5	112.0	C
+fe_cla039	394.5	117.0	H
+fe_cla039	440.5	112.0	C
+fe_cla039	454.5	117.0	I
+fe_cla039	495.0	112.0	C
+fe_cla039	509.0	117.0	J
+fe_cla039	552.0	112.0	C
+fe_cla039	566.0	117.0	K
+fe_cla039	611.5	112.0	C
+fe_cla039	625.5	117.0	L
+fe_cla040	265.0	354.0	
+fe_cla040	shapes	12	14	1
+fe_cla040	29.5	44.0	I
+fe_cla040	43.5	49.0	I
+fe_cla040	84.0	44.0	A
+fe_cla040	98.0	49.0	AC
+fe_cla040	153.0	44.0	@
+fe_cla040	167.0	49.0	An
+fe_cla040	220.0	28.0	E
+fe_cla040	234.0	33.0	E
+fe_cla040	211.0	61.0	A
+fe_cla040	211.0	77.0	B
+fe_cla040	23.0	144.0	E
+fe_cla040	37.0	149.0	En
+fe_cla040	77.9	179.0	Ci
+fe_cla040	113.5	179.0	lol
+fe_cla040	25.0	228.0	S
+fe_cla040	39.0	233.0	St
+fe_cla040	88.5	228.0	P
+fe_cla040	102.5	233.0	Pr
+fe_cla040	152.5	228.0	X
+fe_cla040	166.5	233.0	Ex
+fe_cla040	219.0	228.0	M
+fe_cla040	233.0	233.0	Me
+fe_cla040	21.0	312.0	S
+fe_cla040	35.0	317.0	Ste
+fe_cla040	92.0	312.0	R
+fe_cla040	106.0	317.0	Rec
+fe_cla040	167.0	312.0	D
+fe_cla040	181.0	317.0	Dc
+fe_cla041	99.0	238.0	
+fe_cla041	shapes	3	4	0
+fe_cla041	21.0	28.0	C
+fe_cla041	35.0	33.0	A
+fe_cla041	21.0	196.0	C
+fe_cla041	35.0	201.0	B
+fe_cla041	61.5	112.0	C
+fe_cla041	75.5	117.0	C
+fe_cla042	177.0	238.0	
+fe_cla042	shapes	5	5	4
+fe_cla042	80.0	112.0	C
+fe_cla042	94.0	117.0	A
+fe_cla042	21.0	112.0	C
+fe_cla042	35.0	117.0	B
+fe_cla042	139.5	112.0	C
+fe_cla042	153.5	117.0	C
+fe_cla042	79.5	28.0	C
+fe_cla042	93.5	33.0	D
+fe_cla042	80.0	196.0	C
+fe_cla042	94.0	201.0	E
+fe_cla043	32.0	48.0	
+fe_cla043	shapes	1	0	0
+fe_cla043	9.0	30.0	A
+fe_cla044	178.0	80.0	
+fe_cla044	shapes	2	2	0
+fe_cla044	21.0	33.0	C
+fe_cla044	35.0	38.0	A
+fe_cla044	80.5	33.0	S
+fe_cla044	92.5	30.0	«Singleton»
+fe_cla044	124.8	46.0	B
+fe_cla045	57.0	78.0	
+fe_cla045	shapes	1	1	0
+fe_cla045	21.0	28.0	C
+fe_cla045	35.0	33.0	A
+fe_cla045	12.0	61.0	x
+fe_cla046	116.0	70.0	
+fe_cla046	shapes	1	1	0
+fe_cla046	80.0	28.0	C
+fe_cla046	94.0	33.0	B
+fe_cla047	122.0	303.0	
+fe_cla047	shapes	2	2	1
+fe_cla047	18.0	19.0	p
+fe_cla047	34.0	62.0	q
+fe_cla047	34.0	193.0	n
+fe_cla047	61.5	106.0	C
+fe_cla047	75.5	111.0	A
+fe_cla047	61.5	237.0	C
+fe_cla047	75.5	242.0	B
+fe_cla048	122.0	188.0	
+fe_cla048	shapes	1	1	0
+fe_cla048	18.0	19.0	X
+fe_cla048	34.0	62.0	Y
+fe_cla048	61.5	106.0	C
+fe_cla048	75.5	111.0	Z
+fe_cla050	63.0	189.0	
+fe_cla050	shapes	2	2	1
+fe_cla050	21.0	28.0	C
+fe_cla050	35.0	33.0	A
+fe_cla050	21.0	147.0	C
+fe_cla050	35.0	152.0	B
+fe_cla050	37.5	100.0	hi
+fe_cla052	116.0	70.0	
+fe_cla052	shapes	2	2	0
+fe_cla052	21.0	28.0	C
+fe_cla052	35.0	33.0	A
+fe_cla052	80.0	28.0	C
+fe_cla052	94.0	33.0	B
+fe_cla053	178.0	154.0	
+fe_cla053	shapes	4	4	3
+fe_cla053	81.0	112.0	C
+fe_cla053	95.0	117.0	A
+fe_cla053	21.0	28.0	C
+fe_cla053	35.0	33.0	B
+fe_cla053	80.5	28.0	I
+fe_cla053	94.5	33.0	C
+fe_cla053	140.5	28.0	I
+fe_cla053	154.5	33.0	D
+fe_cla054	117.0	154.0	
+fe_cla054	shapes	3	3	0
+fe_cla054	21.5	28.0	C
+fe_cla054	35.5	33.0	A
+fe_cla054	80.5	28.0	C
+fe_cla054	94.5	33.0	B
+fe_cla054	21.0	112.0	C
+fe_cla054	35.0	117.0	C
+fe_cla055	90.0	70.0	
+fe_cla055	shapes	1	1	1
+fe_cla055	21.0	28.0	C
+fe_cla055	35.0	33.0	A
+fe_cla055	67.0	40.5	self
+fe_cla055	48.1	40.8	n
+fe_cla055	48.1	23.2	1
+fe_cla057	57.0	106.0	
+fe_cla057	shapes	2	1	0
+fe_cla057	21.0	28.0	C
+fe_cla057	35.0	33.0	A
+fe_cla057	23.2	64.5	s
+fe_cla057	24.0	91.0	x
+fe_cla058	134.0	70.0	
+fe_cla058	shapes	2	2	1
+fe_cla058	21.0	28.0	C
+fe_cla058	35.0	33.0	A
+fe_cla058	98.0	28.0	C
+fe_cla058	112.0	33.0	B
+fe_cla059	88.0	80.0	
+fe_cla059	shapes	1	1	0
+fe_cla059	21.0	33.0	C
+fe_cla059	35.0	30.0	This is
+fe_cla059	42.0	46.0	long
+fe_cla060	203.0	154.0	
+fe_cla060	shapes	4	6	0
+fe_cla060	21.0	28.0	I
+fe_cla060	35.0	33.0	I
+fe_cla060	109.5	28.0	C
+fe_cla060	123.5	33.0	A
+fe_cla060	63.1	47.0	I
+fe_cla060	168.5	28.0	C
+fe_cla060	182.5	33.0	J
+fe_cla060	109.5	112.0	C
+fe_cla060	123.5	117.0	K
+fe_cla061	57.0	186.0	
+fe_cla061	shapes	2	2	1
+fe_cla061	21.0	28.0	C
+fe_cla061	35.0	33.0	A
+fe_cla061	12.0	61.0	x
+fe_cla061	21.0	128.0	C
+fe_cla061	35.0	133.0	B
+fe_cla061	12.0	161.0	y
+fe_cla062	57.0	86.0	
+fe_cla062	shapes	1	1	0
+fe_cla062	21.0	28.0	C
+fe_cla062	35.0	33.0	A
+fe_cla062	12.0	61.0	+x
+fe_cla063	101.0	118.0	
+fe_cla063	shapes	9	0	2
+fe_cla063	12.0	25.0	A
+fe_cla063	45.3	25.0	B
+fe_cla063	78.7	25.0	C
+fe_cla063	12.0	102.0	A
+fe_cla063	45.3	102.0	B
+fe_cla063	78.7	102.0	C
+fe_cla064	57.0	102.0	
+fe_cla064	shapes	2	2	0
+fe_cla064	21.0	28.0	C
+fe_cla064	35.0	33.0	A
+fe_cla064	26.0	61.0	x
+fe_cla064	26.0	77.0	y
+fe_cla065	57.0	70.0	
+fe_cla065	shapes	1	1	0
+fe_cla065	21.0	28.0	C
+fe_cla065	35.0	33.0	A
+fe_cla066	118.0	154.0	
+fe_cla066	shapes	3	3	1
+fe_cla066	51.0	28.0	C
+fe_cla066	65.0	33.0	A
+fe_cla066	21.0	112.0	C
+fe_cla066	35.0	117.0	B
+fe_cla066	80.5	112.0	C
+fe_cla066	94.5	117.0	C
+fe_cla067	116.0	70.0	
+fe_cla067	shapes	2	2	0
+fe_cla067	21.0	28.0	C
+fe_cla067	35.0	33.0	A
+fe_cla067	80.0	28.0	C
+fe_cla067	94.0	33.0	B
+fe_cla069	151.0	118.0	
+fe_cla069	shapes	1	2	0
+fe_cla069	64.2	28.0	C
+fe_cla069	84.7	33.0	C
+fe_cla069	12.0	61.0	List<String> l
+fe_cla069	26.0	85.0	void m() throws X
+fe_cla069	26.0	101.0	extra()
+fe_cla070	92.0	170.0	
+fe_cla070	shapes	2	3	1
+fe_cla070	21.0	28.0	C
+fe_cla070	35.0	33.0	Station
+fe_cla070	26.0	61.0	qualifier
+fe_cla070	38.5	128.0	C
+fe_cla070	52.5	133.0	X
+fe_com082	110.0	169.0	
+fe_com082	shapes	8	1	2
+fe_com082	49.0	45.0	C1
+fe_com082	21.0	146.0	C2
+fe_com082	89.1	163.0	I
+fe_com082	81.0	90.0	use
+fe_com083	86.0	84.0	
+fe_com083	shapes	4	0	0
+fe_com083	21.0	45.0	multi
+fe_com083	21.0	61.0	line
+fe_com084	120.0	68.0	
+fe_com084	shapes	4	1	0
+fe_com084	3.3	62.0	D A
+fe_com084	57.5	45.0	First
+fe_com085	294.0	201.0	
+fe_com085	shapes	12	0	0
+fe_com085	18.0	19.0	P
+fe_com085	224.9	82.0	DB
+fe_com085	45.5	138.0	A
+fe_com085	225.5	138.0	T
+fe_com085	127.5	138.0	Z
+fe_com086	202.0	230.0	
+fe_com086	shapes	6	0	2
+fe_com086	93.9	30.0	N
+fe_com086	60.5	89.0	c
+fe_com086	121.0	85.5	a
+fe_com086	44.0	179.0	f
+fe_com086	137.5	175.0	fr
+fe_com087	137.0	187.0	
+fe_com087	shapes	11	0	1
+fe_com087	75.1	79.0	c
+fe_com087	101.2	32.0	p1
+fe_com087	67.2	32.0	p2
+fe_com087	33.2	32.0	p3
+fe_com087	86.0	140.0	d
+fe_com088	84.0	84.0	
+fe_com088	shapes	4	0	0
+fe_com088	22.0	45.0	«st»
+fe_com088	30.2	61.0	C
+fe_com089	46.0	58.0	
+fe_com089	shapes	1	0	0
+fe_com089	16.0	35.0	C
+fe_com090	46.0	58.0	
+fe_com090	shapes	3	0	0
+fe_com090	16.0	35.0	C
+fe_com091	133.0	150.0	
+fe_com091	shapes	8	0	1
+fe_com091	88.0	45.0	B
+fe_com091	87.5	127.0	C
+fe_com092	65.0	68.0	
+fe_com092	shapes	4	0	0
+fe_com092	21.0	45.0	B
+fe_com094	224.0	202.0	
+fe_com094	shapes	6	0	2
+fe_com094	28.5	35.0	a
+fe_com094	75.0	34.0	c
+fe_com094	135.0	35.0	s
+fe_com094	190.5	35.0	q
+fe_com094	27.0	107.0	st
+fe_com094	70.4	107.0	h
+fe_com094	111.0	107.0	l
+fe_com094	162.5	107.0	p
+fe_com094	20.0	179.0	ac
+fe_com094	81.0	177.0	co
+fe_com095	178.0	113.0	
+fe_com095	shapes	2	6	2
+fe_com095	65.1	51.0	a
+fe_com095	11.1	111.0	b
+fe_com095	47.5	111.0	c
+fe_com095	83.1	111.0	d
+fe_com095	119.1	111.0	e
+fe_com095	157.1	111.0	f
+fe_com096	76.0	68.0	
+fe_com096	shapes	0	0	1
+fe_com096	25.0	45.0	n1
+fe_com097	134.0	150.0	
+fe_com097	shapes	12	0	2
+fe_com097	55.0	45.0	A
+fe_com097	21.0	127.0	B
+fe_com097	88.5	127.0	C
+fe_com099	121.0	150.0	
+fe_com099	shapes	8	0	1
+fe_com099	21.0	45.0	long name
+fe_com099	50.0	127.0	z
+fe_js1	52.0	62.0	
+fe_js1	shapes	1	0	0
+fe_js1	20.3	27.0	J
+fe_js1	11.0	47.0	a
+fe_js1	28.8	47.0	1
+fe_js10	39.0	82.0	
+fe_js10	shapes	1	0	0
+fe_js10	13.0	27.0	S
+fe_js10	11.0	47.0	1
+fe_js10	11.0	67.0	2
+fe_js11	52.0	62.0	
+fe_js11	shapes	1	0	0
+fe_js11	19.1	27.0	S
+fe_js11	11.0	47.0	a
+fe_js11	28.8	47.0	1
+fe_js12	52.0	102.0	
+fe_js12	shapes	1	0	0
+fe_js12	19.1	27.0	S
+fe_js12	11.0	47.0	a
+fe_js12	28.8	47.0	1
+fe_js12	11.0	67.0	2
+fe_js12	11.0	87.0	3
+fe_js13	77.0	76.0	
+fe_js13	shapes	1	0	0
+fe_js13	25.0	23.0	«st»
+fe_js13	13.0	41.0	Tên dài
+fe_js13	11.0	61.0	a
+fe_js13	28.8	61.0	1
+fe_js14	52.0	76.0	
+fe_js14	shapes	1	0	0
+fe_js14	12.4	23.0	«st»
+fe_js14	19.9	41.0	L
+fe_js14	11.0	61.0	a
+fe_js14	28.8	61.0	1
+fe_js16	73.0	142.0	
+fe_js16	shapes	1	0	0
+fe_js16	31.2	27.0	J
+fe_js16	11.0	47.0	a
+fe_js16	28.8	47.0	null
+fe_js16	11.0	67.0	b
+fe_js16	28.8	67.0	true
+fe_js16	11.0	87.0	c
+fe_js16	28.8	87.0	false
+fe_js16	11.0	107.0	d
+fe_js16	11.0	127.0	e
+fe_js17	57.0	165.0	
+fe_js17	shapes	2	1	1
+fe_js17	21.0	28.0	C
+fe_js17	35.0	33.0	A
+fe_js17	22.8	130.0	J
+fe_js17	13.5	150.0	a
+fe_js17	31.3	150.0	1
+fe_js17	28.5	92.0	x
+fe_js18	106.0	62.0	
+fe_js18	shapes	2	0	0
+fe_js18	13.0	29.0	A
+fe_js18	68.0	27.0	J
+fe_js18	52.5	47.0	a
+fe_js18	70.3	47.0	b
+fe_js18	82.7	47.0	c
+fe_js19	120.0	68.0	
+fe_js19	shapes	5	0	0
+fe_js19	21.0	45.0	C
+fe_js19	88.3	30.0	J
+fe_js19	79.0	50.0	a
+fe_js19	96.8	50.0	1
+fe_js2	73.0	82.0	
+fe_js2	shapes	1	0	0
+fe_js2	30.8	27.0	J
+fe_js2	11.0	47.0	a
+fe_js2	36.6	47.0	1
+fe_js2	11.0	67.0	bb
+fe_js2	36.6	67.0	xyz
+fe_js20	100.0	62.0	
+fe_js20	shapes	2	0	0
+fe_js20	16.0	37.0	R
+fe_js20	68.3	27.0	J
+fe_js20	59.0	47.0	a
+fe_js20	76.8	47.0	1
+fe_js21	106.0	62.0	
+fe_js21	shapes	2	0	1
+fe_js21	20.3	27.0	J
+fe_js21	11.0	47.0	a
+fe_js21	28.8	47.0	1
+fe_js21	73.1	27.0	K
+fe_js21	65.0	47.0	b
+fe_js21	82.8	47.0	2
+fe_js22	120.0	72.0	
+fe_js22	shapes	2	0	0
+fe_js22	26.3	30.0	A
+fe_js22	88.3	32.0	J
+fe_js22	79.0	52.0	a
+fe_js22	96.8	52.0	1
+fe_js3	52.0	102.0	
+fe_js3	shapes	1	0	0
+fe_js3	20.3	27.0	J
+fe_js3	11.0	47.0	a
+fe_js3	28.8	47.0	1
+fe_js3	28.8	67.0	2
+fe_js3	28.8	87.0	3
+fe_js4	77.0	82.0	
+fe_js4	shapes	1	0	0
+fe_js4	33.1	27.0	J
+fe_js4	11.0	47.0	a
+fe_js4	28.8	47.0	d
+fe_js4	54.4	47.0	x
+fe_js4	28.8	67.0	ee
+fe_js4	54.4	67.0	2
+fe_js5	77.0	82.0	
+fe_js5	shapes	1	0	0
+fe_js5	33.1	27.0	J
+fe_js5	11.0	47.0	a
+fe_js5	28.8	47.0	d
+fe_js5	54.4	47.0	x
+fe_js5	28.8	67.0	ee
+fe_js5	54.4	67.0	2
+fe_js6	69.0	102.0	
+fe_js6	shapes	1	0	0
+fe_js6	28.8	27.0	J
+fe_js6	11.0	47.0	a
+fe_js6	28.8	47.0	d
+fe_js6	46.6	47.0	x
+fe_js6	11.0	67.0	b
+fe_js6	28.8	67.0	1
+fe_js6	28.8	87.0	2
+fe_js7	39.0	62.0	
+fe_js7	shapes	1	0	0
+fe_js7	13.0	27.0	S
+fe_js7	11.0	47.0	1
+fe_js8	50.0	62.0	
+fe_js8	shapes	1	0	0
+fe_js8	18.4	27.0	S
+fe_js8	11.0	47.0	true
+fe_js9	80.0	62.0	
+fe_js9	shapes	1	0	0
+fe_js9	33.6	27.0	S
+fe_js9	11.0	47.0	text here
+fe_lol_a1	92.0	70.0	
+fe_lol_a1	shapes	1	2	0
+fe_lol_a1	55.5	28.0	C
+fe_lol_a1	69.5	33.0	A
+fe_lol_a1	9.1	47.0	I
+fe_lol_a2	57.0	149.0	
+fe_lol_a2	shapes	1	2	0
+fe_lol_a2	21.0	107.0	C
+fe_lol_a2	35.0	112.0	A
+fe_lol_a2	21.6	35.0	I
+fe_lol_a2	28.5	68.0	lab
+fe_lol_a3	92.0	70.0	
+fe_lol_a3	shapes	1	2	0
+fe_lol_a3	21.0	28.0	C
+fe_lol_a3	35.0	33.0	A
+fe_lol_a3	68.6	47.0	I
+fe_lol_a4	80.0	130.0	
+fe_lol_a4	shapes	1	2	0
+fe_lol_a4	37.5	28.0	C
+fe_lol_a4	51.5	33.0	A
+fe_lol_a4	0.0	119.0	"Long name"
+fe_lol_a5	92.0	70.0	
+fe_lol_a5	shapes	1	2	0
+fe_lol_a5	55.5	28.0	C
+fe_lol_a5	69.5	33.0	A
+fe_lol_a5	9.1	47.0	I
+fe_lol_a6	92.0	70.0	
+fe_lol_a6	shapes	1	2	0
+fe_lol_a6	21.0	28.0	C
+fe_lol_a6	35.0	33.0	A
+fe_lol_a6	68.6	47.0	I
+fe_lol_a7	126.0	144.0	
+fe_lol_a7	shapes	1	4	0
+fe_lol_a7	89.5	42.0	C
+fe_lol_a7	103.5	47.0	A
+fe_lol_a7	9.1	61.0	I
+fe_lol_a7	41.5	61.0	J
+fe_lol_a7	87.3	132.9	K
+fe_lol_a8	57.0	130.0	
+fe_lol_a8	shapes	1	2	0
+fe_lol_a8	21.0	88.0	C
+fe_lol_a8	35.0	93.0	A
+fe_lol_a8	21.6	35.0	I
+fe_lol_a9	92.0	154.0	
+fe_lol_a9	shapes	2	3	0
+fe_lol_a9	55.5	28.0	C
+fe_lol_a9	69.5	33.0	A
+fe_lol_a9	55.5	112.0	C
+fe_lol_a9	69.5	117.0	B
+fe_lol_a9	9.1	47.0	I
+fe_lol_a9	54.0	92.0	y
+fe_lol_a9	54.0	73.3	x
+fe_lol_a9	32.3	32.0	2
+fe_lol_a9	23.1	32.0	1
+fe_lol_b1	124.0	129.0	
+fe_lol_b1	shapes	1	2	0
+fe_lol_b1	18.0	19.0	p
+fe_lol_b1	79.5	63.0	C
+fe_lol_b1	93.5	68.0	A
+fe_lol_b1	33.1	82.0	I
+fe_lol_c1	44.0	227.0	
+fe_lol_c1	shapes	3	2	3
+fe_lol_c1	16.0	27.0	a
+fe_lol_c1	19.3	70.0	A
+fe_lol_c1	16.3	121.0	c
+fe_lol_c1	19.3	154.0	B
+fe_lol_c1	16.0	205.0	d
+fe_lol_c2	66.0	150.0	
+fe_lol_c2	shapes	8	0	1
+fe_lol_c2	21.5	45.0	A
+fe_lol_c2	21.0	127.0	C
+fe_lol_c3	67.0	148.0	
+fe_lol_c3	shapes	6	0	6
+fe_lol_c3	37.3	84.0	some time
+fe_lol_c3	12.0	25.0	A
+fe_lol_c3	45.3	25.0	B
+fe_lol_c3	12.0	132.0	A
+fe_lol_c3	45.3	132.0	B
+fe_lol_c3	23.7	60.0	a
+fe_lol_c3	33.7	89.0	b
+fe_lol_c3	37.3	84.0	some time
+fe_lol_c4	122.0	207.0	
+fe_lol_c4	shapes	11	0	7
+fe_lol_c4	19.3	25.0	A
+fe_lol_c4	52.7	25.0	B
+fe_lol_c4	86.0	25.0	C
+fe_lol_c4	19.3	191.0	A
+fe_lol_c4	52.7	191.0	B
+fe_lol_c4	86.0	191.0	C
+fe_lol_c4	31.0	60.0	a
+fe_lol_c4	23.0	90.0	x
+fe_lol_c4	41.0	134.0	b
+fe_ob1	49.0	72.0	
+fe_ob1	shapes	1	0	0
+fe_ob1	11.0	23.0	«st»
+fe_ob1	17.7	41.0	A
+fe_ob2	51.0	80.0	
+fe_ob2	shapes	1	0	0
+fe_ob2	12.1	23.0	«st»
+fe_ob2	18.8	41.0	A
+fe_ob2	12.0	63.0	x=1
+fe_ob3	51.0	76.0	
+fe_ob3	shapes	1	0	0
+fe_ob3	12.1	23.0	«st»
+fe_ob3	18.7	41.0	A
+fe_ob3	11.0	61.0	x
+fe_ob3	28.0	61.0	1
+fe_ob4	39.0	46.0	
+fe_ob4	shapes	1	0	0
+fe_ob4	13.0	27.0	E
+fe_ob5	64.0	80.0	
+fe_ob5	shapes	1	0	0
+fe_ob5	11.0	30.0	«st»
+fe_ob5	25.2	49.0	A
+fe_ob6	140.0	86.0	
+fe_ob6	shapes	2	1	0
+fe_ob6	11.0	30.0	«st»
+fe_ob6	17.7	48.0	A
+fe_ob6	72.5	36.0	C
+fe_ob6	84.5	35.0	«uu»
+fe_ob6	102.1	52.0	B
+fe_obj144	59.0	154.0	
+fe_obj144	shapes	2	0	1
+fe_obj144	22.7	27.0	A
+fe_obj144	12.0	49.0	x = 1
+fe_obj144	12.0	65.0	y = 2
+fe_obj144	23.0	123.0	B
+fe_obj145	102.0	154.0	
+fe_obj145	shapes	2	0	1
+fe_obj145	45.0	123.0	L
+fe_obj145	39.0	27.0	CC
+fe_obj145	11.0	47.0	UK
+fe_obj145	40.5	47.0	London
+fe_obj145	39.4	67.0	US
+fe_obj147	44.0	118.0	
+fe_obj147	shapes	1	0	2
+fe_obj147	18.0	27.0	a
+fe_pk1	121.0	77.0	
+fe_pk1	shapes	0	0	0
+fe_pk1	16.0	28.0	P1
+fe_pk1	16.0	54.0	Package P1
+fe_pk2	75.0	61.0	
+fe_pk2	shapes	0	0	0
+fe_pk2	16.0	28.0	P1
+fe_pk3	98.0	76.0	
+fe_pk3	shapes	0	0	0
+fe_pk3	16.0	53.0	Folder F
+fe_pk4	86.0	76.0	
+fe_pk4	shapes	0	0	0
+fe_pk4	16.0	53.0	F1
+fe_pk5	74.0	93.0	
+fe_pk5	shapes	0	0	0
+fe_pk5	16.0	28.0	P
+fe_pk5	17.0	54.0	«st»
+fe_pk5	21.3	70.0	x y
+fe_pk6	72.0	93.0	
+fe_pk6	shapes	0	0	0
+fe_pk6	16.0	28.0	P
+fe_pk6	16.0	54.0	long
+fe_pk6	17.9	70.0	text
+fe_pk7	72.0	68.0	
+fe_pk7	shapes	1	0	0
+fe_pk7	21.0	45.0	F f
+fe_pk8	52.0	58.0	
+fe_pk8	shapes	0	0	0
+fe_pk8	16.0	35.0	F f
+fe_pk9	121.0	159.0	
+fe_pk9	shapes	4	0	1
+fe_pk9	50.0	45.0	c
+fe_pk9	16.0	110.0	P1
+fe_pk9	16.0	136.0	Package P1
+fe_seq001	77.0	148.0	
+fe_seq001	shapes	7	0	2
+fe_seq001	12.0	25.0	A
+fe_seq001	54.7	25.0	B
+fe_seq001	12.0	132.0	A
+fe_seq001	54.7	132.0	B
+fe_seq001	23.7	60.0	x
+fe_seq001	33.7	89.0	ok
+fe_seq002	69.0	119.0	
+fe_seq002	shapes	7	0	1
+fe_seq002	12.0	25.0	A
+fe_seq002	47.5	25.0	B
+fe_seq002	12.0	103.0	A
+fe_seq002	47.5	103.0	B
+fe_seq002	23.7	60.0	x
+fe_seq003	67.0	119.0	
+fe_seq003	shapes	6	0	1
+fe_seq003	12.0	25.0	A
+fe_seq003	45.3	25.0	B
+fe_seq003	12.0	103.0	A
+fe_seq003	45.3	103.0	B
+fe_seq003	23.7	60.0	x
+fe_seq004	94.0	121.0	
+fe_seq004	shapes	6	0	1
+fe_seq004	72.3	25.0	A
+fe_seq004	12.0	105.0	C
+fe_seq004	72.3	105.0	A
+fe_seq004	12.0	64.0	C
+fe_seq004	46.1	60.0	new
+fe_seq006	98.0	148.0	
+fe_seq006	shapes	6	0	2
+fe_seq006	12.0	25.0	A
+fe_seq006	76.1	25.0	B
+fe_seq006	12.0	132.0	A
+fe_seq006	76.1	132.0	B
+fe_seq006	23.7	60.0	1.1.1
+fe_seq006	56.6	60.0	a
+fe_seq006	23.7	89.0	2.1.1
+fe_seq006	56.6	89.0	b
+fe_seq007	67.0	130.0	
+fe_seq007	shapes	6	0	1
+fe_seq007	12.0	25.0	A
+fe_seq007	45.3	25.0	B
+fe_seq007	12.0	114.0	A
+fe_seq007	45.3	114.0	B
+fe_seq007	23.7	60.0	a
+fe_seq008	80.0	233.0	
+fe_seq008	shapes	8	0	2
+fe_seq008	12.0	25.0	A
+fe_seq008	57.7	25.0	B
+fe_seq008	12.0	217.0	A
+fe_seq008	57.7	217.0	B
+fe_seq008	23.7	60.0	one
+fe_seq008	15.7	97.0	5 minutes
+fe_seq008	33.7	129.0	two
+fe_seq009	87.0	176.0	
+fe_seq009	shapes	3	0	4
+fe_seq009	34.5	25.0	A
+fe_seq009	34.5	160.0	A
+fe_seq009	12.0	60.0	in
+fe_seq009	46.1	89.0	out
+fe_seq010	69.0	148.0	
+fe_seq010	shapes	3	0	2
+fe_seq010	30.8	25.0	A
+fe_seq010	30.8	132.0	A
+fe_seq010	12.0	60.0	s
+fe_seq010	42.5	89.0	t
+fe_seq011	67.0	188.0	
+fe_seq011	shapes	6	2	4
+fe_seq011	12.0	25.0	A
+fe_seq011	45.3	25.0	B
+fe_seq011	12.0	172.0	A
+fe_seq011	45.3	172.0	B
+fe_seq012	67.0	148.0	
+fe_seq012	shapes	6	0	2
+fe_seq012	12.0	25.0	A
+fe_seq012	45.3	25.0	B
+fe_seq012	12.0	132.0	A
+fe_seq012	45.3	132.0	B
+fe_seq012	23.7	60.0	r
+fe_seq012	23.7	89.0	b
+fe_seq013	67.0	148.0	
+fe_seq013	shapes	6	0	6
+fe_seq013	37.3	84.0	some time
+fe_seq013	12.0	25.0	A
+fe_seq013	45.3	25.0	B
+fe_seq013	12.0	132.0	A
+fe_seq013	45.3	132.0	B
+fe_seq013	23.7	60.0	a
+fe_seq013	33.7	89.0	b
+fe_seq013	37.3	84.0	some time
+fe_seq014	121.0	149.0	
+fe_seq014	shapes	10	0	1
+fe_seq014	37.6	18.0	In
+fe_seq014	22.0	45.0	A
+fe_seq014	55.3	45.0	B
+fe_seq014	98.7	45.0	C
+fe_seq014	22.0	123.0	A
+fe_seq014	55.3	123.0	B
+fe_seq014	98.7	123.0	C
+fe_seq014	33.7	80.0	x
+fe_seq015	67.0	88.0	
+fe_seq015	shapes	4	0	1
+fe_seq015	12.0	25.0	A
+fe_seq015	45.3	25.0	B
+fe_seq015	23.7	60.0	x
+fe_seq016	67.0	119.0	
+fe_seq016	shapes	6	0	1
+fe_seq016	12.0	25.0	A
+fe_seq016	45.3	25.0	B
+fe_seq016	12.0	103.0	A
+fe_seq016	45.3	103.0	B
+fe_seq016	23.7	60.0	x
+fe_seq017	67.0	104.0	
+fe_seq017	shapes	6	0	1
+fe_seq017	12.0	25.0	B
+fe_seq017	45.3	25.0	A
+fe_seq017	12.0	88.0	B
+fe_seq017	45.3	88.0	A
+fe_seq018	304.0	194.0	
+fe_seq018	shapes	11	8	3
+fe_seq018	10.8	78.0	A
+fe_seq018	58.8	78.0	B
+fe_seq018	108.9	78.0	C
+fe_seq018	151.3	78.0	E
+fe_seq018	194.9	78.0	D
+fe_seq018	238.0	70.0	F
+fe_seq018	272.6	73.0	Q
+fe_seq018	10.8	126.0	A
+fe_seq018	58.8	126.0	B
+fe_seq018	108.9	126.0	C
+fe_seq018	151.3	126.0	E
+fe_seq018	194.9	126.0	D
+fe_seq018	238.0	137.0	F
+fe_seq018	272.6	131.0	Q
+fe_seq019	89.0	296.0	
+fe_seq019	shapes	7	0	2
+fe_seq019	34.2	25.0	A
+fe_seq019	67.6	25.0	B
+fe_seq019	34.2	280.0	A
+fe_seq019	67.6	280.0	B
+fe_seq019	45.9	60.0	x
+fe_seq019	16.0	66.0	l
+fe_seq019	49.9	101.0	r
+fe_seq019	47.4	136.0	o
+fe_seq019	35.3	170.0	h
+fe_seq019	70.1	203.0	r
+fe_seq019	44.2	237.0	ac
+fe_seq020	597.0	175.0	
+fe_seq020	shapes	7	0	1
+fe_seq020	10.0	13.0	The leading '/' note-merge syntax is deprecated; use '&' to place notes on the same row instead.
+fe_seq020	26.7	46.0	A
+fe_seq020	78.6	46.0	B
+fe_seq020	26.7	159.0	A
+fe_seq020	78.6	159.0	B
+fe_seq020	38.3	81.0	x
+fe_seq020	16.0	116.0	one
+fe_seq020	68.7	116.0	two
+fe_seq021	76.0	178.0	
+fe_seq021	shapes	8	0	0
+fe_seq021	12.0	25.0	A
+fe_seq021	54.3	25.0	B
+fe_seq021	12.0	162.0	A
+fe_seq021	54.3	162.0	B
+fe_seq021	20.0	58.0	ref
+fe_seq021	30.1	76.0	init
+fe_seq021	20.0	102.0	ref
+fe_seq021	25.1	120.0	multi
+fe_seq023	101.0	119.0	
+fe_seq023	shapes	9	0	2
+fe_seq023	12.0	25.0	A
+fe_seq023	45.3	25.0	B
+fe_seq023	78.7	25.0	C
+fe_seq023	12.0	103.0	A
+fe_seq023	45.3	103.0	B
+fe_seq023	78.7	103.0	C
+fe_seq023	23.7	60.0	x
+fe_seq023	57.0	60.0	y
+fe_seq024	72.0	148.0	
+fe_seq024	shapes	6	0	2
+fe_seq024	12.0	25.0	A
+fe_seq024	49.7	25.0	B
+fe_seq024	12.0	132.0	A
+fe_seq024	49.7	132.0	B
+fe_seq024	23.7	60.0	hi
+fe_seq024	33.7	89.0	ok
+fe_seq025	126.0	119.0	
+fe_seq025	shapes	6	0	1
+fe_seq025	12.0	25.0	A
+fe_seq025	103.9	25.0	B
+fe_seq025	12.0	103.0	A
+fe_seq025	103.9	103.0	B
+fe_seq025	28.7	60.0	hi there you
+fe_seq026	93.0	161.0	
+fe_seq026	shapes	7	0	1
+fe_seq026	8.0	24.0	sd X
+fe_seq026	22.0	62.0	A
+fe_seq026	55.3	62.0	B
+fe_seq026	22.0	125.0	A
+fe_seq026	55.3	125.0	B
+fe_seq027	120.0	252.0	
+fe_seq027	shapes	7	0	1
+fe_seq027	111.2	9.0	H
+fe_seq027	51.0	35.0	T1
+fe_seq027	51.0	51.0	T2
+fe_seq027	38.4	90.0	A
+fe_seq027	71.7	90.0	B
+fe_seq027	38.4	153.0	A
+fe_seq027	71.7	153.0	B
+fe_seq027	67.2	199.0	L
+fe_seq027	54.1	234.0	C
+fe_seq027	0.0	249.0	F %page% of %lastpage%
+fe_seq028	102.0	211.0	
+fe_seq028	shapes	3	2	1
+fe_seq028	23.0	23.0	C
+fe_seq028	40.0	25.0	«Test»
+fe_seq028	56.0	41.0	A
+fe_seq028	56.0	57.0	B
+fe_seq028	23.0	161.0	C
+fe_seq028	40.0	163.0	«Test»
+fe_seq028	56.0	179.0	A
+fe_seq028	56.0	195.0	B
+fe_seq028	53.6	92.0	self
+fe_seq028	53.6	107.0	msg
+fe_seq029	103.0	133.0	
+fe_seq029	shapes	11	0	2
+fe_seq029	12.0	25.0	A
+fe_seq029	47.5	25.0	B
+fe_seq029	80.8	25.0	C
+fe_seq029	12.0	117.0	A
+fe_seq029	47.5	117.0	B
+fe_seq029	80.8	117.0	C
+fe_seq029	23.7	60.0	x
+fe_seq031	86.0	175.0	
+fe_seq031	shapes	3	0	1
+fe_seq031	12.0	28.0	Title
+fe_seq031	19.4	54.0	Sub
+fe_seq031	12.0	133.0	Title
+fe_seq031	19.4	159.0	Sub
+fe_seq032	393.0	149.0	
+fe_seq032	shapes	5	0	1
+fe_seq032	10.0	13.0	'skinparam ParticipantPadding' is ignored: use a style instead
+fe_seq032	10.0	24.0	<style>
+fe_seq032	10.0	35.0	participant {
+fe_seq032	10.0	46.0	Padding 20
+fe_seq032	10.0	57.0	}
+fe_seq032	10.0	68.0	</style>
+fe_seq032	12.0	101.0	A
+fe_seq032	45.3	101.0	B
+fe_seq033	76.0	119.0	
+fe_seq033	shapes	6	0	1
+fe_seq033	12.0	25.0	A
+fe_seq033	45.3	25.0	x y
+fe_seq033	12.0	103.0	A
+fe_seq033	45.3	103.0	x y
+fe_seq033	23.7	60.0	t
+fe_seq034	111.0	206.0	
+fe_seq034	shapes	11	0	4
+fe_seq034	12.0	25.0	A
+fe_seq034	48.2	25.0	B
+fe_seq034	88.3	25.0	C
+fe_seq034	12.0	190.0	A
+fe_seq034	48.2	190.0	B
+fe_seq034	88.3	190.0	C
+fe_seq034	23.7	60.0	a
+fe_seq034	64.9	89.0	b
+fe_seq034	74.9	118.0	c
+fe_seq034	33.7	147.0	d
+fe_sta101	151.0	196.0	
+fe_sta101	shapes	2	3	3
+fe_sta101	22.4	91.0	S1
+fe_sta101	11.0	117.0	text
+fe_sta101	107.4	92.0	S2
+fe_sta101	67.0	91.0	ev
+fe_sta102	111.0	334.0	
+fe_sta102	shapes	3	2	2
+fe_sta102	48.8	30.0	S
+fe_sta102	38.3	133.0	A
+fe_sta102	38.3	271.0	B
+fe_sta103	170.0	204.0	
+fe_sta103	shapes	3	2	2
+fe_sta103	78.3	30.0	S
+fe_sta103	38.3	133.0	A
+fe_sta103	105.3	133.0	B
+fe_sta104	134.0	252.0	
+fe_sta104	shapes	4	1	5
+fe_sta104	26.3	150.0	A
+fe_sta104	94.3	150.0	B
+fe_sta105	134.0	238.0	
+fe_sta105	shapes	3	0	4
+fe_sta105	60.3	30.0	A
+fe_sta105	26.3	196.0	B
+fe_sta105	93.9	196.0	C
+fe_sta105	57.0	155.0	[x]
+fe_sta105	84.0	155.0	[y]
+fe_sta106	98.0	283.0	
+fe_sta106	shapes	2	3	3
+fe_sta106	50.3	103.0	S
+fe_sta106	45.2	64.0	e1
+fe_sta106	45.6	250.0	x1
+fe_sta106	50.3	157.0	A
+fe_sta107	235.0	191.0	
+fe_sta107	shapes	6	0	1
+fe_sta107	132.3	71.0	S
+fe_sta107	205.4	32.0	i
+fe_sta107	169.1	32.0	o
+fe_sta107	101.5	32.0	ei
+fe_sta107	33.2	32.0	eo
+fe_sta107	187.3	125.0	A
+fe_sta108	176.0	275.0	
+fe_sta108	shapes	4	2	3
+fe_sta108	96.4	75.0	S2
+fe_sta108	69.4	22.0	S1
+fe_sta108	11.9	134.0	H
+fe_sta108	131.2	134.0	H*
+fe_sta108	80.3	123.0	A
+fe_sta108	80.3	209.0	B
+fe_sta109	140.0	106.0	
+fe_sta109	shapes	2	0	0
+fe_sta109	16.0	30.0	Long
+fe_sta109	16.0	46.0	name
+fe_sta109	11.0	72.0	d1
+fe_sta109	11.0	88.0	d2
+fe_sta109	99.8	47.0	X
+fe_sta110	117.0	106.0	
+fe_sta110	shapes	0	5	1
+fe_sta110	50.9	28.0	H
+fe_sta110	88.2	28.0	H*
+fe_sta111	155.0	189.0	
+fe_sta111	shapes	2	2	1
+fe_sta111	67.5	28.0	C
+fe_sta111	81.5	33.0	S1
+fe_sta111	67.5	147.0	C
+fe_sta111	81.5	152.0	S2
+fe_sta111	12.0	40.5	n
+fe_sta111	125.5	40.5	f
+fe_sta111	88.0	100.0	x
+fe_sta112	66.0	198.0	
+fe_sta112	shapes	2	1	2
+fe_sta112	26.3	97.0	A
+fe_sta112	26.3	173.0	B
+fe_sta113	66.0	132.0	
+fe_sta113	shapes	1	1	1
+fe_sta113	26.3	90.0	A
+fe_sta114	172.0	175.0	
+fe_sta114	shapes	3	1	3
+fe_sta114	132.3	46.6	A
+fe_sta114	64.3	46.6	B
+fe_sta114	131.9	132.6	C
+fe_sta115	77.0	154.0	
+fe_sta115	shapes	2	0	1
+fe_sta115	27.0	45.0	A
+fe_sta115	31.8	112.0	B
+fe_sta116	130.0	248.0	
+fe_sta116	shapes	4	0	1
+fe_sta116	66.3	25.0	A
+fe_sta116	66.3	68.0	B
+fe_sta116	65.9	206.0	D
+fe_sta116	65.9	116.0	C
+fe_sta117	66.0	72.0	
+fe_sta117	shapes	1	0	0
+fe_sta117	26.3	30.0	A
+fe_tim148	255.0	153.0	
+fe_tim148	shapes	0	0	2
+fe_tim148	15.0	23.0	Web
+fe_tim148	15.0	62.0	Idle
+fe_tim148	15.0	42.0	Proc
+fe_tim148	15.0	88.0	User
+fe_tim148	54.3	113.0	Idle
+fe_tim148	101.7	113.0	Wait
+fe_tim148	36.6	147.0	0
+fe_tim148	80.5	147.0	100
+fe_tim148	180.5	147.0	300
+fe_tim149	185.0	110.0	
+fe_tim149	shapes	0	0	0
+fe_tim149	15.0	54.0	en
+fe_tim149	16.9	104.0	0
+fe_tim149	63.9	104.0	50
+fe_tim149	110.8	104.0	100
+fe_tim150	261.0	103.0	
+fe_tim150	shapes	0	0	4
+fe_tim150	27.0	63.0	a
+fe_tim150	92.3	63.0	x
+fe_tim150	167.0	63.0	b
+fe_tim150	207.7	63.0	y
+fe_tim150	42.6	97.0	0
+fe_tim150	92.6	97.0	1
+fe_tim150	142.6	97.0	2
+fe_tim150	192.6	97.0	3
+fe_tim151	137.0	101.0	
+fe_tim151	shapes	1	0	0
+fe_tim151	15.0	66.0	c
+fe_tim151	15.0	46.0	b
+fe_tim151	15.0	26.0	a
+fe_tim151	18.6	95.0	0
+fe_tim151	68.6	95.0	5
+fe_tim151	44.7	23.0	cap
+fe_tim152	530.0	86.0	
+fe_tim152	shapes	0	0	4
+fe_tim152	136.7	46.0	a
+fe_tim152	123.0	12.5	{5 ms}
+fe_tim152	11.9	80.0	0
+fe_tim152	261.9	80.0	5
+fe_tim152	461.9	80.0	9
+fe_tim152	257.5	54.0	m
+fe_tim153	151.0	149.0	
+fe_tim153	shapes	0	0	0
+fe_tim153	15.0	23.0	V
+fe_tim153	25.8	124.0	0
+fe_tim153	18.0	40.0	10
+fe_tim153	32.5	143.0	0
+fe_tim153	82.5	143.0	5
+fe_tim154	130.0	86.0	
+fe_tim154	shapes	0	0	2
+fe_tim154	36.7	46.0	a
+fe_tim154	77.0	46.0	b
+fe_tim154	77.0	27.0	note
+fe_tim155	230.0	72.0	
+fe_tim155	shapes	0	0	2
+fe_tim155	86.7	32.0	a
+fe_tim155	177.0	32.0	b
+fe_tim155	1.2	66.0	01/02
+fe_tim155	151.2	66.0	01/05
+fe_tim156	136.0	79.0	
+fe_tim156	shapes	0	0	0
+fe_tim156	15.0	44.0	x
+fe_tim156	15.0	24.0	y
+fe_tim156	17.9	73.0	0
+fe_tim156	67.9	73.0	1
+fe_use071	95.0	293.0	
+fe_use071	shapes	0	4	3
+fe_use071	15.8	85.0	A
+fe_use071	13.5	274.2	U1
+fe_use071	59.5	54.7	U2
+fe_use071	36.0	198.0	B b
+fe_use071	36.5	233.0	x
+fe_use072	104.0	94.0	
+fe_use072	shapes	0	1	0
+fe_use072	46.2	27.6	a
+fe_use072	46.2	47.6	b
+fe_use072	46.6	71.7	c
+fe_use073	224.0	115.0	
+fe_use073	shapes	1	3	2
+fe_use073	126.4	27.0	R
+fe_use073	14.8	102.0	A
+fe_use073	76.1	71.0	x
+fe_use073	180.1	71.0	y
+fe_use073	104.0	59.0	«include»
+fe_use074	65.0	182.0	
+fe_use074	shapes	1	2	0
+fe_use074	24.8	79.0	A
+fe_use074	24.8	113.0	A
+fe_use075	36.0	126.0	
+fe_use075	shapes	1	2	0
+fe_use075	10.3	51.0	A
+fe_use075	10.3	85.0	A
+fe_use076	56.0	163.0	
+fe_use076	shapes	0	2	1
+fe_use076	21.3	85.0	A
+fe_use076	21.0	141.3	U
+fe_use077	108.0	98.0	
+fe_use077	shapes	0	2	0
+fe_use077	6.0	85.0	Actor
+fe_use077	72.5	52.8	U
+fe_use078	136.0	159.0	
+fe_use078	shapes	0	2	0
+fe_use078	14.8	85.0	A
+fe_use078	57.5	54.5	x
+fe_use078	103.5	141.0	n
+fe_use078	106.7	54.5	U
+fe_use079	90.0	158.0	
+fe_use079	shapes	1	3	0
+fe_use079	16.0	61.6	P
+fe_use079	61.8	85.0	A
+fe_use079	15.7	140.5	U
+fe_use080	119.0	99.0	
+fe_use080	shapes	0	3	2
+fe_use080	15.6	85.5	g
+fe_use080	77.0	30.8	Pay
+fe_use080	77.0	77.8	Buy
+fe_use081	102.0	174.0	
+fe_use081	shapes	2	2	0
+fe_use081	21.0	42.0	C
+fe_use081	35.0	47.0	X
+fe_use081	73.8	85.0	A
+fe_use081	22.8	139.0	J
+fe_use081	13.5	159.0	a
+fe_use081	31.3	159.0	1

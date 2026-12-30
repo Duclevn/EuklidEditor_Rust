@@ -1103,6 +1103,81 @@ fn link_class() -> Cmd {
     ))
 }
 
+/// Euklid Editor: `I ()- A` and `A -() I`, an interface as a ring at a class that is there (`CommandLinkLollipop`).
+fn link_lollipop() -> Cmd {
+    let role = |name: &str| IRegex::optional(IRegex::named(name, "[%g]([^%g]+)[%g]"));
+    Box::new(SingleLineCommand::new(
+        IRegex::concat(vec![
+            IRegex::start(),
+            IRegex::named("ENT1", &format!("({}|[%g][^%g]+[%g])", class_identifier())),
+            IRegex::space_zero_or_more(),
+            role("FIRST_LABEL"),
+            IRegex::space_zero_or_more(),
+            IRegex::or(vec![
+                IRegex::named("LOL_THEN_ENT", r"([()]\))([-=.]+)"),
+                IRegex::named("ENT_THEN_LOL", r"([-=.]+)(\([()])"),
+            ]),
+            IRegex::space_zero_or_more(),
+            role("SECOND_LABEL"),
+            IRegex::space_zero_or_more(),
+            IRegex::named("ENT2", &format!("({}|[%g][^%g]+[%g])", class_identifier())),
+            IRegex::space_zero_or_more(),
+            IRegex::optional(IRegex::group(vec![
+                IRegex::leaf(":"),
+                IRegex::space_zero_or_more(),
+                IRegex::named("LABEL_LINK", "(.+)"),
+            ])),
+            IRegex::end(),
+        ]),
+        |d: &mut ClassDiagram, loc, arg, _| {
+            let first = arg.get("LOL_THEN_ENT", 1);
+            let body = first.or(arg.get("ENT_THEN_LOL", 0)).unwrap_or("-").to_string();
+            let names = (arg.get("ENT1", 0).unwrap_or(""), arg.get("ENT2", 0).unwrap_or(""));
+            let (ring, class) = if first.is_some() { names } else { (names.1, names.0) };
+            let class = d.cuca.clean_id(Some(class)).unwrap_or_default();
+            let class = match d.cuca.quark_in_context(true, &class) {
+                Ok(q) => match q.data() {
+                    Some(e) => e,
+                    None => return CommandExecutionResult::error(format!("No class {}", q.name())),
+                },
+                Err((m, s)) => return CommandExecutionResult::error_with_score(m, s),
+            };
+            let id = d.cuca.unique_sequence("lol");
+            let quark = class.quark().parent().unwrap_or_else(|| class.quark()).child(&id);
+            let ring = d.cuca.really_create_leaf(
+                loc,
+                quark,
+                Display::with_newlines(Some(&unquote(ring))),
+                LeafType::LollipopFull,
+            );
+            // Two rings stand beside the class, the next ones below it.
+            let beside = |l: &&Link| l.length() == 1 && l.contains(&class) && l.contains_type(LeafType::LollipopFull);
+            let mut length = body.chars().count() as i32;
+            if length == 1 && d.cuca.links().iter().filter(beside).count() > 1 {
+                length = 2;
+            }
+            let mut kind = LinkType::new(LinkDecor::None, LinkDecor::None);
+            if body.contains('.') {
+                kind = kind.go_dashed();
+            }
+            let link_arg = LinkArg::build_with(
+                Display::with_newlines(arg.get("LABEL_LINK", 0)),
+                length,
+                d.cuca.base.skin_param.class_attribute_icon_size() > 0,
+            )
+            .with_quantifier(
+                arg.get("FIRST_LABEL", 0).map(str::to_string),
+                arg.get("SECOND_LABEL", 0).map(str::to_string),
+            )
+            .with_distance_angle(Some(d.cuca.label_distance()), Some(d.cuca.label_angle()));
+            let (one, two) = if first.is_some() { (ring, class) } else { (class, ring) };
+            let uid = d.cuca.unique_sequence("lnk");
+            d.cuca.add_link(Link::new(loc, uid, one, two, kind, link_arg));
+            CommandExecutionResult::ok()
+        },
+    ))
+}
+
 fn get_or_create_class(
     d: &mut ClassDiagram,
     loc: Option<LineLocation>,
@@ -1506,6 +1581,7 @@ pub fn commands() -> Vec<Cmd> {
     cmds.extend(super::commands_misc::commands());
     cmds.extend(super::commands_group::commands());
     cmds.push(create_map());
+    cmds.extend(crate::cucadiagram::json::commands());
     cmds.push(create_class_multi());
     cmds.push(create_class_single());
     // elements of other diagram types, after the class keywords that share their names (`interface`, `entity`...)
@@ -1516,6 +1592,7 @@ pub fn commands() -> Vec<Cmd> {
     cmds.extend(super::commands_note::floating_commands());
     cmds.push(end_package());
     cmds.push(link_class());
+    cmds.push(link_lollipop());
     cmds.extend(super::commands_note::on_entity_single_commands());
     cmds.extend(super::commands_note::multi_commands());
     cmds.push(crate::descdiagram::commands::create_element_multilines(0));

@@ -1433,6 +1433,24 @@ pub fn commands() -> Vec<Cmd> {
         arrow_regex(),
         |d, loc, arg, _: ParserPass| execute_arrow(d, loc, arg),
     )));
+    // Euklid Editor: the time between two messages with names (`CommandLinkAnchor`).
+    cmds.push(Box::new(SingleLineCommand::new(
+        IRegex::concat(vec![
+            IRegex::start(),
+            IRegex::named("ANCHOR1", r"\{([%pLN_]+)\}"),
+            IRegex::space_zero_or_more(),
+            IRegex::leaf(r"\<-\>"),
+            IRegex::space_zero_or_more(),
+            IRegex::named("ANCHOR2", r"\{([%pLN_]+)\}"),
+            IRegex::space_zero_or_more(),
+            IRegex::named("MESSAGE", "(?::[%s]*(.*))?"),
+            IRegex::end(),
+        ]),
+        |d: &mut SequenceDiagram, _, arg, _: ParserPass| {
+            let get = |k: &str| arg.get(k, 0).unwrap_or("").to_string();
+            d.link_anchor(&get("ANCHOR1"), &get("ANCHOR2"), &get("MESSAGE"))
+        },
+    )));
     cmds.push(Box::new(SingleLineCommand::new(
         exo_regex(true),
         |d, loc, arg, _: ParserPass| execute_exo(d, loc, arg, true),

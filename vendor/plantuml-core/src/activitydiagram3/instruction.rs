@@ -358,6 +358,8 @@ pub enum NodeKind {
     Start,
     Stop,
     End,
+    /// Euklid Editor: a letter in a circle, `(A)` (`InstructionSpot`).
+    Spot(char),
 }
 
 /// `start`, `stop` and `end` (`InstructionStart`, `InstructionStop`, `InstructionEnd`).
@@ -401,6 +403,7 @@ impl Instruction for InstructionNode {
             NodeKind::Start => factory.start(self.swimlane.clone(), &self.colors),
             NodeKind::Stop => factory.stop(self.swimlane.clone(), &self.colors),
             NodeKind::End => factory.end(self.swimlane.clone(), &self.colors),
+            NodeKind::Spot(c) => factory.spot(self.swimlane.clone(), &self.colors, c),
         };
         noted(
             tile,

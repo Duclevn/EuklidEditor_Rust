@@ -14,6 +14,7 @@ use crate::stereo::{Guillemet, Stereotype};
 use crate::text::LineLocation;
 use std::rc::Rc;
 
+pub(crate) mod json;
 mod magma;
 
 /// A diagram that owns a [`CucaDiagram`], so commands can be shared between diagram types.

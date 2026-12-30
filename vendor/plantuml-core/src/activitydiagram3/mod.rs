@@ -152,11 +152,12 @@ impl ActivityDiagram3 {
             self.next_link_renderer(),
         );
         let ins: InsRef = Rc::new(RefCell::new(ins));
-        if kind != NodeKind::Start && self.special_after_end_while(&ins) {
+        let goes_on = matches!(kind, NodeKind::Start | NodeKind::Spot(_));
+        if !goes_on && self.special_after_end_while(&ins) {
             return;
         }
         self.current().borrow_mut().add(ins);
-        if kind == NodeKind::Start {
+        if goes_on {
             self.reset_next_link();
         }
     }
@@ -277,6 +278,11 @@ impl ActivityDiagram3 {
 
     pub fn end(&mut self, colors: crate::klimt::color::colors::Colors) {
         self.add_node(NodeKind::End, colors);
+    }
+
+    /// Euklid Editor: `(A)` (`addSpot`).
+    pub fn spot(&mut self, letter: char, colors: crate::klimt::color::colors::Colors) {
+        self.add_node(NodeKind::Spot(letter), colors);
     }
 
     /// Color of the next arrow (`setColorNextArrow`).
