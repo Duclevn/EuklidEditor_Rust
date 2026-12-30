@@ -51,10 +51,7 @@ pub fn char_cells(c: char) -> usize {
     if (c as u32) < 0x7f && c as u32 >= 0x20 {
         return 1;
     }
-    match UnicodeWidthChar::width(c) {
-        Some(w) => w,
-        None => 1, // shown as its control picture
-    }
+    UnicodeWidthChar::width(c).unwrap_or(1)
 }
 
 /// The visible stand-in of a control character.

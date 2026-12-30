@@ -177,7 +177,12 @@ pub struct App {
     pub search: crate::searching::Search,
     /// The last run's tabs are back, so this run's may be kept.
     pub restored: bool,
+    /// The files of the open folder as Go to File found them last, and whether it looks for them now.
+    pub listed: Option<(PathBuf, Vec<PathBuf>)>,
+    pub listing: bool,
     pub keep_later: Timer,
+    /// Counts the sessions that were written.
+    pub kept: u64,
     pub found: Vec<std::ops::Range<usize>>,
     /// Find in Selection.
     pub find_range: Option<std::ops::Range<usize>>,
@@ -257,7 +262,10 @@ impl App {
             panes,
             search: Default::default(),
             restored: false,
+            listed: None,
+            listing: false,
             keep_later: Timer::default(),
+            kept: 0,
             found: vec![],
             find_range: None,
         };

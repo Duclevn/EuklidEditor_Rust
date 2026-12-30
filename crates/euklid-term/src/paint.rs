@@ -411,11 +411,11 @@ fn drawing(c: &mut Canvas, ch: char, r: Rect, color: Color, scale: f32) -> bool 
             p.move_to(a, r.y);
             p.line_to(b, r.y + r.h / 2.0);
             p.line_to(a, r.bottom());
-            if n % 2 == 0 {
+            if n.is_multiple_of(2) {
                 p.close();
             }
             if let Some(p) = p.finish() {
-                if n % 2 == 0 { c.fill_path(&p, color) } else { c.stroke_path(&p, color, &Stroke { width: thin, ..Default::default() }) }
+                if n.is_multiple_of(2) { c.fill_path(&p, color) } else { c.stroke_path(&p, color, &Stroke { width: thin, ..Default::default() }) }
             }
         }
         _ => return false,

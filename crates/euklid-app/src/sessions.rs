@@ -11,7 +11,20 @@ use slint::TimerMode;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Mutex;
 use std::time::Duration;
+
+/// The number of the session that was written last. Held while one is written, so that an older one never lands later.
+static WRITTEN: Mutex<u64> = Mutex::new(0);
+
+fn write(store: &Store, turn: u64, mut s: Session) -> Result<(), String> {
+    let mut last = WRITTEN.lock().unwrap_or_else(|e| e.into_inner());
+    if *last > turn {
+        return Ok(());
+    }
+    *last = turn;
+    store.write(&mut s)
+}
 
 impl App {
     fn session_store(&self) -> Store {
@@ -23,15 +36,27 @@ impl App {
         if self.remembers() && self.restored && !self.keep_later.running() {
             self.keep_later.start(TimerMode::SingleShot, Duration::from_secs(2), || {
                 with(|a| {
-                    if let Err(e) = a.keep_session() {
-                        a.say(format!("Unsaved work could not be kept: {e}"));
-                    }
+                    let (store, turn, session) = (a.session_store(), a.next_turn(), a.session());
+                    // Large texts take a moment to write; the window does not wait for them.
+                    std::thread::spawn(move || {
+                        if let Err(e) = write(&store, turn, session) {
+                            let _ = slint::invoke_from_event_loop(move || with(move |a| a.say(format!("Unsaved work could not be kept: {e}"))));
+                        }
+                    });
                 })
             });
         }
     }
 
     pub fn keep_session(&mut self) -> Result<(), String> {
+        let turn = self.next_turn();
+        write(&self.session_store(), turn, self.session())
+    }
+    fn next_turn(&mut self) -> u64 {
+        self.kept += 1;
+        self.kept
+    }
+    fn session(&self) -> Session {
         let mut tabs = vec![];
         for (g, group) in self.groups.iter().enumerate() {
             for (i, t) in group.tabs.iter().enumerate() {
@@ -39,9 +64,6 @@ impl App {
                 let d = f.doc.borrow();
                 // Another view of a file: its text is kept once, with the first.
                 let modified = d.is_modified();
-                if modified && d.buffer().len() > MAX_BACKUP {
-                    return Err(format!("{} is too large. Save it to keep the changes.", f.name()));
-                }
                 if f.path.is_none() && !modified {
                     continue;
                 }
@@ -55,14 +77,17 @@ impl App {
                     group: g,
                     current: i == group.current,
                     live_preview: t.live,
-                    text: modified.then(|| d.text()),
+                    too_large: modified && d.buffer().len() > MAX_BACKUP,
+                    text: (modified && d.buffer().len() <= MAX_BACKUP).then(|| d.text()),
                     ..Default::default()
                 });
             }
         }
-        self.session_store().write(&mut Session { tabs, active_group: self.active })
+        Session { tabs, active_group: self.active }
     }
     pub fn forget_session(&mut self) {
+        let mut last = WRITTEN.lock().unwrap_or_else(|e| e.into_inner());
+        *last = self.next_turn();
         self.session_store().clear();
     }
 

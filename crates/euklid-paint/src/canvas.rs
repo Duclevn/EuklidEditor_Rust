@@ -73,7 +73,7 @@ impl<'a> Canvas<'a> {
     /// Replaces every pixel, ignoring the clip.
     pub fn clear(&mut self, c: Color) {
         let p = c.premul();
-        for px in self.data.chunks_exact_mut(4) {
+        for px in self.data.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&p);
         }
     }
@@ -96,11 +96,11 @@ impl<'a> Canvas<'a> {
             let b = a + (x1 - x0) as usize * 4;
             let row = &mut self.data[a..b];
             if c.a == 255 {
-                for px in row.chunks_exact_mut(4) {
+                for px in row.as_chunks_mut::<4>().0 {
                     px.copy_from_slice(&p);
                 }
             } else {
-                for px in row.chunks_exact_mut(4) {
+                for px in row.as_chunks_mut::<4>().0 {
                     over(px, p);
                 }
             }
@@ -195,7 +195,7 @@ impl<'a> Canvas<'a> {
             let s = ((py - y) as usize * w as usize + (x0 - x) as usize) * 4;
             let d = (py as usize * self.width as usize + x0 as usize) * 4;
             let n = (x1 - x0) as usize * 4;
-            for (dst, src) in self.data[d..d + n].chunks_exact_mut(4).zip(img[s..s + n].chunks_exact(4)) {
+            for (dst, src) in self.data[d..d + n].as_chunks_mut::<4>().0.iter_mut().zip(img[s..s + n].chunks_exact(4)) {
                 match src[3] {
                     0 => {}
                     255 => dst.copy_from_slice(src),
@@ -232,7 +232,7 @@ impl<'a> Canvas<'a> {
             let s = (py - y) as usize * w as usize + (x0 - x) as usize;
             let d = (py as usize * self.width as usize + x0 as usize) * 4;
             let n = (x1 - x0) as usize;
-            for (dst, &m) in self.data[d..d + n * 4].chunks_exact_mut(4).zip(&mask[s..s + n]) {
+            for (dst, &m) in self.data[d..d + n * 4].as_chunks_mut::<4>().0.iter_mut().zip(&mask[s..s + n]) {
                 if m == 0 {
                     continue;
                 }

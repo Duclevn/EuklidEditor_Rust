@@ -85,7 +85,7 @@ impl Server {
     }
     pub fn set_folders(&mut self, folders: Vec<PathBuf>, name: &str) {
         if folders != self.folders {
-            if let Ok(l) = Lock::write(&self.lock.folder().to_owned(), self.port, name, &folders, &self.token) {
+            if let Ok(l) = Lock::write(self.lock.folder(), self.port, name, &folders, &self.token) {
                 // The new file stands under the same name, so the old one must not take it away.
                 std::mem::replace(&mut self.lock, l).forget();
             }

@@ -1,5 +1,5 @@
 //! The box at the top that finds things by a few letters: commands, files, lines, languages and the like.
-use crate::app::{App, Place};
+use crate::app::{with, App, Place};
 use crate::commands::COMMANDS;
 use crate::PaletteRow;
 use euklid_core::encoding::{Format, Kind as Enc, CODE_PAGES};
@@ -44,6 +44,8 @@ struct Entry {
     what: What,
     text: String,
     detail: String,
+    /// Folder and name with `/`, for files.
+    path: String,
     keys: String,
     icon: Option<slint::Image>,
     checked: bool,
@@ -53,6 +55,8 @@ pub struct Palette {
     kind: Kind,
     all: Vec<Entry>,
     shown: Vec<usize>,
+    /// The last query and everything it found: a longer one finds nothing else.
+    found: (String, Vec<usize>),
     current: usize,
     /// The theme or scheme before the list was opened; a line only looked at is not kept.
     before: String,
@@ -64,7 +68,7 @@ const MOST_FILES: usize = 50_000;
 const SKIPPED: &[&str] = &[".git", "node_modules", ".svn", ".hg", "target", "__pycache__", ".venv"];
 
 /// The files under a folder, by their paths from it.
-pub fn folder_files(root: &Path) -> Vec<PathBuf> {
+fn folder_files(root: &Path) -> Vec<PathBuf> {
     let mut out = vec![];
     let mut waiting = std::collections::VecDeque::from([root.to_owned()]);
     while let Some(d) = waiting.pop_front() {
@@ -89,7 +93,7 @@ pub fn folder_files(root: &Path) -> Vec<PathBuf> {
 }
 
 fn entry(what: What, text: impl Into<String>) -> Entry {
-    Entry { what, text: text.into(), detail: String::new(), keys: String::new(), icon: None, checked: false }
+    Entry { what, text: text.into(), detail: String::new(), path: String::new(), keys: String::new(), icon: None, checked: false }
 }
 
 impl App {
@@ -117,7 +121,10 @@ impl App {
                 let recent: Vec<PathBuf> = self.settings.recent_files.iter().map(PathBuf::from).filter(|p| p.is_file()).collect();
                 let mut files = recent.clone();
                 if let Some(r) = &root {
-                    files.extend(folder_files(r).into_iter().filter(|p| !recent.contains(p)));
+                    // The list of before stands until the folder was read again.
+                    if let Some((_, l)) = self.listed.as_ref().filter(|l| l.0 == *r) {
+                        files.extend(l.iter().filter(|p| !recent.contains(p)).cloned());
+                    }
                 }
                 for p in files {
                     let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -125,6 +132,7 @@ impl App {
                     let shown = root.as_ref().and_then(|r| folder.strip_prefix(r).ok()).unwrap_or(folder);
                     let mut e = entry(What::File(p.clone()), name);
                     e.detail = shown.to_string_lossy().into_owned();
+                    e.path = if e.detail.is_empty() { e.text.clone() } else { format!("{}/{}", e.detail.replace('\\', "/"), e.text) };
                     v.push(e);
                 }
             }
@@ -260,6 +268,9 @@ impl App {
     }
 
     pub fn open_palette(&mut self, kind: Kind) {
+        if kind == Kind::Files {
+            self.list_files();
+        }
         let all = self.entries(&kind);
         let hint = match &kind {
             Kind::Commands => "Type the name of a command",
@@ -284,7 +295,7 @@ impl App {
         let back = self.palette.take().map_or(self.place, |p| p.back);
         let back = if matches!(back, Place::Field(_)) { Place::Editor(self.active) } else { back };
         let current = all.iter().position(|e| e.checked && !matches!(kind, Kind::Commands | Kind::Editors)).unwrap_or(0);
-        self.palette = Some(Palette { kind, all, shown: vec![], current, before, back });
+        self.palette = Some(Palette { kind, all, shown: vec![], found: Default::default(), current, before, back });
         let m = self.model();
         m.set_palette_hint(hint.into());
         m.set_palette_text("".into());
@@ -293,6 +304,54 @@ impl App {
         let m = self.model();
         m.set_palette_serial(m.get_palette_serial() + 1);
         self.filter_palette("", true);
+    }
+
+    /// Reads the folder for Go to File in a thread; an open list takes what it finds.
+    fn list_files(&mut self) {
+        let Some(root) = self.explorer.root().map(Path::to_owned) else { return };
+        if self.listing {
+            return;
+        }
+        self.listing = true;
+        std::thread::spawn(move || {
+            let files = folder_files(&root);
+            let _ = slint::invoke_from_event_loop(move || {
+                with(move |a| {
+                    a.listing = false;
+                    if a.explorer.root() != Some(&root) {
+                        // Another folder was opened meanwhile.
+                        if a.palette.as_ref().is_some_and(|p| p.kind == Kind::Files) {
+                            a.list_files();
+                        }
+                        return;
+                    }
+                    let same = a.listed.as_ref().is_some_and(|l| l.0 == root && l.1 == files);
+                    a.listed = Some((root, files));
+                    if a.palette.as_ref().is_some_and(|p| p.kind == Kind::Files) {
+                        if !same {
+                            let all = a.entries(&Kind::Files);
+                            let p = a.palette.as_mut().unwrap();
+                            let on = p.shown.get(p.current).filter(|_| p.current > 0).map(|&i| p.all[i].what.clone());
+                            p.all = all;
+                            p.found = Default::default();
+                            let text = a.model().get_palette_text().to_string();
+                            a.filter_palette(&text, false);
+                            a.palette_back_to(on);
+                        } else {
+                            let text = a.model().get_palette_text().to_string();
+                            a.filter_palette(&text, true);
+                        }
+                    }
+                })
+            });
+        });
+    }
+    /// The line that was chosen before the list changed is chosen again, unless it was the first.
+    fn palette_back_to(&mut self, what: Option<What>) {
+        let Some(p) = &mut self.palette else { return };
+        let at = what.and_then(|w| p.shown.iter().position(|&i| p.all[i].what == w)).unwrap_or(0);
+        p.current = at;
+        self.model().set_palette_current(at as i32);
     }
 
     pub fn palette_edited(&mut self, text: &str) {
@@ -331,21 +390,29 @@ impl App {
             // `name:12` is a file and a line of it.
             let text = if p.kind == Kind::Files { outline::line_suffix(text).map_or(text, |s| s.0) } else { text };
             let query = text.replace('\\', "/");
-            let mut hits: Vec<(i32, usize)> = p
-                .all
-                .iter()
-                .enumerate()
-                .filter_map(|(i, e)| {
+            let pool = if !p.found.0.is_empty() && query.starts_with(&p.found.0) { std::mem::take(&mut p.found.1) } else { (0..p.all.len()).collect() };
+            let mut hits: Vec<(i32, usize)> = pool
+                .into_iter()
+                .filter_map(|i| {
+                    let e = &p.all[i];
                     let by_name = fuzzy::find(&query, &e.text).map(|m| m.score + 20);
-                    let by_path = (!e.detail.is_empty()).then(|| fuzzy::find(&query, &format!("{}/{}", e.detail.replace('\\', "/"), e.text)).map(|m| m.score)).flatten();
-                    by_name.max(by_path).map(|s| (s, i))
+                    let by_path = match (e.path.is_empty(), e.detail.is_empty()) {
+                        (false, _) => fuzzy::find(&query, &e.path),
+                        (true, false) => fuzzy::find(&query, &format!("{}/{}", e.detail.replace('\\', "/"), e.text)),
+                        _ => None,
+                    };
+                    by_name.max(by_path.map(|m| m.score)).map(|s| (s, i))
                 })
                 .collect();
+            p.found = (query, hits.iter().map(|h| h.1).collect());
             hits.sort_by_key(|&(s, i)| (-s, i));
             p.shown = hits.into_iter().take(200).map(|h| h.1).collect();
             if p.shown.is_empty() {
                 footer = if p.kind == Kind::Symbols && p.all.is_empty() { "This file has no symbols." } else { "Nothing matches." }.into();
             }
+        }
+        if p.kind == Kind::Files && self.listing && self.listed.as_ref().map(|l| l.0.as_path()) != self.explorer.root() {
+            footer = "Looking for files…".into();
         }
         if !keep {
             p.current = 0;

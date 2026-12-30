@@ -227,7 +227,7 @@ fn named<'a>(node: &Dict<'a>, name: &[u8], depth: usize) -> Option<Object<'a>> {
     }
     if let Some(a) = node.get::<Array>("Names") {
         let v: Vec<Object> = a.iter().collect();
-        for p in v.chunks_exact(2) {
+        for p in v.as_chunks::<2>().0 {
             if matches!(&p[0], Object::String(s) if s.as_bytes() == name) {
                 return Some(p[1].clone());
             }

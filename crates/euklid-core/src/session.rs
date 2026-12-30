@@ -25,6 +25,9 @@ pub struct SavedTab {
     pub live_preview: bool,
     #[serde(skip)]
     pub text: Option<String>,
+    /// There is an unsaved text, but too large to keep.
+    #[serde(skip)]
+    pub too_large: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -56,6 +59,7 @@ impl Store {
         self.0.join(format!("{id}.txt"))
     }
 
+    /// A text that is too large is left out and said at the end; the others are kept.
     /// Texts first, then the list that names them, then what it no longer names goes.
     pub fn write(&self, s: &mut Session) -> Result<(), String> {
         let e = |e: std::io::Error| e.to_string();
@@ -66,12 +70,15 @@ impl Store {
             let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o700));
         }
         s.tabs.truncate(MAX_TABS);
+        let mut problem = Ok(());
         for t in &mut s.tabs {
             t.backup_id.clear();
-            let Some(text) = &t.text else { continue };
-            if text.len() > MAX_BACKUP {
-                return Err("A file with unsaved changes is too large to keep.".into());
+            if t.too_large {
+                let name = Path::new(&t.file_path).file_name().map_or_else(|| t.untitled_name.clone(), |n| n.to_string_lossy().into_owned());
+                problem = Err(format!("{name} is too large. Save it to keep the changes."));
+                continue;
             }
+            let Some(text) = &t.text else { continue };
             let id = id_of(text);
             if !self.backup(&id).is_file() {
                 files::write_atomically(&self.backup(&id), text.as_bytes()).map_err(e)?;
@@ -81,7 +88,7 @@ impl Store {
         let json = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
         files::write_atomically(&self.manifest(), json.as_bytes()).map_err(e)?;
         self.sweep(&s.tabs.iter().map(|t| t.backup_id.clone()).collect());
-        Ok(())
+        problem
     }
 
     fn sweep(&self, keep: &HashSet<String>) {
@@ -134,6 +141,12 @@ mod tests {
         s.tabs[0].text = Some("khác".into());
         store.write(&mut s).unwrap();
         assert!(!store.backup(&old).exists() && store.read().tabs[0].text.as_deref() == Some("khác"));
+        // One that is too large does not take the others with it.
+        let large = SavedTab { untitled_name: "Untitled-2".into(), too_large: true, ..Default::default() };
+        let mut with = Session { tabs: vec![large, s.tabs[0].clone()], active_group: 0 };
+        assert!(store.write(&mut with).unwrap_err().starts_with("Untitled-2"));
+        assert_eq!(store.read().tabs.iter().map(|t| t.text.as_deref()).collect::<Vec<_>>(), [Some("khác")]);
+        store.write(&mut s).unwrap();
         // A damaged text is not taken for the real one.
         std::fs::write(store.backup(&s.tabs[0].backup_id), "???").unwrap();
         assert_eq!(store.read().tabs.len(), 1);

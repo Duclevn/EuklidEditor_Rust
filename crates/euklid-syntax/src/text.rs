@@ -219,11 +219,10 @@ pub(crate) fn yaml(lx: &Lexer, st: State, s: &mut Scan) -> State {
             s.rest(Class::String);
             return st;
         }
-    } else if st.mode == 2 {
-        if !quoted(s, st.flag) {
+    } else if st.mode == 2
+        && !quoted(s, st.flag) {
             return st;
         }
-    }
     if st.mode != 2 {
         if s.at("---") || s.at("...") {
             s.i = 3;

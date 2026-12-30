@@ -429,7 +429,7 @@ impl Pen<'_, '_> {
 
     fn picture(&mut self, p: &Picture, r: Rect) {
         let mut data = p.data.as_ref().clone();
-        for q in data.chunks_exact_mut(4).filter(|q| q[3] != 0 && q[3] != 255) {
+        for q in data.as_chunks_mut::<4>().0.iter_mut().filter(|q| q[3] != 0 && q[3] != 255) {
             let a = q[3] as u32;
             q[..3].iter_mut().for_each(|c| *c = ((*c as u32 * 255 + a / 2) / a).min(255) as u8);
         }
