@@ -21,7 +21,7 @@ impl Seen {
     /// The box around everything of a colour.
     fn place(&self, c: [u8; 3]) -> Option<(usize, usize, usize, usize)> {
         let mut b: Option<(usize, usize, usize, usize)> = None;
-        for (i, p) in self.pixels.chunks_exact(4).enumerate().filter(|(_, p)| p[..3].iter().zip(c).all(|(a, b)| a.abs_diff(b) < 3)) {
+        for (i, p) in self.pixels.as_chunks::<4>().0.iter().enumerate().filter(|(_, p)| p[..3].iter().zip(c).all(|(a, b)| a.abs_diff(b) < 3)) {
             let (x, y, _) = (i % self.wide, i / self.wide, p);
             b = Some(b.map_or((x, y, x, y), |b| (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y))));
         }

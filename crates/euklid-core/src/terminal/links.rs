@@ -216,9 +216,14 @@ pub fn clean(p: &Path) -> PathBuf {
     out
 }
 
-/// Whether an entry is a symbolic link, or on Windows a junction or a mount point.
+/// Whether an entry is a symbolic link, or on Windows a junction or a mount point. One that is there and cannot be looked
+/// at counts as one; one that is missing does not.
 pub fn is_link(p: &Path) -> bool {
-    let Ok(m) = std::fs::symlink_metadata(p) else { return false };
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    let m = match std::fs::symlink_metadata(p) {
+        Ok(m) => m,
+        Err(e) => return !matches!(e.kind(), NotFound | NotADirectory),
+    };
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

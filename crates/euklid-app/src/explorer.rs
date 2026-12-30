@@ -6,6 +6,7 @@ use crate::TreeRow;
 use euklid_core::files::rename_new;
 use euklid_core::settings;
 use euklid_core::terminal::links::is_link;
+use euklid_core::workspace;
 use slint::private_unstable_api::re_exports::KeyboardModifiers;
 use slint::{Model as _, ModelRc, VecModel};
 use std::cmp::Ordering;
@@ -77,6 +78,9 @@ pub fn natural(a: &str, b: &str) -> Ordering {
     }
 }
 
+/// Said when something is no longer where it was, as behind a link that came in between.
+const OUTSIDE: &str = "The Explorer changes only what lies in the open folder.";
+
 fn list(folder: &Path, depth: usize) -> Vec<Node> {
     let Ok(d) = std::fs::read_dir(folder) else { return vec![] };
     let mut v: Vec<Node> = d
@@ -141,6 +145,10 @@ fn move_across(from: &Path, to: &Path) -> std::io::Result<()> {
 impl Explorer {
     pub fn root(&self) -> Option<&Path> {
         self.root.as_deref()
+    }
+    /// Whether an entry still lies in the open folder.
+    fn has(&self, entry: &Path) -> bool {
+        self.root().is_some_and(|r| workspace::has(r, entry))
     }
     pub fn folder_name(&self) -> String {
         self.root.as_ref().map_or(String::new(), |r| r.file_name().map_or_else(|| r.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned()))
@@ -413,6 +421,9 @@ impl App {
         if cut && to == from {
             return;
         }
+        if !workspace::holds(&self.explorer.root.clone().unwrap_or_default(), folder) || (cut && !self.explorer.has(from)) {
+            return self.tell(&format!("{name} stays where it is"), OUTSIDE);
+        }
         if to.exists() {
             if cut {
                 return self.tell(&format!("{name} was not moved"), "The folder already has something of this name.");
@@ -489,8 +500,11 @@ impl App {
         let text = text.trim();
         let mut result: Result<Option<PathBuf>, String> = Ok(None);
         if accept && !text.is_empty() && text != node.name {
+            let root = self.explorer.root.clone().unwrap_or_default();
+            let inside = if what == Editing::Rename { workspace::has(&root, &node.path) } else { workspace::holds(&root, &node.path) };
             result = match euklid_core::files::name_problem(text) {
                 Some(p) => Err(p),
+                None if !inside => Err(OUTSIDE.into()),
                 None => match what {
                     Editing::New { folder } => {
                         let p = node.path.join(text);
@@ -547,6 +561,9 @@ impl App {
         let Some(n) = self.explorer.current.and_then(|i| self.explorer.nodes.get(i)).cloned() else { return };
         self.confirm("Delete", &format!("Move “{}” to the {TRASH}?", n.name), &["Yes", "Cancel"], move |a, i| {
             if i == Some(0) {
+                if n.path.symlink_metadata().is_ok() && !a.explorer.has(&n.path) {
+                    return a.tell(&format!("“{}” was not deleted", n.name), OUTSIDE);
+                }
                 match trash::delete(&n.path) {
                     Ok(()) => a.tree_deleted(),
                     // A network drive or a stick has none, and some things are too large for it.
@@ -568,13 +585,7 @@ impl App {
         let (path, name) = (n.path.clone(), n.name.clone());
         self.confirm_first("Delete Permanently", &format!("“{name}” cannot be moved to the {TRASH} ({why}). Delete it permanently? This cannot be undone."), &["Yes", "Cancel"], move |a, i| {
             if i == Some(0) {
-                // A link goes itself, never what it stands for.
-                let link = is_link(&path);
-                let done = if path.is_dir() && !link {
-                    std::fs::remove_dir_all(&path)
-                } else {
-                    std::fs::remove_file(&path).or_else(|e| if link { std::fs::remove_dir(&path) } else { Err(e) })
-                };
+                let done = workspace::remove(&a.explorer.root.clone().unwrap_or_default(), &path);
                 if let Err(e) = done {
                     a.tell(&format!("{name} was not deleted whole"), &e.to_string());
                 }
