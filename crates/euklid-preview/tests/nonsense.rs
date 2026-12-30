@@ -3,6 +3,7 @@
 use euklid_paint::{Canvas, Color};
 use euklid_preview::draw::{self, DiagramColors, Drawing};
 use euklid_preview::flow::Block;
+use euklid_preview::structured::Written;
 use euklid_preview::viewer::Viewer;
 use euklid_preview::{grid::Grid, html, image, markdown, openapi, pdf, tree::Tree, Action, Page, Theme};
 use std::path::Path;
@@ -219,21 +220,21 @@ fn html_documents() {
 }
 #[test]
 fn yaml_documents() {
-    survive("yaml", SMALL, |s| Tree::new(s, Default::default()).map_or((), |mut t| try_out(&mut t)));
+    survive("yaml", SMALL, |s| Tree::new(s, Written::Yaml, Default::default()).map_or((), |mut t| try_out(&mut t)));
 }
 #[test]
 fn json_documents() {
-    survive("json", SMALL, |s| Tree::new(s, Default::default()).map_or((), |mut t| try_out(&mut t)));
+    survive("json", SMALL, |s| Tree::new(s, Written::Json, Default::default()).map_or((), |mut t| try_out(&mut t)));
 }
 #[test]
 fn apis() {
-    survive("openapi", SMALL, |s| show(openapi::blocks(s)));
+    survive("openapi", SMALL, |s| show(openapi::blocks(s, Written::Yaml).unwrap_or_default()));
 }
 /// With everything open that a reader can open: each operation, and what each body is made of.
 #[test]
 fn open_apis() {
     survive("apis", SMALL, |s| {
-        let blocks = openapi::blocks(s);
+        let blocks = openapi::blocks(s, Written::Yaml).unwrap_or_default();
         show(blocks.clone());
         let mut p = Page::new(theme(), || {});
         p.resize(500, 400, 1.0);
@@ -289,7 +290,7 @@ fn plantuml_diagrams() {
 #[test]
 fn drawings() {
     survive("svg", LARGE, |s| {
-        if let Ok(d) = Drawing::new(s) {
+        if let Ok(d) = Drawing::of_file(s) {
             d.paint((400.0 / d.width.max(1.0)).min(1.0));
         }
     });

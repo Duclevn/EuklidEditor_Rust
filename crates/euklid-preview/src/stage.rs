@@ -54,7 +54,7 @@ fn load(s: Source) -> Result<Shown, String> {
             }
             Ok(Shown::Pixels(v, crate::image::is_animated(&b)))
         }
-        Source::Drawing(text) => Drawing::new(&text).map(Shown::Vector).map_err(|e| format!("This SVG could not be drawn: {e}.")),
+        Source::Drawing(text) => Drawing::of_file(&text).map(Shown::Vector).map_err(|e| format!("This SVG could not be drawn: {e}.")),
     }
 }
 
@@ -311,6 +311,7 @@ impl Viewer for Stage {
     fn facts(&self) -> String {
         match &self.shown {
             Some(Shown::Pixels(v, moves)) => format!("{} × {} pixels{}", v[0].width, v[0].height, if *moves { ", animated: the first picture is shown" } else { "" }),
+            Some(Shown::Vector(d)) if d.lacks_text => "Text in HTML inside this SVG is not shown".into(),
             _ => String::new(),
         }
     }

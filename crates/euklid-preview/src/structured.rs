@@ -32,7 +32,7 @@ impl<'de> Deserialize<'de> for Value {
                 Ok(Value::Number(v.to_string()))
             }
             fn visit_f64<E>(self, v: f64) -> Result<Value, E> {
-                Ok(Value::Number(v.to_string()))
+                Ok(Value::Number(decimal(v)))
             }
             fn visit_str<E>(self, v: &str) -> Result<Value, E> {
                 Ok(Value::Text(v.into()))
@@ -175,18 +175,47 @@ impl Value {
     }
 }
 
-pub fn parse(text: &str) -> Result<Value, String> {
-    if text.trim_start().starts_with(['{', '[']) {
-        if let Ok(v) = serde_json::from_str(text) {
-            return Ok(v);
+/// As JavaScript writes a number.
+fn decimal(v: f64) -> String {
+    if v == 0.0 {
+        return "0".into();
+    }
+    if (1e-6..1e21).contains(&v.abs()) {
+        return v.to_string();
+    }
+    let s = format!("{v:e}");
+    if s.contains("e-") { s } else { s.replace('e', "e+") }
+}
+
+/// What the name of a file says it is. YAML takes most of what looks like JSON, but no other tool would.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Written {
+    Json,
+    Yaml,
+}
+impl Written {
+    pub fn language(self) -> &'static str {
+        match self {
+            Written::Json => "json",
+            Written::Yaml => "yaml",
+        }
+    }
+}
+
+pub fn parse(text: &str, written: Written) -> Result<Value, String> {
+    if written == Written::Json || text.trim_start().starts_with(['{', '[']) {
+        match serde_json::from_str(text) {
+            Ok(v) => return Ok(v),
+            Err(e) if written == Written::Json => return Err(format!("This is not valid JSON: {e}.")),
+            Err(_) => {}
         }
     }
     let mut all = crate::yaml::load(text, crate::yaml::Schema::Core)?;
     Ok(if all.len() > 1 { Value::List(all) } else { all.pop().unwrap_or(Value::Null) })
 }
 
-pub(crate) fn problem(text: &str, message: String) -> Vec<Block> {
-    vec![Block::new(Kind::Problem(message)), Block::new(Kind::Code { language: "yaml".into(), text: text.into() })]
+pub(crate) fn problem(text: &str, written: Written, message: String) -> Vec<Block> {
+    vec![Block::new(Kind::Problem(message)), Block::new(Kind::Code { language: written.language().into(), text: text.into() })]
 }
 
 /// The JSONPath of a value in the one at `path`.
@@ -202,6 +231,13 @@ pub(crate) fn step(path: &str, key: &str, index: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_are_as_javascript_writes_them() {
+        let v = parse("[1.0, 1e2, 1e21, 1.5e-7, -0.0, 0.000001, 12345678901234567890, 123.456, -2.5E+30]", Written::Json).unwrap();
+        // Whole numbers keep every digit; JavaScript rounds from 9007199254740993 on.
+        assert_eq!(v.compact(), "[1,100,1e+21,1.5e-7,0,0.000001,12345678901234567890,123.456,-2.5e+30]");
+    }
 
     #[test]
     fn objects_are_as_javascript_has_them() {

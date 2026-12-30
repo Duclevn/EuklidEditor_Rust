@@ -21,6 +21,8 @@ pub struct Drawing {
     /// In CSS pixels.
     pub width: f32,
     pub height: f32,
+    /// Whether there is text in HTML in it, which is not drawn and has nothing in its place.
+    pub lacks_text: bool,
 }
 
 /// The system's fonts. For letters that the chosen font lacks it takes the nearest one of the same weight and
@@ -62,9 +64,52 @@ impl Fonts {
     }
 }
 
+/// The installed family for a name as a browser finds it: in any case, and with the stand-ins it has for the old names.
+fn family(name: &str) -> Option<&'static str> {
+    use std::collections::HashMap;
+    static NAMES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+        let names = INSTALLED.faces().flat_map(|f| f.families.iter().map(|n| n.0.clone()));
+        names.map(|n| (n.to_lowercase(), n)).collect()
+    });
+    let name = name.trim().to_lowercase();
+    let stands_in: &[&str] = match name.as_str() {
+        "helvetica" | "arial" => &["arial", "liberation sans", "nimbus sans"],
+        "times" | "times new roman" => &["times new roman", "liberation serif", "nimbus roman"],
+        "courier" | "courier new" => &["courier new", "liberation mono", "nimbus mono ps"],
+        "consolas" => &["consolas", "liberation mono"],
+        "system-ui" | "-apple-system" | "blinkmacsystemfont" => &["segoe ui", "noto sans", "dejavu sans"],
+        _ => &[],
+    };
+    NAMES.get(&name).or_else(|| stands_in.iter().find_map(|n| NAMES.get(*n))).map(|n| n.as_str())
+}
+
 impl usvg::FontResolver for Fonts {
     fn select_font(&self, font: &usvg::Font) -> Option<usvg::FontKey> {
-        self.own.select_font(font)
+        use usvg::{fontdb, FontFamily as F};
+        let known = |n: &str, or: fontdb::Family<'static>| family(n).map_or(or, fontdb::Family::Name);
+        let mut names: Vec<_> = font
+            .families()
+            .iter()
+            .filter_map(|f| {
+                Some(match f {
+                    F::Serif => known("times new roman", fontdb::Family::Serif),
+                    F::SansSerif => known("arial", fontdb::Family::SansSerif),
+                    F::Monospace => known("consolas", fontdb::Family::Monospace),
+                    F::Cursive => fontdb::Family::Cursive,
+                    F::Fantasy => fontdb::Family::Fantasy,
+                    F::Named(n) => match n.trim().to_ascii_lowercase().as_str() {
+                        "serif" => known("times new roman", fontdb::Family::Serif),
+                        "sans-serif" => known("arial", fontdb::Family::SansSerif),
+                        "monospace" => known("consolas", fontdb::Family::Monospace),
+                        _ => fontdb::Family::Name(family(n)?),
+                    },
+                })
+            })
+            .collect();
+        names.push(known("times new roman", fontdb::Family::Serif));
+        let q = fontdb::Query { families: &names, weight: fontdb::Weight(font.weight()), stretch: font.stretch().into(), style: font.style().into() };
+        let id = self.all.query(&q)?;
+        self.all.faces().position(|f| f.id == id).map(|i| usvg::FontKey(i as u64))
     }
     fn select_fallback(&self, c: char, _: &usvg::Font, used: &[usvg::FontKey]) -> Option<usvg::FontKey> {
         let key = (*used.first()?, c);
@@ -101,9 +146,17 @@ impl Drawing {
         // Pictures inside the text only: a name of a file or a share is not followed.
         let image_href = usvg::ImageHrefResolver { resolve_string: Box::new(|_, _, _| None), ..Default::default() };
         let res = usvg::Resolvers { font: &*FONTS, image_href };
-        let tree = usvg::Tree::from_str(svg, &Default::default(), &res).map_err(|e| e.to_string())?;
+        let options = usvg::Options { font_size: 16.0, ..Default::default() };
+        let tree = usvg::Tree::from_str(svg, &options, &res).map_err(|e| e.to_string())?;
         let s = tree.size();
-        Ok(Self { width: s.width(), height: s.height(), tree: Arc::new(tree) })
+        Ok(Self { width: s.width(), height: s.height(), tree: Arc::new(tree), lacks_text: false })
+    }
+    /// A drawing that somebody wrote, with whatever a browser understands in it.
+    pub fn of_file(svg: &str) -> Result<Self, String> {
+        match crate::svg_style::settled(svg) {
+            Some(plain) => Self::new(&plain).map(|d| Self { lacks_text: plain.contains("<foreignObject") && crate::svg_style::lacks_text(&plain), ..d }),
+            None => Self::new(svg),
+        }
     }
     pub fn tree(&self) -> &usvg::Tree {
         &self.tree

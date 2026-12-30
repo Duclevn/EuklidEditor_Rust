@@ -5,7 +5,7 @@
 pub mod sample;
 
 use crate::flow::{Block, Kind};
-use crate::structured::{self, Value};
+use crate::structured::{self, Value, Written};
 use std::borrow::Cow;
 use std::collections::hash_map::DefaultHasher;
 use std::fmt;
@@ -490,15 +490,21 @@ fn mark(v: &impl Hash, all: u64) -> u64 {
     h.finish()
 }
 
-/// The documentation of an API as blocks.
-pub fn blocks(text: &str) -> Vec<Block> {
-    match structured::parse(text) {
+/// Whether the version key holds what the standard asks for: `swagger: 2.0` without quotes is a number.
+pub fn is_api(v: &Value) -> bool {
+    matches!(v.get("openapi"), Some(Value::Text(_))) || matches!(v.get("swagger"), Some(Value::Text(s)) if s == "2.0")
+}
+
+/// The documentation of an API as blocks. `None` when it is a document of another kind.
+pub fn blocks(text: &str, written: Written) -> Option<Vec<Block>> {
+    Some(match structured::parse(text, written) {
+        Ok(v) if !is_api(&v) => return None,
         Ok(v) => match outside(&v, "$") {
-            Some(r) => structured::problem(text, format!("OpenAPI references are not allowed: {r}: only same-document fragment references are allowed")),
+            Some(r) => structured::problem(text, written, format!("OpenAPI references are not allowed: {r}: only same-document fragment references are allowed")),
             None => blocks_of(v),
         },
-        Err(e) => structured::problem(text, e),
-    }
+        Err(e) => structured::problem(text, written, e),
+    })
 }
 pub fn blocks_of(root: Value) -> Vec<Block> {
     let root = root.ordered();

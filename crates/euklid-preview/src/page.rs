@@ -328,7 +328,7 @@ fn percent(s: &str) -> String {
 fn decode(b: &[u8]) -> Option<Drawn> {
     let head = String::from_utf8_lossy(&b[..b.len().min(1024)]);
     if head.contains("<svg") {
-        return Drawing::new(std::str::from_utf8(b).ok()?).ok().map(Drawn::Vector);
+        return Drawing::of_file(std::str::from_utf8(b).ok()?).ok().map(Drawn::Vector);
     }
     crate::image::decode(b).ok().map(Drawn::Pixels)
 }

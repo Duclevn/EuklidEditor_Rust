@@ -2,7 +2,7 @@
 
 From crates.io, MIT or Apache-2.0. Changes, each marked "Euklid Editor" in the source:
 
-- Highlight, Underline, StrikeOut, Squiggly, Square, Circle and Ink annotations without an appearance of their own are drawn
+- Highlight, Underline, StrikeOut, Squiggly, Square, Circle, Ink, Text and FreeText annotations without an appearance of their own are drawn
   as PDFium draws them (`src/interpret/mod.rs`).
 - The box of a form may name its upper corner first (`src/x_object/form.rs`).
 - An annotation that must not turn with its page stays upright.

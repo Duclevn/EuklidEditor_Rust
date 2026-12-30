@@ -1100,6 +1100,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "csscolorparser"
+version = "0.8.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "168dbdf4dced8f57fa4246ac9080598452b49d70bb2d0e46422142f113140dd8"
+dependencies = [
+ "num-traits",
+ "phf 0.13.1",
+ "serde",
+ "uncased",
+]
+
+[[package]]
 name = "cssparser"
 version = "0.38.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1508,6 +1520,7 @@ name = "euklid-preview"
 version = "0.1.0"
 dependencies = [
  "comrak",
+ "csscolorparser",
  "entities",
  "euklid-core",
  "euklid-paint",
@@ -1526,11 +1539,13 @@ dependencies = [
  "regex",
  "regex-syntax",
  "resvg 0.51.0",
+ "roxmltree",
  "saphyr-parser",
  "scraper",
  "serde",
  "serde_json",
  "skrifa 0.44.0",
+ "svgtypes",
  "unicode-normalization",
 ]
 
@@ -4799,6 +4814,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+ "uncased",
 ]
 
 [[package]]
@@ -4821,6 +4837,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266"
 dependencies = [
  "siphasher",
+ "uncased",
 ]
 
 [[package]]
@@ -6728,6 +6745,15 @@ dependencies = [
  "memoffset",
  "tempfile",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "uncased"
+version = "0.9.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1b88fcfe09e89d3866a5c11019378088af2d24c3fbd4f0543f96b479ec90697"
+dependencies = [
+ "version_check",
 ]
 
 [[package]]

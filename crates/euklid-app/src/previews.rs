@@ -14,6 +14,7 @@ use euklid_core::find::Finder;
 use euklid_preview::flow::{Align, Block, Kind, Rich};
 use euklid_preview::format::{self, Format};
 use euklid_preview::grid::Grid;
+use euklid_preview::structured::Written;
 use euklid_preview::tree::Tree;
 use euklid_preview::pdf::{self, view::PdfView};
 use euklid_preview::stage::{Source, Stage};
@@ -165,7 +166,10 @@ pub fn page_theme(t: &Theme) -> euklid_preview::Theme {
 
 /// What a reader makes of a document. A mistake in the reader costs the preview, not the window with the text in it.
 pub fn blocks(f: Format, text: &str) -> Vec<Block> {
-    std::panic::catch_unwind(|| read(f, text)).unwrap_or_else(|_| {
+    guarded(text, || read(f, text)).unwrap_or_else(|b| b)
+}
+fn guarded<T>(text: &str, read: impl FnOnce() -> T) -> Result<T, Vec<Block>> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(read)).map_err(|_| {
         let source = Kind::Code { language: String::new(), text: text.chars().take(64 << 10).collect() };
         vec![Block::new(Kind::Problem("This document could not be shown. This is its text.".into())), Block::new(source)]
     })
@@ -178,9 +182,8 @@ fn read(f: Format, text: &str) -> Vec<Block> {
         Format::Mermaid => diagram("mermaid"),
         Format::PlantUml => diagram("plantuml"),
         Format::Svg => diagram("svg"),
-        Format::OpenApi => openapi::blocks(text),
         // They have views of their own.
-        Format::Yaml | Format::Csv | Format::Tsv | Format::Pdf | Format::Image => vec![Block::new(Kind::Problem("This document cannot be previewed.".into()))],
+        Format::OpenApi | Format::OpenApiJson | Format::Yaml | Format::Csv | Format::Tsv | Format::Pdf | Format::Image => vec![Block::new(Kind::Problem("This document cannot be previewed.".into()))],
     }
 }
 /// The text itself, coloured, under a word about why.
@@ -202,7 +205,7 @@ enum Contents {
     Pdf(Arc<Vec<u8>>),
     Stage(Source),
     Grid(String, Option<char>),
-    Tree(String),
+    Tree(String, Written),
     Nothing(String, String),
 }
 fn contents(f: &OpenFile) -> Contents {
@@ -233,7 +236,14 @@ fn contents(f: &OpenFile) -> Contents {
         Format::Svg => Contents::Stage(Source::Drawing(text)),
         Format::Csv => Contents::Grid(text, None),
         Format::Tsv => Contents::Grid(text, Some('\t')),
-        Format::Yaml => Contents::Tree(text),
+        Format::Yaml => Contents::Tree(text, Written::Yaml),
+        Format::OpenApi | Format::OpenApiJson => {
+            let written = if format == Format::OpenApi { Written::Yaml } else { Written::Json };
+            match guarded(&text, || openapi::blocks(&text, written)) {
+                Ok(None) => Contents::Tree(text, written),
+                Ok(Some(b)) | Err(b) => Contents::Blocks(b),
+            }
+        }
         // A text with the name of a picture.
         Format::Pdf | Format::Image => none("No visual Preview is available for this binary format. The raw bytes remain editable."),
         _ => Contents::Blocks(blocks(format, &text)),
@@ -372,7 +382,7 @@ impl Pane {
     }
     pub fn data(&self) -> DataInfo {
         match &self.now.tree {
-            Some(t) => DataInfo { shown: true, code: self.now.code, about: format!("YAML • {}", t.about()).into(), filter: t.filter().into() },
+            Some(t) => DataInfo { shown: true, code: self.now.code, about: format!("{} • {}", t.written.language().to_uppercase(), t.about()).into(), filter: t.filter().into() },
             None => DataInfo::default(),
         }
     }
@@ -543,19 +553,20 @@ impl App {
         now.revision = revision;
         now.nothing = None;
         let what = match what {
-            Contents::Tree(text) => {
-                let new = std::panic::catch_unwind(|| Tree::new(&text, colors.clone())).unwrap_or_else(|_| Err("This document could not be shown. This is its text.".into()));
+            Contents::Tree(text, written) => {
+                let new = std::panic::catch_unwind(|| Tree::new(&text, written, colors.clone())).unwrap_or_else(|_| Err("This document could not be shown. This is its text.".into()));
                 match new {
                     Ok(mut t) => {
                         if let Some(old) = &now.tree {
                             t.stand_as(old);
                         }
+                        let code = t.code(&text);
                         now.tree = Some(t);
-                        Contents::Blocks(as_code("yaml", &text, None))
+                        Contents::Blocks(as_code(written.language(), &code, None))
                     }
                     Err(e) => {
                         now.tree = None;
-                        Contents::Blocks(as_code("yaml", &text, Some(e)))
+                        Contents::Blocks(as_code(written.language(), &text, Some(e)))
                     }
                 }
             }
@@ -758,7 +769,7 @@ impl App {
             }
             2 | 3 => t.fold_all(what == 2),
             _ => {
-                let text = now.file.as_ref().map(|f| f.borrow().doc.borrow().text());
+                let text = now.file.as_ref().map(|f| t.code(&f.borrow().doc.borrow().text()));
                 if let Some(t) = text {
                     self.copy_text(t);
                     self.say("Copied.");

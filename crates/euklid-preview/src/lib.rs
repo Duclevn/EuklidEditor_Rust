@@ -15,6 +15,7 @@ pub mod stage;
 pub mod structured;
 pub mod tree;
 pub mod yaml;
+pub mod svg_style;
 pub mod viewer;
 
 pub use page::{Action, Look, Page, Theme};
