@@ -8,7 +8,7 @@ use euklid_paint::{with_text, Align as TextAlign, Canvas, Color, FontKind, Inlin
 use euklid_syntax::Class;
 use std::collections::HashMap;
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -38,10 +38,9 @@ pub struct Theme {
     pub selection: Color,
     pub error: Color,
     pub alert_note: Color,
-    pub alert_tip: Color,
-    pub alert_important: Color,
-    pub alert_warning: Color,
-    pub alert_caution: Color,
+    pub alert_good: Color,
+    pub alert_careful: Color,
+    pub alert_danger: Color,
     pub syntax: [Color; Class::COUNT],
     pub diagram: DiagramColors,
 }
@@ -209,6 +208,8 @@ struct Flow<'a> {
     folds: u64,
     /// How many lists it is in.
     items: u32,
+    /// How many tables.
+    nest: u32,
     seed: u64,
     /// The letters of its texts, and their size in CSS pixels.
     face: FontKind,
@@ -239,13 +240,8 @@ impl Shop {
             } else {
                 Some(percent(body).into_bytes())
             }
-        } else if source.contains("://") {
-            None
         } else {
-            let clean = percent(source.split(['?', '#']).next().unwrap_or(""));
-            let p = Path::new(&clean);
-            let full = if p.is_absolute() { Some(p.to_owned()) } else { self.folder.as_ref().map(|f| f.join(p)) };
-            full.filter(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() < 32 << 20)).and_then(|p| std::fs::read(p).ok())
+            euklid_core::preview_links::local_image(self.folder.as_ref()?, source)
         };
         let drawn = bytes.and_then(|b| decode(&b));
         self.images.insert(source.to_owned(), drawn.clone());
@@ -612,35 +608,41 @@ impl Flow<'_> {
                 self.item(Rect::new(x, self.y + self.px(8.0), width, self.px(3.0)), Shape::Fill { radius: 0.0, color: theme.rule });
                 self.y += self.px(19.0);
             }
-            Kind::Quote(v, alert) => {
-                let color = match alert {
-                    None => theme.border,
-                    Some(Alert::Note) => theme.alert_note,
-                    Some(Alert::Tip) => theme.alert_tip,
-                    Some(Alert::Important) => theme.alert_important,
-                    Some(Alert::Warning) => theme.alert_warning,
-                    Some(Alert::Caution) => theme.alert_caution,
-                };
+            Kind::Quote(v, None) => {
                 let top = self.y;
                 let old = (self.x, self.width, self.color);
                 self.x += self.px(20.0);
                 self.width -= self.px(20.0);
-                if alert.is_none() {
-                    self.color = theme.quote;
-                }
-                if let Some(a) = alert {
-                    self.y += self.px(8.0);
-                    let mut base = self.base(BASE).weight(600);
-                    base.color = color;
-                    let (_, h) = self.text(&Rich::plain(&format!("{a:?}")), base, self.x, Some(self.width), Align::Start, 1.5);
-                    self.y += h + self.px(4.0);
-                }
+                self.color = theme.quote;
                 self.blocks(v, 16.0 * k);
-                if alert.is_some() {
-                    self.y += self.px(8.0);
-                }
                 (self.x, self.width, self.color) = old;
-                self.item(Rect::new(x, top, self.px(4.0), self.y - top), Shape::Fill { radius: 0.0, color });
+                self.item(Rect::new(x, top, self.px(4.0), self.y - top), Shape::Fill { radius: 0.0, color: theme.border });
+            }
+            Kind::Quote(v, Some(alert)) => {
+                let color = match alert.tone {
+                    Tone::Note => theme.alert_note,
+                    Tone::Good => theme.alert_good,
+                    Tone::Careful => theme.alert_careful,
+                    Tone::Danger => theme.alert_danger,
+                };
+                let (top, at) = (self.y, self.out.items.len());
+                let old = (self.x, self.width);
+                self.x += self.px(20.8);
+                self.width -= self.px(36.8);
+                self.y += self.px(12.0);
+                let mut base = self.base(BASE).weight(700);
+                base.color = self.color;
+                let (_, h) = self.text(&Rich::plain(&alert.title), base, self.x, Some(self.width), Align::Start, 1.5);
+                self.y += h + if v.is_empty() { 0.0 } else { self.px(4.0) };
+                self.blocks(v, 16.0 * k);
+                self.y += self.px(12.0);
+                (self.x, self.width) = old;
+                let r = Rect::new(x, top, width, self.y - top);
+                let radius = self.px(6.0);
+                let pane = self.pane;
+                // A strip at the left, rounded with the panel: the panel in the colour, and over it the tint further right.
+                self.out.items.insert(at, Item { rect: Rect::new(x + self.px(4.8), top, width - self.px(4.8), r.h), shape: Shape::Fill { radius, color: theme.background.mix(color, 0.08) }, pane });
+                self.out.items.insert(at, Item { rect: Rect::new(x, top, 3.0 * radius, r.h), shape: Shape::Fill { radius, color }, pane });
             }
             Kind::List { start, loose, items } => {
                 let old = (self.x, self.width);
@@ -704,13 +706,14 @@ impl Flow<'_> {
                     let fit = if self.shop.print { (width / w).min(1.0) } else { 1.0 };
                     let (w, h) = (w * fit, h * fit);
                     let wide = w > width;
-                    if wide {
+                    let around = self.pane;
+                    if wide && around.is_none() {
                         self.pane = Some(self.out.panes.len());
                         self.out.panes.push(Pane { rect: Rect::new(x, self.y, width, h), content: w, offset: 0.0 });
                     }
                     let left = if wide { x } else { x + (width - w) / 2.0 };
                     self.item(Rect::new(left.round(), self.y.round(), w, h), Shape::Picture(f.picture));
-                    self.pane = None;
+                    self.pane = around;
                     self.y += h + self.px(BASE);
                 }
                 Err(e) => self.problem(&format!("The formula could not be read: {e}"), s),
@@ -857,13 +860,14 @@ impl Flow<'_> {
             let sheet = Rect::new(rx, self.y - pad, rw, h - leading * base.size + own + 2.0 * pad);
             self.item(sheet, Shape::Fill { radius: 6.0 * k, color: theme.code_background });
             let side = self.px(14.0);
-            if w + 2.0 * side > rw {
+            let around = self.pane;
+            if w + 2.0 * side > rw && around.is_none() {
                 self.pane = Some(self.out.panes.len());
                 self.out.panes.push(Pane { rect: sheet, content: w + 2.0 * side, offset: 0.0 });
             }
             let start = self.out.text.len();
             self.item(Rect::new(rx + side, self.y - lift, w, h), Shape::Text { layout: l, range: start..start + text.len(), own: None });
-            self.pane = None;
+            self.pane = around;
             self.out.text.push_str(text);
             self.out.text.push('\n');
             self.y += h;
@@ -872,12 +876,13 @@ impl Flow<'_> {
         let pad = self.px(16.0);
         let wrap = self.shop.print.then_some(rw - 2.0 * pad);
         let l = Rc::new(with_text(|t| t.paragraph(text, base, &spans, &[], wrap, TextAlign::Start, 1.45)));
-        let head = if language.is_empty() { 0.0 } else { self.px(30.0) };
+        let language = if language.is_empty() { "text" } else { language };
+        let head = self.px(30.0);
         let (w, h) = (l.width(), l.height());
         let sheet = Rect::new(rx, self.y, rw, head + h + 2.0 * pad);
         self.item(sheet, Shape::Fill { radius: 6.0 * k, color: theme.code_background });
         self.item(sheet, Shape::Edge { radius: 6.0 * k, width: k, color: theme.border });
-        if head > 0.0 {
+        {
             let mut small = self.base(12.0);
             small.color = theme.muted;
             let name = with_text(|t| t.line(language, &[], small));
@@ -892,16 +897,43 @@ impl Flow<'_> {
             self.item(Rect::new(rx, self.y + head, rw, k), Shape::Fill { radius: 0.0, color: theme.border });
         }
         let inner = Rect::new(rx + k, self.y + head, rw - 2.0 * k, h + 2.0 * pad);
-        if wrap.is_none() && w + 2.0 * pad > inner.w {
+        let around = self.pane;
+        if wrap.is_none() && w + 2.0 * pad > inner.w && around.is_none() {
             self.pane = Some(self.out.panes.len());
             self.out.panes.push(Pane { rect: inner, content: w + 2.0 * pad, offset: 0.0 });
         }
         let start = self.out.text.len();
         self.item(Rect::new(rx + pad, self.y + head + pad, w, h), Shape::Text { layout: l, range: start..start + text.len(), own: None });
-        self.pane = None;
+        self.pane = around;
         self.out.text.push_str(text);
         self.out.text.push('\n');
         self.y += sheet.h;
+    }
+
+    /// Tables in tables in tables: each is measured before it is drawn, so past a few levels only their words are left.
+    fn lays_blocks(&self, c: &Cell) -> bool {
+        !c.blocks.is_empty() && self.nest < 4
+    }
+    fn within(&mut self, v: &[Block], x: f32, w: f32) {
+        let old = (self.x, self.width, self.room);
+        (self.x, self.width, self.room) = (x, w, (x, w));
+        self.nest += 1;
+        self.blocks(v, 8.0 * self.shop.k);
+        self.nest -= 1;
+        (self.x, self.width, self.room) = old;
+    }
+    /// How high blocks are, without a trace of them.
+    fn measure(&mut self, v: &[Block], w: f32) -> f32 {
+        let (y, folds) = (self.y, self.folds);
+        let kept = std::mem::take(&mut self.out);
+        let pane = self.pane.take();
+        self.within(v, 0.0, w);
+        let h = self.y - y;
+        let waiting = self.out.waiting;
+        self.out = kept;
+        self.out.waiting |= waiting;
+        (self.y, self.folds, self.pane) = (y, folds, pane);
+        h
     }
 
     fn table(&mut self, rows: &[Vec<Cell>]) {
@@ -997,7 +1029,7 @@ impl Flow<'_> {
         for &(r, c, cell) in &places {
             let end = (c + cell.columns).min(columns);
             let w = (xs[end] - xs[c] - sides).ceil();
-            let h = self.shape(&cell.rich, base, Some(w), cell.align, leading).height() + 2.0 * py + over;
+            let h = if self.lays_blocks(cell) { self.measure(&cell.blocks, w) } else { self.shape(&cell.rich, base, Some(w), cell.align, leading).height() } + 2.0 * py + over;
             if cell.rows == 1 {
                 heights[r] = heights[r].max(h);
             }
@@ -1019,7 +1051,8 @@ impl Flow<'_> {
             Some(old)
         }).chain([top + heights.iter().sum::<f32>()]).collect();
         let bottom = *ys.last().unwrap();
-        if table_width > shown + 1.0 {
+        let around = self.pane;
+        if table_width > shown + 1.0 && around.is_none() {
             self.pane = Some(self.out.panes.len());
             self.out.panes.push(Pane { rect: Rect::new(left, top, shown, bottom - top + k), content: table_width + k, offset: 0.0 });
         }
@@ -1035,9 +1068,13 @@ impl Flow<'_> {
             let rect = Rect::new(xs[c].round(), ys[r].round(), (xs[end] - xs[c]).round() + k, (ys[last] - ys[r]).round() + k);
             self.item(rect, Shape::Edge { radius: 0.0, width: k, color: theme.border });
             self.y = ys[r] + py + over + if cell.rows > 1 { ((ys[last] - ys[r]) - h).max(0.0) / 2.0 } else { 0.0 };
-            self.text(&cell.rich, base, xs[c] + px, Some(w), cell.align, leading);
+            if self.lays_blocks(cell) {
+                self.within(&cell.blocks, xs[c] + px, w);
+            } else {
+                self.text(&cell.rich, base, xs[c] + px, Some(w), cell.align, leading);
+            }
         }
-        self.pane = None;
+        self.pane = around;
         self.y = bottom;
     }
 }
@@ -1163,15 +1200,14 @@ impl Page {
         let wake = self.wake.clone();
         let run = move || {
             for j in work {
-                let r = draw::diagram(&j.key.0, &j.key.1, &j.colors);
+                let r = draw::diagram_in_time(&j.key.0, &j.key.1, &j.colors);
                 if done.send((j.key, r)).is_err() {
                     return;
                 }
                 wake();
             }
         };
-        // The diagram engines recurse deeply.
-        if std::thread::Builder::new().name("diagrams".into()).stack_size(64 << 20).spawn(run).is_ok() {
+        if std::thread::Builder::new().name("diagrams".into()).spawn(run).is_ok() {
             self.shop.jobs = Some(jobs);
         }
     }
@@ -1255,6 +1291,14 @@ impl Page {
     }
 
     fn lay(&mut self, i: usize) {
+        // One block that cannot be drawn is a line that says so, not the end of the window.
+        let whole = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.lay_block(i)));
+        if whole.is_err() {
+            self.slots[i].block.kind = Kind::Problem("This part of the document could not be shown.".into());
+            self.lay_block(i);
+        }
+    }
+    fn lay_block(&mut self, i: usize) {
         let _page = self.in_browser();
         self.start_worker();
         let (side, room) = self.margins();
@@ -1273,6 +1317,7 @@ impl Page {
             pane: None,
             folds: 0,
             items: 0,
+            nest: 0,
             seed: self.slots[i].seed,
             face: FontKind::Ui,
             body: BASE,
@@ -1469,21 +1514,30 @@ impl Page {
         };
         self.scroll_to(if line < 0.5 { 0.0 } else { y - 8.0 });
     }
+    /// To the place that a `#link` names: by its id, as GitHub writes them, or as 1.1.1 did (`#cai-dat` for "Cài đặt").
     pub fn go_to_anchor(&mut self, id: &str) -> bool {
-        let id = percent(id.trim_start_matches('#'));
-        for i in 0..self.slots.len() {
-            if self.slots[i].laid.is_none() && self.width > 0.0 {
-                self.lay(i);
-            }
-            let found = self.slots[i].laid.as_ref().and_then(|l| l.anchors.iter().find(|a| a.1 == id || a.1.trim_start_matches("user-content-") == id).map(|a| a.0));
-            if let Some(y) = found {
-                self.place();
-                self.scroll_to((self.slots[i].y + y) as f64 - 8.0);
-                return true;
-            }
+        let id = euklid_core::terminal::links::percent_decode(id.trim_start_matches('#'));
+        if id.is_empty() {
+            return false;
         }
-        self.place();
-        false
+        let slug = crate::markdown::slug(&id);
+        let is = |own: &str, exact: bool| {
+            let own = own.strip_prefix("user-content-").unwrap_or(own);
+            if exact { own == id } else { crate::markdown::slug(own) == slug }
+        };
+        let Some((i, exact)) = [true, false].into_iter().find_map(|e| Some((self.slots.iter().position(|s| has_id(&s.block, &|own| is(own, e)))?, e))) else { return false };
+        if self.width > 0.0 {
+            for i in 0..=i {
+                if self.slots[i].laid.is_none() {
+                    self.lay(i);
+                }
+            }
+            self.place();
+        }
+        let y = self.slots[i].laid.as_ref().and_then(|l| l.anchors.iter().find(|a| is(&a.1, exact)).map(|a| a.0));
+        // What is folded away has no place of its own.
+        self.scroll_to((self.slots[i].y + y.unwrap_or(0.0)) as f64 - 8.0);
+        true
     }
 
     // ---- The mouse ----
@@ -1867,40 +1921,39 @@ impl Page {
 thread_local!(static PAINTED: std::cell::RefCell<HashMap<(usize, u32), Option<Picture>>> = Default::default());
 
 fn details_open(b: &Block, id: u64, seed: u64, n: &mut u64) -> Option<bool> {
-    let walk = |v: &[Block], n: &mut u64| v.iter().find_map(|b| details_open(b, id, seed, n));
-    match &b.kind {
-        Kind::Details { open, summary, blocks } => {
-            *n += 1;
-            if hash(&summary.text, seed ^ *n) == id {
-                return Some(*open);
-            }
-            walk(blocks, n)
+    if let Kind::Details { open, summary, .. } = &b.kind {
+        *n += 1;
+        if hash(&summary.text, seed ^ *n) == id {
+            return Some(*open);
         }
-        Kind::Quote(v, _) | Kind::Definition(_, v) | Kind::Group { blocks: v, .. } => walk(v, n),
-        Kind::List { items, .. } => items.iter().find_map(|i| walk(&i.blocks, n)),
-        Kind::Api(a) => api::open_at_first(a, id),
-        _ => None,
     }
+    if let Kind::Api(a) = &b.kind {
+        return api::open_at_first(a, id);
+    }
+    b.inside().into_iter().flatten().find_map(|b| details_open(b, id, seed, n))
+}
+
+fn has_id(b: &Block, is: &dyn Fn(&str) -> bool) -> bool {
+    (!b.id.is_empty() && is(&b.id)) || b.inside().into_iter().flatten().any(|b| has_id(b, is))
 }
 
 /// The first `<details>` in a block.
 fn first_summary(b: &Block) -> Option<&str> {
     match &b.kind {
         Kind::Details { summary, .. } => Some(&summary.text),
-        Kind::Quote(v, _) | Kind::Definition(_, v) | Kind::Group { blocks: v, .. } => v.iter().find_map(first_summary),
-        Kind::List { items, .. } => items.iter().flat_map(|i| &i.blocks).find_map(first_summary),
-        _ => None,
+        _ => b.inside().into_iter().flatten().find_map(first_summary),
     }
 }
 
 fn folds_in(v: &[Block]) -> u64 {
     v.iter()
-        .map(|b| match &b.kind {
-            Kind::Details { blocks, .. } => 1 + folds_in(blocks),
-            Kind::Quote(v, _) | Kind::Definition(_, v) | Kind::Group { blocks: v, .. } => folds_in(v),
-            Kind::List { items, .. } => items.iter().map(|i| folds_in(&i.blocks)).sum(),
-            Kind::Api(a) => api::folds(a),
-            _ => 0,
+        .map(|b| {
+            let own = match &b.kind {
+                Kind::Details { .. } => 1,
+                Kind::Api(a) => api::folds(a),
+                _ => 0,
+            };
+            own + b.inside().into_iter().map(folds_in).sum::<u64>()
         })
         .sum()
 }
@@ -1915,7 +1968,7 @@ fn guess(k: &Kind, columns: f32) -> f32 {
         Kind::Code { text, .. } => text.lines().count() as f32 * 0.8 + 2.5,
         Kind::Quote(v, _) | Kind::Definition(_, v) | Kind::Group { blocks: v, .. } => all(v),
         Kind::List { items, .. } => items.iter().map(|i| all(&i.blocks)).sum(),
-        Kind::Table(rows) => rows.len() as f32 * 1.6,
+        Kind::Table(rows) => rows.iter().map(|r| r.iter().map(|c| all(&c.blocks)).fold(1.6, f32::max)).sum(),
         Kind::Rule | Kind::Details { .. } => 1.0,
         Kind::Diagram { .. } => 12.0,
         Kind::Math(_) | Kind::Problem(_) => 3.0,

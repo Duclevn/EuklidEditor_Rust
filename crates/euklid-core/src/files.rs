@@ -450,6 +450,14 @@ pub fn identity(p: &Path) -> PathBuf {
     if cfg!(windows) { real.to_string_lossy().to_lowercase().into() } else { real }
 }
 
+/// `\\?\C:\a` as `C:\a`: the first is what Windows answers when a path is resolved, and nothing else writes it.
+pub fn plain(p: PathBuf) -> PathBuf {
+    match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(s) if s.as_bytes().get(1) == Some(&b':') => s.into(),
+        _ => p,
+    }
+}
+
 /// The names of `p` after those of `root`. Case counts only where the system says so.
 pub(crate) fn strip(root: &Path, p: &Path) -> Option<Vec<String>> {
     let mut rest = p.components();

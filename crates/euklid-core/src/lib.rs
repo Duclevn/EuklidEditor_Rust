@@ -7,6 +7,7 @@ pub mod encoding;
 pub mod files;
 pub mod find;
 pub mod globs;
+pub mod preview_links;
 pub mod search_files;
 pub mod formatting;
 pub mod fuzzy;
