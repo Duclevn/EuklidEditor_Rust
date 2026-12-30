@@ -1,0 +1,44 @@
+@startuml
+title One sync, from the phone to every other device
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam sequenceMessageAlign center
+autonumber
+
+actor "Writer" as user
+participant "Orbit app" as app #LightSkyBlue
+participant "Sync API" as api #Khaki
+participant "Merge service" as merge #PaleGreen
+database "Store" as store #Wheat
+queue "Push channel" as push #Plum
+
+user -> app : edit a note offline
+activate app
+app -> app : queue the change
+user -> app : connection returns
+app -> api : POST /notes (fields + base version)
+activate api
+api -> merge : merge(note, base version)
+activate merge
+merge -> store : read current version
+store --> merge : version 41
+alt no conflict
+  merge -> store : write version 42
+  merge --> api : merged
+else both sides changed the same field
+  merge -> store : keep the loser in history
+  merge -> store : write version 42 (latest clock wins)
+  merge --> api : merged, conflict noted
+  note right of merge
+    Fields are merged one by one,
+    so an edit to another field is never lost.
+  end note
+end
+deactivate merge
+api -> push : notify other devices
+api --> app : 201 Created (version 42)
+deactivate api
+push ->> app : note changed on another device
+app --> user : the note is up to date
+deactivate app
+@enduml

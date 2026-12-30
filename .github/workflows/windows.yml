@@ -1,0 +1,62 @@
+# Runs the program on a real Windows and takes pictures of it, beside the 1.1.1 release for comparison.
+# Started by hand, or by a push to the branch `windows-check`. It publishes nothing.
+name: windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows
+  cancel-in-progress: true
+
+jobs:
+  look:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Keep the built libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: windows-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-${{ github.sha }}
+          restore-keys: |
+            windows-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-
+            windows-
+      - name: Build
+        run: cargo build --release --workspace --bins
+      - name: The 1.1.1 release
+        run: |
+          gh release download --repo Duclevn/EuklidEditor --pattern "EuklidEditor-1.1.1-windows-x64.zip" --dir old
+          Get-FileHash old\*.zip | Format-List
+          Expand-Archive old\*.zip -DestinationPath old
+          Get-ChildItem old -Recurse -Filter *.exe | Select-Object FullName, Length | Format-Table -AutoSize -Wrap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        continue-on-error: true
+      - name: Look at both
+        run: python tools/windows/look.py target/release/euklid-editor.exe old pictures
+        timeout-minutes: 25
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+          retention-days: 5
