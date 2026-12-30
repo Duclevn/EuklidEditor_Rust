@@ -519,8 +519,14 @@ pub fn formula_items(source: &str, display: bool, color: Color) -> Result<ratex_
     Ok(ratex_layout::to_display_list(&ratex_layout::layout_measured(&ast, &options, letter_size)))
 }
 
+/// Longer ones were no formulas to 1.1.1 either.
+const MAX_FORMULA: usize = 8192;
+
 pub fn formula(source: &str, display: bool, size: f32, color: Color) -> Result<Formula, String> {
     use ratex_types::{Color as C, DisplayItem};
+    if source.len() > MAX_FORMULA && source.chars().count() > MAX_FORMULA {
+        return Err(format!("A formula of {} characters is too long to draw.", source.chars().count()));
+    }
     let mut list = formula_items(source, display, color)?;
     // KaTeX sets formulas 1.21 times as large as the text.
     let size = size * 1.21;
@@ -544,9 +550,11 @@ pub fn formula(source: &str, display: bool, size: f32, color: Color) -> Result<F
         &ratex_render::RenderOptions { font_size: size, padding: pad, background_color: C { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }, ..Default::default() },
     )?;
     let mut p = Pixmap::decode_png(&png).map_err(|e| e.to_string())?;
+    let mut drawn = std::collections::HashMap::new();
     for (x, y, scale, c, bold, italic, color) in others {
         let part = |v: f32| (v * 255.0).round() as u8;
-        if let Some(d) = letter(c, bold, italic, Color::rgb(part(color.r), part(color.g), part(color.b))) {
+        let color = Color::rgb(part(color.r), part(color.g), part(color.b));
+        if let Some(d) = drawn.entry((c, bold, italic, color.to_hex())).or_insert_with(|| letter(c, bold, italic, color)) {
             let k = size * scale as f32 / 100.0;
             let at = Transform::from_row(k, 0.0, 0.0, k, x as f32 * size + pad - 100.0 * k, y as f32 * size + pad - 200.0 * k);
             resvg::render(&d.tree, at, &mut p.as_mut());

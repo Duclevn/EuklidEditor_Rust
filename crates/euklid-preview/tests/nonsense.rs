@@ -157,6 +157,10 @@ fn samples(kind: &str) -> Vec<String> {
         out.extend(files.iter().map(|f| String::from_utf8_lossy(&std::fs::read(f).unwrap()).chars().take(30_000).collect()));
     }
     assert!(!out.is_empty(), "{kind}");
+    // As git writes them on Windows, which makes another round of the same seed.
+    if std::env::var_os("EUKLID_CRLF").is_some() {
+        out.iter_mut().for_each(|t| *t = t.replace("\r\n", "\n").replace('\n', "\r\n"));
+    }
     out
 }
 
@@ -171,7 +175,9 @@ fn survive(kind: &'static str, stack: usize, read: fn(&str)) {
         let mut d = Dice(seed | 1);
         let start = Instant::now();
         let mut n = 0;
+        let mut slowest = Duration::ZERO;
         while start.elapsed() < Duration::from_secs(seconds) {
+            let one = Instant::now();
             let i = if n < samples.len() { n } else { d.throw(samples.len()) };
             let s = if n < samples.len() { samples[i].clone() } else { change(&mut d, &samples[i], &samples) };
             n += 1;
@@ -182,9 +188,15 @@ fn survive(kind: &'static str, stack: usize, read: fn(&str)) {
                 eprintln!("{kind}: the document is in {}", f.display());
                 std::panic::resume_unwind(e);
             }
+            if one.elapsed() > slowest {
+                slowest = one.elapsed();
+                if std::env::var_os("EUKLID_SECONDS").is_some() {
+                    let _ = std::fs::write(std::env::temp_dir().join(format!("slowest-{kind}")), &s);
+                }
+            }
         }
         let _ = say.send(None);
-        println!("{kind}: {n} documents");
+        println!("{kind}: {n} documents, the slowest took {} ms", slowest.as_millis());
     };
     let t = std::thread::Builder::new().stack_size(stack).spawn(work).unwrap();
     let mut now = String::new();
