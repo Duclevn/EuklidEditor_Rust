@@ -62,8 +62,43 @@ jobs:
           path: pictures
           retention-days: 5
 
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Keep the built libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: windows-tests-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-${{ github.sha }}
+          restore-keys: |
+            windows-tests-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-
+            windows-tests-
+      - name: Every test
+        shell: bash
+        run: |
+          mkdir tests
+          cargo test --workspace --no-fail-fast 2>&1 | grep -vE '^ *(Compiling|Downloaded|Downloading) ' | tee tests/tests.txt
+          exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tests
+          path: tests
+          retention-days: 5
+
   keep:
-    needs: look
+    needs: [look, test]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -72,8 +107,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: pictures
           path: pictures
+          merge-multiple: true
       - name: Only pictures and figures, with no name or key in them
         run: |
           cd pictures

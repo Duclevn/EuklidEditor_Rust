@@ -4,7 +4,7 @@
     python look.py PORT.exe FOLDER_OF_1.1.1 PICTURES [scene ...]
 
 Only Python's own library. The programs are driven with keys and the mouse as a person would, so both get the same."""
-import ctypes, json, os, shutil, struct, subprocess, sys, time, traceback, zlib
+import ctypes, json, os, random, shutil, struct, subprocess, sys, time, traceback, zlib
 from ctypes import wintypes as w
 from pathlib import Path
 
@@ -20,6 +20,7 @@ g.GetDIBits.argtypes = [w.HDC, w.HBITMAP, w.UINT, w.UINT, ctypes.c_void_p, ctype
 g.DeleteObject.argtypes = [w.HGDIOBJ]
 g.DeleteDC.argtypes = [w.HDC]
 u.ReleaseDC.argtypes = [w.HWND, w.HDC]
+u.GetDC.argtypes = [w.HWND]
 u.SetWindowPos.argtypes = [w.HWND, w.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.UINT]
 
 HERE = Path(__file__).resolve().parent
@@ -61,8 +62,9 @@ def large_screen():
     note("screen now:", u.GetSystemMetrics(0), u.GetSystemMetrics(1), "dpi", u.GetDpiForSystem())
 
 
-def pixels(x, y, cx, cy):
-    dc = u.GetDC(None)
+def pixels(x, y, cx, cy, window=None):
+    """What stands on the screen; with a window, what that window has drawn, which the screen shows some milliseconds later."""
+    dc = u.GetDC(window)
     m = g.CreateCompatibleDC(dc)
     b = g.CreateCompatibleBitmap(dc, cx, cy)
     old = g.SelectObject(m, b)
@@ -74,7 +76,7 @@ def pixels(x, y, cx, cy):
     g.GetDIBits(m, b, 0, cy, data, info, 0)
     g.DeleteObject(b)
     g.DeleteDC(m)
-    u.ReleaseDC(None, dc)
+    u.ReleaseDC(window, dc)
     return data.raw
 
 
@@ -602,39 +604,54 @@ def speed(p):
     time.sleep(6)
     note(p.name, "README with its diagram, read: memory:", p.memory())
     u.SetCursorPos(800, 500)
-    area, took = (500, 300, 420, 200), []
-    for i in range(24):
-        time.sleep(0.4)
-        before = pixels(*area)
-        t = time.perf_counter()
-        u.mouse_event(0x800, 0, 0, ctypes.c_uint32(-120 if i // 4 % 2 == 0 else 120).value, 0)
-        while time.perf_counter() - t < 0.4 and pixels(*area) == before:
-            pass
-        took.append((time.perf_counter() - t) * 1000)
-    took.sort()
-    note(p.name, f"wheel until a read document moves, ms: median {took[12]:.1f}, most {took[-1]:.1f}")
+    wheel = lambda i: u.mouse_event(0x800, 0, 0, ctypes.c_uint32(-120 if i // 4 % 2 == 0 else 120).value, 0)
+    answers(p, "wheel until a read document moves on the screen", (500, 300, 420, 200), wheel, 60, 0.3)
     p.close()
     for name, file in (("small", WORK / "package.json"), ("200k lines", big)):
         p.start(file, settings={})
         time.sleep(3)
         note(p.name, name, "memory:", p.memory())
         click(700, 500)
-        key("ctrl+home", wait=0.8)
-        area = (400, 60, 420, 40)
-        took = []
-        for i in range(25):
-            time.sleep(0.13)
-            before = pixels(*area)
-            t = time.perf_counter()
+
+        def press(i):
             u.keybd_event(0x41 + i % 20, 0, 0, 0)
             u.keybd_event(0x41 + i % 20, 0, 2, 0)
-            while time.perf_counter() - t < 1 and pixels(*area) == before:
-                pass
-            took.append((time.perf_counter() - t) * 1000)
-        took.sort()
-        note(p.name, name, f"key until the screen changes, ms: median {took[12]:.1f}, most {took[-1]:.1f}")
+
+        # From the text's left edge, so that the first letter is seen as well as the last.
+        area = (334, 60, 480, 40)
+        key("ctrl+home", wait=0.8)
+        answers(p, f"{name}: key until the window has drawn it", area, press, 60, 0.12, p.hwnd)
+        key("ctrl+z", "ctrl+z", "ctrl+z", "ctrl+home", wait=0.4)
+        answers(p, f"{name}: key until it is on the screen", area, press, 60, 0.12)
         p.shot(f"40-speed-{name.split()[0]}")
         p.close()
+
+
+def answers(p, what, area, act, count, pause, window=None):
+    """Does something many times, each time at another moment between two pictures of the screen, and takes the time until a place changes."""
+    took, none, steps = [], 0, []
+    for i in range(count):
+        time.sleep(pause + random.random() * 0.02)
+        before = pixels(*area, window)
+        t = last = time.perf_counter()
+        act(i)
+        while True:
+            now = pixels(*area, window)
+            at = time.perf_counter()
+            steps.append(at - last)
+            last = at
+            if now != before:
+                took.append((at - t) * 1000)
+                break
+            if at - t > 0.5:
+                none += 1
+                break
+    if not took:
+        return note(p.name, what, "- nothing changed")
+    took.sort()
+    steps.sort()
+    note(p.name, f"{what}, ms: median {took[len(took) // 2]:.1f}, mean {sum(took) / len(took):.1f}, 95 % {took[int(len(took) * 0.95)]:.1f}, most {took[-1]:.1f};",
+         f"{none} of {count} without a change; one look takes {steps[len(steps) // 2] * 1000:.1f}")
 
 
 def main():
