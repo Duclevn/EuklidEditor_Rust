@@ -295,6 +295,49 @@ def openapi_open(p):
         p.shot(f"06-openapi-get-{n}", still=True)
 
 
+
+MODELS = """openapi: 3.0.3
+info: { title: Shop, version: '2', description: 'With **marks** and `code`.' }
+servers: [{ url: /v2, description: Main }]
+paths: {}
+components:
+  schemas:
+    Pet:
+      type: object
+      description: A pet of the shop.
+      required: [name]
+      properties:
+        name: { type: string, example: Rex, description: What it is called. }
+        kind: { type: string, enum: [cat, dog], default: cat }
+        weight: { type: number, format: float, minimum: 0, maximum: 99 }
+        owner: { $ref: '#/components/schemas/Owner' }
+        tags: { type: array, items: { type: string } }
+    Owner:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+"""
+
+
+@scene
+def models(p):
+    f = WORK / "api" / "shop.yaml"
+    f.write_text(MODELS, encoding="utf-8")
+    p.start(f, settings={**DARK_BLUE, "previewRatio": 0.6})
+    key("ctrl+shift+b", wait=5)
+    p.shot("06-openapi-models-shut")
+    if p.name == "old":
+        # The buttons take the keyboard: the servers, "Schemas", then each model.
+        click(1000, 100)
+        for n in range(1, 5):
+            key("tab", wait=0.3)
+        key("enter", wait=1)
+        p.shot("06-openapi-models")
+        key("tab", wait=0.3)
+        key("enter", wait=1)
+        p.shot("06-openapi-models-2")
+    f.unlink()
+
 PLAIN = """# One
 
 A line with **bold**, *italic*, `code`, ~~gone~~ and [a link](https://example.com).
