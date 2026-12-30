@@ -284,8 +284,8 @@ component SearchPane inherits Rectangle {
         padding-right: 6px;
         spacing: 2px;
         Text { text: "SEARCH"; color: Palette.side-muted; font-size: 12px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-        VerticalLayout { alignment: center; SideButton { icon: Icons.list-collapse; tip: "Collapse All"; clicked => { Model.search-toggle(6); } } }
-        VerticalLayout { alignment: center; SideButton { icon: Icons.list-x; tip: "Clear Search Results"; clicked => { Model.search-toggle(7); } } }
+        if Model.search-rows.length > 0: VerticalLayout { alignment: center; SideButton { icon: Icons.list-collapse; tip: "Collapse All"; clicked => { Model.search-toggle(6); } } }
+        if Model.search-text != "": VerticalLayout { alignment: center; SideButton { icon: Icons.list-x; tip: "Clear Search Results"; clicked => { Model.search-toggle(7); } } }
     }
     form := VerticalLayout {
         y: Shape.header-height;
@@ -300,7 +300,7 @@ component SearchPane inherits Rectangle {
             VerticalLayout {
                 alignment: start;
                 padding-top: 1px;
-                SideButton { width: 18px; icon-size: 14px; icon: Model.search-show-replace ? Icons.chevron-down : Icons.chevron-right; tip: "Toggle Replace"; clicked => { Model.search-toggle(3); } }
+                if !Model.document-only: SideButton { width: 18px; icon-size: 14px; icon: Model.search-show-replace ? Icons.chevron-down : Icons.chevron-right; tip: "Toggle Replace"; clicked => { Model.search-toggle(3); } }
             }
             VerticalLayout {
                 spacing: 4px;
@@ -310,7 +310,7 @@ component SearchPane inherits Rectangle {
                         width: 100%;
                         room: 81px;
                         placeholder: "Search";
-                        error: Model.search-error;
+                        error: Model.search-bad == 1;
                         text <=> Model.search-text;
                         edited => { Model.search-edited(); }
                         key(e) => { return Model.search-key(e); }
@@ -342,9 +342,10 @@ component SearchPane inherits Rectangle {
                         width: self.preferred-width;
                         spacing: 1px;
                         VerticalLayout { alignment: center; SideButton { option: true; letters: "AB"; tip: "Preserve Case: the replacement takes the case of each match"; checked: Model.search-keep-case; clicked => { Model.search-toggle(5); } } }
-                        VerticalLayout { alignment: center; SideButton { icon-size: 14px; icon: Icons.replace-all; tip: "Replace All (Ctrl+Alt+Enter)"; clicked => { Model.search-replace-all(); } } }
+                        VerticalLayout { alignment: center; SideButton { icon-size: 14px; icon: Icons.replace-all; tip: Model.search-replace-tip; enabled: Model.search-can-replace; clicked => { Model.search-replace-all(); } } }
                     }
                 }
+                if Model.search-show-replace && Model.search-note != "": Text { text: Model.search-note; color: Palette.side-muted; font-size: 12px; wrap: word-wrap; }
             }
         }
         HorizontalLayout {
@@ -355,10 +356,10 @@ component SearchPane inherits Rectangle {
             padding-left: 20px;
             spacing: 2px;
             Text { text: "Files to include"; color: Palette.side-muted; font-size: 12px; }
-            SideField { placeholder: "e.g. *.md, src/**"; text <=> Model.search-include; edited => { Model.search-edited(); } key(e) => { return Model.search-key(e); } }
+            SideField { placeholder: "e.g. *.md, src/**"; error: Model.search-bad == 2; text <=> Model.search-include; edited => { Model.search-edited(); } key(e) => { return Model.search-key(e); } }
             Rectangle { height: 0px; }
             Text { text: "Files to exclude"; color: Palette.side-muted; font-size: 12px; }
-            SideField { placeholder: "e.g. *.min.js, docs/"; text <=> Model.search-exclude; edited => { Model.search-edited(); } key(e) => { return Model.search-key(e); } }
+            SideField { placeholder: "e.g. *.min.js, docs/"; error: Model.search-bad == 3; text <=> Model.search-exclude; edited => { Model.search-edited(); } key(e) => { return Model.search-key(e); } }
             Rectangle { height: 0px; }
         }
         if Model.search-message != "": Text { text: Model.search-message; color: Model.search-error ? Palette.side-error : Palette.side-muted; font-size: 12px; wrap: word-wrap; }
@@ -403,7 +404,7 @@ component SearchPane inherits Rectangle {
                 width: parent.width - self.x - 6px;
                 clip: true;
                 // The match stays in view: what stands before it is cut from its left.
-                property <string> before: Model.search-before(entry.before, entry.hit, entry.replacement, (self.width - (crossed ? 40px : 0px)) / 1px);
+                property <string> before: Model.search-before(entry.before, entry.hit, entry.replacement, (self.width - (crossed ? 18px : 0px)) / 1px);
                 HorizontalLayout {
                     x: 0;
                     // An empty text would still take some room.
@@ -433,7 +434,6 @@ component SearchPane inherits Rectangle {
                     Text { text: entry.after; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; overflow: elide; color: ink; font-size: 13px; vertical-alignment: center; }
                 }
             }
-            if crossed: SideButton { x: parent.width - 48px; width: 20px; height: 20px; icon-size: 14px; icon: entry.file ? Icons.replace-all : Icons.replace; tip: entry.file ? "Replace All in File" : "Replace"; clicked => { Model.search-replace-row(i); } }
             if crossed: SideButton { x: parent.width - 26px; width: 20px; height: 20px; icon-size: 14px; icon: Icons.x; tip: "Take Out of the Replacement"; clicked => { Model.search-click(i, 3); } }
         }
     }

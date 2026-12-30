@@ -113,6 +113,14 @@ impl View {
                 line += 1;
                 continue;
             }
+            // Letters can stand out into the rows around theirs.
+            let rows = self.rows.of(line) - sub;
+            if !(line == caret_line && self.preedit.is_some()) && !c.wants(at - lh, at + (rows + 1) as f32 * lh) {
+                (0..rows).for_each(|_| at += lh);
+                line += 1;
+                sub = 0;
+                continue;
+            }
             let start = doc.borrow().buffer().line_start(line);
             let end = doc.borrow().buffer().line_end(line);
             let mut layout = self.line(line);
@@ -137,7 +145,7 @@ impl View {
             }
             let mut starts = vec![0u32];
             if self.options.word_wrap {
-                starts.extend(layout.wraps(self.wrap_width()));
+                starts.extend(layout.wraps(self.cells_across()));
             }
             let active = line == caret_line;
             let y = at.round();
@@ -211,10 +219,6 @@ impl View {
         }
     }
 
-    pub(crate) fn wrap_width(&self) -> usize {
-        (((self.width as f32 - self.gutter().width() - self.px(6.0) - self.px(14.0)) / self.cell.width) as usize).max(8)
-    }
-
     fn paint_gutter(&self, c: &mut Canvas, line: usize, (y, lh): (f32, f32), active: bool, g: crate::view::Gutter, theme: &EditorTheme) {
         let style = self.number_style();
         let number = match &self.diff {
@@ -282,7 +286,7 @@ impl View {
         }
         let d = self.doc.borrow();
         let b = d.buffer();
-        if b.line_at(s.start()) != b.line_at(s.end()) || crate::view::word_at(b, s.start() + 1) != (s.start(), s.end()) {
+        if b.line_at(s.start()) != b.line_at(s.end()) || crate::view::word_at(b, b.next_char(s.start())) != (s.start(), s.end()) {
             return None;
         }
         let t = b.text(s.start(), s.end());

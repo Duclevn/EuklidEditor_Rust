@@ -1,0 +1,44 @@
+@startuml
+start
+:Open the shop;
+:Boil **water**\nfor the day;
+if (Leaves left?) then (yes)
+  :Brew;
+elseif (Old leaves?) then (some)
+  :Brew twice;
+else (no)
+  #pink:Close;
+  stop
+endif
+partition "Serving" {
+  while (Guests?) is (waiting) not (none)
+    :Pour;
+    note right
+      Mind the **heat**
+    end note
+  endwhile
+  repeat
+    :Wash a cup;
+    backward :Dry it;
+  repeat while (More cups?) is (yes) not (no)
+}
+fork
+  :Count;
+fork again
+  :Sweep;
+  detach
+end fork
+split
+  :Lights;
+split again
+  :Doors;
+end split
+switch (Weather?)
+case (rain)
+  :Umbrella;
+case (sun)
+  :Hat;
+endswitch
+:Go home;
+end
+@enduml

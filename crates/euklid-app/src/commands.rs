@@ -23,7 +23,7 @@ pub const COMMANDS: &[Command] = &[
     c("workspace.openFolder", "Open Folder…", &["Ctrl+K Ctrl+O"]),
     c("workspace.closeFolder", "Close Folder", &[]),
     c("file.openRecent", "Open Recent…", &["Ctrl+R"]),
-    c("file.clearRecent", "Clear Recent Files and Folders", &[]),
+    c("file.clearRecent", "Clear Recently Opened", &[]),
     c("file.save", "Save", &["Ctrl+S"]),
     c("file.saveAs", "Save As…", &["Ctrl+Shift+S"]),
     c("file.saveAll", "Save All", &["Ctrl+Alt+S"]),
@@ -103,10 +103,10 @@ pub const COMMANDS: &[Command] = &[
     c("edit.foldLevel1", "Fold Level 1", &["Ctrl+K Ctrl+1"]),
     c("edit.foldLevel2", "Fold Level 2", &["Ctrl+K Ctrl+2"]),
     c("edit.foldLevel3", "Fold Level 3", &["Ctrl+K Ctrl+3"]),
-    c("markdown.toggleTaskItem", "Toggle Task Item", &[]),
-    c("markdown.formatTable", "Format Table", &[]),
-    c("markdown.promoteHeading", "Promote Heading", &[]),
-    c("markdown.demoteHeading", "Demote Heading", &[]),
+    c("edit.toggleTaskItem", "Toggle Task Item", &[]),
+    c("edit.formatTable", "Format Table", &[]),
+    c("edit.promoteHeading", "Promote Heading", &[]),
+    c("edit.demoteHeading", "Demote Heading", &[]),
     c("edit.toggleBookmark", "Toggle Bookmark", &["Ctrl+F2"]),
     c("edit.nextBookmark", "Next Bookmark", &["F2"]),
     c("edit.previousBookmark", "Previous Bookmark", &["Shift+F2"]),
@@ -244,7 +244,7 @@ pub fn menu(title: usize, recent: Vec<Item>) -> Vec<Item> {
             m.push(Item::Sub("Line".into(), lines));
             m.push(sub("Selection", "edit.expandLineSelection - edit.addSelectionToNextFindMatch edit.selectAllOccurrences edit.insertCursorAbove edit.insertCursorBelow edit.insertCursorAtEndOfEachLine edit.cursorUndo - edit.transformToUppercase edit.transformToLowercase edit.transformToTitleCase edit.transformToSentenceCase edit.transformToInvertCase"));
             m.push(sub("Code Folding", "edit.fold edit.unfold - edit.foldAll edit.unfoldAll - edit.foldLevel1 edit.foldLevel2 edit.foldLevel3"));
-            m.push(sub("Markdown", "markdown.toggleTaskItem markdown.formatTable - markdown.promoteHeading markdown.demoteHeading"));
+            m.push(sub("Markdown", "edit.toggleTaskItem edit.formatTable - edit.promoteHeading edit.demoteHeading"));
             m.push(sub("Bookmarks", "edit.toggleBookmark edit.nextBookmark edit.previousBookmark - edit.clearBookmarks"));
             m.extend(list("- edit.formatDocument"));
         }

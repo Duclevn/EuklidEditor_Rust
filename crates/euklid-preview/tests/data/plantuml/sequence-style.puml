@@ -1,0 +1,19 @@
+@startuml
+!theme plain
+hide footbox
+skinparam sequenceMessageAlign center
+skinparam roundcorner 12
+skinparam sequence {
+  ArrowColor #336699
+  ParticipantBackgroundColor #EEF6FF
+  LifeLineBorderColor #336699
+}
+box "Inside" #F4F4F4
+  participant A
+  participant B
+end box
+participant C
+A -[#red]> B : <color:red>red</color> and **bold**
+B -[#0000FF,dashed]-> C : //slanted// and ""code""
+C --> A : __under__ --struck--
+@enduml

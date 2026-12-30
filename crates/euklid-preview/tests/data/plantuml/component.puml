@@ -1,0 +1,36 @@
+@startuml
+skinparam componentStyle rectangle
+package "Tea shop - e-Ordering" {
+  actor Buyer
+  component "Shop\n(front - end)" as Shop
+  component "Till = InterfaceCode + '_' + Number" as Till
+  database "Stock\nstore" as Stock
+  [Plain component] as PC
+  interface "HTTP API" as API
+}
+cloud "Outside world" {
+  node "Post office" as Post
+  folder Papers
+  frame "A frame" {
+    file "list.csv"
+    artifact Parcel
+  }
+}
+queue Jobs
+stack Trays
+storage Shelf
+card "A card" as Card
+hexagon Hex
+person Someone
+Buyer --> Shop : orders\ntea
+Shop --> Till : pay
+Till --> Shop : receipt
+Shop -(0- API
+API ..> Post : <<ships>>
+Post --> Parcel
+PC -[#red,dashed]-> Stock
+Stock -left-> Jobs
+Trays -[hidden]- Shelf
+Card --> Hex
+note bottom of Till : takes cards\nand coins
+@enduml

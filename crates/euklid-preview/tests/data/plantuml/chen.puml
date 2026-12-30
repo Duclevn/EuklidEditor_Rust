@@ -1,0 +1,13 @@
+@startchen
+entity Guest {
+  Number <<key>>
+  Name
+}
+entity Order {
+  Date
+}
+relationship Places {
+}
+Places -1- Guest
+Places -N- Order
+@endchen

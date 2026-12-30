@@ -2,6 +2,7 @@
 //! Euklid Editor: a code and document editor drawn by Slint, with no browser engine inside.
 
 mod app;
+mod board;
 mod claude;
 mod commands;
 mod comparing;
@@ -164,6 +165,7 @@ fn main() {
         app.model().set_show_side(s.explorer_visible);
     }
     app.recent_rows();
+    app.restore_search_fields();
     app.restore_session();
     app.open_targets(files);
     app::install(app);
@@ -309,7 +311,6 @@ fn wire(ui: &MainWindow) {
     m.on_search_toggle(|i| with(move |a| a.search_toggle(i)));
     m.on_search_click(|i, k| with(move |a| a.search_click(i, k)));
     m.on_search_before(|a, b, c, w| crate::searching::before(&a, &b, &c, w).into());
-    m.on_search_replace_row(|i| with(move |a| a.search_replace_row(i)));
     m.on_search_replace_all(|| with(|a| a.search_replace_all()));
     m.on_search_key(move |e| used(ask(false, |a| a.key(Place::Field(Field::Search), &e))));
 

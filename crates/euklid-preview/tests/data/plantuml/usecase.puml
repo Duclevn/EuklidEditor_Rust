@@ -1,0 +1,17 @@
+@startuml
+left to right direction
+actor "Khách hàng" as K
+actor :Main Admin: as Admin <<human>>
+rectangle "Quán trà" {
+  usecase "Đặt trà" as UC1
+  usecase UC2 as "Trả tiền
+  --
+  thẻ hoặc tiền mặt"
+  (Xem thực đơn) as UC3
+}
+K --> UC1
+K --> (Xem thực đơn)
+UC1 .> UC2 : <<include>>
+UC3 <. UC1 : <<extend>>
+Admin --> UC3
+@enduml

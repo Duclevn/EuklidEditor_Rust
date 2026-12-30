@@ -11,5 +11,6 @@ workspace = true
 euklid-core.workspace = true
 euklid-paint.workspace = true
 euklid-syntax = { path = "../euklid-syntax" }
+memchr = "2"
 ropey = { version = "1.6", default-features = false, features = ["cr_lines", "simd"] }
 unicode-segmentation = "1.12"

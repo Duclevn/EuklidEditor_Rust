@@ -3,7 +3,9 @@ use crate::app::{with, App, Pick, Place};
 use crate::commands::Item;
 use crate::documents::tidy;
 use crate::TreeRow;
+use euklid_core::files::rename_new;
 use euklid_core::settings;
+use euklid_core::terminal::links::is_link;
 use slint::private_unstable_api::re_exports::KeyboardModifiers;
 use slint::{Model as _, ModelRc, VecModel};
 use std::cmp::Ordering;
@@ -16,6 +18,8 @@ pub struct Node {
     pub path: PathBuf,
     pub name: String,
     pub folder: bool,
+    /// A folder that is a link or a junction stands for another place: it is shown and not browsed, like in the original.
+    pub link: bool,
     pub depth: usize,
 }
 
@@ -79,7 +83,10 @@ fn list(folder: &Path, depth: usize) -> Vec<Node> {
         .flatten()
         .map(|e| {
             let path = e.path();
-            Node { name: e.file_name().to_string_lossy().into_owned(), folder: path.is_dir(), path, depth }
+            {
+                let folder = path.is_dir();
+                Node { name: e.file_name().to_string_lossy().into_owned(), folder, link: folder && is_link(&path), path, depth }
+            }
         })
         .collect();
     v.sort_by(|a, b| b.folder.cmp(&a.folder).then_with(|| natural(&a.name, &b.name)));
@@ -94,34 +101,41 @@ fn free_name(folder: &Path, name: &str) -> PathBuf {
     };
     (1..).map(|n| folder.join(if n == 1 { format!("{stem} copy{end}") } else { format!("{stem} copy {n}{end}") })).find(|p| !p.exists()).unwrap()
 }
-/// Copies a file, or a folder with all it holds. Links to other places are left out.
-fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
+/// Copies a file, or a folder with all it holds, and never goes over what is there. Links are left out and counted.
+fn copy_all(from: &Path, to: &Path, left: &mut usize) -> std::io::Result<()> {
     if !from.is_dir() {
-        return std::fs::copy(from, to).map(|_| ());
+        let mut new = std::fs::OpenOptions::new().write(true).create_new(true).open(to)?;
+        let done = std::fs::File::open(from).and_then(|mut old| std::io::copy(&mut old, &mut new)).and_then(|_| new.sync_all());
+        drop(new);
+        if done.is_err() {
+            // Half a file is worse than none.
+            let _ = std::fs::remove_file(to);
+            return done;
+        }
+        return std::fs::metadata(from).and_then(|m| std::fs::set_permissions(to, m.permissions()));
     }
     std::fs::create_dir(to)?;
     for e in std::fs::read_dir(from)? {
         let e = e?;
-        if !euklid_core::terminal::links::is_link(&e.path()) {
-            copy_all(&e.path(), &to.join(e.file_name()))?;
+        if is_link(&e.path()) {
+            *left += 1;
+        } else {
+            copy_all(&e.path(), &to.join(e.file_name()), left)?;
         }
     }
     Ok(())
 }
-
-/// Why a name cannot be used, by the rules of Windows (so that a folder can be shared).
-pub fn name_problem(name: &str) -> Option<&'static str> {
-    if name.trim().is_empty() || name == "." || name == ".." {
-        Some("A name is needed.")
-    } else if name.chars().any(|c| c.is_control() || "<>:\"/\\|?*".contains(c)) {
-        Some("A name cannot hold < > : \" / \\ | ? *")
-    } else if name.ends_with([' ', '.']) {
-        Some("A name cannot end with a space or a dot.")
-    } else if euklid_core::files::is_device_name(name) {
-        Some("Windows keeps this name for a device.")
-    } else {
-        None
+/// Copies to another disk, and takes the original away only when every part of it stands there.
+fn move_across(from: &Path, to: &Path) -> std::io::Result<()> {
+    if is_link(from) {
+        return Err(std::io::Error::other("A link cannot be moved to another disk."));
     }
+    let mut left = 0;
+    copy_all(from, to, &mut left)?;
+    if left > 0 {
+        return Err(std::io::Error::other(format!("It holds {left} links that cannot be copied, so the original stays where it is, beside the copy.")));
+    }
+    if from.is_dir() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) }
 }
 
 impl Explorer {
@@ -133,7 +147,7 @@ impl Explorer {
     }
     fn fill(&self, folder: &Path, depth: usize, out: &mut Vec<Node>) {
         for n in list(folder, depth) {
-            let open = n.folder && self.open.contains(&n.path);
+            let open = n.folder && !n.link && self.open.contains(&n.path);
             let path = n.path.clone();
             out.push(n);
             if open {
@@ -153,7 +167,7 @@ impl Explorer {
     }
     fn toggle(&mut self, i: usize, open: bool) {
         let n = self.nodes[i].clone();
-        if !n.folder || self.open.contains(&n.path) == open {
+        if !n.folder || n.link || self.open.contains(&n.path) == open {
             return;
         }
         if open {
@@ -226,6 +240,7 @@ impl App {
         self.explorer.current = None;
         self.explorer.root = Some(path.clone());
         self.explorer.reload();
+        self.search_folder_changed();
         settings::remember(&mut self.settings.recent_folders, &path.to_string_lossy(), settings::MAX_RECENT);
         self.model().set_show_side(true);
         self.model().set_tree_open(true);
@@ -238,16 +253,14 @@ impl App {
     pub fn close_folder(&mut self) {
         self.explorer.root = None;
         self.explorer.nodes.clear();
+        self.search_folder_changed();
         self.explorer.current = None;
         self.show_tree();
         self.touch_chrome();
         self.save_settings_soon();
     }
     pub fn pick_folder(&mut self) {
-        let mut d = rfd::FileDialog::new().set_title("Open Folder");
-        if let Some(p) = self.explorer.root().and_then(Path::parent) {
-            d = d.set_directory(p);
-        }
+        let d = self.dialog_at("Open Folder", None);
         self.pick(d, Pick::Folder, |a, p| a.open_folder(p[0].clone()));
     }
 
@@ -400,6 +413,9 @@ impl App {
         if folder.starts_with(from) {
             return self.tell(&format!("{name} stays where it is"), "A folder cannot go into itself.");
         }
+        if is_link(folder) || (!cut && is_link(from)) {
+            return self.tell(&format!("{name} stays where it is"), "A link stands for another place, which the Explorer leaves alone.");
+        }
         let mut to = folder.join(&name);
         if cut && to == from {
             return;
@@ -411,7 +427,7 @@ impl App {
             to = free_name(folder, &name);
         }
         if cut {
-            match std::fs::rename(from, &to) {
+            match rename_new(from, &to) {
                 Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {}
                 r => return self.tree_landed(&name, from, &to, cut, r),
             }
@@ -420,11 +436,7 @@ impl App {
         self.say(format!("{} {name}…", if cut { "Moving" } else { "Copying" }));
         let from = from.to_owned();
         std::thread::spawn(move || {
-            let r = copy_all(&from, &to).and_then(|_| match cut {
-                false => Ok(()),
-                true if from.is_dir() => std::fs::remove_dir_all(&from),
-                true => std::fs::remove_file(&from),
-            });
+            let r = if cut { move_across(&from, &to) } else { copy_all(&from, &to, &mut 0) };
             let _ = slint::invoke_from_event_loop(move || with(move |a| a.tree_landed(&name, &from, &to, cut, r)));
         });
     }
@@ -454,6 +466,7 @@ impl App {
         }
         // Inside the chosen folder, or beside the chosen file.
         let (at, depth, parent) = match self.explorer.current {
+            Some(i) if self.explorer.nodes[i].link => return self.say("This folder is a link to another place. Open that folder to work in it."),
             Some(i) if self.explorer.nodes[i].folder => {
                 self.explorer.toggle(i, true);
                 (i + 1, self.explorer.nodes[i].depth + 1, self.explorer.nodes[i].path.clone())
@@ -465,7 +478,7 @@ impl App {
             }
             None => (0, 0, root),
         };
-        self.explorer.nodes.insert(at, Node { path: parent, name: String::new(), folder, depth });
+        self.explorer.nodes.insert(at, Node { path: parent, name: String::new(), folder, link: false, depth });
         self.explorer.current = Some(at);
         self.explorer.editing = Some((at, Editing::New { folder }));
         self.model().set_tree_edit_text("".into());
@@ -484,8 +497,8 @@ impl App {
         let text = text.trim();
         let mut result: Result<Option<PathBuf>, String> = Ok(None);
         if accept && !text.is_empty() && text != node.name {
-            result = match name_problem(text) {
-                Some(p) => Err(p.into()),
+            result = match euklid_core::files::name_problem(text) {
+                Some(p) => Err(p),
                 None => match what {
                     Editing::New { folder } => {
                         let p = node.path.join(text);
@@ -499,12 +512,7 @@ impl App {
                     }
                     Editing::Rename => {
                         let p = node.path.with_file_name(text);
-                        // Only the case changes: the same file on Windows.
-                        if p.exists() && !text.eq_ignore_ascii_case(&node.name) {
-                            Err(format!("{text} already exists."))
-                        } else {
-                            std::fs::rename(&node.path, &p).map(|_| Some(p)).map_err(|e| e.to_string())
-                        }
+                        rename_new(&node.path, &p).map(|_| Some(p)).map_err(|e| e.to_string())
                     }
                 },
             };
@@ -532,8 +540,9 @@ impl App {
     fn path_moved(&mut self, from: &Path, to: &Path) {
         for f in self.files() {
             let mut f = f.borrow_mut();
-            if let Some(rest) = f.path.as_ref().and_then(|p| p.strip_prefix(from).ok()).map(Path::to_owned) {
-                f.path = Some(if rest.as_os_str().is_empty() { to.to_owned() } else { to.join(rest) });
+            if let Some(new) = f.path.as_ref().and_then(|p| euklid_core::files::renamed(p, from, to)) {
+                f.doc.borrow_mut().set_file(&new.to_string_lossy());
+                f.path = Some(new);
             }
         }
         if self.explorer.open.remove(from) {
@@ -546,15 +555,41 @@ impl App {
         let what = if n.folder { "The folder and all it holds go" } else { "The file goes" };
         self.confirm(&format!("Delete {}?", n.name), &format!("{what} to the recycle bin."), &["Delete", "Cancel"], move |a, i| {
             if i == Some(0) {
-                if let Err(e) = trash::delete(&n.path) {
-                    a.tell(&format!("{} was not deleted", n.name), &e.to_string());
+                match trash::delete(&n.path) {
+                    Ok(()) => a.tree_deleted(),
+                    // A network drive or a stick has none, and some things are too large for it.
+                    Err(e) if n.path.symlink_metadata().is_ok() => a.delete_for_good(&n, &e.to_string()),
+                    Err(_) => a.tree_deleted(),
                 }
-                a.explorer.reload();
-                a.show_tree();
-                a.check_disk();
             }
             a.focus(Place::Tree);
         });
+    }
+
+    fn tree_deleted(&mut self) {
+        self.explorer.reload();
+        self.show_tree();
+        self.check_disk();
+    }
+    fn delete_for_good(&mut self, n: &Node, why: &str) {
+        let (path, name) = (n.path.clone(), n.name.clone());
+        self.confirm_first(&format!("Delete {name} permanently?"), &format!("It could not be moved to the recycle bin ({why}). Deleting it permanently cannot be undone."), &["Delete Permanently", "Cancel"], move |a, i| {
+            if i == Some(0) {
+                // A link goes itself, never what it stands for.
+                let link = is_link(&path);
+                let done = if path.is_dir() && !link {
+                    std::fs::remove_dir_all(&path)
+                } else {
+                    std::fs::remove_file(&path).or_else(|e| if link { std::fs::remove_dir(&path) } else { Err(e) })
+                };
+                if let Err(e) = done {
+                    a.tell(&format!("{name} was not deleted whole"), &e.to_string());
+                }
+                a.tree_deleted();
+            }
+            a.focus(Place::Tree);
+        });
+        // The answer that does nothing is the one that Enter gives.
     }
 
     pub fn tree_menu(&mut self, i: i32, x: f32, y: f32) {
@@ -574,8 +609,13 @@ impl App {
             items.extend([t("tree.rename", "Rename…"), t("tree.delete", "Delete…")]);
         }
         items.extend([Item::Line, t("tree.copyPath", "Copy Path"), t("tree.copyRelativePath", "Copy Relative Path"), Item::Line]);
-        items.extend([t("tree.system", "Reveal in File Manager"), t("tree.terminal", "Open in Terminal")]);
-        if i >= 0 {
+        let link = i >= 0 && self.explorer.nodes.get(i as usize).is_some_and(|n| is_link(&n.path));
+        items.push(t("tree.system", "Reveal in File Manager"));
+        // A terminal or an agent there would be in a place that is not shown here.
+        if !link {
+            items.push(t("tree.terminal", "Open in Terminal"));
+        }
+        if i >= 0 && !link {
             items.extend(self.agent_items("tree"));
         }
         self.open_menu(items, x, y);
@@ -600,16 +640,6 @@ mod tests {
         let mut v = vec!["b10", "B2", "a", "b2a", "b002", "c"];
         v.sort_by(|a, b| natural(a, b));
         assert_eq!(v, ["a", "B2", "b002", "b2a", "b10", "c"]);
-    }
-
-    #[test]
-    fn names() {
-        for bad in ["", "..", "a/b", "nul.txt", "COM1", "x.", "a:b"] {
-            assert!(name_problem(bad).is_some(), "{bad}");
-        }
-        for good in ["a", ".gitignore", "tệp mới.md", "console", "com"] {
-            assert!(name_problem(good).is_none(), "{good}");
-        }
     }
 
     #[test]
@@ -642,10 +672,43 @@ mod tests {
         let p = d.path();
         std::fs::create_dir_all(p.join("a/b")).unwrap();
         std::fs::write(p.join("a/b/x.txt"), "x").unwrap();
-        copy_all(&p.join("a"), &p.join("c")).unwrap();
+        copy_all(&p.join("a"), &p.join("c"), &mut 0).unwrap();
         assert_eq!(std::fs::read_to_string(p.join("c/b/x.txt")).unwrap(), "x");
         assert_eq!(free_name(&p.join("a/b"), "x.txt"), p.join("a/b/x copy.txt"));
         std::fs::write(p.join("a/b/x copy.txt"), "").unwrap();
         assert_eq!(free_name(&p.join("a/b"), "x.txt"), p.join("a/b/x copy 2.txt"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_are_shown_and_not_entered() {
+        let d = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        std::fs::write(other.path().join("secret.txt"), "x").unwrap();
+        let root = d.path().join("root");
+        std::fs::create_dir_all(root.join("in")).unwrap();
+        std::os::unix::fs::symlink(other.path(), root.join("in/away")).unwrap();
+        std::os::unix::fs::symlink(&root, root.join("in/loop")).unwrap();
+        let mut e = Explorer { root: Some(root.clone()), ..Default::default() };
+        e.reload();
+        e.toggle(0, true);
+        for i in 1..3 {
+            assert!(e.nodes[i].link, "{:?}", e.nodes[i]);
+            e.toggle(i, true);
+        }
+        assert_eq!(e.nodes.len(), 3);
+        // A copy leaves them out and says how many; a move to another disk then keeps the original.
+        let mut left = 0;
+        copy_all(&root, &d.path().join("copy"), &mut left).unwrap();
+        assert_eq!(left, 2);
+        assert!(move_across(&root, &d.path().join("moved")).is_err());
+        assert!(root.join("in/away/secret.txt").exists() && other.path().join("secret.txt").exists());
+        std::fs::write(d.path().join("f"), "1").unwrap();
+        move_across(&d.path().join("f"), &d.path().join("g")).unwrap();
+        assert!(!d.path().join("f").exists());
+        // Nothing is written over.
+        std::fs::write(d.path().join("h"), "2").unwrap();
+        assert!(copy_all(&d.path().join("h"), &d.path().join("g"), &mut 0).is_err());
+        assert_eq!(std::fs::read_to_string(d.path().join("g")).unwrap(), "1");
     }
 }

@@ -1,0 +1,23 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+package "Sổ tay - e-Notes" {
+  class "Ghi chú" as Note {
+    +tiêu đề : String
+    +nội dung : String
+  }
+  package "Đồng bộ (sync)" <<Cloud>> {
+    class Sync
+    class "Hàng đợi" as Queue
+  }
+}
+namespace shop.basket {
+  class Item
+  Item --> shop.Money
+}
+class shop.Money
+Note "1" --> "*" Sync : gửi
+Sync --> Queue
+Note --> shop.basket.Item
+hide empty members
+@enduml

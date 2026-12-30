@@ -119,6 +119,9 @@ impl Terminal {
         for row in 0..grid.screen_lines() {
             let line = Line(row as i32 - offset);
             let y = pad + row as f32 * ch;
+            if !c.wants(y - ch, y + 2.0 * ch) {
+                continue;
+            }
             let cells = &grid[line];
             let look = |col: usize, cell: &Cell| -> (Color, Color) {
                 let mut fg_ansi = cell.fg;

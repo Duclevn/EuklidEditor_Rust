@@ -28,10 +28,9 @@ single_range_in_vec_init = "allow"
 collapsible_match = "allow"
 if_same_then_else = "allow"
 
-# plantuml-little links the C Graphviz through this crate; ours is a drop-in in pure Rust.
 [patch.crates-io]
-graphviz-anywhere = { path = "vendor/graphviz-anywhere" }
-plantuml-little = { path = "vendor/plantuml-little" }
+# PlantUML's drawings, laid out by oxidot; its UPSTREAM.md lists the changes.
+plantuml-core = { path = "vendor/plantuml-core" }
 # Letters drawn by the system's rasterizer, with whole-pixel advances at 100 %; every change is marked "Euklid Editor".
 parley_engine = { path = "vendor/parley_engine" }
 i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }

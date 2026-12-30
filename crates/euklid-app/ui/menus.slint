@@ -42,7 +42,7 @@ export component Menus inherits Rectangle {
                     accessible-role: list-item;
                     accessible-label: row.text;
                     if row.separator: Rectangle { height: 1px; width: parent.width - 16px; background: Palette.selected; }
-                    if row.checked: Image { x: 7px; width: 7px; height: 7px; source: Icons.tick; colorize: row.enabled ? Palette.foreground : Palette.disabled; }
+                    if row.checked: Image { x: level.mark; width: 7px; height: 7px; source: Icons.tick; colorize: row.enabled ? Palette.foreground : Palette.disabled; }
                     if row.has-icon: Image { x: 8px; width: 16px; height: 16px; source: row.icon; colorize: row.line-icon ? Palette.icon : transparent; }
                     if !row.separator: Text {
                         x: level.text;

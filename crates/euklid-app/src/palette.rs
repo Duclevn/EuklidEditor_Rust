@@ -71,33 +71,7 @@ pub struct Palette {
 }
 
 /// Files listed at most: a folder with more is searched as far as this.
-const MOST_FILES: usize = 50_000;
-const SKIPPED: &[&str] = &[".git", "node_modules", ".svn", ".hg", "target", "__pycache__", ".venv"];
-
-/// The files under a folder, by their paths from it.
-fn folder_files(root: &Path) -> Vec<PathBuf> {
-    let mut out = vec![];
-    let mut waiting = std::collections::VecDeque::from([root.to_owned()]);
-    while let Some(d) = waiting.pop_front() {
-        let Ok(list) = std::fs::read_dir(&d) else { continue };
-        let mut list: Vec<_> = list.flatten().collect();
-        list.sort_by_key(|e| e.file_name());
-        for e in list {
-            let Ok(t) = e.file_type() else { continue };
-            if t.is_dir() {
-                if !SKIPPED.contains(&e.file_name().to_string_lossy().as_ref()) {
-                    waiting.push_back(e.path());
-                }
-            } else {
-                out.push(e.path());
-                if out.len() >= MOST_FILES {
-                    return out;
-                }
-            }
-        }
-    }
-    out
-}
+const MOST_FILES: usize = 20_000;
 
 fn entry(what: What, text: impl Into<String>) -> Entry {
     Entry { what, text: text.into(), detail: String::new(), path: String::new(), keys: String::new(), icon: None, checked: false, modified: false }
@@ -189,6 +163,10 @@ impl App {
                         files.extend(l.iter().filter(|p| !self.picked.contains(p)).cloned());
                     }
                 }
+                if root.is_none() {
+                    // Without a folder, the files that are open.
+                    files.extend(self.files().iter().filter_map(|f| f.borrow().path.clone()));
+                }
                 for p in files {
                     let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
                     let folder = p.parent().unwrap_or(Path::new(""));
@@ -220,9 +198,7 @@ impl App {
             Kind::Line => {}
             Kind::Languages => {
                 let now = self.active_tab().map(|t| t.view.document().borrow().language().id);
-                let mut all: Vec<_> = languages::ALL.iter().collect();
-                all.sort_by_key(|l| l.label.to_lowercase());
-                for l in all {
+                for l in languages::ALL.iter().filter(|l| l.listed) {
                     let mut e = entry(What::Language(l.id), l.label);
                     let some: Vec<_> = l.extensions.split(' ').filter(|x| !x.is_empty()).take(4).map(|x| format!(".{}", x.trim_start_matches('.'))).collect();
                     e.detail = if some.is_empty() { l.file_names.split(' ').next().unwrap_or("").into() } else { some.join(" ") };
@@ -315,10 +291,18 @@ impl App {
                 }) else {
                     return v;
                 };
-                for s in outline::extract(&text, outline::syntax_for(&name, language)).symbols {
+                let syntax = outline::syntax_for(&name, language);
+                let found = outline::extract(&text, syntax);
+                self.symbols_note = match () {
+                    _ if found.symbols.is_empty() && syntax == outline::Syntax::None => format!("{} files have no symbols.", language.label),
+                    _ if found.symbols.is_empty() => "No symbols found in this file.".into(),
+                    _ if found.truncated => "Showing the symbols near the start of a large file.".into(),
+                    _ => String::new(),
+                };
+                for s in found.symbols {
                     let mut e = entry(What::Line(s.line, 0), s.name);
-                    e.detail = if s.container.is_empty() { s.kind } else { format!("{} in {}", s.kind, s.container) };
-                    e.keys = (s.line + 1).to_string();
+                    let kind = if s.container.is_empty() { s.kind } else { format!("{} · {}", s.kind, s.container) };
+                    e.detail = format!("{kind} · Ln {}", s.line + 1);
                     v.push(e);
                 }
             }
@@ -412,7 +396,8 @@ impl App {
         }
         self.listing = true;
         std::thread::spawn(move || {
-            let files = folder_files(&root);
+            let (names, more) = euklid_core::search_files::walk(&root, MOST_FILES, &Default::default(), &|_, _| true);
+            let files: Vec<PathBuf> = names.iter().map(|n| root.join(n)).collect();
             let _ = slint::invoke_from_event_loop(move || {
                 with(move |a| {
                     a.listing = false;
@@ -425,6 +410,7 @@ impl App {
                     }
                     let same = a.listed.as_ref().is_some_and(|l| l.0 == root && l.1 == files);
                     a.listed = Some((root, files));
+                    a.listed_more = more;
                     if a.palette.as_ref().is_some_and(|p| p.kind == Kind::Files) {
                         if !same {
                             let all = a.entries(&Kind::Files);
@@ -454,9 +440,15 @@ impl App {
 
     pub fn palette_edited(&mut self, text: &str) {
         // The box for files leads to the others.
-        if self.palette.as_ref().is_some_and(|p| p.kind == Kind::Files) {
+        let from = self.palette.as_ref().map(|p| p.kind.clone());
+        if matches!(from, Some(Kind::Files | Kind::Commands | Kind::Line)) {
             for (start, kind) in [(">", Kind::Commands), (":", Kind::Line), ("@", Kind::Symbols)] {
-                if let Some(rest) = text.strip_prefix(start) {
+                let leads = match kind {
+                    Kind::Commands => from == Some(Kind::Files),
+                    Kind::Line => from != Some(Kind::Line),
+                    _ => true,
+                };
+                if let Some(rest) = text.strip_prefix(start).filter(|_| leads) {
                     self.open_palette(kind);
                     self.model().set_palette_text(rest.into());
                     return self.filter_palette(rest, false);
@@ -485,13 +477,13 @@ impl App {
             p.shown = (0..p.all.len()).collect();
         } else if text.is_empty() {
             p.shown = (0..p.all.len()).take(500).collect();
-            if p.kind == Kind::Symbols && p.all.is_empty() {
-                footer = "This file has no symbols.".into();
-            }
         } else {
             // `name:12` is a file and a line of it.
-            let text = if p.kind == Kind::Files { outline::line_suffix(text).map_or(text, |s| s.0) } else { text };
-            let query = text.replace('\\', "/");
+            let query = match p.kind {
+                Kind::Files => outline::line_suffix(text).map_or(text.strip_suffix(':').unwrap_or(text), |s| s.0).replace('\\', "/").replace(' ', ""),
+                Kind::Commands => text.strip_prefix('>').unwrap_or(text).trim().to_owned(),
+                _ => text.to_owned(),
+            };
             let pool = if !p.found.0.is_empty() && query.starts_with(&p.found.0) { std::mem::take(&mut p.found.1) } else { (0..p.all.len()).collect() };
             let recent = &self.settings.recent_commands;
             let mut hits: Vec<(i32, usize, Vec<usize>)> = pool.into_iter().filter_map(|i| p.all[i].fits(&query, recent).map(|(s, at)| (s, i, at))).collect();
@@ -501,17 +493,22 @@ impl App {
             p.shown = hits.iter().map(|h| h.1).collect();
             p.marks = hits.into_iter().map(|h| h.2).collect();
             if p.shown.is_empty() {
-                footer = if p.kind == Kind::Symbols && p.all.is_empty() { "This file has no symbols." } else { match p.kind {
+                footer = match p.kind {
                     Kind::Commands => "No matching commands",
-                    Kind::Files if p.all.is_empty() => "No files in this workspace",
                     Kind::Files => "No matching files",
                     Kind::Symbols => "No matching symbols",
                     _ => "No matching items",
-                } }.into();
+                }
+                .into();
             }
         }
-        if p.kind == Kind::Files && self.listing && self.listed.as_ref().map(|l| l.0.as_path()) != self.explorer.root() {
-            footer = "Looking for files…".into();
+        match p.kind {
+            Kind::Symbols if p.all.is_empty() || footer.is_empty() => footer = self.symbols_note.clone(),
+            Kind::Files if self.explorer.root().is_none() => footer = "Open a folder to search all of its files. Showing open editors.".into(),
+            Kind::Files if self.listed.as_ref().map(|l| l.0.as_path()) != self.explorer.root() => footer = "Indexing workspace files…".into(),
+            Kind::Files if self.listed_more => footer = format!("Showing the first {MOST_FILES} files of a large workspace."),
+            Kind::Files if p.all.is_empty() => footer = "No files in this workspace".into(),
+            _ => {}
         }
         if !keep {
             p.current = 0;
@@ -665,12 +662,11 @@ impl App {
             What::Next(k) => self.open_palette(k),
             What::Indent(n, spaces) => {
                 (self.settings.insert_spaces, self.settings.tab_width) = (spaces, n as i64);
-                self.save_settings_soon();
-                let g = self.active;
+                // For this document too, whatever its lines said when it was opened.
                 if let Some(v) = self.active_view() {
-                    v.document().borrow_mut().indentation = euklid_core::indentation::Guess { confident: true, tabs: !spaces, width: n, indented_lines: 1 };
+                    v.document().borrow_mut().indentation = Default::default();
                 }
-                self.edited(g);
+                self.apply_options();
             }
             What::Encoding(f) => self.use_encoding(f, p.kind == Kind::Encodings { save: true }),
             What::Editor(g, i) => self.show_tab(g, i),
@@ -680,16 +676,27 @@ impl App {
     fn use_encoding(&mut self, f: Format, save: bool) {
         let Some(file) = self.active_tab().map(|t| t.file.clone()) else { return };
         if save {
-            let old = std::mem::replace(&mut file.borrow_mut().format, f);
-            let text = file.borrow().doc.borrow().text();
-            if let Err(e) = euklid_core::encoding::encode(&text, f) {
-                file.borrow_mut().format = old;
-                return self.tell("The file was not saved", &e);
+            if file.borrow().format.kind == euklid_core::encoding::Kind::Raw {
+                return self.say("A raw-byte document is not text: reopen it with an encoding first.");
             }
-            return self.save_then(vec![file], |a| a.touch_all());
+            let path = file.borrow().path.clone();
+            let done: crate::documents::Then = Box::new(move |a: &mut App| {
+                a.touch_all();
+                a.say(format!("Saved as {}", f.label()));
+            });
+            let how = crate::documents::Save { format: Some(f), ..Default::default() };
+            return match path {
+                Some(p) => self.save_to(&file, &p, how, done),
+                None => self.save_as_in(file, how, done),
+            };
         }
         let path = file.borrow().path.clone();
-        let Some(bytes) = path.and_then(|p| std::fs::read(p).ok()) else { return };
+        let Some(path) = path else { return self.say("Save the document first: there is no file on disk to read again.") };
+        let at = crate::documents::stamp(&path);
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) => return self.tell("The file was not reopened", &e.to_string()),
+        };
         let read = euklid_core::encoding::decode_as(&bytes, f.kind);
         match read {
             Err(e) => self.tell("The file was not reopened", &e),
@@ -698,14 +705,12 @@ impl App {
                     {
                         let mut o = file.borrow_mut();
                         o.format = format;
-                        o.conflict = None;
+                        (o.conflict, o.stamp) = (None, at);
                         o.disk = Some(euklid_core::files::hash(&bytes));
                         let mut d = o.doc.borrow_mut();
                         d.reset(&text);
-                        let l = o.path.as_ref().map(|p| languages::shown_for_path(&p.to_string_lossy()));
-                        if let (Some(l), false) = (l, d.language_overridden) {
-                            d.set_language(l);
-                        }
+                        d.set_raw(format.kind == euklid_core::encoding::Kind::Raw);
+                        d.set_file(&path.to_string_lossy());
                     }
                     a.touch_all();
                 };

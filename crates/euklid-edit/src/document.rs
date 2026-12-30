@@ -34,15 +34,24 @@ impl Eol {
             Eol::Cr => "CR",
         }
     }
-    /// The first line break of the text decides, as in the original.
+    /// What most lines end with; CR LF, then LF, when it is even. `None` for one line.
     pub fn of(text: &str) -> Option<Eol> {
+        let (mut crlf, mut lf, mut cr) = (0usize, 0usize, 0usize);
         let b = text.as_bytes();
-        let i = b.iter().position(|&c| c == b'\n' || c == b'\r')?;
-        Some(match (b[i], b.get(i + 1)) {
-            (b'\n', _) => Eol::Lf,
-            (_, Some(b'\n')) => Eol::CrLf,
-            _ => Eol::Cr,
-        })
+        for i in memchr::memchr2_iter(b'\n', b'\r', b) {
+            match b[i] {
+                b'\n' if i > 0 && b[i - 1] == b'\r' => crlf += 1,
+                b'\n' => lf += 1,
+                _ if b.get(i + 1) != Some(&b'\n') => cr += 1,
+                _ => {}
+            }
+        }
+        match crlf + lf + cr {
+            0 => None,
+            _ if crlf > 0 && crlf >= lf && crlf >= cr => Some(Eol::CrLf),
+            _ if cr > lf => Some(Eol::Cr),
+            _ => Some(Eol::Lf),
+        }
     }
 }
 
@@ -112,6 +121,9 @@ pub struct Document {
     pub read_only: bool,
     language: &'static Language,
     pub language_overridden: bool,
+    /// The file the text is of: its name says what a comment looks like where the language does not.
+    pub path: String,
+    raw: bool,
     /// How the file was found to be indented; the user's own choice clears it.
     pub indentation: Guess,
     syntax: Syntax,
@@ -143,6 +155,8 @@ impl Document {
             read_only: false,
             language: languages::plain_text(),
             language_overridden: false,
+            path: String::new(),
+            raw: false,
             indentation: guess(text.as_bytes()),
             syntax: Syntax::default(),
             bookmarks: BTreeMap::new(),
@@ -211,6 +225,10 @@ impl Document {
         let read_only = std::mem::take(&mut self.read_only);
         self.change(edits);
         self.read_only = read_only;
+        // The new text is a file of its own: its line ends and its indentation count.
+        let text = self.text();
+        self.eol = Eol::of(&text).unwrap_or(self.eol);
+        self.indentation = guess(text.as_bytes());
         self.mark_saved();
     }
 
@@ -308,14 +326,23 @@ impl Document {
 
     /// Changes the text and everything that hangs on it.
     fn change_text(&mut self, edits: &[Edit]) {
-        let first = self.buf.line_at(edits[0].position);
+        // Right after a CR the line before counts too: what is taken away there may bring its LF next to it.
+        let after_cr = |b: &Buffer, at: usize| at > 0 && b.byte(at - 1) == Some(b'\r');
+        let at = edits[0].position;
+        let line = self.buf.line_at(at);
+        let first = if at == self.buf.line_start(line) && after_cr(&self.buf, at) { line - 1 } else { line };
         let before = self.buf.line_count();
         let last_edit = edits.last().unwrap();
         let last_line = self.buf.line_at(last_edit.position + last_edit.removed);
         let has_marks = !self.bookmarks.is_empty() || !self.changes.is_empty();
         for e in edits.iter().rev() {
-            let (l0, l1) = (self.buf.line_at(e.position), self.buf.line_at(e.position + e.removed));
-            let at_start = e.position == self.buf.line_start(l0);
+            let (mut l0, l1) = (self.buf.line_at(e.position), self.buf.line_at(e.position + e.removed));
+            let mut at_start = e.position == self.buf.line_start(l0);
+            let next = e.inserted.bytes().next().or_else(|| self.buf.byte(e.position + e.removed));
+            if at_start && next == Some(b'\n') && after_cr(&self.buf, e.position) {
+                // CR and LF become one end of line.
+                (l0, at_start) = (l0 - 1, false);
+            }
             let lines = self.buf.line_count();
             if e.removed > 0 {
                 self.buf.remove(e.position, e.position + e.removed);
@@ -374,6 +401,27 @@ impl Document {
         // Views paint again.
         self.push_log(vec![], 0, 0, 0);
     }
+    /// Bytes shown as one letter each: nothing is typed but what the keys say.
+    pub fn raw(&self) -> bool {
+        self.raw
+    }
+    pub fn set_raw(&mut self, raw: bool) {
+        self.raw = raw;
+        if raw {
+            self.indentation = Guess::default();
+            self.set_language(languages::plain_text());
+        }
+    }
+    /// The language that goes with the file's name; bytes stay plain.
+    pub fn set_file(&mut self, path: &str) {
+        self.path = path.into();
+        if !self.raw && !self.language_overridden {
+            self.set_language(languages::shown_for_path(path));
+        }
+    }
+    pub fn comment(&self) -> languages::Comment {
+        languages::comment_for(self.language.label, &self.path)
+    }
     pub fn lexer(&self) -> Option<&Arc<Lexer>> {
         self.syntax.lexer.as_ref()
     }
@@ -393,7 +441,9 @@ impl Document {
             let info = self.lex_one(&lexer, at, &mut text, &mut toks);
             self.syntax.folds[at] = info.fold;
             let next = at + 1;
-            if next >= self.syntax.states.len() {
+            if next + 1 >= self.syntax.states.len() {
+                // The last state that is known: nothing after it to look at.
+                self.syntax.states[next] = info.next;
                 self.syntax.stale = None;
             } else if next >= resume && self.syntax.states[next] == info.next {
                 self.syntax.stale = None;

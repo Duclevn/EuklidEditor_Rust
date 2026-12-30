@@ -1,0 +1,15 @@
+@startuml
+|Guest|
+start
+:Order;
+|#AntiqueWhite|Kitchen|
+:Cook;
+if (Good?) then (yes)
+  :Plate;
+else (no)
+  :Cook again;
+endif
+|Guest|
+:Eat;
+stop
+@enduml

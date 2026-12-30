@@ -39,12 +39,26 @@ impl App {
                     let (store, turn, session) = (a.session_store(), a.next_turn(), a.session());
                     // Large texts take a moment to write; the window does not wait for them.
                     std::thread::spawn(move || {
-                        if let Err(e) = write(&store, turn, session) {
-                            let _ = slint::invoke_from_event_loop(move || with(move |a| a.say(format!("Unsaved work could not be kept: {e}"))));
-                        }
+                        let done = write(&store, turn, session);
+                        let _ = slint::invoke_from_event_loop(move || with(move |a| a.session_was_kept(done)));
                     });
                 })
             });
+        }
+    }
+
+    /// A write that failed is tried again, less and less often; the first time is said.
+    fn session_was_kept(&mut self, done: Result<(), String>) {
+        let Err(e) = done else {
+            self.not_kept = 0;
+            return;
+        };
+        if self.not_kept == 0 {
+            self.say(format!("Unsaved work could not be kept: {e}"));
+        }
+        self.not_kept = (self.not_kept + 1).min(6);
+        if !self.keep_later.running() {
+            self.keep_later.start(TimerMode::SingleShot, Duration::from_secs(5 << self.not_kept), || with(|a| a.touch_chrome()));
         }
     }
 
@@ -63,15 +77,14 @@ impl App {
                 let f = t.file.borrow();
                 let d = f.doc.borrow();
                 // Another view of a file: its text is kept once, with the first.
-                let modified = d.is_modified();
-                if f.path.is_none() && !modified {
+                let modified = f.unsaved();
+                if f.help || (f.path.is_none() && !modified) {
                     continue;
                 }
-                let own = f.path.as_ref().map_or("plaintext", |p| languages::shown_for_path(&p.to_string_lossy()).id);
                 tabs.push(SavedTab {
                     file_path: f.path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
                     untitled_name: f.untitled.clone(),
-                    language: if d.language().id == own { String::new() } else { d.language().id.into() },
+                    language: if d.language_overridden { d.language().id.into() } else { String::new() },
                     encoding: f.format.spec(),
                     disk_hash: f.disk.as_ref().map(files::to_hex).unwrap_or_default(),
                     group: g,
@@ -83,7 +96,7 @@ impl App {
                 });
             }
         }
-        Session { tabs, active_group: self.active }
+        Session { tabs, active_group: self.active, ..Default::default() }
     }
     pub fn forget_session(&mut self) {
         let mut last = WRITTEN.lock().unwrap_or_else(|e| e.into_inner());
@@ -101,15 +114,27 @@ impl App {
             return self.forget_session();
         }
         let s = self.session_store().read();
-        let mut gone = vec![];
+        let (mut gone, mut changed) = (vec![], vec![]);
+        if s.rescued && !s.tabs.is_empty() {
+            gone.push("the list of tabs was damaged, so unsaved texts are in tabs named Recovered".to_owned());
+        }
         let mut open: Vec<(String, FileRef)> = vec![];
         let mut current = [0, 0];
         for t in s.tabs {
             let key = if t.file_path.is_empty() { t.untitled_name.clone() } else { t.file_path.clone() };
+            if t.lost {
+                gone.push(format!("the unsaved changes of {key} could not be read"));
+                if t.file_path.is_empty() {
+                    continue;
+                }
+            }
             let file = match open.iter().find(|o| o.0 == key) {
                 Some(o) => o.1.clone(),
                 None => match self.restore_file(&t) {
                     Ok(f) => {
+                        if f.conflict == Some(crate::documents::Conflict::Changed) {
+                            changed.push(f.name());
+                        }
                         let f = Rc::new(RefCell::new(f));
                         open.push((key, f.clone()));
                         f
@@ -141,7 +166,10 @@ impl App {
         }
         self.active = s.active_group.min(self.groups.len() - 1);
         if !gone.is_empty() {
-            self.say(format!("Not opened again: {}", gone.join("; ")));
+            // A line that goes away after some seconds is too little for this.
+            self.tell("Not everything came back", &gone.join("\n"));
+        } else if !changed.is_empty() {
+            self.say(format!("Restored unsaved changes; changed on disk since: {}", changed.join(", ")));
         }
         self.touch_all();
     }
@@ -164,26 +192,32 @@ impl App {
         if let Some(text) = &t.text {
             let mut d = Document::new(text);
             d.mark_unsaved();
+            d.set_raw(format.unwrap_or(f.format).kind == encoding::Kind::Raw);
             if named {
-                d.set_language(languages::shown_for_path(&t.file_path));
-                // The unsaved text belongs to a file that has changed since.
+                d.set_file(&t.file_path);
+                // The unsaved text belongs to a file that has changed since: saving asks before it goes over the newer one.
                 if f.conflict.is_none() && f.disk.as_ref().map(files::to_hex).as_deref() != Some(&t.disk_hash) {
                     f.conflict = Some(crate::documents::Conflict::Changed);
+                    f.disk = files::from_hex(&t.disk_hash).or(Some([0; 32]));
                 }
             }
             f.doc = d.shared();
             f.format = format.unwrap_or(f.format);
         } else if let Some(x) = format.filter(|x| *x != f.format) {
             if let Ok((text, format)) = std::fs::read(Path::new(&path)).map_err(|e| e.to_string()).and_then(|b| encoding::decode_as(&b, x.kind)) {
-                let language = f.doc.borrow().language();
                 let mut d = Document::new(&text);
-                d.set_language(language);
+                d.set_raw(format.kind == encoding::Kind::Raw);
+                d.set_file(&t.file_path);
                 f.doc = d.shared();
                 f.format = format;
             }
         }
         if let Some(l) = languages::by_id(&t.language) {
-            f.doc.borrow_mut().set_language(l);
+            let mut d = f.doc.borrow_mut();
+            if !d.raw() {
+                d.set_language(l);
+                d.language_overridden = true;
+            }
         }
         Ok(f)
     }

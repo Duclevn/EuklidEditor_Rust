@@ -1,0 +1,3 @@
+@startjson
+{"name":"Trà sen","price":45000,"tags":["hot","sweet"],"shop":{"town":"Hà Nội","open":true,"phone":null}}
+@endjson

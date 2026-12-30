@@ -1,4 +1,5 @@
 //! The window's state and what its events do to it.
+use crate::board::Board;
 use crate::commands::{self, Found, Item, KeyMap};
 use crate::documents::Group;
 use crate::explorer::Explorer;
@@ -12,9 +13,9 @@ use euklid_edit::EditorTheme;
 use euklid_term::TermTheme;
 use slint::private_unstable_api::re_exports::KeyEvent;
 use slint::winit_030::{winit, WinitWindowAccessor};
-use slint::{Model as _, ComponentHandle, ModelRc, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
+use slint::{Model as _, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -29,12 +30,29 @@ pub fn remove() -> Option<App> {
     APP.with(|a| a.borrow_mut().take())
 }
 
+fn a_fault() {
+    log("a fault was caught");
+    // Another turn of the loop, in case saying so is what fails.
+    Timer::single_shot(Duration::ZERO, || with(|a| a.say("Something went wrong inside the editor. Your text is kept; crash.log in the settings folder names the place.")));
+}
+
+/// Runs one piece of work. A fault in it ends that piece and not the program: the texts are still there, and can be saved.
+fn guarded<R>(app: &mut App, otherwise: R, f: impl FnOnce(&mut App) -> R) -> R {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(app))) {
+        Ok(r) => r,
+        Err(_) => {
+            a_fault();
+            otherwise
+        }
+    }
+}
+
 /// Runs `f` on the window's state; later, when the state is in use already (an event inside an event).
 pub fn with(f: impl FnOnce(&mut App) + 'static) {
     let left = APP.with(|a| match a.try_borrow_mut() {
         Ok(mut a) => {
             if let Some(app) = a.as_mut() {
-                f(app);
+                guarded(app, (), f);
             }
             None
         }
@@ -48,7 +66,7 @@ pub fn with(f: impl FnOnce(&mut App) + 'static) {
 pub fn ask<R>(otherwise: R, f: impl FnOnce(&mut App) -> R) -> R {
     APP.with(|a| match a.try_borrow_mut() {
         Ok(mut a) => match a.as_mut() {
-            Some(app) => f(app),
+            Some(app) => guarded(app, otherwise, f),
             None => otherwise,
         },
         Err(_) => otherwise,
@@ -88,6 +106,8 @@ pub struct Dialog {
     /// Names and addresses under the text. A box that has some tells about the app and shows its icon.
     pub links: Vec<(String, String)>,
     pub answer: Answer,
+    /// The button that Enter presses.
+    pub default: usize,
 }
 
 #[derive(Clone)]
@@ -159,6 +179,8 @@ pub struct App {
     pub compare: Option<crate::comparing::Compare>,
     pub exporting: crate::exporting::Exporting,
     pub dialogs: Vec<Dialog>,
+    /// Where the last dialog of the system ended.
+    pub last_folder: Option<PathBuf>,
     picks: Option<Picked>,
     clipboard: Option<arboard::Clipboard>,
     clicks: Clicks,
@@ -186,9 +208,19 @@ pub struct App {
     pub picked: Vec<PathBuf>,
     /// The scale that the menus' titles were measured at.
     titled: f32,
+    /// Where the terminal is painted.
+    pub term_board: Board,
     pub listed: Option<(PathBuf, Vec<PathBuf>)>,
     pub listing: bool,
+    /// The folder holds more files than are listed.
+    pub listed_more: bool,
+    /// What Go to Symbol says under its list.
+    pub symbols_note: String,
     pub keep_later: Timer,
+    /// A file that could not be read after a change is looked at once more.
+    pub look_again: Timer,
+    /// How often in a row unsaved work could not be kept.
+    pub not_kept: u32,
     /// Counts the sessions that were written.
     pub kept: u64,
     pub found: Vec<std::ops::Range<usize>>,
@@ -197,6 +229,13 @@ pub struct App {
 }
 
 pub const MENU_ROW: f32 = 29.0;
+
+/// The commands whose place in a menu can carry a mark.
+const IS_ON_OR_OFF: [&str; 13] = [
+    "view.toggleExplorer", "view.toggleTerminal", "view.toggleViewOnly", "view.togglePreview", "view.toggleReading", "view.toggleWordWrap",
+    "view.toggleWhitespace", "view.toggleLineEndings", "view.layoutSingle", "view.layoutTwoColumns", "edit.convertLineEndingsToCrlf",
+    "edit.convertLineEndingsToLf", "edit.convertLineEndingsToCr",
+];
 
 impl App {
     pub fn new(ui: MainWindow, config: PathBuf) -> Self {
@@ -251,6 +290,7 @@ impl App {
             compare: None,
             exporting: Default::default(),
             picks: None,
+            last_folder: None,
             clipboard: None,
             clicks: Clicks::default(),
             drag: None,
@@ -272,9 +312,14 @@ impl App {
             restored: false,
             picked: vec![],
             titled: 0.0,
+            term_board: Board::default(),
             listed: None,
             listing: false,
+            listed_more: false,
+            symbols_note: String::new(),
             keep_later: Timer::default(),
+            look_again: Timer::default(),
+            not_kept: 0,
             kept: 0,
             found: vec![],
             find_range: None,
@@ -350,13 +395,6 @@ impl App {
             self.paint_preview();
         }
         self.start_idle();
-    }
-
-    /// A picture of `w` × `h` pixels, painted by `f`.
-    pub fn picture(w: u32, h: u32, f: impl FnOnce(&mut euklid_paint::Canvas)) -> slint::Image {
-        let mut b = SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
-        f(&mut euklid_paint::Canvas::new(b.make_mut_bytes(), w, h));
-        slint::Image::from_rgba8_premultiplied(b)
     }
 
     /// Colours the rest of a long file while nothing else happens.
@@ -458,7 +496,7 @@ impl App {
         self.refresh_terminal_tabs();
         let folder = self.explorer.folder_name();
         // The shown zoom, when it is not the usual one.
-        let zoom = if self.reads(self.active) { self.settings.preview_zoom } else { self.settings.editor_font_size_px as f64 / 14.0 };
+        let zoom = if self.only() { self.settings.view_zoom } else if self.reads(self.active) { self.settings.preview_zoom } else { self.settings.editor_font_size_px as f64 / 14.0 };
         self.model().set_zoom_text(if (zoom - 1.0).abs() > 0.001 { slint::format!("{:.0} %", zoom * 100.0) } else { "".into() });
         let (mut name, mut items) = (String::new(), vec![]);
         let mut can_read = false;
@@ -955,10 +993,13 @@ impl App {
             let rows: Vec<MenuRow> = l.items.iter().map(|i| self.row(i)).collect();
             let wide = |s: &str, size| euklid_paint::with_text(|e| e.line(s, &[], style(size)).width());
             // As Qt lays a menu out: the names, then the keys in a column of their own.
-            let from = if rows.iter().any(|r| r.has_icon) { 32.0 } else if rows.iter().any(|r| r.checked) { 26.0 } else { 12.0 };
+            // Something that can be on or off has a column for its mark, whether it is on or not.
+            let marks = l.items.iter().any(|i| matches!(i, Item::Command(id) if IS_ON_OR_OFF.contains(&id.as_str())));
+            let extra = if marks { 5.0 } else { 0.0 };
+            let from = if rows.iter().any(|r| r.has_icon) { 32.0 } else if marks || rows.iter().any(|r| r.checked) { 26.0 } else { 12.0 };
             let names = rows.iter().map(|r| wide(&r.text, 13.0).ceil() + if r.keys.is_empty() { 0.0 } else { 12.0 }).fold(0.0, f32::max);
             let keys = rows.iter().map(|r| wide(&r.keys, 13.0).ceil()).fold(0.0, f32::max);
-            let w = from + names + keys + 38.0;
+            let w = from + names + keys + 38.0 + if marks { 4.0 } else { 0.0 };
             let h = 10.0 + rows.iter().map(|r| if r.separator { 9.0 } else { MENU_ROW }).sum::<f32>();
             let (mut x, mut y) = (l.x, l.y);
             if n > 0 {
@@ -974,8 +1015,8 @@ impl App {
             }
             x = x.min(size.width - w - 4.0).max(4.0);
             // Under the bar, whatever the window's height: a longer menu is scrolled.
-            y = y.min(size.height - h - 4.0).max(36.0);
-            out.push(MenuLevel { x, y, width: w, height: h.min(size.height - y - 4.0), current: l.current, keys: from + names - 2.0, text: from, rows: ModelRc::new(VecModel::from(rows)) });
+            y = y.min(size.height - h - 4.0).max(if menu.title.is_some() { 30.0 } else { 36.0 });
+            out.push(MenuLevel { x, y, width: w, height: h.min(size.height - y - 4.0), current: l.current, keys: from + names - 2.0 + extra, mark: if marks { 10.0 } else { 7.0 }, text: from, rows: ModelRc::new(VecModel::from(rows)) });
         }
         m.set_open_menu(menu.title.map_or(-1, |t| t as i32));
         m.set_menu_levels(ModelRc::new(VecModel::from(out)));
@@ -1011,12 +1052,19 @@ impl App {
         self.run(&id);
     }
     fn menu_step(&mut self, by: i32) {
+        let Some(l) = self.menu.as_ref().and_then(|m| m.levels.last()) else { return };
+        // As Qt does, it passes over what can't be chosen.
+        let can: Vec<bool> = l.items.iter().map(|i| match i {
+            Item::Line | Item::Disabled(_) => false,
+            Item::Command(id) => self.state_of(id).0,
+            _ => true,
+        }).collect();
         let Some(l) = self.menu.as_mut().and_then(|m| m.levels.last_mut()) else { return };
         let n = l.items.len() as i32;
         let mut i = l.current;
         for _ in 0..n {
             i = if i < 0 && by < 0 { n - 1 } else { (i + by).rem_euclid(n) };
-            if !matches!(l.items[i as usize], Item::Line | Item::Disabled(_)) {
+            if can[i as usize] {
                 break;
             }
         }
@@ -1081,6 +1129,13 @@ impl App {
     }
     /// A question whose first button does the thing and whose last one does nothing.
     pub fn confirm(&mut self, title: &str, text: &str, buttons: &[&str], answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
+        self.question(title, text, buttons, 0, answer);
+    }
+    /// The same for what cannot be taken back: Enter does nothing.
+    pub fn confirm_first(&mut self, title: &str, text: &str, buttons: &[&str], answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
+        self.question(title, text, buttons, buttons.len() - 1, answer);
+    }
+    fn question(&mut self, title: &str, text: &str, buttons: &[&str], default: usize, answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
         self.dialog(Dialog {
             title: title.into(),
             text: text.into(),
@@ -1088,6 +1143,7 @@ impl App {
             input: None,
             warning: true,
             links: vec![],
+            default,
             answer: Box::new(move |a, i, _| answer(a, i)),
         });
     }
@@ -1100,6 +1156,7 @@ impl App {
             links.push(("Third-party licenses".into(), n.to_string_lossy().into_owned()));
         }
         self.dialog(Dialog {
+            default: 0,
             title: format!("Euklid Editor {} — Edit. Preview. Run.", env!("CARGO_PKG_VERSION")),
             text: format!(
                 "A lightweight native editor built with Rust and Slint, without a browser inside.\n\nA port of Euklid Editor 1.1.1\n{}, {}\n\nCopyright © 2026 Duclevn.\nLicensed under the GNU General Public License v3.0 or later.",
@@ -1143,7 +1200,7 @@ impl App {
         m.set_dialog_links(ModelRc::new(VecModel::from(d.links.iter().map(|l| SharedString::from(&l.0)).collect::<Vec<_>>())));
         m.set_dialog_has_input(d.input.is_some());
         m.set_dialog_input(d.input.as_deref().unwrap_or("").into());
-        m.set_dialog_default(0);
+        m.set_dialog_default(d.default as i32);
         m.set_dialog_buttons(ModelRc::new(VecModel::from(d.buttons.iter().map(SharedString::from).collect::<Vec<_>>())));
         // Built anew, so that it takes the keyboard.
         m.set_dialog_open(true);
@@ -1163,6 +1220,17 @@ impl App {
 
     // ---- File dialogs of the system ----
 
+    /// A dialog of the system that starts beside `file` (or the active one), else in the workspace, else where the last one ended.
+    pub fn dialog_at(&self, title: &str, file: Option<&Path>) -> rfd::FileDialog {
+        let own = file.map(Path::to_owned).or_else(|| self.active_tab().and_then(|t| t.file.borrow().path.clone()));
+        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+        let folder = [own.as_deref().and_then(Path::parent).map(Path::to_owned), self.explorer.root().map(Path::to_owned), self.last_folder.clone(), home];
+        let d = rfd::FileDialog::new().set_title(title);
+        match folder.into_iter().flatten().find(|p| p.is_dir()) {
+            Some(p) => d.set_directory(p),
+            None => d,
+        }
+    }
     pub fn pick(&mut self, dialog: rfd::FileDialog, how: Pick, then: impl FnOnce(&mut App, Vec<PathBuf>) + 'static) {
         if self.picks.is_some() {
             return;
@@ -1182,6 +1250,9 @@ impl App {
                 with(move |a| {
                     let then = a.picks.take();
                     a.focus(a.place);
+                    if let Some(p) = got.first() {
+                        a.last_folder = if matches!(how, Pick::Folder) { Some(p.clone()) } else { p.parent().map(Path::to_owned) };
+                    }
                     if let (Some(then), false) = (then, got.is_empty()) {
                         then(a, got);
                     }
@@ -1326,6 +1397,7 @@ impl App {
     fn quit(&mut self) {
         log("quit");
         self.closing = true;
+        self.finish_replacing();
         self.stop_claude();
         self.keep_later.stop();
         if self.remembers() {

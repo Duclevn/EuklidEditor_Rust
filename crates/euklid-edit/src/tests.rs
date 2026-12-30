@@ -321,3 +321,46 @@ fn paints_big_files_quickly() {
     v.set_options(Options { word_wrap: true, ..Default::default() });
     println!("word wrap on: {:?}", t.elapsed());
 }
+
+/// Bytes that are no text: the keys do what they say and nothing else.
+#[test]
+fn raw_bytes_are_typed_as_they_are() {
+    let mut d = Document::new("  if (x) {");
+    d.set_raw(true);
+    d.set_file("/a/b.md");
+    assert_eq!(d.language().label, "Plain Text");
+    let options = Options { auto_close: true, ..Default::default() };
+    let mut v = View::new(d.shared(), options, Rc::new(EditorTheme::default()));
+    v.go_to(0, 10);
+    v.insert_text("(");
+    v.new_line();
+    assert_eq!(v.document().borrow().text(), "  if (x) {(\n");
+}
+
+/// A file shown as plain text still has the comments of its own language.
+#[test]
+fn comments_go_by_the_file() {
+    for (path, want) in [("/a/x.zig", "// let"), ("/a/x.jsonc", "// let"), ("/a/x.txt", "let"), ("/a/x.py", "# let")] {
+        let mut d = Document::new("let");
+        d.set_file(path);
+        let mut v = View::new(d.shared(), Options::default(), Rc::new(EditorTheme::default()));
+        v.line_command(LineCommand::ToggleComment);
+        assert_eq!(v.document().borrow().text(), want, "{path}");
+    }
+}
+
+/// Fold Level 1 leaves what is closed further in; Fold Level 2 opens what is around it.
+#[test]
+fn levels_of_folds() {
+    let mut d = Document::new("a {\n b {\n  c {\n   d\n  }\n }\n}\n");
+    d.set_language(euklid_core::languages::by_id("cpp").unwrap());
+    let mut v = View::new(d.shared(), Options::default(), Rc::new(EditorTheme::default()));
+    v.toggle_fold(2);
+    v.fold_to_level(1);
+    v.toggle_fold(0);
+    assert!(v.is_folded(2), "the inner one stayed closed");
+    v.fold_to_level(2);
+    assert!(!v.is_folded(0) && v.is_folded(1));
+    v.fold_all(false);
+    assert!(![0, 1, 2].iter().any(|&l| v.is_folded(l)));
+}

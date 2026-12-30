@@ -37,10 +37,7 @@ impl App {
         let Some(file) = self.active_tab().map(|t| t.file.clone()) else { return };
         let (name, own) = (file.borrow().name(), file.borrow().path.clone());
         let stem = Path::new(&name).file_stem().map_or(name.clone(), |s| s.to_string_lossy().into_owned());
-        let mut d = rfd::FileDialog::new().set_title("Export as PDF").add_filter("PDF document", &["pdf"]).set_file_name(format!("{stem}.pdf"));
-        if let Some(p) = own.as_ref().and_then(|p| p.parent()).or(self.explorer.root()) {
-            d = d.set_directory(p);
-        }
+        let d = self.dialog_at("Export as PDF", own.as_deref()).add_filter("PDF document", &["pdf"]).set_file_name(format!("{stem}.pdf"));
         self.pick(d, Pick::Save, move |a, p| {
             let mut to = p[0].clone();
             if to.extension().is_none() {

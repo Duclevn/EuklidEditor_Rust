@@ -1,5 +1,6 @@
 //! Compare Files: two texts side by side over the editors, equal lines level with each other.
 use crate::app::{with, App, Place};
+use crate::board::Board;
 use crate::documents::FileRef;
 use crate::{CompareInfo, Model, Scroller};
 use euklid_core::diff::{self, Difference, Kind, Stopped};
@@ -46,6 +47,7 @@ pub struct Compare {
     texts: Option<[(String, Format); 2]>,
     pub views: [View; 2],
     size: [(f32, f32); 2],
+    boards: [Board; 2],
     starts: Vec<usize>,
     current: Option<usize>,
     ignore_spaces: bool,
@@ -144,20 +146,17 @@ impl App {
         let here = self.active_tab().map(|t| t.file.clone());
         match here {
             Some(f) if f.borrow().binary.is_none() => self.open_palette(crate::palette::Kind::Compare),
-            _ => self.pick(rfd::FileDialog::new().set_title("Compare Files: choose the first file"), crate::app::Pick::File, |a, first| {
+            _ => self.pick(self.dialog_at("Compare Files: choose the first file", None), crate::app::Pick::File, |a, first| {
                 let left = a.source_of_path(&first[0]);
                 a.compare_with_disk(left);
             }),
         }
     }
     pub fn compare_with_disk(&mut self, left: Source) {
-        let mut d = rfd::FileDialog::new().set_title(format!("Compare {} with", left.title));
-        if let Some(p) = left.path.as_ref().and_then(|p| p.parent()).or(self.explorer.root()) {
-            d = d.set_directory(p);
-        }
+        let d = self.dialog_at(&format!("Compare {} with", left.title), left.path.as_deref());
         self.pick(d, crate::app::Pick::File, move |a, p| {
             let mut right = a.source_of_path(&p[0]);
-            if left.unsaved && left.path.as_ref() == Some(&p[0]) {
+            if left.unsaved && left.path.as_ref().is_some_and(|l| euklid_core::files::identity(l) == euklid_core::files::identity(&p[0])) {
                 // The same file with changes: what is here against what is on disk.
                 right = Source { title: format!("{} (on disk)", left.title), path: Some(p[0].clone()), ..Default::default() };
             }
@@ -188,6 +187,7 @@ impl App {
         let size = self.compare.as_ref().map_or([(0.0, 0.0); 2], |c| c.size);
         let ignore_spaces = self.compare.as_ref().is_some_and(|c| c.ignore_spaces);
         self.compare = Some(Compare {
+            boards: Default::default(),
             sources: [left, right],
             texts: None,
             views,
@@ -332,15 +332,16 @@ impl App {
         let k = self.scale();
         let review = self.reviews() as i32;
         let Some(c) = &mut self.compare else { return };
-        let mut pictures = vec![];
-        for (v, size) in c.views.iter_mut().zip(c.size) {
+        let mut pictures: Vec<slint::ModelRc<crate::Strip>> = vec![];
+        for ((v, board), size) in c.views.iter_mut().zip(&mut c.boards).zip(c.size) {
             let (w, h) = ((size.0 * k).round() as u32, (size.1 * k).round() as u32);
             if w < 2 || h < 2 {
-                pictures.push(slint::Image::default());
+                pictures.push(Default::default());
                 continue;
             }
             v.resize(w, h, k);
-            pictures.push(App::picture(w, h, |p| v.paint(p)));
+            let at = v.scroll().1;
+            pictures.push(board.paint(w, h, at, |p| v.paint(p)));
         }
         let name = |s: &Source| slint::SharedString::from(if s.unsaved { format!("{} (unsaved)", s.title) } else { s.title.clone() });
         let place = |s: &Source| s.path.as_ref().map_or(String::new(), |p| p.to_string_lossy().into_owned()).into();

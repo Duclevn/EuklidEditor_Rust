@@ -35,7 +35,8 @@ impl Buffer {
         (at < self.rope.len_bytes()).then(|| self.rope.char(self.rope.byte_to_char(at)))
     }
     pub fn char_before(&self, at: usize) -> Option<char> {
-        (at > 0).then(|| self.rope.char(self.rope.byte_to_char(at) - 1))
+        let i = self.rope.byte_to_char(at.min(self.rope.len_bytes()));
+        (i > 0).then(|| self.rope.char(i - 1))
     }
     pub fn next_char(&self, at: usize) -> usize {
         match (self.byte(at), self.byte(at + 1)) {

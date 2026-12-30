@@ -1,0 +1,20 @@
+@startuml
+' names that look like keywords
+participant PAR
+participant ALT
+participant Loop
+participant End
+PAR -> ALT : par
+ALT -> Loop : alt
+Loop -> End : loop
+End --> PAR : end
+autonumber 10 5 "<b>[000]"
+PAR -> ALT : numbered
+ALT --> PAR : numbered too
+autonumber stop
+activate PAR
+PAR -> Loop **: made
+Loop -> PAR !! : gone
+deactivate PAR
+return back
+@enduml

@@ -1,0 +1,36 @@
+@startuml
+title Life of a parcel
+hide empty description
+state "Nhận hàng" as Received
+[*] --> Received : handed in
+Received : entry / weigh
+Received : exit / label
+state "Sorting\n(by town)" as Sorting {
+  [*] --> Scan
+  Scan --> Belt : readable
+  Scan --> ByHand : not readable
+  ByHand --> Belt
+  Belt --> [*]
+}
+Received --> Sorting
+state fork1 <<fork>>
+state join1 <<join>>
+state choice1 <<choice>>
+Sorting --> fork1
+fork1 --> Van
+fork1 --> Message
+Van --> join1
+Message --> join1
+join1 --> choice1
+choice1 --> Delivered : [at home]
+choice1 --> Waiting : [nobody in]
+Waiting --> Van : next day
+state Busy {
+  state A
+  --
+  state B
+}
+Delivered --> Busy
+Busy --> [*]
+note right of Waiting : seven days\nat most
+@enduml

@@ -1,0 +1,15 @@
+@startnwdiag
+nwdiag {
+  network dmz {
+    address = "192.0.2.x/24";
+    web01 [address = "192.0.2.1"];
+    web02 [address = "192.0.2.2"];
+  }
+  network internal {
+    address = "198.51.100.x/24";
+    web01;
+    web02;
+    db01;
+  }
+}
+@endnwdiag

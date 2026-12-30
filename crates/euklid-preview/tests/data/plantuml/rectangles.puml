@@ -1,0 +1,15 @@
+@startuml
+skinparam rectangle {
+  BackgroundColor<<main>> #FFF3E0
+  RoundCorner 10
+}
+rectangle "Name = Letters + '_' + Digits" {
+  rectangle "Letters\n4 signs\ne.g. TEAS" as L #LightBlue
+  rectangle "Digits\n6 signs\ne.g. 000123" as D #LightGreen {
+    rectangle "Year\n2 signs" as Y #LightYellow
+    rectangle "Counter\n4 signs" as C <<main>>
+  }
+}
+L -right-> D
+Y -[hidden]right-> C
+@enduml

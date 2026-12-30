@@ -163,6 +163,8 @@ pub struct View {
     pub(crate) folded: BTreeMap<usize, usize>,
     pub(crate) rows: Rows,
     wrap_cells: usize,
+    /// The width of a tab the rows were counted with.
+    wrap_tab: usize,
     lines: HashMap<usize, Rc<LineLayout>>,
     lines_key: u64,
     /// The widest line painted so far, in cells.
@@ -222,6 +224,7 @@ impl View {
             folded: BTreeMap::new(),
             rows: Rows::plain(lines),
             wrap_cells: 0,
+            wrap_tab: 0,
             lines: HashMap::new(),
             lines_key: 0,
             widest: 0.0,
@@ -348,6 +351,16 @@ impl View {
 
     /// Takes in what happened to the document since this view last looked.
     pub fn sync(&mut self) {
+        self.take_in();
+        // The first bookmark, a tenth line or another tab width leaves the rows another width.
+        if self.options.word_wrap && (self.wrap_cells, self.wrap_tab) != (self.cells_across(), self.indentation().0) {
+            let top = self.top_line();
+            self.lines.clear();
+            self.reflow();
+            self.scroll_to_line(top);
+        }
+    }
+    fn take_in(&mut self) {
         let doc = self.doc.clone();
         let d = doc.borrow();
         if d.revision() == self.seen {
@@ -365,6 +378,7 @@ impl View {
             }
             self.folded.clear();
             drop(d);
+            self.join_selections();
             self.reflow();
             return;
         };
@@ -391,6 +405,7 @@ impl View {
             s.anchor = s.anchor.min(len);
             s.caret = s.caret.min(len);
         }
+        self.join_selections();
         let plain = !self.options.word_wrap && self.folded.is_empty();
         if plain {
             self.rows.set_plain(count);
@@ -433,13 +448,19 @@ impl View {
         self.layout_of(b.text(a, e)).wraps(self.wrap_cells).len() as u32 + 1
     }
 
+    /// How many cells a wrapped row has, beside the gutter as it is now.
+    pub(crate) fn cells_across(&self) -> usize {
+        (((self.width as f32 - self.gutter().width() - self.px(6.0) - self.px(14.0)) / self.cell.width) as usize).max(8)
+    }
+
     /// Works out the rows of every line again.
     pub fn reflow(&mut self) {
         let doc = self.doc.clone();
         let d = doc.borrow();
         let b = d.buffer();
         let count = b.line_count();
-        self.wrap_cells = (((self.width as f32 - self.gutter().width() - self.px(6.0) - self.px(14.0)) / self.cell.width) as usize).max(8);
+        self.wrap_cells = self.cells_across();
+        self.wrap_tab = self.indentation().0;
         if !self.options.word_wrap && self.folded.is_empty() {
             self.rows.set_plain(count);
             return;
@@ -552,6 +573,13 @@ impl View {
         self.reveal();
     }
 
+    /// Carets that an edit elsewhere brought to one place are one: a letter is typed once there.
+    fn join_selections(&mut self) {
+        if self.sels.len() > 1 {
+            let sels = std::mem::take(&mut self.sels);
+            self.put(sels, self.main);
+        }
+    }
     /// Selections that overlap become one; the order they were added in stays.
     fn put(&mut self, sels: Vec<Selection>, main: usize) {
         let main = main.min(sels.len().saturating_sub(1));
@@ -897,16 +925,17 @@ impl View {
         }
     }
     pub fn fold_all(&mut self, fold: bool) {
-        self.fold_where(fold, |_, _| true);
+        self.fold_where(|_| Some(fold));
     }
-    /// Closes the regions of one depth and opens the ones around them.
+    /// Closes the regions of one depth and opens the ones around them. Deeper ones stay as they are.
     pub fn fold_to_level(&mut self, level: usize) {
-        self.fold_where(true, |_, l| l == level);
+        self.fold_where(|l| (l <= level).then_some(l == level));
     }
-    fn fold_where(&mut self, fold: bool, want: impl Fn(usize, usize) -> bool) {
+    /// `want` says by depth whether a region is to be closed; `None` leaves it.
+    fn fold_where(&mut self, want: impl Fn(usize) -> Option<bool>) {
         self.sync();
-        self.folded.clear();
-        if fold {
+        let was = std::mem::take(&mut self.folded);
+        {
             while self.doc.borrow_mut().idle() {}
             let d = self.doc.borrow();
             let mut open: Vec<usize> = vec![];
@@ -916,15 +945,13 @@ impl View {
                 }
                 if let Some(e) = d.fold_end(l) {
                     open.push(e);
-                    if want(l, open.len()) {
+                    if want(open.len()).unwrap_or_else(|| was.contains_key(&l)) {
                         self.folded.insert(l, e);
                     }
                 }
             }
         }
-        if fold {
-            self.leave_folds();
-        }
+        self.leave_folds();
         self.reflow();
         self.reveal();
     }
@@ -1096,9 +1123,8 @@ impl View {
         }
         let main = if to.0 >= from.0 { sels.len() - 1 } else { 0 };
         self.goals.clear();
-        // Not merged: each row keeps its own caret, also where they are all empty.
-        self.main = main;
-        self.sels = sels;
+        // Each line keeps its own caret. The end of a wrapped row and the start of the next are one place.
+        self.put(sels, main);
         self.rectangle = Some((from, to));
         self.doc.borrow_mut().seal();
     }
@@ -1387,7 +1413,7 @@ impl View {
         let mut it = text.chars();
         let single = it.next().filter(|_| it.next().is_none());
         if let Some(c) = single {
-            if self.options.auto_close && auto_close::handles(c) && self.type_pair(c) {
+            if self.pairs() && auto_close::handles(c) && self.type_pair(c) {
                 return;
             }
         }
@@ -1398,6 +1424,10 @@ impl View {
         }
     }
 
+    /// Brackets close themselves, but never among raw bytes.
+    fn pairs(&self) -> bool {
+        self.options.auto_close && !self.doc.borrow().raw()
+    }
     fn type_pair(&mut self, c: char) -> bool {
         let doc = self.doc.clone();
         let d = doc.borrow();
@@ -1458,10 +1488,14 @@ impl View {
             return;
         }
         let eol = self.doc.borrow().eol.text();
+        if self.doc.borrow().raw() {
+            self.edit_each(EditKind::Step, |_, s| (s.start(), s.end(), eol.into(), eol.len()));
+            return;
+        }
         if self.doc.borrow().language().id == "markdown" && self.markdown_enter() {
             return;
         }
-        let split = self.options.auto_close;
+        let split = self.pairs();
         let indents: HashMap<usize, String> = self.sels.iter().map(|s| (s.start(), self.next_indent(s.start()))).collect();
         self.edit_each(EditKind::Step, |b, s| {
             let ind = &indents[&s.start()];
@@ -1543,7 +1577,7 @@ impl View {
     }
 
     pub fn backspace(&mut self) {
-        let pairs = self.options.auto_close;
+        let pairs = self.pairs();
         let unit = self.indentation().0;
         self.edit_each(EditKind::Deleting, |b, s| {
             if !s.is_empty() {
@@ -1703,7 +1737,7 @@ impl View {
                 LineCommand::InsertBelow => line_commands::insert_line(b, s, m, false, eol),
                 LineCommand::InsertAbove => line_commands::insert_line(b, s, m, true, eol),
                 LineCommand::ExpandSelection => line_commands::expand_line_selection(b, s, m),
-                LineCommand::ToggleComment => line_commands::toggle_comment(b, s, m, &d.language().comment),
+                LineCommand::ToggleComment => line_commands::toggle_comment(b, s, m, &d.comment()),
                 LineCommand::Indent => line_commands::indent_lines(b, s, m, &unit),
                 LineCommand::Outdent => line_commands::outdent_lines(b, s, m, self.indentation().0),
             }

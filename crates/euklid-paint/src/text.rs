@@ -131,6 +131,8 @@ enum Kind {
 }
 
 struct Glyph {
+    /// No other glyph of this run of the program has it.
+    id: u64,
     left: i32,
     top: i32,
     w: u32,
@@ -430,7 +432,7 @@ impl TextEngine {
                     look: key.look,
                 };
                 if let Some(g) = euklid_glyph::render(&request) {
-                    return (!g.data.is_empty()).then(|| Rc::new(Glyph { left: g.left, top: g.top, w: g.width, h: g.height, kind: Kind::Lcd, data: g.data }));
+                    return (!g.data.is_empty()).then(|| Rc::new(Glyph { id: glyph_id(), left: g.left, top: g.top, w: g.width, h: g.height, kind: Kind::Lcd, data: g.data }));
                 }
             }
             let mut scaler = self.scale.builder(fref).size(size).hint(false).normalized_coords(coords.iter().copied()).build();
@@ -462,6 +464,7 @@ impl TextEngine {
                 }
             }
             Some(Rc::new(Glyph {
+                id: glyph_id(),
                 left: img.placement.left,
                 top: img.placement.top,
                 w: img.placement.width,
@@ -560,8 +563,18 @@ fn place(x: f32, look: Look) -> (f32, u8) {
     (px, (quart - px * 4.0) as u8)
 }
 
+fn glyph_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    // The look is told in the lowest bits.
+    NEXT.fetch_add(4, std::sync::atomic::Ordering::Relaxed)
+}
+
 impl Glyph {
     fn paint(&self, c: &mut Canvas, x: i32, y: i32, color: Color, look: Look) {
+        let color = if matches!(self.kind, Kind::Picture) { Color::BLACK } else { color };
+        if c.read_glyph(self.id ^ look as u64, (self.w, self.h), (x, y), color) {
+            return;
+        }
         match self.kind {
             Kind::Picture => c.draw_image(&self.data, self.w, self.h, x, y),
             Kind::Mask => c.draw_mask(&self.data, self.w, self.h, x, y, color),

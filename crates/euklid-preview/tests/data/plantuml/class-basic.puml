@@ -1,0 +1,32 @@
+@startuml
+abstract class Shape {
+  # name : String
+  + {abstract} area() : double
+  + {static} count : int
+  --
+  ~ internal() : void
+  - secret : byte[]
+}
+interface Drawable <<service>> {
+  draw(canvas : Canvas)
+}
+enum Colour {
+  RED
+  GREEN
+  BLUE
+}
+annotation Marker
+class "Two words" as TW<T extends Shape>
+class Circle extends Shape implements Drawable
+class Square
+Shape <|-- Square
+Drawable <|.. Square
+Shape "1" *-- "0..*" Colour : filled with >
+Square o-- Marker
+TW ..> Circle : uses
+TW --> "many" Square
+note right of Shape : A note\non two lines
+note "Floating" as N1
+Circle .. N1
+note on link : on the link
+@enduml

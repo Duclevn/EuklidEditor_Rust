@@ -1,0 +1,15 @@
+@startuml
+object London
+object "Hà Nội" as HN {
+  dân số = "8 triệu"
+  múi giờ = "UTC+7"
+}
+map Capitals {
+  UK *-> London
+  VN *--> HN
+  USA => Washington
+}
+diamond d
+London -- d
+d -- HN
+@enduml

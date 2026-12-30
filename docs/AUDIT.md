@@ -75,7 +75,8 @@ These are times inside the program; the screen adds its own. The Windows build u
 | A9 | Structure | `euklid-app/src/run.rs` (`run`) | Medium | M | One `match` of 460 lines does all commands | one function for each menu |
 | A10 | Structure | `euklid-syntax/src/generic.rs` (`line`) | Medium | M | One function of 460 lines colours most languages | cut out strings, numbers and comments |
 | A11 | Structure | `euklid-app/src/app.rs` (`App`) | Medium | L | Everything hangs on one structure, and `RefCell` faults only show when they happen | keep borrows short; move terminals and panes into types of their own |
-| A12 | Dependencies | `vendor/` | Medium | M | Two changed copies of other people's crates (`plantuml-little`, `graphviz-anywhere`) do not get updates by themselves | offer the changes to their authors |
+| A12 | Dependencies | `vendor/` | Medium | M | Four changed copies of other people's crates (`plantuml-core`, `parley_engine`, Slint's software renderer and its window backend) do not get updates by themselves | offer the changes to their authors |
+| A16 | Privacy | `euklid-preview/src/draw.rs` | High | S | An SVG or a diagram could name a file or a share of the network, and drawing it opened that file | **fixed**, only pictures inside the text are drawn, with a test |
 | A13 | Size | `Cargo.toml` | Low | M | 70 MB on Windows, 83 MB on Linux; Mermaid's engine is the largest part | leave out diagram kinds nobody uses, or accept it |
 | A14 | Dependencies | `Cargo.lock` | Low | S | Several versions of `skrifa`, `read-fonts`, `windows-sys` and `hashbrown` through others | look again when Slint and resvg are updated |
 | A15 | Consistency | all crates | Low | S | Some 40 hints of Clippy, one unused dependency, three unused functions | **fixed**, three hints of style are left |

@@ -2,6 +2,9 @@ import { Palette } from "theme.slint";
 
 export struct SurfaceBox { x: length, y: length, width: length, height: length }
 
+// Some rows of a painted surface; `top` is in pixels of the screen.
+export struct Strip { top: int, picture: image }
+
 export global Blink {
     // Every caret of the window blinks together; typing starts it anew.
     in-out property <bool> on: true;
@@ -15,7 +18,7 @@ export global Pressed {
 
 // A picture painted by Rust that takes the mouse, the keys and the input method.
 export component Surface inherits Rectangle {
-    in property <image> picture;
+    in property <[Strip]> strips;
     in property <[SurfaceBox]> carets;
     in property <color> caret-color;
     // Where the input method shows its window.
@@ -42,10 +45,10 @@ export component Surface inherits Rectangle {
     clip: true;
     changed width => { root.resized(); }
     changed height => { root.resized(); }
-    Image {
+    for s in root.strips: Image {
         x: 0;
-        y: 0;
-        source: root.picture;
+        y: s.top * 1phx;
+        source: s.picture;
         width: self.source.width * 1phx;
         height: self.source.height * 1phx;
         image-rendering: pixelated;

@@ -1,0 +1,13 @@
+@startgantt
+Project starts 2026-03-02
+saturday are closed
+sunday are closed
+[Dig] lasts 5 days
+[Plant] lasts 3 days
+[Plant] starts at [Dig]'s end
+[Water] lasts 10 days and starts at [Plant]'s end
+[Dig] is colored in LightGreen/Green
+[Harvest] happens at [Water]'s end
+-- Later --
+[Cook] starts 2026-04-01 and ends 2026-04-04
+@endgantt

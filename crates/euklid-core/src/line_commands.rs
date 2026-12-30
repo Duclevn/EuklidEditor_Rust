@@ -230,6 +230,8 @@ pub fn move_lines(v: &dyn TextView, sels: &[Selection], main: usize, down: bool)
     for b in &blocks {
         let start = v.line_start(b.first);
         let moved;
+        // A selection that ends where the next line starts has no such place below the last line.
+        let mut most = v.len();
         if down {
             let below = b.last + 1;
             let mut line = v.text(v.line_start(below), next_start(v, below));
@@ -241,6 +243,7 @@ pub fn move_lines(v: &dyn TextView, sels: &[Selection], main: usize, down: bool)
                 block.truncate(block.len() - br.len());
             }
             moved = line.len() as isize;
+            most = start + removed;
             r.edits.push(Edit::new(start, removed, line + &block));
         } else {
             let above = v.line_start(b.first - 1);
@@ -256,8 +259,8 @@ pub fn move_lines(v: &dyn TextView, sels: &[Selection], main: usize, down: bool)
             r.edits.push(Edit::new(above, removed, block + &line));
         }
         for &i in &b.selections {
-            r.selections[i].anchor = shift(r.selections[i].anchor, moved);
-            r.selections[i].caret = shift(r.selections[i].caret, moved);
+            r.selections[i].anchor = shift(r.selections[i].anchor, moved).min(most);
+            r.selections[i].caret = shift(r.selections[i].caret, moved).min(most);
         }
     }
     r
@@ -558,7 +561,7 @@ pub fn apply_tool(tool: LineTool, lines: &[String]) -> Vec<String> {
         TrimBoth => v.iter_mut().for_each(|l| *l = l.trim_matches(TRIM).into()),
         Join => {
             let mut out = v.first().cloned().unwrap_or_default();
-            for l in &v[1..] {
+            for l in v.iter().skip(1) {
                 let piece = l.trim_start_matches(TRIM);
                 if !out.is_empty() && !piece.is_empty() && !out.ends_with(TRIM) {
                     out.push(' ');

@@ -1,0 +1,14 @@
+@startuml
+robust "Kettle" as K
+concise "Guest" as G
+@0
+K is Cold
+G is Waiting
+@100
+K is Heating
+@300
+K is Boiling
+G is Drinking
+@400
+K is Cold
+@enduml

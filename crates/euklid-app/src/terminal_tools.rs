@@ -456,6 +456,7 @@ impl App {
             (a, b) => format!("lines {a} to {b}"),
         };
         self.dialog(Dialog {
+            default: 0,
             title: format!("Note about {lines}"),
             text: "It is written at the prompt of the Terminal, and you send it.".into(),
             buttons: vec!["Add Note".into(), "Cancel".into()],

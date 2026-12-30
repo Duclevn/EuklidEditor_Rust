@@ -102,13 +102,12 @@ impl App {
             _ => false,
         };
         let has_path = tab.is_some_and(|t| t.file.borrow().path.is_some());
-        let markdown = doc.as_ref().is_some_and(|d| d.language().id == "markdown");
         let reads = self.reads(self.active);
         let enabled = match id {
             _ if self.only() && !IN_DOCUMENT_ONLY.contains(&id) => false,
             "edit.replace" | "view.togglePreview" if self.only() => false,
             "edit.copy" | "edit.selectAll" | "edit.find" | "edit.goToLine" => tab.is_some(),
-            _ if reads && (id.starts_with("edit.") || id.starts_with("markdown.") || id == "language.select" || id == "file.saveWithEncoding" || id == "file.reopenWithEncoding") => false,
+            _ if reads && (id.starts_with("edit.") || id.starts_with("tools.base64") || id.starts_with("tools.url") || id == "language.select" || id == "file.saveWithEncoding" || id == "file.reopenWithEncoding") => false,
             "view.togglePreview" => tab.is_some_and(|t| crate::previews::format_of(&t.file.borrow()).is_some()),
             "file.exportPdf" => self.can_export(),
             "edit.goToSymbol" => tab.is_some(),
@@ -133,7 +132,6 @@ impl App {
             "go.forward" => self.history.can_go_forward(),
             "language.select" | "view.splitEditor" | "view.showAllEditors" => tab.is_some(),
             "view.focusOtherEditorGroup" => self.groups.len() > 1,
-            _ if id.starts_with("markdown.") => markdown,
             _ if id.starts_with("edit.") || id.starts_with("tools.") => tab.is_some(),
             "terminal.newTab" | "terminal.selectColorScheme" | "terminal.togglePlacement" | "terminal.toggleMaximized" | "terminal.openProfiles" => true,
             "terminal.runActiveFile" => tab.is_some_and(|t| t.file.borrow().path.as_ref().is_some_and(|p| euklid_core::terminal::typing::can_run(&p.to_string_lossy()))),
@@ -198,19 +196,57 @@ impl App {
         self.open_menu(items, x, y);
     }
 
-    /// The selected text, or the whole document when nothing is selected, goes through a conversion.
+    /// The selected texts, or the whole document when nothing is selected, go through a conversion: all of them or none.
     fn text_tool(&mut self, kind: text_tools::Kind) {
         let g = self.active;
+        let name = kind.label();
         let Some(v) = self.active_view() else { return };
-        if !v.has_selection() {
-            v.select_all();
-        }
-        match text_tools::convert_all(kind, &v.selected_texts()) {
-            Ok(texts) => {
-                v.transform_selections(texts);
-                self.edited(g);
+        let whole = !v.has_selection();
+        let (texts, raw, read_only) = {
+            let d = v.document().borrow();
+            (if whole { vec![d.text()] } else { v.selected_texts() }, d.raw(), d.read_only)
+        };
+        let n = texts.len();
+        let said = match text_tools::convert_all(kind, &texts) {
+            _ if read_only => format!("{name}: the document is read-only"),
+            Err((failed, e)) => format!("{name}: nothing changed. {failed} of {n} {} could not be converted ({e})", if whole { "document" } else { "selections" }),
+            Ok(new) if raw && new.iter().any(|t| t.chars().any(|c| c > '\u{ff}')) => format!("{name}: nothing changed. The result does not fit a raw-byte document"),
+            Ok(new) if new == texts => format!("{name}: nothing to change"),
+            Ok(mut new) if whole => {
+                v.replace_ranges(vec![euklid_core::line_commands::Edit::new(0, texts[0].len(), new.remove(0))]);
+                format!("{name}: converted the whole document")
             }
-            Err((_, e)) => self.say(e),
+            Ok(new) => {
+                v.transform_selections(new);
+                format!("{name}: converted {n} selection(s)")
+            }
+        };
+        self.edited(g);
+        self.say(said);
+    }
+
+    fn markdown_command(&mut self, id: &str) {
+        let name = crate::commands::find(id).map_or("", |c| c.name);
+        let Some((markdown, locked)) = self.active_tab().map(|t| t.view.document().borrow()).map(|d| (d.language().id == "markdown", d.read_only || d.raw())) else { return };
+        if !markdown {
+            return self.say(format!("{name} works in Markdown documents."));
+        }
+        if locked {
+            return;
+        }
+        let mut said = None;
+        self.on_view(|v| match id {
+            "edit.toggleTaskItem" => drop(v.markdown_toggle_tasks()),
+            "edit.promoteHeading" => drop(v.markdown_shift_headings(-1)),
+            "edit.demoteHeading" => drop(v.markdown_shift_headings(1)),
+            _ => match v.markdown_format_table() {
+                Ok(true) => {}
+                Err(e) if !e.is_empty() => said = Some(e),
+                _ => said = Some("No table at the caret, or it is already formatted.".into()),
+            },
+        });
+        if let Some(s) = said {
+            self.say(s);
         }
     }
 
@@ -309,11 +345,7 @@ impl App {
         match id {
             "file.new" => self.new_file(""),
             "file.open" => {
-                let mut d = rfd::FileDialog::new().set_title("Open File");
-                let folder = self.active_tab().and_then(|t| t.file.borrow().path.as_ref()?.parent().map(Path::to_owned));
-                if let Some(p) = folder.or_else(|| self.explorer.root().map(Path::to_owned)) {
-                    d = d.set_directory(p);
-                }
+                let d = self.dialog_at("Open File", None);
                 self.pick(d, Pick::Files, |a, list| list.iter().for_each(|p| a.open_file(p, None)));
             }
             "workspace.openFolder" => self.pick_folder(),
@@ -353,7 +385,7 @@ impl App {
             }
             "file.close" => self.close_tab(self.active, self.groups[self.active].current),
             "file.closeOthers" => {
-                let keep = self.active_tab().unwrap().file.clone();
+                let Some(keep) = self.active_tab().map(|t| t.file.clone()) else { return };
                 let list = self.files().into_iter().filter(|f| !Rc::ptr_eq(f, &keep)).collect();
                 self.close_tabs(list);
             }
@@ -363,7 +395,7 @@ impl App {
                 self.close_tabs(list);
             }
             "file.closeSaved" => {
-                let list = self.groups[self.active].tabs.iter().map(|t| t.file.clone()).filter(|f| !f.borrow().modified()).collect();
+                let list = self.groups[self.active].tabs.iter().map(|t| t.file.clone()).filter(|f| !f.borrow().unsaved()).collect();
                 self.close_tabs(list);
             }
             "status.folder" => {
@@ -484,31 +516,18 @@ impl App {
             "edit.foldLevel2" => self.on_view(|v| v.fold_to_level(2)),
             "edit.foldLevel3" => self.on_view(|v| v.fold_to_level(3)),
             "edit.jumpToBracket" => self.on_view(|v| v.go_to_bracket(false)),
-            "markdown.toggleTaskItem" => self.on_view(|v| {
-                v.markdown_toggle_tasks();
-            }),
-            "markdown.promoteHeading" => self.on_view(|v| {
-                v.markdown_shift_headings(-1);
-            }),
-            "markdown.demoteHeading" => self.on_view(|v| {
-                v.markdown_shift_headings(1);
-            }),
-            "markdown.formatTable" => {
-                let g = self.active;
-                if let Some(Err(e)) = self.active_view().map(|v| v.markdown_format_table()) {
-                    self.say(e);
-                }
-                self.edited(g);
-            }
+            "edit.toggleTaskItem" | "edit.promoteHeading" | "edit.demoteHeading" | "edit.formatTable" => self.markdown_command(id),
             "edit.toggleBookmark" => self.on_view(|v| {
                 let line = v.caret_line_column().0;
                 v.document().borrow_mut().toggle_bookmark(line);
             }),
             "edit.nextBookmark" | "edit.previousBookmark" => {
                 let forward = id == "edit.nextBookmark";
-                self.on_view(|v| {
-                    v.go_to_bookmark(forward);
-                });
+                let mut there = false;
+                self.on_view(|v| there = v.go_to_bookmark(forward));
+                if !there {
+                    self.say("No bookmarks in this file");
+                }
             }
             "edit.clearBookmarks" => self.on_view(|v| v.document().borrow_mut().clear_bookmarks()),
             "edit.convertLineEndingsToCrlf" => self.set_eol(Eol::CrLf),
@@ -531,9 +550,14 @@ impl App {
                 let on = !self.only();
                 self.close_find();
                 self.model().set_document_only(on);
-                for f in self.files() {
-                    f.borrow().doc.borrow_mut().read_only = on;
+                if on {
+                    self.model().set_search_show_replace(false);
                 }
+                for f in self.files() {
+                    let f = f.borrow();
+                    f.doc.borrow_mut().read_only = on || f.help;
+                }
+                self.apply_options();
                 self.touch_all();
                 self.focus_editor();
             }
@@ -553,12 +577,11 @@ impl App {
                     self.focus_editor();
                     self.touch_chrome();
                 } else {
-                    let replace = m.get_search_show_replace();
-                    self.open_search(replace);
+                    self.open_search(None);
                 }
             }
-            "search.findInFiles" => self.open_search(false),
-            "search.replaceInFiles" => self.open_search(true),
+            "search.findInFiles" => self.open_search(None),
+            "search.replaceInFiles" => self.open_search(Some(true)),
             "view.toggleTerminal" => {
                 let on = !self.model().get_show_terminal();
                 self.show_terminal(on);
@@ -680,6 +703,7 @@ impl App {
                 let id = t.id;
                 let now = if t.custom_title.is_empty() { t.title.clone() } else { t.custom_title.clone() };
                 self.dialog(crate::app::Dialog {
+                    default: 0,
                     title: "Rename the terminal".into(),
                     text: "Leave the name empty to show the shell's own title.".into(),
                     buttons: vec!["Rename".into(), "Cancel".into()],

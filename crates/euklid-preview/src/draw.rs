@@ -84,7 +84,9 @@ const MAX_PIXELS: f32 = 64.0 * 1024.0 * 1024.0;
 impl Drawing {
     pub fn new(svg: &str) -> Result<Self, String> {
         static FONTS: LazyLock<Fonts> = LazyLock::new(Fonts::system);
-        let res = usvg::Resolvers { font: &*FONTS, ..Default::default() };
+        // Pictures inside the text only: a name of a file or a share is not followed.
+        let image_href = usvg::ImageHrefResolver { resolve_string: Box::new(|_, _, _| None), ..Default::default() };
+        let res = usvg::Resolvers { font: &*FONTS, image_href };
         let tree = usvg::Tree::from_str(svg, &Default::default(), &res).map_err(|e| e.to_string())?;
         let s = tree.size();
         Ok(Self { width: s.width(), height: s.height(), tree: Arc::new(tree) })
@@ -128,11 +130,9 @@ const SANS: &str = "'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif";
 const PLAIN_SANS: &str = "Arial, 'Liberation Sans', 'Noto Sans', 'DejaVu Sans', sans-serif";
 const MONO: &str = "Consolas, 'DejaVu Sans Mono', monospace";
 
-fn measure(text: &str, family: &str, size: f64, bold: bool, italic: bool) -> (f64, f64, f64) {
+fn measure(text: &str, family: &str, size: f64, bold: bool, italic: bool) -> f64 {
     let mono = family.to_lowercase().contains("mono") || family.to_lowercase().contains("courier");
-    let width = width(text, if mono { FontKind::Code } else { FontKind::Sans }, size, if bold { 700 } else { 400 }, italic);
-    // The engine's layouts count on the height of Java's own font.
-    (width, 0.928 * size, 0.236 * size)
+    width(text, if mono { FontKind::Code } else { FontKind::Sans }, size, if bold { 700 } else { 400 }, italic)
 }
 /// The engines ask for the same words again and again.
 fn width(text: &str, kind: FontKind, size: f64, weight: u16, italic: bool) -> f64 {
@@ -211,17 +211,21 @@ fn plain(svg: &str) -> String {
 
 /// Runs the engine for a language. Slow; meant for a thread of its own with a large stack.
 pub fn diagram(language: &str, source: &str, colors: &DiagramColors) -> Result<Drawing, String> {
-    let svg = std::panic::catch_unwind(|| match language {
+    Drawing::new(&diagram_svg(language, source, colors)?)
+}
+
+/// The same as text, as the engine wrote it.
+pub fn diagram_svg(language: &str, source: &str, colors: &DiagramColors) -> Result<String, String> {
+    std::panic::catch_unwind(|| match language {
         "svg" => Ok(source.to_owned()),
         "mermaid" => MERMAID.render_svg(&with_theme(source, colors)).map(|o| plain(&o.svg().replace("sans-serif", SANS))).map_err(|e| e.to_string()),
         _ => {
             let text = if source.contains("@start") { source.to_owned() } else { format!("@startuml\n{source}\n@enduml\n") };
-            plantuml_little::font_metrics::set_measure(measure);
-            plantuml_little::convert(&text).map(|s| tidy(&s)).map_err(|e| e.to_string())
+            plantuml_core::klimt::font::set_measure(measure);
+            plantuml_core::render(&text).map(|s| tidy(&s)).map_err(|e| e.to_string())
         }
     })
-    .map_err(|_| "The diagram could not be drawn: the engine stopped.".to_owned())??;
-    Drawing::new(&svg)
+    .map_err(|_| "The diagram could not be drawn: the engine stopped.".to_owned())?
 }
 
 /// A formula, painted.

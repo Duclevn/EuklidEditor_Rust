@@ -343,7 +343,7 @@ impl App {
         self.touch_all();
     }
     pub fn ask_reset_settings(&mut self) {
-        self.confirm(
+        self.confirm_first(
             "Reset all settings to their defaults?",
             "Every setting returns to its default, for example the color theme, the editor font and options, all Terminal settings, rulers, the zoom, and the panels and their sizes.\n\nKept: the open folder, the recent files and folders, and the include and exclude patterns of the search. Open tabs and unsaved changes are kept too.",
             &["Reset", "Cancel"],

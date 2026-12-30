@@ -1,0 +1,8 @@
+@startuml
+participant "お茶" as T
+participant "茶馆" as S
+participant "찻집" as K
+T -> S : 注文 ☕
+S --> K : 주문 확인 ✅
+K --> T : Đã nhận 🍵
+@enduml

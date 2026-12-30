@@ -1,0 +1,52 @@
+@startuml
+skinparam backgroundColor #FAFAFA
+participant "Reader\n(Client)" as PAR
+participant Library
+participant Archive
+== First part ==
+PAR -> Library : ask for a book
+alt it is on the shelf
+  Library --> PAR : here it is
+else it is lent
+  Library -> Archive : look for a copy
+  loop every shelf
+    Archive -> Archive : search
+    opt found
+      Archive --> Library : a copy
+    end
+  end
+  note right : The archive opens\nat nine.
+else nobody knows
+  Library --> PAR : sorry
+end
+par one thing
+  PAR -> Library : read
+else another
+  PAR -> Archive : read
+end
+break it closes
+  Library -> PAR : good night
+end
+critical
+  Library -> Archive : lock
+end
+group My own label [with more]
+  PAR -> PAR : think
+end
+== Last part ==
+note over PAR : over one
+note over PAR, Library : over\ntwo
+note over PAR, Archive
+  over three
+  - with a list
+  → and an arrow
+end note
+note left of Library : to the left
+note right of Archive : to the right
+hnote over Library : six sides
+rnote over Archive : a box
+...five minutes later...
+|||
+PAR -> Archive : done
+ref over PAR, Library : see the other drawing
+@enduml
