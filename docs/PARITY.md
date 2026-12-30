@@ -1,137 +1,182 @@
 # Parity with Euklid Editor 1.1.1
 
-What the Qt version does, and where the Rust version stands. Read from the 1.1.1 source, its User Guide and its docs.
+What the Qt version does, and where the Rust version stands. Read module by module from the 1.1.1 source and its tests,
+and compared with the published program on a Windows runner and with its own preview code in a browser on a test machine.
 
-- **Yes**: works in the window and was tried there.
-- **Core**: written and tested, not yet connected to the window.
+- **Yes**: works in the window, on Linux and on Windows, and has tests of its own.
 - **Partly**: works with the gaps named.
-- **Proof**: shown to work in a test program.
-- **No**: not started.
 - **Choice**: needs a decision, see the end.
 
-"Tried" means Linux unless a line says otherwise. On Windows only Wine has been used so far: opening, typing, saving,
-closing, Markdown, PDF and handing files to the open window work there; the terminal does not run in Wine.
+Everything known to behave otherwise than in 1.1.1 is listed under [Differences](#differences).
 
 ## Files and windows
 
 | Feature | State | Notes |
 |---|---|---|
-| New, open, open with drag and drop, recent files and folders | Yes | drag and drop not tried |
-| Save, Save As, Save All, Revert | Yes | |
-| Atomic save that keeps rights, links and attributes | Yes | the Windows part is written, not tried |
+| New, open, open with drag and drop, recent files and folders | Yes | a real drag was not tried, only its code |
+| Save, Save As, Save All, Revert | Yes | also a full disk, a folder that went away, a file held by another program, a kill in the middle of a save |
+| Atomic save that keeps rights, attributes, links and the streams beside a file | Yes | |
 | Conflict when a file changed on disk; reload when it did not change here | Yes | at once; carets, folds and bookmarks stay, and Undo brings the text of before back |
 | Change marks beside lines (added, changed, deleted) | Yes | |
-| UTF-8, UTF-16, UTF-32 with their marks; raw bytes | Yes | |
-| Reopen and save with 13 code pages | Yes | |
+| UTF-8, UTF-16, UTF-32 with their marks; raw bytes; 13 code pages | Yes | |
 | Line endings: shown, converted | Yes | |
-| Tabs: move, close, reopen, close others, modified dot | Yes | |
-| Two editor groups on the same or other files | Yes | |
-| Unsaved work and tabs come back after a restart (hot exit) | Yes | |
-| One window per profile; files handed to the open window; `--profile`, `--new-window`, `--wait` | Yes | `euklid` and `euklid-wait` in the terminal, tried with `git commit` |
+| Tabs: move, close, reopen, close others, modified dot; two editor groups | Yes | |
+| Unsaved work and tabs come back after a restart or a crash (hot exit) | Yes | |
+| One window per profile; files handed to the open window; `--profile`, `--new-window`, `--wait` | Yes | tried with `git commit` |
 | Own title bar with menus, command centre, window buttons | Yes | snapping on Windows not tried |
-| Closing by X, File > Exit and Alt+F4 | Yes | tried in Wine too |
-| Export as PDF | Yes | also from HTML, OpenAPI, Mermaid, PlantUML and SVG; text can be selected, headings are the outline |
+| Closing by X, File > Exit, Alt+F4 and the end of the session | Yes | |
+| Export as PDF | Yes | Markdown documents, as in 1.1.1; text can be selected, headings are the outline |
 
-## Editing
+## Editing and finding
 
 | Feature | State | Notes |
 |---|---|---|
-| Large files | Yes | a million lines (38 MB) in the window, 87 MB in the test program; the original stops at 64 MiB |
-| Several cursors, rectangular selection, next occurrence, all occurrences | Yes | |
+| Large files | Yes | a million lines (38 MB) in the window |
+| Several cursors, rectangular selection, next and all occurrences | Yes | long random sequences against a simple model |
 | Undo in steps, shared by both groups | Yes | |
-| Line commands (move, copy, delete, sort, duplicates, trim, join, reverse) | Yes | |
-| Upper, lower, title, sentence and inverted case | Yes | |
-| Smart indentation, Tab and Shift+Tab, guessed indentation | Yes | |
-| Brackets and quotes that close themselves | Yes | off at first, as in 1.1.1 |
-| Toggle comment by language | Yes | |
-| Folding, fold levels | Yes | |
-| Bracket matching, Go to Bracket | Yes | |
+| Line commands, case, indentation, brackets and quotes that close themselves, comments, folding, bookmarks | Yes | |
 | Word wrap, white space, line endings, rulers, indentation guides | Yes | |
-| Bookmarks | Yes | |
 | Syntax colours for 46 languages | Yes | own lexers with the original's word lists |
 | Markdown: lists go on, tables, tasks, headings | Yes | |
-| Format JSON, XML and SVG | Yes | the original's tests carried over |
+| Format JSON, XML and SVG; Base64 and URL encoding | Yes | |
 | Input methods (Vietnamese) | Yes | see [proofs](proofs/README.md) |
-| Base64 and URL encoding | Yes | |
-| Compare files, compare with the version before a reload | Yes | over the editors, with the words that differ marked |
-
-## Finding
-
-| Feature | State | Notes |
-|---|---|---|
-| Find and replace with case, whole word, regular expressions, in the selection | Yes | |
-| Bookmark matching lines | Yes | |
-| Preserve case when replacing | Yes | in Find in Files, as in 1.1.1 |
-| Find and replace in files | Yes | not carried over: undo of the whole replacement |
-| Go to File, Command Palette, Go to Line | Yes | `name:12` opens at a line |
-| Go to Symbol | Yes | also `@` in Go to File, and `name:12` for a line |
-| Back and Forward | Yes | |
+| Compare files, compare with the version before a reload | Yes | |
+| Find and replace: case, whole word, regular expressions, in the selection, preserve case | Yes | patterns compared with PCRE2, see below |
+| Find and replace in files; bookmark matching lines | Yes | |
+| Go to File, Command Palette, Go to Line, Go to Symbol, Back and Forward | Yes | |
 
 ## Explorer
 
 | Feature | State | Notes |
 |---|---|---|
-| Tree with the original's symbols, keys, natural order | Yes | |
-| New file, new folder, rename, delete to the recycle bin | Yes | recycle bin on Windows not tried |
-| Drag into another folder, cut, copy and paste of files | Yes | asks before a move by dragging, as 1.1.1 does |
+| Tree, new file and folder, rename, delete to the recycle bin, drag, cut, copy and paste | Yes | |
 | Follows changes on disk by itself | Yes | the folders that are open in it |
 
 ## Terminal
 
 | Feature | State | Notes |
 |---|---|---|
-| Shell in a pseudo-terminal (ConPTY on Windows) | Yes | Linux tried, Windows not yet |
-| VT emulation, true colour, wide characters, links, reflow | Yes | joined emoji take the width of their parts |
-| Tabs: new, rename, duplicate, close, bell | Yes | |
-| Bottom or right, maximised | Yes | |
-| Selection, copy, paste with a question before several lines | Yes | |
-| Kitty keyboard, win32-input-mode | Yes | Kitty tried; win32-input-mode is only used on Windows and not tried |
-| Files dropped on it are typed as paths | Yes | tried by its code only, not with a drag |
-| Marks per command, jump between commands, last output | Yes | tried with marks in the output; the PowerShell script needs Windows |
-| Find in the terminal | Yes | |
-| Colour schemes, fonts, cursor, scrollback | Yes | |
-| Profiles in `profiles.json`, detected agents | Yes | |
-| Ctrl+click on paths and links; problems with F8 | Yes | |
-| Run file (F5), run selection (F9) | Yes | bash tried; the commands for PowerShell, cmd and WSL are tested as text only |
-| Written files offered in the preview | Yes | |
-| Change Folder after Open Folder | Yes | |
-| Add to Agent, notes, file references | Yes | tried with a stand-in for Claude Code |
-| Link to Claude Code (open files, selection, review changes) | Yes | tried with a test client that speaks its protocol, not with Claude Code itself; the review stands over the editors |
+| Shell in a pseudo-terminal (ConPTY on Windows) | Yes | no process stays behind when the window closes or is killed |
+| VT emulation, true colour, wide characters, links, reflow | Yes | all 65 recordings of xterm.js that were compared |
+| Tabs, bottom or right, maximised, selection, paste with a question | Yes | |
+| Kitty keyboard, win32-input-mode | Yes | |
+| Marks per command, jump between commands, last output | Yes | |
+| Find, colour schemes, fonts, cursor, scrollback, `profiles.json`, detected agents | Yes | |
+| Ctrl+click on paths and links; problems with F8; run file (F5), run selection (F9) | Yes | |
+| Add to Agent, notes, file references; written files offered in the preview | Yes | tried with a stand-in for Claude Code |
+| Link to Claude Code (open files, selection, review changes) | Yes | tried with a test client that speaks its protocol, not with Claude Code itself |
 
 ## Preview
 
 | Feature | State | Notes |
 |---|---|---|
-| Markdown beside the text (Live preview), for each tab | Yes | own layout, see [proofs](proofs/README.md) |
-| Mermaid, PlantUML, formulas | Yes | files of their own can be zoomed and moved; PlantUML is checked word by word against PlantUML 1.2026.9 on some 290 samples: sequence, activity, mind map, WBS, Gantt, timing, JSON, YAML, Salt and EBNF stand as there; class, component, use case and state diagrams hold the same boxes and links, arranged by another layout engine. Not drawn yet, and said so in the preview: nwdiag, regex, ditaa, chronology, wire, board, files, git, `dot`, formulas inside a diagram, the lollipop `()--` and `(A)` connectors |
-| Alerts, footnotes, front matter, tasks, raw HTML | Yes | front matter not tried |
-| OpenAPI and Swagger | Yes | drawn as Swagger UI draws it, without its engine; a member of a schema shows its type at once, not after a press |
-| YAML as a tree | Yes | copy of a value or its path; find opens what is folded; no filter |
+| Markdown, Mermaid, PlantUML, formulas | Yes | measured below |
+| OpenAPI and Swagger | Yes | drawn as Swagger UI draws it, without its engine |
+| YAML as a tree or as text, with a filter | Yes | |
+| CSV and TSV as a table | Yes | the separator is found as in 1.1.1 |
+| Pictures, SVG, PDF | Yes | |
 | HTML pages, scripts off | Choice | works in the reduced form |
-| CSV and TSV as a table | Yes | |
-| Pictures, SVG | Yes | fit, actual size, zoom at the mouse, three backgrounds |
-| PDF | Yes | text selection, search, links, zoom to 600 % |
-| Read mode, Back to Reading | Yes | |
-| Document Only | Yes | |
-| Scrolls with the text; double click goes to the line | Yes | |
-| Zoom, selection, copy | Yes | |
-| Find in a preview | Yes | |
+| Read mode, Live preview for each tab, Document Only, contents list | Yes | |
+| Scrolls with the text; double click goes to the line; zoom, selection, copy, find | Yes | |
+
+### How often the preview is right
+
+Collections written by others, compared by programs with what 1.1.1 shows (its own preview code, or the library that it
+used). The programs are in [`tools/reference`](../tools/reference); the collections are fetched, not kept here, where
+their licence does not allow it.
+
+| Format | Samples | The same | Otherwise |
+|---|---|---|---|
+| Markdown, the CommonMark and GFM examples | 1,327 | 1,301 | 26: raw HTML that 1.1.1 removes as well, and corners of nested marks |
+| Markdown, README files and docs | 4,506 | 4,416 | 90: listed under Differences |
+| YAML, its test suite | 406 | 402 | 4: tabs in places the standard is unsure of |
+| Formulas, from real books | 3,000 | 2,696, and 250 a hair apart | 54: 28 that neither draws, 14 moved, 9 other signs, 3 drawn by one of the two |
+| Mermaid | 1,009 | 998 drawn, against 891 in 1.1.1 | 11 are not drawn and say so |
+| PlantUML | 293 | about 240 | 16 are not drawn and say so; about 37 have the same boxes, links and words in another arrangement |
+| OpenAPI and Swagger, real APIs, the words of all operations opened | 198 | 174 to the last word, 18 more within 1 % | 6: in 3 1.1.1 shows less (a reference it refuses, `allOf` under a member named `properties`, errors of its own); two texts made for a pattern; one was the same in a second measurement |
+| The same, 148 other APIs that no correction was made for | 129 that 1.1.1 shows whole | 102 to the last word, 17 more within 1 % | 10: one mistake here, corrected since (a list of objects as the value of a field); 1.1.1 shows less or gives up on the others |
+| Regular expressions, random | 40,000 | 34,141 | 5,850 are refused with a message; 9 others |
+| Terminal recordings of xterm.js | 65 | 65 | |
 
 ## Settings and help
 
 | Feature | State | Notes |
 |---|---|---|
-| `settings.json` with the same keys as 1.1.1 | Yes | |
-| Settings window | Yes | |
+| `settings.json` with the same keys as 1.1.1; Settings window; `keybindings.json` | Yes | |
 | Default, Dark and Light themes | Yes | the original's files; the colour of errors is a little lighter in two of them, to be read on raised surfaces |
-| `keybindings.json` in VS Code's format | Yes | |
-| Keyboard Shortcuts and User Guide | Yes | as tabs to read, not as windows of their own |
-| Screen readers | Partly | the controls are named, and the line with the caret in an editor, a preview or the terminal is exposed; not tried with a screen reader |
+| Keyboard Shortcuts and User Guide | Yes | |
+| Screen readers | Partly | the controls are named, and the line with the caret is exposed; not tried with a screen reader |
+
+## Differences
+
+### The window
+
+- Dialogs, Settings, Compare and About stand inside the main window, not in windows of their own.
+- Menus that are taller than the window scroll.
+- The User Guide opens as a tab; 1.1.1 has a window with a list of contents.
+- Reset Settings has a button "Reset, Shortcuts Too" in place of a box to tick.
+- `file.closeAll` is there as a command.
+
+### Files
+
+- Files up to 512 MiB open; 1.1.1 stops at 64 MiB.
+- A file that is gone from the disk keeps its path while it holds unsaved text.
+- Streams beside a file (on Windows) are kept on save.
+- That a file changed on disk stands as a strip over the text.
+- Export as PDF shows no dialog while it works; running it again cancels it.
+- A picture or a PDF opens as what it is; 1.1.1 lets its bytes be edited.
+
+### Finding
+
+- Esc in the text closes Find as well.
+- "Replaced n occurrences" stays until the next change.
+- Replace also takes a match that was selected by hand.
+- Matches are counted in texts of more than 8 MiB too.
+- Regular expressions: `\X`, `(?|…)`, verbs such as `(*SKIP)` and most calls of groups are refused with a message;
+  a pattern may call itself 20 levels deep; a condition `(?(?=…)…)` with an empty branch may find nothing.
+
+### Terminal
+
+- Renaming a tab uses a dialog. The restart of an ended shell begins on a fresh screen (on Windows).
+- Shift+Page Up and Page Down scroll. Ctrl+Insert and Shift+Insert copy and paste.
+- Notices stand as a strip. Agents are separate lines of the menu.
+
+### Claude Code
+
+- A change is reviewed over the editors, one at a time. It can be set aside and comes back from the status bar; Ctrl+Enter
+  accepts. For the first half second no key answers.
+
+### Preview
+
+- YAML: keys stand in the order of the text, where 1.1.1 puts keys that are numbers first. There is no limit on the number
+  of values; 1.1.1 shows the text from 20,000 on.
+- Tables: what is not chosen by the heading cannot be made wider, as in 1.1.1. Find looks through the cells.
+- Pictures: icons (ICO) are shown. Of an animated picture the first one is shown, and the status bar says so; 1.1.1 shows
+  neither. Up to 64 million pixels are drawn, against 16 million. A double click changes between fit and actual size.
+- SVG files can be fitted, zoomed and moved. Mermaid and PlantUML files too.
+- Pictures below the document's folder may be SVG, or lie on a network drive when the document does.
+- Markdown: bare addresses are links, `~x~` strikes, footnotes work, `\\|` in a table cell is read as GitHub does, names of
+  front matter are centred. In code blocks nothing is rewritten; 1.1.1 removes `style=…` there.
+- Mermaid: mind maps, architecture, the hand-drawn look and formulas are drawn. PlantUML: themes and `scale` are heeded; not
+  drawn yet, and said so: nwdiag, regex, ditaa, chronology, wire, board, files, git, `dot`, formulas inside a diagram, the
+  lollipop `()--` and `(A)` connectors. Class, component, use case and state diagrams are arranged by another engine.
+- Formulas: `\tag` and numbers stand beside the formula; `\href` and `\html…` show their words; numbers begin anew with
+  each formula; `\reflectbox`, `\mapsfrom` and some macro programming are not known.
+- OpenAPI: addresses are shown as words. 1.1.1 puts "[external reference removed]" in their place and leaves out the
+  lines on the terms of service, the contact and further reading of OpenAPI 3 with them.
+- OpenAPI: a member of a schema shows its type at once, not after a press, and so do its values up to 24 of them. Two
+  names for the same schema stand once. Values of `default` are JSON, where 1.1.1 has the likes of `List [ 1 ]`.
+- OpenAPI: a reference that leads nowhere is said over the document from the start, not once its operation is open. The
+  API stays readable beyond the 150 operations or 100 models from which 1.1.1 shows a part, and beyond its limit on
+  the size of a document.
+- OpenAPI: "Authorize" opens a list of the ways to sign in, without fields, since nothing is sent. A text that has to
+  match a pattern is the shortest one, always the same. An example of more than 20,000 values is cut and says so.
+- OpenAPI 3.1: members that can only be read are shown in answers; 1.1.1 leaves them out.
+- Scripts of India are not shaped in diagrams.
 
 ## What cannot be the same
 
-- **Swagger UI** runs in a browser engine. An OpenAPI file is drawn here in its look: title, servers, tags, operations that open,
-  parameters, bodies with an example and their schema, answers and the schemas as a tree. "Try it out" was off in the original too.
+- **Swagger UI** runs in a browser engine. An OpenAPI file is drawn here in its look. "Try it out" was off in 1.1.1 too.
 - **HTML files** need a browser engine to look exactly as in a browser. See the choice below.
 
 ## Choices

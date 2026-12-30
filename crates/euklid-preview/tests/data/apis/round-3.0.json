@@ -1,0 +1,9 @@
+{"openapi": "3.0.1", "info": {"title": "Round in circles", "version": "1"},
+ "paths": {"/a": {"get": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Person"}}, "application/xml": {"schema": {"$ref": "#/components/schemas/Person"}}}}}}},
+  "/b": {"$ref": "#/paths/~1a"},
+  "/lost": {"post": {"requestBody": {"$ref": "#/components/requestBodies/Nowhere"}, "responses": {"200": {"$ref": "#/components/responses/Nowhere"}}}}},
+ "components": {"schemas": {
+  "Person": {"type": "object", "properties": {"name": {"type": "string"}, "boss": {"$ref": "#/components/schemas/Person"}, "team": {"$ref": "#/components/schemas/Team"}}},
+  "Team": {"type": "object", "properties": {"lead": {"$ref": "#/components/schemas/Person"}, "all": {"type": "array", "items": {"$ref": "#/components/schemas/Person"}}}},
+  "Self": {"$ref": "#/components/schemas/Self"},
+  "Loop": {"allOf": [{"$ref": "#/components/schemas/Loop"}, {"type": "object", "properties": {"x": {"type": "integer"}}}]}}}}

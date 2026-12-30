@@ -1,0 +1,686 @@
+##### As it comes
+Kitchen
+ 2 
+OAS 3.0
+Orders & dishes. Use X-Table.
+
+Servers
+https://kitchen.example/v2 - Real
+Authorize
+
+default
+
+GET
+/dishes
+The menu
+
+POST
+/dishes
+Order
+
+GET
+/dishes/{id}
+
+TRACE
+/dishes/{id}
+
+Schemas
+Dish
+Drink
+An order
+Fault
+Either
+Not
+Plain
+##### With every operation open
+Kitchen
+ 2 
+OAS 3.0
+Orders & dishes. Use X-Table.
+
+Servers
+https://kitchen.example/v2 - Real
+Authorize
+
+default
+
+GET
+/dishes
+The menu
+Parameters
+Name
+Description
+diet
+array<string>
+(query)
+Available values : vegan, halal
+--
+vegan
+halal
+filter
+object
+(query)
+Example Value
+Schema
+{
+  "min": 0,
+  "max": 9
+}
+at
+object
+(query)
+Example Value
+Schema
+{
+  "x": 1.5
+}
+lang
+string
+(header)
+Examples:
+Tiếng Việt
+vi
+Example Description
+The usual one
+old
+boolean
+deprecated
+(cookie)
+--
+Responses
+Code
+Description
+Links
+200
+Dishes
+Media type
+application/json
+Controls Accept header.
+Example Value
+Schema
+[
+  {
+    "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    "name": "string",
+    "price": 1,
+    "hot": true,
+    "kinds": [
+      "soup"
+    ],
+    "with": [
+      "string"
+    ],
+    "at": "2024-02-29T08:00:00Z",
+    "code": "AA000"
+  }
+]
+Headers:
+Name
+Description
+Type
+X-Left
+What is left
+integer
+first
+The first one
+Operation `getDish`
+
+Parameters {
+  "id": "$response.body#/0/id"
+}
+4XX
+Your fault
+No links
+default
+Ours
+Media type
+application/problem+json
+Examples
+No table is free
+Example Value
+Schema
+{
+  "code": 1,
+  "text": "Hết bàn"
+}
+No links
+
+POST
+/dishes
+Order
+Parameters
+Callbacks
+No parameters
+
+Request body
+application/json
+What and how much
+Example Value
+Schema
+{
+  "table": 12,
+  "lines": [
+    {
+      "dish": {
+        "name": "string",
+        "price": 1,
+        "secret": "string",
+        "hot": true,
+        "kinds": [
+          "soup"
+        ],
+        "with": [
+          "string"
+        ],
+        "at": "2024-02-29T08:00:00Z",
+        "code": "AA000"
+      },
+      "count": 1
+    }
+  ],
+  "tell": "string",
+  "notes": {
+    "additionalProp1": "string",
+    "additionalProp2": "string"
+  },
+  "any": "string"
+}
+Responses
+Code
+Description
+Links
+202
+Cooking
+No links
+
+GET
+/dishes/{id}
+Parameters
+Name
+Description
+id
+*
+string($uuid)
+(path)
+id
+Responses
+Code
+Description
+Links
+200
+One
+Media type
+application/json
+Controls Accept header.
+Example Value
+Schema
+{
+  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "name": "string",
+  "price": 1,
+  "hot": true,
+  "kinds": [
+    "soup"
+  ],
+  "with": [
+    "string"
+  ],
+  "at": "2024-02-29T08:00:00Z",
+  "code": "AA000"
+}
+No links
+
+TRACE
+/dishes/{id}
+Parameters
+Name
+Description
+id
+*
+string($uuid)
+(path)
+id
+Responses
+Code
+Description
+Links
+200
+Seen
+No links
+
+Schemas
+Dish
+Drink
+An order
+Fault
+Either
+Not
+Plain
+##### With the schemas in place of the examples
+Kitchen
+ 2 
+OAS 3.0
+Orders & dishes. Use X-Table.
+
+Servers
+https://kitchen.example/v2 - Real
+Authorize
+
+default
+
+GET
+/dishes
+The menu
+Parameters
+Name
+Description
+diet
+array<string>
+(query)
+Available values : vegan, halal
+--
+vegan
+halal
+filter
+object
+(query)
+Example Value
+Schema
+{
+min
+integer
+max
+integer
+default: 9
+}
+at
+object
+(query)
+Example Value
+Schema
+{
+x
+number
+}
+lang
+string
+(header)
+Examples:
+Tiếng Việt
+vi
+Example Description
+The usual one
+old
+boolean
+deprecated
+(cookie)
+--
+Responses
+Code
+Description
+Links
+200
+Dishes
+Media type
+application/json
+Controls Accept header.
+Example Value
+Schema
+[
+Dish
+{
+id
+string($uuid)
+readOnly: true
+name*
+string
+minLength: 1
+maxLength: 40
+price*
+number($float)
+minimum: 0
+exclusiveMinimum: true
+multipleOf: 0.5
+hot
+boolean
+nullable: true
+default: true
+kinds
+[...]
+with
+[...]
+at
+string($date-time)
+example: 2024-02-29T08:00:00Z
+code
+string
+pattern: ^[A-Z]{2}\d{3}$
+}
+]
+Headers:
+Name
+Description
+Type
+X-Left
+What is left
+integer
+first
+The first one
+Operation `getDish`
+
+Parameters {
+  "id": "$response.body#/0/id"
+}
+4XX
+Your fault
+No links
+default
+Ours
+Media type
+application/problem+json
+Examples
+No table is free
+Example Value
+Schema
+Fault
+{
+code
+integer
+text
+string
+}
+example: {
+  "code": 1,
+  "text": "Hết bàn"
+}
+No links
+
+POST
+/dishes
+Order
+Parameters
+Callbacks
+No parameters
+
+Request body
+application/json
+What and how much
+Example Value
+Schema
+An order
+{
+description:
+For one table
+externalDocs:
+How to order
+table
+integer($int32)
+example: 12
+lines
+[
+{...}
+]
+tell
+string($uri)
+notes
+{
+< * >:
+string
+}
+maxProperties: 2
+any
+{
+}
+}
+Responses
+Code
+Description
+Links
+202
+Cooking
+No links
+
+GET
+/dishes/{id}
+Parameters
+Name
+Description
+id
+*
+string($uuid)
+(path)
+id
+Responses
+Code
+Description
+Links
+200
+One
+Media type
+application/json
+Controls Accept header.
+Example Value
+Schema
+{
+oneOf ->
+Dish
+{
+id
+string($uuid)
+readOnly: true
+name*
+string
+minLength: 1
+maxLength: 40
+price*
+number($float)
+minimum: 0
+exclusiveMinimum: true
+multipleOf: 0.5
+hot
+boolean
+nullable: true
+default: true
+kinds
+[...]
+with
+[...]
+at
+string($date-time)
+example: 2024-02-29T08:00:00Z
+code
+string
+pattern: ^[A-Z]{2}\d{3}$
+}
+Drink
+{
+id
+string($uuid)
+readOnly: true
+name*
+string
+minLength: 1
+maxLength: 40
+price*
+number($float)
+minimum: 0
+exclusiveMinimum: true
+multipleOf: 0.5
+hot
+boolean
+nullable: true
+default: true
+kinds
+[...]
+with
+[...]
+at
+string($date-time)
+example: 2024-02-29T08:00:00Z
+code
+string
+pattern: ^[A-Z]{2}\d{3}$
+litres
+number
+example: 0.33
+}
+}
+No links
+
+TRACE
+/dishes/{id}
+Parameters
+Name
+Description
+id
+*
+string($uuid)
+(path)
+id
+Responses
+Code
+Description
+Links
+200
+Seen
+No links
+
+Schemas
+Dish
+{
+id
+string($uuid)
+readOnly: true
+name*
+string
+minLength: 1
+maxLength: 40
+price*
+number($float)
+minimum: 0
+exclusiveMinimum: true
+multipleOf: 0.5
+secret
+string($password)
+writeOnly: true
+hot
+boolean
+nullable: true
+default: true
+kinds
+[
+uniqueItems: true
+maxItems: 3
+string
+Enum:
+[ soup, rice, bun, salad ]
+]
+with
+[
+Dish
+{...}
+]
+at
+string($date-time)
+example: 2024-02-29T08:00:00Z
+code
+string
+pattern: ^[A-Z]{2}\d{3}$
+}
+Drink
+{
+id
+string($uuid)
+readOnly: true
+name*
+string
+minLength: 1
+maxLength: 40
+price*
+number($float)
+minimum: 0
+exclusiveMinimum: true
+multipleOf: 0.5
+secret
+string($password)
+writeOnly: true
+hot
+boolean
+nullable: true
+default: true
+kinds
+[
+uniqueItems: true
+maxItems: 3
+string
+Enum:
+[ soup, rice, bun, salad ]
+]
+with
+[
+Dish
+{...}
+]
+at
+string($date-time)
+example: 2024-02-29T08:00:00Z
+code
+string
+pattern: ^[A-Z]{2}\d{3}$
+litres
+number
+example: 0.33
+}
+An order
+{
+description:
+For one table
+externalDocs:
+How to order
+table
+integer($int32)
+example: 12
+lines
+[
+{...}
+]
+tell
+string($uri)
+notes
+{
+< * >:
+string
+}
+maxProperties: 2
+any
+{
+}
+}
+Fault
+{
+code
+integer
+text
+string
+}
+example: {
+  "code": 1,
+  "text": "Hết bàn"
+}
+Either
+{
+anyOf ->
+string
+integer
+}
+Not
+{
+not ->
+string
+}
+Plain
+string
+deprecated: true
+A letter
+Enum:
+[ a, b ]

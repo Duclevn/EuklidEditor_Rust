@@ -4,8 +4,8 @@ use crate::viewer::{Back, Colors, Extent, Pointer, Viewer, Wake};
 use euklid_paint::{with_page_text, Align, Canvas, FontKind, Rect, SpanStyle};
 use std::sync::{mpsc, Arc};
 
-const LEAST: f32 = 0.05;
-const MOST: f32 = 16.0;
+const LEAST: f32 = 0.1;
+const MOST: f32 = 8.0;
 /// A drawing of fewer pixels is painted whole and kept while it is moved about.
 const WHOLE: f64 = 8_000_000.0;
 
@@ -16,13 +16,15 @@ pub enum Source {
 }
 enum Shown {
     /// The picture, then halves of the one before, for a smooth small one.
-    Pixels(Vec<Picture>),
+    Pixels(Vec<Picture>, bool),
     Vector(Drawing),
 }
 
 pub struct Stage {
     shown: Option<Shown>,
     problem: Option<String>,
+    /// A picture was asked for last, not a drawing.
+    picture: bool,
     /// Loads in a thread; only the last one asked for counts.
     turn: u64,
     busy: bool,
@@ -46,11 +48,11 @@ pub struct Stage {
 fn load(s: Source) -> Result<Shown, String> {
     match s {
         Source::Picture(b) => {
-            let mut v = vec![crate::image::decode(&b).map_err(|e| if e.starts_with("The picture") { e } else { "This picture could not be read. The file is damaged or of a kind that is not supported.".into() })?];
+            let mut v = vec![crate::image::decode(&b)?];
             while v.last().unwrap().width.min(v.last().unwrap().height) > 64 {
                 v.push(half(v.last().unwrap()));
             }
-            Ok(Shown::Pixels(v))
+            Ok(Shown::Pixels(v, crate::image::is_animated(&b)))
         }
         Source::Drawing(text) => Drawing::new(&text).map(Shown::Vector).map_err(|e| format!("This SVG could not be drawn: {e}.")),
     }
@@ -78,6 +80,7 @@ impl Stage {
         Self {
             shown: None,
             problem: None,
+            picture: false,
             turn: 0,
             busy: false,
             next: None,
@@ -105,6 +108,7 @@ impl Stage {
             return;
         }
         self.busy = true;
+        self.picture = matches!(s, Source::Picture(_));
         self.turn += 1;
         let (turn, done, wake) = (self.turn, self.done.0.clone(), self.wake.clone());
         let run = move || {
@@ -116,6 +120,10 @@ impl Stage {
         if std::thread::Builder::new().name("stage".into()).stack_size(64 << 20).spawn(run).is_err() {
             self.busy = false;
         }
+    }
+    /// Why the picture is not shown, when there is none; a drawing says so where it stands.
+    pub fn refusal(&self) -> Option<(String, String)> {
+        self.problem.clone().filter(|_| self.shown.is_none() && self.picture).map(|p| (String::new(), p))
     }
     pub fn is_loading(&self) -> bool {
         self.busy
@@ -133,7 +141,12 @@ impl Stage {
                     self.painted = None;
                     self.clamp();
                 }
-                Err(e) => self.problem = Some(e),
+                Err(e) => {
+                    if self.picture {
+                        self.shown = None;
+                    }
+                    self.problem = Some(e);
+                }
             }
             if let Some(n) = self.next.take() {
                 self.show(n);
@@ -144,7 +157,7 @@ impl Stage {
     /// In CSS pixels.
     fn natural(&self) -> Option<(f32, f32)> {
         match self.shown.as_ref()? {
-            Shown::Pixels(v) => Some((v[0].width as f32, v[0].height as f32)),
+            Shown::Pixels(v, _) => Some((v[0].width as f32, v[0].height as f32)),
             Shown::Vector(d) => Some((d.width, d.height)),
         }
     }
@@ -224,7 +237,7 @@ impl Viewer for Stage {
             }
         }
         match &self.shown {
-            Some(Shown::Pixels(v)) => {
+            Some(Shown::Pixels(v, _)) => {
                 let ((w, h), (x, y)) = (self.full(), self.corner());
                 let p = v.iter().rev().find(|p| p.width as f64 >= w).unwrap_or(&v[0]);
                 // Large pixels are what one wants to see in a picture blown up.
@@ -264,7 +277,9 @@ impl Viewer for Stage {
         self.set_zoom(Some(if (to - 1.0).abs() < 0.04 { 1.0 } else { to }), x, y);
     }
     fn zoom_step(&mut self, more: bool) {
-        self.zoom(if more { 2.0 } else { -2.0 }, self.size.0 / 2.0, self.size.1 / 2.0);
+        let now = self.scale() / self.all_zoom;
+        let to = (now * if more { 1.25 } else { 0.8 }).clamp(LEAST.min(now), MOST);
+        self.set_zoom(Some(to), self.size.0 / 2.0, self.size.1 / 2.0);
     }
     fn zoom_reset(&mut self) {
         self.set_zoom(None, self.size.0 / 2.0, self.size.1 / 2.0);
@@ -295,7 +310,7 @@ impl Viewer for Stage {
     }
     fn facts(&self) -> String {
         match &self.shown {
-            Some(Shown::Pixels(v)) => format!("{} × {} pixels", v[0].width, v[0].height),
+            Some(Shown::Pixels(v, moves)) => format!("{} × {} pixels{}", v[0].width, v[0].height, if *moves { ", animated: the first picture is shown" } else { "" }),
             _ => String::new(),
         }
     }
@@ -315,7 +330,7 @@ mod tests {
 
     fn stage(s: Source) -> Stage {
         let c = |v| Color::rgb(v, v, v);
-        let mut t = Stage::new(Colors { surface: c(1), foreground: c(2), accent: c(3), error: c(4), light: c(250), dark: c(20), checker: (c(255), c(200)) }, Arc::new(|| {}));
+        let mut t = Stage::new(Colors { surface: c(1), foreground: c(2), accent: c(3), error: c(4), light: c(250), dark: c(20), checker: (c(255), c(200)), data: Default::default() }, Arc::new(|| {}));
         t.resize(400, 300, 1.0, 1.0);
         t.show(s);
         for _ in 0..500 {

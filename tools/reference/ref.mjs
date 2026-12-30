@@ -24,6 +24,8 @@ async function fresh() {
     if (!f.startsWith(root) || !fs.existsSync(f)) return r.respond({ status: 404, body: "" });
     r.respond({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, contentType: types[f.split(".").pop()] ?? "application/octet-stream", body: fs.readFileSync(f) });
   });
+  // Texts that fit a pattern are made up by chance there: here always the first ones that fit.
+  if (format === "openapi") await page.evaluateOnNewDocument(() => { Math.random = () => 0; });
   await page.evaluateOnNewDocument(() => {
     if (window !== window.top) return;
     window.__blobs = new Map(); const make = URL.createObjectURL.bind(URL);
@@ -89,6 +91,60 @@ async function worker() {
         }
         return o;
       }, process.env.SVG));
+      if (format === "openapi" && process.env.OPEN) {
+        // As it comes, then with every operation open, then with the schemas in place of the examples.
+        Object.assign(rec, await page.evaluate(async stop => {
+          const p = document.querySelector("#preview"), rest = ms => new Promise(r => setTimeout(r, ms ?? 120));
+          const all = q => [...p.querySelectorAll(q)];
+          // Fields have no text of their own: what they show is put beside them for a moment.
+          const words = () => {
+            const added = [];
+            for (const f of all("select, input, textarea")) {
+              if (f.closest(".auth-container")) continue;
+              const t = document.createElement("span");
+              t.textContent = " " + (f.multiple ? [...f.options].map(o => o.text).join(" ") : f.tagName === "SELECT" ? f.selectedOptions[0]?.text ?? "" : f.type === "file" ? "Choose File No file chosen" : f.value || f.placeholder) + " ";
+              t.style.textTransform = getComputedStyle(f).textTransform;
+              f.before(t); added.push(t);
+              f.dataset.was = f.style.display; f.style.display = "none";
+            }
+            // Names that stand apart by a margin alone.
+            for (const f of all(".model-title__text, .prop-name, .prop-type, .prop-format, .json-schema-2020-12__title, .json-schema-2020-12-expand-deep-button, .json-schema-2020-12__attribute, .json-schema-2020-12__constraint, .json-schema-2020-12-keyword__name, .json-schema-2020-12-keyword__value, .json-schema-2020-12-json-viewer__name, .json-schema-2020-12-json-viewer__value")) {
+              const t = document.createTextNode("\u00a0"); f.append(t); added.push(t);
+            }
+            const text = p.innerText;
+            for (const t of added) t.remove();
+            for (const f of all("select, input, textarea")) if ("was" in f.dataset) f.style.display = f.dataset.was;
+            return text;
+          };
+          const out = { shut: words(), part: !!p.querySelector(".operations-virtual, .models-scroll") };
+          const settle = async () => { for (let i = 0, n = -1; i < 40 && n !== p.innerHTML.length; i++) { n = p.innerHTML.length; await rest(); } };
+          for (const q of [".opblock-tag-section:not(.is-open) .opblock-tag", ".opblock:not(.is-open) .opblock-summary-control"]) for (const b of all(q)) b.click();
+          await settle();
+          out.open = words();
+          if (stop) return out;
+          for (const b of all("button.tablinks[data-name=model]")) b.click();
+          await settle();
+          const isShut = "button.model-box-control[aria-expanded=false]";
+          // Each named schema, and then its members.
+          for (let i = 0; i < 2; i++) { for (const b of all("section.models " + isShut)) if (!b.innerText.includes("Array [")) b.click(); await settle(); }
+          for (let i = 0; i < 2; i++) { for (const b of all("section.models .json-schema-2020-12-accordion:has(.json-schema-2020-12-accordion__icon--collapsed)")) b.click(); await settle(); }
+          // A plain value says what it is; objects and lists further down stay shut.
+          for (const b of all(isShut)) {
+            if (b.innerText.trim().endsWith("[...]")) { b.click(); }
+          }
+          await settle();
+          for (const b of all("button.model-box-control[aria-expanded=true]")) {
+            const box = b.parentElement;
+            const level = d => { let n = 0; for (let e = d; e && e !== p; e = e.parentElement) if (e.classList?.contains("model") && e.tagName === "SPAN") n++; return n; };
+            if (level(b) > 2 && !box.querySelector(":scope > .prop") && b.parentElement.textContent.includes("[")) b.click();
+          }
+          await settle();
+          for (const b of all(".prop-enum " + isShut)) b.click();
+          await settle();
+          out.schemas = words();
+          return out;
+        }, process.env.OPEN === "operations"));
+      }
       if (process.env.HTML) rec.html = await page.evaluate(() => document.querySelector("#preview").innerHTML);
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, name + ".png"), fullPage: true });
     } catch (e) {

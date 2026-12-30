@@ -324,7 +324,7 @@ impl App {
         let Some(mut info) = model.row_data(i) else { return };
         let reads = self.reads(i);
         let waits = !reads && self.could_read(i);
-        let drawn = i == self.active && !self.only() && !self.model().get_show_preview() && self.groups[i].current().is_some_and(|t| crate::previews::format_of(&t.file.borrow()).is_some());
+        let drawn = i == self.active && !self.only() && !self.model().get_show_preview() && self.groups[i].current().is_some_and(|t| crate::previews::can_render(&t.file.borrow()));
         let g = &mut self.groups[i];
         let (w, h) = ((g.size.0 * k).round() as u32, (g.size.1 * k).round() as u32);
         let Some(t) = g.tabs.get_mut(g.current) else {
@@ -343,6 +343,9 @@ impl App {
         if reads {
             let (strips, bar, across) = self.draw_pane(i + 1, w, h);
             info.stage = self.panes[i + 1].stage();
+            info.data = self.panes[i + 1].data();
+            let alone = self.only();
+            info.nothing = self.panes[i + 1].nothing(&mut self.icons, alone);
             info.strips = strips;
             fill(&self.groups[i].bars, vec![bar, across]);
             info.kind = 2;
@@ -508,7 +511,7 @@ impl App {
         let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
         let disk = files::hash(&bytes);
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        if matches!(euklid_preview::format::detect(&name, "", ""), Some(euklid_preview::format::Format::Image | euklid_preview::format::Format::Pdf)) {
+        if matches!(euklid_preview::format::detect(&name, "", false, ""), Some(euklid_preview::format::Format::Image | euklid_preview::format::Format::Pdf)) {
             return Ok(OpenFile {
                 reading: false,
                 misses: 0,
@@ -1290,6 +1293,7 @@ impl App {
                 self.active = g;
                 self.touch_chrome();
             }
+            self.hold_keys(g + 1, m);
             let pointer = self.preview_pointer(g + 1, Place::Editor(g), kind, button, x, y);
             if self.group_model.row_data(g).is_some_and(|i| i.pointer != pointer) {
                 let mut i = self.group_model.row_data(g).unwrap();

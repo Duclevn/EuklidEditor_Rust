@@ -3,16 +3,17 @@ use crate::draw::Picture;
 use hayro::hayro_interpret::hayro_syntax::object::{Array, Dict, Name, Object, ObjectIdentifier, Rect as PdfRect, String as PdfString};
 use hayro::hayro_interpret::kurbo::{Affine, BezPath, Point, Rect as BRect};
 use hayro::hayro_interpret::{interpret_page, BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, InterpreterCache, InterpreterSettings, RectExt, SoftMask, TransformExt};
-use hayro::hayro_interpret::font::{Glyph, GlyphRun};
-use hayro::hayro_syntax::{LoadPdfError, Pdf};
+use hayro::hayro_interpret::font::{Glyph, GlyphRun, OutlineGlyph};
+use hayro::hayro_syntax::{page::Page, LoadPdfError, Pdf};
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::{self, Pixmap, RenderContext};
 use hayro::{render_into, RenderCache, RenderSettings};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
+mod fonts;
 pub mod view;
 
 /// CSS pixels in a point.
@@ -49,30 +50,37 @@ pub struct Document {
     read: AtomicUsize,
     reading: AtomicBool,
     numbers: OnceLock<HashMap<ObjectIdentifier, usize>>,
+    /// Pages with parts that could not be drawn.
+    gaps: Arc<Mutex<HashSet<usize>>>,
+}
+
+/// The size of a page in points, and what brings its own measures there. One without a usable size is a US Letter.
+fn placed(p: &Page) -> ((f32, f32), Affine) {
+    let b = p.intersected_crop_box();
+    let fine = |v: f64| (1.0..200_000.0).contains(&v);
+    if fine(b.width()) && fine(b.height()) {
+        (p.render_dimensions(), p.initial_transform(true).to_kurbo())
+    } else {
+        ((612.0, 792.0), Affine::new([1.0, 0.0, 0.0, -1.0, 0.0, 792.0]))
+    }
 }
 
 impl Document {
     pub fn open(bytes: Arc<Vec<u8>>) -> Result<Arc<Self>, String> {
         let load = || Pdf::new(bytes);
-        let pdf = catch_unwind(AssertUnwindSafe(load)).map_err(|_| "This PDF could not be read.".to_owned())?.map_err(|e| match e {
-            LoadPdfError::Decryption(_) => "This PDF is protected with a password, so it is not shown.".to_owned(),
-            _ => "This PDF is damaged and could not be read.".to_owned(),
+        let pdf = catch_unwind(AssertUnwindSafe(load)).map_err(|_| "This PDF could not be opened, so it is not previewed.".to_owned())?.map_err(|e| match e {
+            LoadPdfError::Decryption(_) => "This PDF is password-protected or uses an unsupported security scheme, so it is not previewed.".to_owned(),
+            _ => "This PDF is damaged or truncated, so it is not previewed.".to_owned(),
         })?;
-        let size = |(w, h): (f32, f32)| {
-            // A page without a usable size is laid out as US Letter.
-            let fine = (1.0..14_400.0).contains(&w) && (1.0..14_400.0).contains(&h);
-            let (w, h) = if fine { (w, h) } else { (612.0, 792.0) };
-            (w * PX as f32, h * PX as f32)
-        };
-        let pages: Vec<_> = pdf.pages().iter().map(|p| size(p.render_dimensions())).collect();
+        let pages: Vec<_> = pdf.pages().iter().map(|p| placed(p).0).map(|(w, h)| (w * PX as f32, h * PX as f32)).collect();
         if pages.is_empty() {
-            return Err("This PDF has no pages.".into());
+            return Err("This PDF has no pages, so it is not previewed.".into());
         }
         if pages.len() > MAX_PAGES {
-            return Err(format!("This PDF has more than {MAX_PAGES} pages, so it is not shown."));
+            return Err(format!("This PDF has more than {MAX_PAGES} pages, so it is not previewed."));
         }
         let words = (0..pages.len()).map(|_| OnceLock::new()).collect();
-        Ok(Arc::new(Self { pdf, pages, words, read: AtomicUsize::new(0), reading: AtomicBool::new(false), numbers: OnceLock::new() }))
+        Ok(Arc::new(Self { pdf, pages, words, read: AtomicUsize::new(0), reading: AtomicBool::new(false), numbers: OnceLock::new(), gaps: Default::default() }))
     }
 
     /// The part of a page `w` × `h` pixels large at `x`, `y`, when the page is shown `scale` pixels to the CSS pixel.
@@ -80,10 +88,19 @@ impl Document {
     pub fn paint(&self, page: usize, scale: f32, x: u32, y: u32, w: u32, h: u32) -> Option<Picture> {
         let p = self.pdf.pages().get(page)?;
         let (w, h) = (u16::try_from(w).ok()?, u16::try_from(h).ok()?);
-        let t = Affine::translate((-(x as f64), -(y as f64))) * Affine::scale(scale as f64 * PX) * p.initial_transform(true).to_kurbo();
+        let t = Affine::translate((-(x as f64), -(y as f64))) * Affine::scale(scale as f64 * PX) * placed(p).1;
+        let gaps = self.gaps.clone();
+        let settings = InterpreterSettings {
+            // Whatever cannot be drawn is said, not left out in silence.
+            warning_sink: Arc::new(move |_| {
+                gaps.lock().unwrap().insert(page);
+            }),
+            font_resolver: Arc::new(fonts::find),
+            ..Default::default()
+        };
         let draw = || {
             let mut c = RenderContext::new(w, h);
-            render_into(p, &RenderCache::new(), &InterpreterSettings::default(), &RenderSettings::default(), &mut c, t);
+            render_into(p, &RenderCache::new(), &settings, &RenderSettings::default(), &mut c, t);
             c.flush();
             let mut map = Pixmap::new(w, h);
             let start = vello_cpu::RasterizerSettings { target_init: vello_cpu::TargetInit::Clear(WHITE), ..Default::default() };
@@ -92,6 +109,11 @@ impl Document {
         };
         let map = catch_unwind(AssertUnwindSafe(draw)).ok()?;
         Some(Picture { width: w as u32, height: h as u32, data: Arc::new(map.data_as_u8_slice().to_vec()) })
+    }
+
+    /// Whether something on a page could not be drawn, once it has been.
+    pub fn missing(&self, page: usize) -> bool {
+        self.gaps.lock().unwrap().contains(&page)
     }
 
     /// The text of a page, read when it is asked for first.
@@ -134,11 +156,11 @@ impl Document {
 
     fn read_page(&self, page: usize) -> Words {
         let p = &self.pdf.pages()[page];
-        let t = Affine::scale(PX) * p.initial_transform(true).to_kurbo();
+        let t = Affine::scale(PX) * placed(p).1;
         let (w, h) = self.pages[page];
         let cache = InterpreterCache::new();
-        let mut c = Context::new(t, BRect::new(0.0, 0.0, w as f64, h as f64), &cache, p.xref(), InterpreterSettings::default());
-        let mut d = Reader { out: Words::default(), last: None, size: (w as f64, h as f64) };
+        let mut c = Context::new(t, BRect::new(0.0, 0.0, w as f64, h as f64), &cache, p.xref(), InterpreterSettings { font_resolver: Arc::new(fonts::find), ..Default::default() });
+        let mut d = Reader { out: Words::default(), last: None, size: (w as f64, h as f64), drawn: HashMap::new(), shapes: HashMap::new() };
         interpret_page(p, &mut c, &mut d);
         let mut out = d.out;
         for a in p.raw().get::<Array>("Annots").iter().flat_map(|a| a.filter_iter::<Dict>()) {
@@ -197,7 +219,7 @@ impl Document {
             _ => None,
         };
         let y = top.cloned().and_then(Object::into_f32).map_or(0.0, |v| {
-            let at = Affine::scale(PX) * p.initial_transform(true).to_kurbo() * Point::new(0.0, v as f64);
+            let at = Affine::scale(PX) * placed(p).1 * Point::new(0.0, v as f64);
             (at.y as f32).clamp(0.0, self.pages[page].1)
         });
         Some(Target::Page(page, y))
@@ -241,6 +263,10 @@ struct Reader {
     out: Words,
     last: Option<Last>,
     size: (f64, f64),
+    /// Where each letter stands, by squares of four pixels.
+    drawn: HashMap<(char, i32, i32), Vec<Point>>,
+    /// The letters of fonts that do not say what their shapes stand for, by the shape.
+    shapes: HashMap<usize, HashMap<u32, char>>,
 }
 #[derive(Clone, Copy)]
 struct Last {
@@ -251,6 +277,24 @@ struct Last {
     char: char,
 }
 impl Reader {
+    /// The letter that a font itself gives a shape to.
+    fn of_shape(&mut self, g: &OutlineGlyph) -> Option<char> {
+        use skrifa::MetadataProvider;
+        let data = g.font_data()?.data;
+        let bytes: &[u8] = (*data).as_ref();
+        let shapes = self.shapes.entry(bytes.as_ptr() as usize).or_insert_with(|| {
+            let mut all = HashMap::new();
+            if let Ok(f) = skrifa::FontRef::new(bytes) {
+                for (c, g) in f.charmap().mappings() {
+                    if let Some(c) = char::from_u32(c).filter(|c| !matches!(c, '\u{e000}'..='\u{f8ff}')) {
+                        all.entry(g.to_u32()).or_insert(c);
+                    }
+                }
+            }
+            all
+        });
+        shapes.get(&g.glyph_id().to_u32()).copied()
+    }
     fn letter(&mut self, text: &str, t: Affine, advance: f64) {
         let start = t * Point::ZERO;
         let end = t * Point::new(advance, 0.0);
@@ -263,6 +307,16 @@ impl Reader {
         let along = (end - start).normalize();
         let along = if along.x.is_finite() { along } else { (1.0, 0.0).into() };
         let first = text.chars().next().unwrap_or(' ');
+        // A letter drawn again on its own place, for a shadow or a bolder look, is there once.
+        if !first.is_whitespace() {
+            let (x, y) = ((start.x / 4.0).floor() as i32, (start.y / 4.0).floor() as i32);
+            let near = (0.1 * size).clamp(0.5, 4.0);
+            let mut around = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (first, x.saturating_add(dx), y.saturating_add(dy))));
+            if around.any(|k| self.drawn.get(&k).is_some_and(|v| v.iter().any(|p| (*p - start).hypot() < near))) {
+                return;
+            }
+            self.drawn.entry((first, x, y)).or_default().push(start);
+        }
         if let Some(l) = self.last {
             let d = start - l.end;
             let (ahead, off) = (d.dot(along), d.cross(along).abs());
@@ -304,7 +358,14 @@ impl<'a> Device<'a> for Reader {
             let text = match g.as_unicode() {
                 Some(BfString::Char(c)) => c.encode_utf8(&mut one).to_owned(),
                 Some(BfString::String(s)) => s,
-                None => continue,
+                // Letters that the font does not name count by their code, as PDFium has them.
+                None => {
+                    let (code, by_shape) = match &**g {
+                        Glyph::Outline(o) => (o.char_code(), self.of_shape(o)),
+                        Glyph::Type3(t) => (t.char_code(), None),
+                    };
+                    by_shape.or(char::from_u32(code)).filter(|c| *c > ' ').map(String::from).unwrap_or_default()
+                }
             };
             let text = text.replace(['\r', '\n', '\t', '\u{a0}'], " ").replace(['\0', '\u{ad}'], "");
             if !text.is_empty() {
@@ -344,17 +405,172 @@ mod tests {
             "<< /Type /Annot /Subtype /Link /Rect [330 715 380 735] /Dest [4 0 R /XYZ 0 396 0] >>".into(),
             "<< /Type /Annot /Subtype /Link /Rect [330 700 380 714] /A << /S /GoTo /D (there) >> >>".into(),
         ];
-        let mut pdf = "%PDF-1.4\n".to_owned();
+        file(objects.map(String::into_bytes).to_vec())
+    }
+
+    fn file(objects: Vec<Vec<u8>>) -> Arc<Document> {
+        let mut pdf = b"%PDF-1.4\n".to_vec();
         let mut at = vec![];
         for (i, o) in objects.iter().enumerate() {
             at.push(pdf.len());
-            pdf += &format!("{} 0 obj\n{o}\nendobj\n", i + 1);
+            pdf.extend(format!("{} 0 obj\n", i + 1).bytes().chain(o.iter().copied()).chain(*b"\nendobj\n"));
         }
         let start = pdf.len();
-        pdf += &format!("xref\n0 {}\n0000000000 65535 f \n", at.len() + 1);
-        at.iter().for_each(|a| pdf += &format!("{a:010} 00000 n \n"));
-        pdf += &format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n", at.len() + 1);
-        Document::open(Arc::new(pdf.into_bytes())).unwrap()
+        let mut end = format!("xref\n0 {}\n0000000000 65535 f \n", at.len() + 1);
+        at.iter().for_each(|a| end += &format!("{a:010} 00000 n \n"));
+        end += &format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n", at.len() + 1);
+        pdf.extend(end.bytes());
+        Document::open(Arc::new(pdf)).unwrap()
+    }
+
+    /// One page of 100 by 100 points that draws `content`; what `more` adds starts as object 5.
+    fn page(content: &str, resources: &str, page: &str, more: Vec<Vec<u8>>) -> Arc<Document> {
+        let mut objects = vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << {resources} >> {page} >>").into_bytes(),
+            stream("", content.as_bytes()),
+        ];
+        objects.extend(more);
+        file(objects)
+    }
+    fn stream(entries: &str, data: &[u8]) -> Vec<u8> {
+        let head = format!("<< {entries} /Length {} >>\nstream\n", data.len());
+        head.bytes().chain(data.iter().copied()).chain(*b"\nendstream").collect()
+    }
+    /// The colour of the page at a point, in points from its lower left corner.
+    fn at(d: &Document, x: f32, y: f32) -> [u8; 3] {
+        let p = d.paint(0, 3.0, 0, 0, 400, 400).unwrap();
+        let i = (((100.0 - y) * 4.0) as usize * 400 + (x * 4.0) as usize) * 4;
+        [p.data[i], p.data[i + 1], p.data[i + 2]]
+    }
+
+    #[test]
+    fn a_highlight_leaves_its_text_readable() {
+        // Black under a yellow mark that multiplies, inside a group that is not isolated.
+        let mark = |group: &str| {
+            let form = stream(
+                &format!("/Type /XObject /Subtype /Form /BBox [100 100 0 0] /Group << /S /Transparency {group} >> /Resources << /ExtGState << /M << /BM /Multiply >> >> >>"),
+                b"/M gs 1 1 0 rg 0 0 100 100 re f",
+            );
+            page("0 g 40 40 20 20 re f /X Do", "/XObject << /X 5 0 R >>", "", vec![form])
+        };
+        for group in ["", "/I false /K true"] {
+            let d = mark(group);
+            assert_eq!((at(&d, 50.0, 50.0), at(&d, 10.0, 10.0)), ([0, 0, 0], [255, 255, 0]), "{group}");
+        }
+    }
+
+    #[test]
+    fn marks_without_a_picture_are_drawn() {
+        let marks = "/Annots [<< /Type /Annot /Subtype /Highlight /Rect [10 40 90 60] /C [1 1 0] /QuadPoints [10 60 90 60 10 40 90 40] >> \
+            << /Type /Annot /Subtype /Square /Rect [10 70 30 90] /IC [0 0 1] /C [1 0 0] /BS << /W 4 >> >> \
+            << /Type /Annot /Subtype /Underline /Rect [10 10 90 20] /C [0 1 0] >> \
+            << /Type /Annot /Subtype /Ink /Rect [50 70 90 90] /C [1 0 0] /BS << /W 4 >> /InkList [[50 80 90 80]] >> \
+            << /Type /Annot /Subtype /Square /Rect [40 70 45 90] /IC [0 0 1] /F 2 >>]";
+        let d = page("0 g 40 45 20 10 re f", "", marks, vec![]);
+        assert_eq!((at(&d, 20.0, 42.0), at(&d, 50.0, 50.0)), ([255, 255, 0], [0, 0, 0]));
+        assert_eq!((at(&d, 20.0, 80.0), at(&d, 12.0, 80.0)), ([0, 0, 255], [255, 0, 0]));
+        assert_eq!((at(&d, 50.0, 11.0), at(&d, 70.0, 80.0)), ([0, 255, 0], [255, 0, 0]));
+        assert_eq!(at(&d, 42.0, 80.0), [255; 3], "a hidden one");
+        // One that must not turn with its page keeps its upper left corner and stands upright.
+        let form = stream("/Type /XObject /Subtype /Form /BBox [0 0 10 20]", b"1 0 0 rg 0 0 10 20 re f");
+        let d = page("", "", "/Rotate 90 /Annots [<< /Type /Annot /Subtype /Stamp /F 20 /Rect [40 30 50 50] /AP << /N 5 0 R >> >>]", vec![form]);
+        let p = d.paint(0, 3.0, 0, 0, 400, 400).unwrap();
+        // On the turned page x is what y was.
+        let red = |x: usize, y: usize| p.data[(y * 400 + x) * 4..][..3] == [255, 0, 0];
+        assert!(red(50 * 4 + 20, 40 * 4 + 40) && !red(50 * 4 - 20, 40 * 4 + 20) && !red(50 * 4 + 60, 40 * 4 + 20));
+    }
+
+    #[test]
+    fn layers_for_paper_stay_away() {
+        let mut objects = vec![
+            b"<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [6 0 R] >> >> >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /Properties << /A 5 0 R /B 6 0 R /C 7 0 R >> >> >>".to_vec(),
+        ];
+        objects.push(stream("", b"/OC /A BDC 0 0 20 20 re f EMC /OC /B BDC 30 0 20 20 re f EMC /OC /C BDC 60 0 20 20 re f EMC"));
+        objects.push(b"<< /Type /OCG /Name (Print) /Usage << /View << /ViewState /OFF >> >> >>".to_vec());
+        objects.push(b"<< /Type /OCG /Name (Off) >>".to_vec());
+        objects.push(b"<< /Type /OCMD /VE [/And [/Not 5 0 R] [/Not 6 0 R]] >>".to_vec());
+        let d = file(objects);
+        assert_eq!([10.0, 40.0, 70.0].map(|x| at(&d, x, 10.0)[0]), [255, 255, 0]);
+    }
+
+    /// A font with the glyphs: nothing, nothing, a square of the whole height.
+    fn squares(ordered: bool, format: u16) -> Vec<u8> {
+        let glyph: Vec<u8> = [1i16, 0, 0, 1000, 1000, 3, 0].iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<_>>().into_iter()
+            .chain([1; 4]).chain([0i16, 0, 1000, 0, 0, 1000, 0, -1000].iter().flat_map(|v| v.to_be_bytes())).chain([0, 0]).collect();
+        let n = glyph.len() as u32;
+        // Out of order: the second one begins after the third.
+        let (glyf, loca) = if ordered { (glyph, [0, 0, 0, n]) } else { ([glyph, vec![0; 4]].concat(), [n, n, 0, n]) };
+        let words = |v: &[i32]| v.iter().flat_map(|v| (*v as i16).to_be_bytes()).collect::<Vec<u8>>();
+        let mut head = words(&[1, 0, 1, 0, 0, 0, 0x5f0f, 0x3cf5, 0, 1000]);
+        head.extend([0; 16]);
+        head.extend(words(&[0, 0, 1000, 1000, 0, 8, 2, format as i32, 0]));
+        let mut maxp = words(&[1, 0, 3, 4, 1]);
+        maxp.extend([0; 22]);
+        let tables: Vec<(&str, Vec<u8>)> = vec![
+            ("glyf", glyf),
+            ("head", head),
+            ("hhea", words(&[1, 0, 1000, 0, 0, 1000, 0, 0, 1000, 1, 0, 0, 0, 0, 0, 0, 0, 3])),
+            ("hmtx", words(&[1000, 0, 1000, 0, 1000, 0])),
+            ("loca", loca.iter().flat_map(|v| v.to_be_bytes()).collect()),
+            ("maxp", maxp),
+        ];
+        let mut out = [&[0, 1, 0, 0][..], &words(&[6, 64, 2, 32])].concat();
+        let mut place = 12 + 16 * tables.len() as u32;
+        for (tag, t) in &tables {
+            out.extend(tag.bytes().chain([0; 4]).chain(place.to_be_bytes()).chain((t.len() as u32).to_be_bytes()));
+            place += t.len().next_multiple_of(4) as u32;
+        }
+        for (_, mut t) in tables {
+            t.resize(t.len().next_multiple_of(4), 0);
+            out.extend(t);
+        }
+        out
+    }
+
+    #[test]
+    fn fonts_with_a_wrong_table_of_glyphs() {
+        for (ordered, format) in [(true, 1), (false, 1), (true, 256)] {
+            let more = vec![
+                b"<< /Type /Font /Subtype /Type0 /BaseFont /Q /Encoding /Identity-H /DescendantFonts [6 0 R] >>".to_vec(),
+                b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Q /DW 1000 /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 7 0 R >>".to_vec(),
+                b"<< /Type /FontDescriptor /FontName /Q /Flags 4 /FontFile2 8 0 R >>".to_vec(),
+                stream("", &squares(ordered, format)),
+            ];
+            let d = page("BT /F 40 Tf 10 10 Td <00010002> Tj ET", "/Font << /F 5 0 R >>", "", more);
+            assert_eq!((at(&d, 30.0, 30.0), at(&d, 70.0, 30.0)), ([255; 3], [0; 3]), "{ordered} {format}");
+        }
+    }
+
+    #[test]
+    fn text_that_no_map_explains() {
+        // A Type 3 font: its shapes have no names that say anything, so a letter counts by its code.
+        let shape = stream("", b"1000 0 0 0 1000 1000 d1 0 0 1000 1000 re f");
+        let font = "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /g1 6 0 R >> \
+            /Encoding << /Type /Encoding /Differences [72 /g1 105 /g1] >> /FirstChar 72 /LastChar 105 /Widths [1000 WIDTHS 1000] /Resources << >> >>"
+            .replace("WIDTHS", &"0 ".repeat(32));
+        let d = page("BT /F 20 Tf 10 10 Td (Hi) Tj ET", "/Font << /F 5 0 R >>", "", vec![font.into_bytes(), shape]);
+        assert_eq!(d.words(0).text, "Hi");
+        // The same words drawn again beside themselves are there once.
+        let twice = "BT /F 20 Tf 10 50 Td (Bold) Tj 0.4 0 Td (Bold) Tj -0.4 -20 Td (and on) Tj ET BT /F 20 Tf 10.3 50.2 Td (Bold) Tj ET";
+        let d = page(twice, "/Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >>", "", vec![]);
+        assert_eq!(d.words(0).text, "Bold\nand on");
+    }
+
+    #[test]
+    fn pages_of_every_size() {
+        for (media, size) in [("[0 0 0 0]", (816.0, 1056.0)), ("[0 0 20000 100]", (20000.0 / 0.75, 100.0 / 0.75)), ("[100 200 0 0]", (100.0 / 0.75, 200.0 / 0.75))] {
+            let objects = vec![
+                b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+                b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+                format!("<< /Type /Page /Parent 2 0 R /MediaBox {media} /Resources << >> >>").into_bytes(),
+            ];
+            let d = file(objects);
+            assert!((d.pages[0].0 - size.0).abs() < 1.0 && (d.pages[0].1 - size.1).abs() < 1.0, "{media}: {:?}", d.pages[0]);
+        }
     }
 
     #[test]
@@ -380,7 +596,7 @@ mod tests {
     #[test]
     fn a_view() {
         let c = Color::rgb(1, 2, 3);
-        let colors = Colors { surface: c, foreground: c, accent: c, error: c, light: c, dark: c, checker: (c, c) };
+        let colors = Colors { surface: c, foreground: c, accent: c, error: c, light: c, dark: c, checker: (c, c), data: Default::default() };
         let mut v = PdfView::new(sample(), colors, Arc::new(|| {}));
         v.resize(840, 300, 1.0, 1.0);
         // The page is 816 wide and stands 12 from the edge at the size it has.

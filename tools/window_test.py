@@ -546,13 +546,39 @@ def previews_of_every_kind(w):
     assert not (w.config / "crash.log").exists(), (w.config / "crash.log").read_text()
 
 
+def tables_and_trees(w):
+    """A table is chosen by keys and the mouse and copied; a tree is filtered and its text copied."""
+    w.file("a.csv", "Mã;Tên;Giá\n1;\"Bàn, gỗ\";1200000\n2;Ghế;350000\n")
+    yaml = "name: Đơn\nservers:\n  - {host: a, port: 1}\n  - {host: b, port: 22}\n"
+    w.file("b.yaml", yaml)
+    w.settings["readMode"] = True
+    (w.config / "settings.json").write_text(json.dumps(w.settings))
+    w.start(w.work / "a.csv")
+    w.click(320, 150)
+    w.key("Right", "shift+Right", "shift+Down", "ctrl+c")
+    assert w.clipboard() == "Bàn, gỗ\t1200000\nGhế\t350000", w.clipboard()
+    w.key("ctrl+a", "ctrl+c")
+    assert w.clipboard().splitlines() == ["1\tBàn, gỗ\t1200000", "2\tGhế\t350000"], w.clipboard()
+    w.open("b.yaml")
+    time.sleep(0.3)
+    # Into the filter, and out of it into the tree.
+    w.click(700, 92)
+    w.type("22")
+    w.click(1000, 700)
+    w.key("ctrl+a", "ctrl+c")
+    assert "      port: 22\n" in w.clipboard() and "{  2 props  { host, port } }" in w.clipboard(), w.clipboard()
+    w.click(1235, 92)
+    assert w.clipboard() == yaml, w.clipboard()
+    assert w.file("b.yaml").read_text() == yaml and not (w.config / "crash.log").exists()
+
+
 TESTS = [f for f in list(globals().values()) if callable(f) and getattr(f, "__module__", "") == "__main__" and f.__name__ not in ("Window", "text_of", "runs")]
 
 
 def main():
     wanted = sys.argv[1:]
     tests = [t for t in TESTS if t.__name__ != "main" and (not wanted or t.__name__ in wanted)]
-    screen = subprocess.Popen(["Xvfb", SCREEN, "-screen", "0", "1280x860x24", "-nolisten", "tcp"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    screen = subprocess.Popen(["Xvfb", SCREEN, "-screen", "0", "1280x860x24", "-nolisten", "tcp", "-noreset"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.8)
     failed = 0
     try:

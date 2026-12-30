@@ -1,0 +1,724 @@
+##### As it comes
+Thư viện phường / Library
+ 1.4.0 
+OAS 2.0
+[ Base URL: library.example/v1 ]
+Mượn và trả sách. See the house rules.
+Loại
+Ngày
+Sách
+14
+Terms of service: https://library.example/terms
+Front desk - Website: https://library.example/
+Send email to Front desk: desk@library.example
+CC0: https://library.example/licence
+More about the library: https://library.example/more
+
+Schemes
+HTTPS
+Authorize
+
+sách
+Everything about books
+The catalogue: https://library.example/cat
+
+GET
+/books
+List the books
+
+POST
+/books
+Add a book
+
+PUT
+/books/{id}/cover
+
+empty
+Nobody uses this
+
+pictures
+
+PUT
+/books/{id}/cover
+
+default
+
+HEAD
+/ping
+
+OPTIONS
+/ping
+
+DELETE
+/ping
+
+PATCH
+/ping
+
+Models
+Problem
+Thing
+Book
+Shelf
+Colour
+##### With every operation open
+Thư viện phường / Library
+ 1.4.0 
+OAS 2.0
+[ Base URL: library.example/v1 ]
+Mượn và trả sách. See the house rules.
+Loại
+Ngày
+Sách
+14
+Terms of service: https://library.example/terms
+Front desk - Website: https://library.example/
+Send email to Front desk: desk@library.example
+CC0: https://library.example/licence
+More about the library: https://library.example/more
+
+Schemes
+HTTPS
+Authorize
+
+sách
+Everything about books
+The catalogue: https://library.example/cat
+
+GET
+/books
+List the books
+Newest first.
+Parameters
+Name
+Description
+shelf
+string
+(query)
+Which shelf
+Available values : kids, novels, vật lý
+--
+ids
+array<integer>
+(query)
+colours
+array<string>
+(query)
+Available values : red, blue
+Default value : ["blue"]
+--
+red
+blue
+large
+boolean
+(query)
+Default value : false
+false
+page
+integer($int32)
+(query)
+Which page
+Default value : 1
+1
+X-Trace
+string
+(header)
+Example : abc-123
+abc-123
+Responses
+Response content type
+application/json
+Code
+Description
+200
+The books
+Example Value
+Model
+[
+  {
+    "id": 0,
+    "title": "string",
+    "price": 0.5,
+    "since": "2020-02-29",
+    "tags": [
+      "string",
+      "string"
+    ],
+    "like": "string",
+    "more": {
+      "additionalProp1": "string",
+      "additionalProp2": "string",
+      "additionalProp3": "string"
+    }
+  }
+]
+Headers:
+Name
+Description
+Type
+X-Total
+How many there are
+integer
+default
+No such book
+Example Value
+Model
+{
+  "code": 404,
+  "text": "Không tìm thấy"
+}
+
+POST
+/books
+Add a book
+Parameters
+Name
+Description
+book
+*
+object
+(body)
+What to add
+Example Value
+Model
+{
+  "title": "string",
+  "price": 0.5,
+  "since": "2020-02-29",
+  "tags": [
+    "string",
+    "string"
+  ],
+  "like": "string",
+  "more": {
+    "additionalProp1": "string",
+    "additionalProp2": "string",
+    "additionalProp3": "string"
+  }
+}
+Parameter content type
+application/json
+page
+integer($int32)
+(query)
+Which page
+Default value : 1
+1
+Responses
+Response content type
+application/json
+Code
+Description
+201
+Added
+Example Value
+{
+  "id": 7,
+  "title": "Dế Mèn"
+}
+405
+Not like this
+
+PUT
+/books/{id}/cover
+Warning: Deprecated
+Parameters
+Name
+Description
+id
+*
+integer($int64)
+(path)
+id
+picture
+file
+(formData)
+A picture
+Choose File   No file chosen
+note
+string
+(formData)
+note
+Responses
+Response content type
+application/json
+Code
+Description
+204
+Done
+
+empty
+Nobody uses this
+
+pictures
+
+PUT
+/books/{id}/cover
+Warning: Deprecated
+Parameters
+Name
+Description
+id
+*
+integer($int64)
+(path)
+id
+picture
+file
+(formData)
+A picture
+Choose File   No file chosen
+note
+string
+(formData)
+note
+Responses
+Response content type
+application/json
+Code
+Description
+204
+Done
+
+default
+
+HEAD
+/ping
+Parameters
+No parameters
+Responses
+Response content type
+application/json
+Code
+Description
+200
+Alive
+
+OPTIONS
+/ping
+Parameters
+No parameters
+Responses
+Response content type
+application/json
+Code
+Description
+200
+Alive
+
+DELETE
+/ping
+Parameters
+No parameters
+Responses
+Response content type
+application/json
+Code
+Description
+200
+Gone
+
+PATCH
+/ping
+Find more details
+How
+https://library.example/how
+Parameters
+No parameters
+Responses
+Response content type
+application/json
+Code
+Description
+200
+Changed
+
+Models
+Problem
+Thing
+Book
+Shelf
+Colour
+##### With the schemas in place of the examples
+Thư viện phường / Library
+ 1.4.0 
+OAS 2.0
+[ Base URL: library.example/v1 ]
+Mượn và trả sách. See the house rules.
+Loại
+Ngày
+Sách
+14
+Terms of service: https://library.example/terms
+Front desk - Website: https://library.example/
+Send email to Front desk: desk@library.example
+CC0: https://library.example/licence
+More about the library: https://library.example/more
+
+Schemes
+HTTPS
+Authorize
+
+sách
+Everything about books
+The catalogue: https://library.example/cat
+
+GET
+/books
+List the books
+Newest first.
+Parameters
+Name
+Description
+shelf
+string
+(query)
+Which shelf
+Available values : kids, novels, vật lý
+--
+ids
+array<integer>
+(query)
+colours
+array<string>
+(query)
+Available values : red, blue
+Default value : ["blue"]
+--
+red
+blue
+large
+boolean
+(query)
+Default value : false
+false
+page
+integer($int32)
+(query)
+Which page
+Default value : 1
+1
+X-Trace
+string
+(header)
+Example : abc-123
+abc-123
+Responses
+Response content type
+application/json
+Code
+Description
+200
+The books
+Example Value
+Model
+[
+Book
+{
+description:
+A thing to read
+id
+integer($int64)
+readOnly: true
+title*
+string
+What it says on the cover
+price
+number($double)
+minimum: 0.5
+since
+string($date)
+example: 2020-02-29
+tags
+[...]
+like
+Book
+{...}
+more
+{...}
+}
+]
+Headers:
+Name
+Description
+Type
+X-Total
+How many there are
+integer
+default
+No such book
+Example Value
+Model
+Problem
+{
+code*
+integer
+Enum:
+[ 404, 410 ]
+text
+string
+example: Không tìm thấy
+}
+
+POST
+/books
+Add a book
+Parameters
+Name
+Description
+book
+*
+object
+(body)
+What to add
+Example Value
+Model
+Book
+{
+description:
+A thing to read
+title*
+string
+What it says on the cover
+price
+number($double)
+minimum: 0.5
+since
+string($date)
+example: 2020-02-29
+tags
+[
+xml: {
+  "name": "tag",
+  "wrapped": true
+}
+minItems: 2
+string
+]
+like
+Book
+{...}
+more
+{
+< * >:
+string
+}
+}
+page
+integer($int32)
+(query)
+Which page
+Default value : 1
+1
+Responses
+Response content type
+application/json
+Code
+Description
+201
+Added
+Example Value
+{
+  "id": 7,
+  "title": "Dế Mèn"
+}
+405
+Not like this
+
+PUT
+/books/{id}/cover
+Warning: Deprecated
+Parameters
+Name
+Description
+id
+*
+integer($int64)
+(path)
+id
+picture
+file
+(formData)
+A picture
+Choose File   No file chosen
+note
+string
+(formData)
+note
+Responses
+Response content type
+application/json
+Code
+Description
+204
+Done
+
+empty
+Nobody uses this
+
+pictures
+
+PUT
+/books/{id}/cover
+Warning: Deprecated
+Parameters
+Name
+Description
+id
+*
+integer($int64)
+(path)
+id
+picture
+file
+(formData)
+A picture
+Choose File   No file chosen
+note
+string
+(formData)
+note
+Responses
+Response content type
+application/json
+Code
+Description
+204
+Done
+
+default
+
+HEAD
+/ping
+Parameters
+No parameters
+Responses
+Response content type
+application/json
+Code
+Description
+200
+Alive
+
+OPTIONS
+/ping
+Parameters
+No parameters
+Responses
+Response content type
+application/json
+Code
+Description
+200
+Alive
+
+DELETE
+/ping
+Parameters
+No parameters
+Responses
+Response content type
+application/json
+Code
+Description
+200
+Gone
+
+PATCH
+/ping
+Find more details
+How
+https://library.example/how
+Parameters
+No parameters
+Responses
+Response content type
+application/json
+Code
+Description
+200
+Changed
+
+Models
+Problem
+{
+code*
+integer
+Enum:
+[ 404, 410 ]
+text
+string
+example: Không tìm thấy
+}
+Thing
+{
+id
+integer($int64)
+readOnly: true
+}
+Book
+{
+description:
+A thing to read
+id
+integer($int64)
+readOnly: true
+title*
+string
+What it says on the cover
+price
+number($double)
+minimum: 0.5
+since
+string($date)
+example: 2020-02-29
+tags
+[
+xml: {
+  "name": "tag",
+  "wrapped": true
+}
+minItems: 2
+string
+]
+like
+Book
+{...}
+more
+{
+< * >:
+string
+}
+}
+Shelf
+[
+Book
+{
+description:
+A thing to read
+id
+integer($int64)
+readOnly: true
+title*
+string
+What it says on the cover
+price
+number($double)
+minimum: 0.5
+since
+string($date)
+example: 2020-02-29
+tags
+[...]
+like
+Book
+{...}
+more
+{...}
+}
+]
+Colour
+string
+default: red
+Enum:
+[ red, blue ]

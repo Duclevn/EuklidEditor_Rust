@@ -108,7 +108,7 @@ impl App {
             "edit.replace" | "view.togglePreview" if self.only() => false,
             "edit.copy" | "edit.selectAll" | "edit.find" | "edit.goToLine" => tab.is_some(),
             _ if reads && (id.starts_with("edit.") || id.starts_with("tools.base64") || id.starts_with("tools.url") || id == "language.select" || id == "file.saveWithEncoding" || id == "file.reopenWithEncoding") => false,
-            "view.togglePreview" => tab.is_some_and(|t| crate::previews::format_of(&t.file.borrow()).is_some()),
+            "view.togglePreview" => tab.is_some_and(|t| t.live || crate::previews::can_render(&t.file.borrow())),
             "file.exportPdf" => self.can_export(),
             "edit.goToSymbol" => tab.is_some(),
             "tools.compareBeforeReload" => tab.is_some_and(|t| t.file.borrow().before_reload.is_some()),

@@ -338,7 +338,7 @@ impl Pen<'_, '_> {
                 }
             }
             // Only the documentation of an API has them, and it is not printed.
-            Shape::Chevron { .. } | Shape::Tick { .. } => {}
+            Shape::Chevron { .. } | Shape::Tick { .. } | Shape::Lock(_) => {}
             Shape::Triangle { open, color } => {
                 let mut p = PdfPathBuilder::new();
                 if *open {

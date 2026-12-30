@@ -1,8 +1,14 @@
 //! The documentation of an API, with the measures and colours of Swagger UI, which the original shows it with.
 use super::*;
+use crate::openapi::{self, Doc, Part, Seen};
+use crate::structured::Value;
+
+mod notes;
+mod model;
+mod parts;
+mod schema;
 
 const INK: Color = Color::rgb(0x3b, 0x41, 0x51);
-const GREY: Color = Color::rgb(0x6b, 0x6b, 0x6b);
 /// Beside everything, inside the page.
 const SIDE: f32 = 20.0;
 
@@ -14,7 +20,6 @@ pub(super) fn method_color(method: &str) -> Color {
         "delete" => Color::rgb(0xf9, 0x3e, 0x3e),
         "patch" => Color::rgb(0x50, 0xe3, 0xc2),
         "head" => Color::rgb(0x90, 0x12, 0xfe),
-        "options" => Color::rgb(0x0d, 0x5a, 0xa7),
         _ => Color::rgb(0x0d, 0x5a, 0xa7),
     }
 }
@@ -23,50 +28,31 @@ pub(super) fn method_color(method: &str) -> Color {
 pub(super) fn tag_id(name: &str) -> u64 {
     hash(name, 0x7a61_6701)
 }
-pub(super) fn operation_id(method: &str, path: &str) -> u64 {
-    hash(path, hash(method, 0x7a61_6702))
+pub(super) fn operation_id(tag: &str, method: &str, path: &str) -> u64 {
+    hash(path, hash(method, hash(tag, 0x7a61_6702)))
 }
-pub(super) const MODELS_ID: u64 = 0x7a61_6703;
-fn model_id(of: u64, name: &str) -> u64 {
+const MODELS: u64 = 0x7a61_6703;
+const WRONG: u64 = 0x7a61_6709;
+const LOCKS: u64 = 0x7a61_6705;
+/// The list that opens to choose from.
+pub(super) fn list_of(id: u64) -> u64 {
+    sub(id, "list")
+}
+fn sub(of: u64, name: &str) -> u64 {
     hash(name, of ^ 0x7a61_6704)
 }
 
-/// Whether the part with this name is open when nobody has touched it.
-pub(super) fn open_at_first(a: &Api, id: u64) -> Option<bool> {
-    match a {
-        Api::Tag { name, .. } => (tag_id(name) == id).then_some(true),
-        Api::Operation { method, path, parts, .. } => {
-            let own = operation_id(method, path);
-            if own == id {
-                return Some(false);
-            }
-            parts.iter().enumerate().find_map(|(i, p)| match p {
-                ApiPart::Body(_, s) => in_sample(s, own ^ i as u64, id),
-                ApiPart::Answers(v) => v.iter().find_map(|a| in_sample(&a.sample, model_id(own, &a.code), id)),
-                _ => None,
-            })
-        }
-        Api::Models(v) => (id == MODELS_ID).then_some(true).or_else(|| v.iter().find_map(|(n, m)| in_model(m, model_id(MODELS_ID, n), 0, id, true))),
-        _ => None,
-    }
-}
-fn in_sample(s: &Sample, of: u64, id: u64) -> Option<bool> {
-    (of == id).then_some(false).or_else(|| in_model(s.model.as_ref()?, model_id(of, "model"), 0, id, false))
-}
-fn in_model(m: &Model, own: u64, depth: usize, id: u64, listed: bool) -> Option<bool> {
-    if own == id {
-        return Some(!listed && depth < 2);
-    }
-    match m {
-        Model::Object { members, .. } => members.iter().find_map(|(n, _, m)| in_model(m, model_id(own, n), depth + 1, id, false)),
-        Model::List { of, .. } => in_model(of, model_id(own, "[]"), depth + 1, id, false),
-        Model::Choice { of, .. } => of.iter().enumerate().find_map(|(i, m)| in_model(m, model_id(own, &i.to_string()), depth + 1, id, false)),
-        Model::Simple { .. } => None,
-    }
-}
 /// How many parts open and close, for "is there anything to open".
 pub(super) fn folds(a: &Api) -> u64 {
     matches!(a, Api::Operation { .. } | Api::Models(_) | Api::Tag { .. }) as u64
+}
+
+/// The list of a field that is open: it lies over everything else.
+pub(super) struct Menu {
+    at: Rect,
+    options: Vec<String>,
+    id: u64,
+    picked: usize,
 }
 
 impl Flow<'_> {
@@ -88,6 +74,10 @@ impl Flow<'_> {
         self.y = old;
         size
     }
+    /// To another height; gives the one before.
+    fn go(&mut self, y: f32) -> f32 {
+        std::mem::replace(&mut self.y, y)
+    }
     fn wide(&self, s: &str, style: SpanStyle) -> f32 {
         with_text(|t| t.line(s, &[], style).full_width())
     }
@@ -103,7 +93,26 @@ impl Flow<'_> {
         let old = (self.x, self.width, self.room, self.color, self.face, self.body);
         (self.x, self.width, self.room) = (x, width, (x, width));
         (self.color, self.face, self.body) = (INK, FontKind::Sans, size);
-        self.blocks(v, self.px(size));
+        // On its light sheet whatever the theme of everything else is.
+        let theme = self.shop.theme.clone();
+        let grey = Color::rgb(0x6b, 0x6b, 0x6b);
+        let line = Color::rgb(0xd0, 0xd1, 0xd4);
+        let paper = theme.api_paper;
+        self.shop.theme = Theme {
+            foreground: INK,
+            muted: grey,
+            quote: grey,
+            link: INK,
+            code_background: Color::BLACK.with_alpha(13),
+            border: line,
+            rule: line,
+            subtle: Color::BLACK.with_alpha(8),
+            background: paper,
+            paper,
+            ..theme.clone()
+        };
+        self.notes(v, 0, false);
+        self.shop.theme = theme;
         (self.x, self.width, self.room, self.color, self.face, self.body) = old;
     }
 
@@ -115,8 +124,18 @@ impl Flow<'_> {
         let x = rx + (rw - all) / 2.0 + self.px(SIDE);
         let w = all - 2.0 * self.px(SIDE);
         let room = rw / k;
+        if let Api::Operation { part, .. } = a {
+            self.newer = !part.doc.is_two();
+        }
         match a {
-            Api::Title { name, version, kind, about, facts } => {
+            Api::Wrong(v) => self.wrong(v, x, w),
+            Api::Title(Part { doc, .. }) => {
+                let empty = Value::Map(vec![]);
+                let info = doc.root.get("info").unwrap_or(&empty);
+                let name = &info.get("title").map(openapi::sample::shown).unwrap_or_default();
+                let version = info.get("version").map(openapi::sample::shown).unwrap_or_default();
+                let kind = doc.root.get("openapi").map_or("OAS 2.0".into(), |v| format!("OAS {}", v.scalar().splitn(3, '.').take(2).collect::<Vec<_>>().join(".")));
+                let about = &doc.about(info);
                 self.y += self.px(50.0);
                 let title = self.sans(36.0, 700, INK);
                 let line = self.px(54.0);
@@ -142,31 +161,38 @@ impl Flow<'_> {
                     at += pw;
                 }
                 self.y += line;
+                let based = doc.is_two() && (doc.root.text("host").is_some() || doc.root.text("basePath").is_some());
+                if based {
+                    let style = self.fixed(12.0, 300, INK);
+                    let base = format!("[ Base URL: {}{} ]", doc.root.text("host").unwrap_or_default(), doc.root.text("basePath").unwrap_or_default());
+                    let (_, h) = self.say(&base, style, x, self.y, Some(w), Align::Start);
+                    self.y += h;
+                }
+                let line = self.sans(14.0, 400, INK);
+                if let Some(s) = info.text("summary").filter(|_| doc.is_new()) {
+                    self.y += self.px(14.0);
+                    let (_, h) = self.say(s, line, x, self.y, Some(w), Align::Start);
+                    self.y += h;
+                }
                 if !about.is_empty() {
-                    self.y += self.px(20.0);
+                    self.y += self.px(if based { 20.0 } else { 26.0 });
                     self.words(about, x, w, 14.0);
                 }
+                let facts = self.facts(doc, info);
                 if !facts.is_empty() {
-                    self.y += self.px(if about.is_empty() { 20.0 } else { 14.0 });
-                    for f in facts {
-                        let style = self.sans(14.0, 400, INK);
-                        let (_, h) = self.say(f, style, x, self.y, Some(w), Align::Start);
-                        self.y += h + self.px(5.0);
+                    self.y += self.px(if about.is_empty() { 20.0 } else { 16.0 });
+                    for (i, f) in facts.iter().enumerate() {
+                        if i > 0 {
+                            self.y += self.px(if f.starts_with("Send email to ") { 3.0 } else { 8.0 });
+                        }
+                        let (_, h) = self.say(f, line, x, self.y, Some(w), Align::Start);
+                        self.y += h;
                     }
                 }
-                self.y += self.px(50.0);
+                self.y += self.px(52.0);
             }
-            Api::Servers(list) => {
-                let band = Rect::new(rx, self.y, rw, self.px(114.0));
-                self.shadow(band, 0.0);
-                self.fill(band, 0.0, Color::WHITE);
-                let label = self.sans(12.0, 700, INK);
-                self.say("Servers", label, x, band.y + self.px(33.0), None, Align::Start);
-                let text = list.join(", ");
-                self.choice(&text, x, band.y + self.px(54.0), 145.0, w);
-                self.y = band.bottom() + self.px(20.0);
-            }
-            Api::Tag { name, about } => {
+            Api::Bar(Part { doc, .. }) => self.bar(doc, rx, rw, x, w),
+            Api::Tag { name, about, more } => {
                 let id = tag_id(name);
                 let open = self.is_open(id, true);
                 let top = self.y;
@@ -175,33 +201,296 @@ impl Flow<'_> {
                 let (tw, th) = self.say(name, title, x + self.px(10.0), top + self.px(10.0), Some(half), Align::Start);
                 let mut h = th;
                 if !about.is_empty() {
-                    let small = self.sans(14.0, 400, INK);
                     let left = x + self.px(20.0) + tw;
-                    let (_, ah) = self.say(about, small, left, top + self.px(10.0) + ((th - self.px(21.0)) / 2.0).max(0.0), Some(x + w - self.px(62.0) - left), Align::Start);
-                    h = h.max(ah);
+                    let old = self.go(top + self.px(10.0) + ((th - self.px(21.0)) / 2.0).max(0.0));
+                    let own = if more.is_empty() { x + w - self.px(62.0) - left } else { (x + w - self.px(62.0) - left) * 0.6 };
+                    self.words(about, left, own, 14.0);
+                    h = h.max(self.y - top - self.px(10.0));
+                    self.y = old;
+                }
+                if !more.is_empty() {
+                    let small = self.sans(14.0, 400, INK);
+                    let least = (w - self.px(72.0)) * 0.3;
+                    let mw = self.wide(more, small).min(least);
+                    let (_, mh) = self.say(more, small, x + w - self.px(56.0) - mw, top + self.px(10.0) + ((th - self.px(21.0)) / 2.0).max(0.0), Some(least), Align::Start);
+                    h = h.max(mh);
                 }
                 let line = top + h + self.px(20.0);
                 self.chevron(x + w - self.px(46.0), top + self.px(10.0) + h / 2.0 - self.px(11.7), if open { Way::Up } else { Way::Down }, Color::BLACK);
                 self.fill(Rect::new(x, line, w, k), 0.0, INK.with_alpha(77));
-                self.out.hot.push((Rect::new(x, top, w, line - top), Action::Fold(id)));
+                self.folds(Rect::new(x, top, w, line - top), id, open);
                 self.y = line + k + self.px(5.0);
             }
-            Api::Operation { tag, method, path, about, gone, parts } => {
-                if !self.is_open(tag_id(tag), true) {
+            Api::Operation { tag, method, path, at, part } => {
+                if tag != "webhooks" && !self.is_open(tag_id(tag), true) {
                     return;
                 }
-                self.operation(method, path, about, *gone, parts, x, w, room);
+                let doc = part.doc.clone();
+                let op = doc.operation(at);
+                let id = operation_id(tag, method, path);
+                self.operation(&doc, &op, &openapi::start(&format!("/{}", at.join("/"))), id, method, path, x, w, room);
                 self.y += self.px(15.0);
+            }
+            Api::Webhooks => {
+                let style = self.sans(24.0, 700, INK);
+                self.y += self.px(20.0);
+                let (_, h) = self.say("Webhooks", style, x, self.y, Some(w), Align::Start);
+                self.y += h + self.px(20.0);
             }
             Api::Nothing => {
                 let style = self.sans(18.72, 700, INK);
                 let (_, h) = self.say("No operations defined in spec!", style, x, self.y - self.px(1.5), Some(w), Align::Start);
                 self.y += h;
             }
-            Api::Models(v) => self.models(v, x, w),
+            Api::Models(Part { doc, .. }) => self.models(&doc.clone(), x, w),
         }
+        self.menus();
     }
 
+    /// What is wrong in the document, over everything else.
+    fn wrong(&mut self, v: &[(String, String)], x: f32, w: f32) {
+        self.y += self.px(20.0);
+        let (top, n, pad) = (self.y, self.out.items.len(), self.px(22.0));
+        let open = !self.shop.told(WRONG) || self.shop.print;
+        let red = Color::rgb(0xf9, 0x3e, 0x3e);
+        let title = self.sans(20.0, 700, INK);
+        self.say("Errors", title, x + pad, top + self.px(12.0), None, Align::Start);
+        let bold = self.sans(14.0, 700, INK);
+        let button = Rect::new(x + w - pad - self.px(78.0), top + self.px(12.0), self.px(78.0), self.px(30.0));
+        if !self.shop.print {
+            self.item(button, Shape::Edge { radius: self.px(4.0), width: self.px(2.0), color: Color::rgb(0x88, 0x88, 0x88) });
+            let word = if open { "Hide" } else { "Show" };
+            let left = (button.w - self.wide(word, bold)) / 2.0;
+            self.say(word, bold, button.x + left, button.y + self.px(4.5), None, Align::Start);
+            self.folds(button, WRONG, !open);
+        }
+        self.y = top + self.px(62.0);
+        if open {
+            let (small, line) = (self.fixed(11.0, 700, INK), self.fixed(16.0, 400, INK));
+            let head = self.fixed(14.0, 700, INK);
+            for (at, what) in v {
+                let (hw, h) = self.say("Resolver error", head, x + pad, self.y, None, Align::Start);
+                let (_, ah) = self.say(&format!("at {at}"), small, x + pad + hw + self.px(7.0), self.y + self.px(3.0), Some(w - 2.0 * pad - hw - self.px(7.0)), Align::Start);
+                self.y += h.max(ah + self.px(3.0));
+                let (_, h) = self.say(what, line, x + pad, self.y, Some(w - 2.0 * pad), Align::Start);
+                self.y += h + self.px(9.0);
+            }
+            self.y += self.px(20.0);
+        }
+        let r = Rect::new(x, top, w, self.y - top);
+        self.item(r, Shape::Edge { radius: self.px(4.0), width: self.px(2.0), color: red });
+        self.out.items.insert(n, Item { rect: r, shape: Shape::Fill { radius: self.px(4.0), color: red.with_alpha(26) }, pane: None });
+    }
+
+    /// What stands under the description. 1.1.1 has links there; here the addresses are words.
+    fn facts(&self, doc: &Doc, info: &Value) -> Vec<String> {
+        let mut v = vec![];
+        if let Some(t) = info.text("termsOfService") {
+            v.push(format!("Terms of service: {t}"));
+        }
+        if let Some(c) = info.get("contact") {
+            let name = c.get("name").map_or("the developer".into(), openapi::sample::shown);
+            if let Some(url) = c.text("url") {
+                v.push(format!("{name} - Website: {url}"));
+            }
+            if let Some(mail) = c.text("email") {
+                v.push(format!("{} {name}: {mail}", if c.text("url").is_some() { "Send email to" } else { "Contact" }));
+            }
+        }
+        if let Some(l) = info.get("license").filter(|l| !l.entries().is_empty()) {
+            let name = l.get("name").map_or("License".into(), openapi::sample::shown);
+            v.push([Some(name.as_str()), l.text("url")].into_iter().flatten().collect::<Vec<_>>().join(": "));
+        }
+        if let Some(d) = doc.root.get("externalDocs").filter(|d| d.text("url").is_some()) {
+            v.push(openapi::more_words(d));
+        }
+        if let Some(d) = doc.root.text("jsonSchemaDialect").filter(|_| doc.is_new()) {
+            v.push(format!("JSON Schema dialect: {d}"));
+        }
+        v
+    }
+
+    /// The band with the servers, or the schemes of Swagger 2.0, and what says who may use the API.
+    fn bar(&mut self, doc: &Doc, rx: f32, rw: f32, x: f32, w: f32) {
+        let k = self.shop.k;
+        let band = self.y;
+        let at = self.out.items.len();
+        let schemes: Vec<String> = doc.root.list("schemes").iter().map(Value::scalar).collect();
+        let servers = doc.root.list("servers");
+        let label = self.sans(12.0, 700, INK);
+        let old = doc.is_two() && !schemes.is_empty();
+        self.y += self.px(if old { 15.0 } else { 33.0 });
+        let right = if doc.has_locks() { self.px(160.0) } else { 0.0 };
+        if old {
+            self.say("Schemes", label, x, self.y, None, Align::Start);
+            let upper: Vec<String> = schemes.iter().map(|s| s.to_uppercase()).collect();
+            self.choice(&upper, sub(MODELS, "schemes"), x, self.y + self.px(18.0), 130.0, w - right, INK);
+            self.y += self.px(48.0);
+        } else if !doc.is_two() && !servers.is_empty() {
+            self.say("Servers", label, x, self.y, None, Align::Start);
+            let all: Vec<String> = servers.iter().map(|s| [s.text("url"), s.text("description")].into_iter().flatten().collect::<Vec<_>>().join(" - ")).collect();
+            let id = sub(MODELS, "servers");
+            self.choice(&all, id, x, self.y + self.px(20.0), 145.0, w - right, INK);
+            self.y += self.px(50.0);
+            let s = &servers[self.shop.picked(id).min(servers.len() - 1)];
+            self.server(s, id, x, w - right);
+        } else {
+            self.y += self.px(20.0);
+        }
+        self.y += self.px(30.0);
+        if doc.has_locks() {
+            let green = Color::rgb(0x49, 0xcc, 0x90);
+            let style = self.sans(14.0, 700, green);
+            let tw = self.wide("Authorize", style);
+            let r = Rect::new(x + w - self.px(25.0 + 62.0) - tw, band + (self.y - band) / 2.0 - self.px(17.5), tw + self.px(25.0 + 62.0), self.px(35.0));
+            self.item(r, Shape::Edge { radius: self.px(4.0), width: self.px(2.0), color: green });
+            self.say("Authorize", style, r.x + self.px(25.0), r.y + self.px(7.0), None, Align::Start);
+            self.lock(r.right() - self.px(42.0), r.y + self.px(7.0), green);
+            let shown = self.shop.told(LOCKS) && !self.shop.print;
+            self.folds(r, LOCKS, shown);
+            if shown {
+                self.locks(doc, x, w);
+            }
+        }
+        let r = Rect::new(rx, band, rw, self.y - band);
+        let n = self.out.items.len();
+        for (out, down, a) in [(k, k, 10), (0.0, 2.0 * k, 10), (0.0, k, 30)] {
+            self.fill(Rect::new(r.x - out, r.y + k, r.w + 2.0 * out, r.h - k + down), 0.0, Color::BLACK.with_alpha(a));
+        }
+        self.fill(r, 0.0, Color::WHITE);
+        self.out.items[at..].rotate_left(n - at);
+        self.y += self.px(20.0);
+    }
+    /// The parts of a server's address that can be chosen.
+    fn server(&mut self, s: &Value, id: u64, x: f32, w: f32) {
+        let own = s.map("variables");
+        if own.is_empty() {
+            return;
+        }
+        let picked: Vec<(String, Vec<String>, String)> = own
+            .iter()
+            .map(|(n, v)| {
+                let all: Vec<String> = v.list("enum").iter().map(Value::scalar).collect();
+                let first = v.get("default").map(Value::scalar).unwrap_or_default();
+                // The one that counts unless another is chosen comes first in the list of choices.
+                let at = all.iter().position(|a| *a == first);
+                let now = self.shop.picks.get(&sub(id, n)).copied().or(at).unwrap_or(0);
+                let value = all.get(now).cloned().unwrap_or(first);
+                (n.clone(), all, value)
+            })
+            .collect();
+        let mut url = s.text("url").unwrap_or_default().to_owned();
+        for (n, _, v) in &picked {
+            url = url.replace(&format!("{{{n}}}"), v);
+        }
+        self.y += self.px(35.0);
+        let line = self.sans(16.0, 400, INK);
+        let (lw, _) = self.say("Computed URL:", line, x, self.y, None, Align::Start);
+        let code = self.fixed(16.0, 400, INK);
+        let (_, h) = self.say(&url, code, x + lw + self.px(20.0), self.y, Some(w - lw - self.px(20.0)), Align::Start);
+        self.y += h + self.px(36.0);
+        let bold = self.sans(16.0, 700, INK);
+        let (_, h) = self.say("Server variables", bold, x, self.y, None, Align::Start);
+        self.y += h + self.px(31.0);
+        let first = picked.iter().map(|p| self.wide(&p.0, line)).fold(self.px(80.0), f32::max) + self.px(16.0);
+        for (n, all, v) in &picked {
+            let (_, h) = self.say(n, line, x, self.y + self.px(3.0), None, Align::Start);
+            if all.is_empty() {
+                let r = Rect::new(x + first, self.y, self.px(180.0).max(self.wide(v, line) + self.px(24.0)), self.px(32.0));
+                self.input(r, v, false);
+            } else {
+                let at = all.iter().position(|a| a == v).unwrap_or(0);
+                self.shop.picks.entry(sub(id, n)).or_insert(at);
+                self.choice(all, sub(id, n), x + first, self.y, 0.0, w - first, INK);
+            }
+            self.y += h.max(self.px(32.0)) + self.px(10.0);
+        }
+    }
+    /// Who may use the API, which 1.1.1 says in a window over the page.
+    fn locks(&mut self, doc: &Doc, x: f32, w: f32) {
+        let (bold, line) = (self.sans(16.0, 700, INK), self.sans(14.0, 400, INK));
+        let code = self.fixed(14.0, 600, INK);
+        for (i, (name, l)) in doc.locks().iter().enumerate() {
+            if i > 0 {
+                self.fill(Rect::new(x, self.y, w, self.shop.k), 0.0, INK.with_alpha(40));
+            }
+            self.y += self.px(15.0);
+            let l = doc.follow(l).into_owned();
+            let kind = l.text("type").unwrap_or_default();
+            let mut facts: Vec<(&str, String)> = vec![];
+            let said = match kind {
+                "apiKey" => {
+                    facts.push(("Name:", l.text("name").unwrap_or_default().into()));
+                    facts.push(("In:", l.text("in").unwrap_or_default().into()));
+                    "apiKey".into()
+                }
+                "basic" => "http, Basic".into(),
+                "http" => match l.text("scheme").unwrap_or_default().to_lowercase().as_str() {
+                    "basic" => "http, Basic".into(),
+                    "bearer" => "http, Bearer".into(),
+                    other => format!("http, {other}"),
+                },
+                "oauth2" => "OAuth2".into(),
+                "openIdConnect" => {
+                    facts.push(("OpenID Connect URL:", l.text("openIdConnectUrl").unwrap_or_default().into()));
+                    "OpenID Connect".into()
+                }
+                other => other.to_owned(),
+            };
+            let (_, h) = self.say(&format!("{name} ({said})"), bold, x, self.y, Some(w), Align::Start);
+            self.y += h + self.px(5.0);
+            let about = doc.about(&l);
+            if !about.is_empty() {
+                self.words(&about, x, w, 14.0);
+                self.y += self.px(8.0);
+            }
+            let mut scopes: Vec<(String, String)> = vec![];
+            let flows: Vec<(String, Value)> = if doc.is_two() { l.text("flow").map(|f| (f.to_owned(), l.clone())).into_iter().collect() } else { l.map("flows").to_vec() };
+            for (n, f) in &flows {
+                facts.push(("Flow:", n.clone()));
+                for (k, t) in [("authorizationUrl", "Authorization URL:"), ("tokenUrl", "Token URL:"), ("refreshUrl", "Refresh URL:")] {
+                    if let Some(u) = f.text(k) {
+                        facts.push((t, u.into()));
+                    }
+                }
+                for (n, about) in f.map("scopes") {
+                    if !scopes.iter().any(|s| s.0 == *n) {
+                        scopes.push((n.clone(), openapi::sample::shown(about)));
+                    }
+                }
+            }
+            for (n, t) in &facts {
+                let (nw, _) = self.say(n, line, x, self.y, None, Align::Start);
+                let (_, h) = self.say(t, code, x + nw + self.px(6.0), self.y, Some(w - nw - self.px(6.0)), Align::Start);
+                self.y += h + self.px(4.0);
+            }
+            if !scopes.is_empty() {
+                let (_, h) = self.say("Scopes:", self.sans(14.0, 700, INK), x, self.y + self.px(4.0), None, Align::Start);
+                self.y += h + self.px(8.0);
+            }
+            for (n, about) in &scopes {
+                let (_, h) = self.say(n, code, x + self.px(20.0), self.y, Some(w - self.px(20.0)), Align::Start);
+                self.y += h;
+                if !about.is_empty() {
+                    let (_, h) = self.say(about, line, x + self.px(20.0), self.y, Some(w - self.px(20.0)), Align::Start);
+                    self.y += h;
+                }
+                self.y += self.px(6.0);
+            }
+            self.y += self.px(15.0);
+        }
+    }
+    /// A padlock in a square of 20.
+    fn lock(&mut self, x: f32, y: f32, color: Color) {
+        let d = self.px(20.0);
+        self.item(Rect::new(x, y, d, d), Shape::Lock(color));
+    }
+
+    /// A place to press that opens or closes a part.
+    fn folds(&mut self, r: Rect, id: u64, open: bool) {
+        self.out.hot.push((r, Action::Fold(id)));
+        self.out.open.push((id, open));
+    }
     fn is_open(&self, id: u64, unless_told: bool) -> bool {
         self.shop.print || self.shop.is_open(id, unless_told)
     }
@@ -216,34 +505,97 @@ impl Flow<'_> {
             self.item(Rect::new(r.x - d, r.y - d, r.w + 2.0 * d, r.h + 2.0 * d), Shape::Fill { radius: self.px(radius) + d, color: Color::BLACK.with_alpha(a) });
         }
     }
-    /// A field with one of several choices. There is nothing to choose here: it says which one is shown.
-    fn choice(&mut self, text: &str, x: f32, y: f32, least: f32, most: f32) -> f32 {
+    /// A field with one of several choices. Its list opens over the page. Gives which one is chosen, and how wide it is.
+    #[allow(clippy::too_many_arguments)]
+    fn choice(&mut self, options: &[String], id: u64, x: f32, y: f32, least: f32, most: f32, edge: Color) -> (usize, f32) {
         let style = self.sans(14.0, 700, INK);
-        let w = (self.wide(text, style) + self.px(54.0)).max(self.px(least)).min(most);
+        let now = self.shop.picked(id).min(options.len().saturating_sub(1));
+        let widest = options.iter().map(|o| self.wide(o, style)).fold(0.0, f32::max);
+        let w = (widest + self.px(54.0)).max(self.px(least)).min(most);
         let r = Rect::new(x, y, w, self.px(30.0));
         self.fill(Rect::new(x, y + self.px(1.0), w, r.h), 4.0, Color::BLACK.with_alpha(40));
         self.fill(r, 4.0, Color::rgb(0xf7, 0xf7, 0xf7));
-        self.item(r, Shape::Edge { radius: self.px(4.0), width: self.px(2.0), color: Color::rgb(0x41, 0x44, 0x4e) });
-        self.say(text, style, x + self.px(12.0), y + self.px(4.5), None, Align::Start);
+        self.item(r, Shape::Edge { radius: self.px(4.0), width: self.px(2.0), color: if edge == INK { Color::rgb(0x41, 0x44, 0x4e) } else { edge } });
+        let text = options.get(now).map_or("", String::as_str);
+        let room = w - self.px(50.0);
+        let shown = self.short(text, style, room);
+        self.say(&shown, style, x + self.px(12.0), y + self.px(4.5), None, Align::Start);
         let d = self.px(20.0);
-        self.item(Rect::new(r.right() - self.px(32.0), y + self.px(4.7), d, d), Shape::Tick { open: true, color: Color::BLACK });
-        w
+        self.item(Rect::new(r.right() - self.px(32.0), y + self.px(4.7), d, d), Shape::Tick { to: Way::Down, color: Color::BLACK });
+        if options.len() > 1 && !self.shop.print {
+            let shown = self.shop.told(list_of(id));
+            self.folds(r, list_of(id), shown);
+            if shown {
+                self.menus.push(Menu { at: r, options: options.to_vec(), id, picked: now });
+            }
+        }
+        (now, w)
+    }
+    /// One of several values that is shown and can't be changed, as nothing is sent.
+    fn value(&mut self, text: &str, widest: f32, x: f32, y: f32, most: f32) {
+        let color = Color::rgb(166, 168, 171);
+        let style = self.sans(14.0, 700, color);
+        let r = Rect::new(x, y, (widest + self.px(54.0)).max(self.px(230.0)).min(most), self.px(28.0));
+        self.fill(Rect::new(x, y + self.px(1.0), r.w, r.h), 4.0, Color::BLACK.with_alpha(24));
+        self.fill(r, 4.0, Color::rgb(0xf6, 0xf9, 0xfb));
+        self.item(r, Shape::Edge { radius: self.px(4.0), width: self.shop.k, color });
+        let shown = self.short(text, style, r.w - self.px(50.0));
+        self.say(&shown, style, x + self.px(11.0), y + self.px(3.5), None, Align::Start);
+        let d = self.px(20.0);
+        self.item(Rect::new(r.right() - self.px(31.0), y + self.px(3.7), d, d), Shape::Tick { to: Way::Down, color: Color::BLACK });
+    }
+    /// As much of a text as fits.
+    fn short(&self, s: &str, style: SpanStyle, room: f32) -> String {
+        if self.wide(s, style) <= room {
+            return s.into();
+        }
+        let c: Vec<char> = s.chars().collect();
+        let (mut a, mut b) = (0, c.len());
+        while a < b {
+            let m = (a + b).div_ceil(2);
+            if self.wide(&(c[..m].iter().collect::<String>() + "…"), style) <= room { a = m } else { b = m - 1 }
+        }
+        c[..a].iter().collect::<String>() + "…"
+    }
+    fn menus(&mut self) {
+        for m in std::mem::take(&mut self.menus) {
+            let style = self.sans(14.0, 400, INK);
+            let line = self.px(26.0);
+            let r = Rect::new(m.at.x, m.at.bottom() + self.px(2.0), m.at.w, line * m.options.len() as f32 + self.px(8.0));
+            // Presses beside it do not go to what lies under it.
+            self.shadow(r, 4.0);
+            self.fill(r, 4.0, Color::WHITE);
+            self.item(r, Shape::Edge { radius: self.px(4.0), width: self.shop.k, color: Color::rgb(0x8a, 0x8d, 0x95) });
+            for (i, o) in m.options.iter().enumerate() {
+                let row = Rect::new(r.x + self.px(1.0), r.y + self.px(4.0) + line * i as f32, r.w - self.px(2.0), line);
+                if i == m.picked {
+                    self.fill(row, 0.0, Color::rgb(0xe3, 0xec, 0xf7));
+                }
+                let shown = self.short(o, style, row.w - self.px(20.0));
+                self.say(&shown, style, row.x + self.px(11.0), row.y + self.px(2.5), None, Align::Start);
+                self.out.hot.push((row, Action::Pick(m.id, i)));
+            }
+            self.y = self.y.max(r.bottom() + self.px(6.0));
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn operation(&mut self, method: &str, path: &str, about: &str, gone: bool, parts: &[ApiPart], x: f32, w: f32, room: f32) {
+    fn operation(&mut self, doc: &Doc, op: &Value, seen: &Seen, id: u64, method: &str, path: &str, x: f32, w: f32, room: f32) {
         let k = self.shop.k;
-        let id = operation_id(method, path);
+        let gone = op.is("deprecated");
+        let about = &op.get("summary").map(openapi::sample::shown).unwrap_or_default();
+        let locks = op.list("security");
+        let locked = !locks.is_empty() && !(locks.len() == 1 && locks[0].entries().is_empty());
         let open = self.is_open(id, false);
         let color = if gone { Color::rgb(0xeb, 0xeb, 0xeb) } else { method_color(method) };
         let (top, at) = (self.y, self.out.items.len());
         let small = room <= 768.0;
         let name = self.sans(if small { 12.0 } else { 14.0 }, 700, Color::WHITE);
-        let mut way = self.fixed(if small { 12.0 } else { 16.0 }, 600, if gone { INK.with_alpha(153) } else { INK });
+        let mut way = self.fixed(if small { 12.0 } else { 16.0 }, 600, INK);
         way.strike = gone;
         let words = self.sans(13.0, 400, INK);
         let left = x + k + self.px(5.0 + 80.0 + 10.0);
-        let text = w - 2.0 * k - self.px(10.0 + 80.0 + 20.0 + 32.0);
+        let text = w - 2.0 * k - self.px(10.0 + 80.0 + 20.0 + 32.0 + if locked { 30.0 } else { 0.0 });
         let (pw, dw) = (self.wide(path, way), self.wide(about, words));
         let column = room <= 550.0 || pw + self.px(10.0) + dw > text;
         let size = |f: &mut Self, s: &str, style| if s.is_empty() { 0.0 } else { f.shape(&Rich::plain(s), style, Some(text), Align::Start, 1.5).height() };
@@ -268,13 +620,14 @@ impl Flow<'_> {
             }
         }
         self.chevron(x + w - k - self.px(5.0 + 6.0 + 20.0), middle - self.px(12.7), if open { Way::Up } else { Way::Down }, Color::BLACK);
+        if locked {
+            self.lock(x + w - k - self.px(5.0 + 6.0 + 20.0 + 30.0), middle - self.px(10.0), Color::BLACK.with_alpha(if open { 255 } else { 102 }));
+        }
         self.y = top + 2.0 * k + self.px(10.0) + inner;
-        self.out.hot.push((Rect::new(x, top, w, self.y - top), Action::Fold(id)));
+        self.folds(Rect::new(x, top, w, self.y - top), id, open);
         if open {
             self.fill(Rect::new(x, self.y - k, w, k), 0.0, color);
-            for (i, p) in parts.iter().enumerate() {
-                self.part(p, id ^ i as u64, id, x + k, w - 2.0 * k, color);
-            }
+            self.inside(doc, op, seen, id, x + k, w - 2.0 * k, room, color);
             self.y += k;
         }
         // The sheet goes under all of it.
@@ -285,404 +638,10 @@ impl Flow<'_> {
         self.fill(r, 4.0, paper.mix(color, 0.1));
         self.item(r, Shape::Edge { radius: self.px(4.0), width: k, color });
         self.out.items[at..].rotate_left(n - at);
-    }
-
-    fn part(&mut self, p: &ApiPart, id: u64, own: u64, x: f32, w: f32, color: Color) {
-        let pad = self.px(20.0);
-        match p {
-            ApiPart::Words(v) => {
-                self.y += self.px(15.0);
-                self.words(v, x + pad, w - 2.0 * pad, 14.0);
-                self.y += self.px(20.0);
-            }
-            ApiPart::Gone => {
-                let style = self.sans(12.0, 700, INK);
-                self.y += self.px(15.0);
-                let (_, h) = self.say("Warning: Deprecated", style, x + pad, self.y, None, Align::Start);
-                self.y += h + self.px(5.0);
-            }
-            ApiPart::Head { title, required, choice } => {
-                let style = self.sans(14.0, 700, INK);
-                let tw = self.wide(title, style);
-                let band = Rect::new(x, self.y, w, self.px(50.0));
-                self.fill(Rect::new(x, band.bottom(), w, self.px(2.0)), 0.0, Color::BLACK.with_alpha(16));
-                self.fill(band, 0.0, Color::WHITE.with_alpha(204));
-                let ty = self.y + self.px(15.0);
-                self.say(title, style, x + pad, ty, None, Align::Start);
-                if title == "Parameters" {
-                    let line = tw * 1.2;
-                    self.fill(Rect::new(x + pad + (tw - line) / 2.0, band.bottom() - self.px(6.0), line, self.px(4.0)), 0.0, color);
-                }
-                if *required {
-                    let red = self.sans(10.0, 700, Color::rgb(0xff, 0x00, 0x00).with_alpha(153));
-                    self.say("required", red, x + pad + tw + self.px(5.0), ty - self.px(2.0), None, Align::Start);
-                }
-                if !choice.is_empty() {
-                    let style = self.sans(14.0, 700, INK);
-                    let cw = (self.wide(choice, style) + self.px(54.0)).min(w - 3.0 * pad - tw);
-                    self.choice(choice, x + w - pad - cw, band.y + self.px(10.0), 0.0, cw);
-                }
-                self.y = band.bottom();
-            }
-            ApiPart::Params(v) if v.is_empty() => {
-                let style = self.sans(14.0, 400, INK);
-                self.y += self.px(15.0);
-                let (_, h) = self.say("No parameters", style, x + pad, self.y, None, Align::Start);
-                self.y += h + self.px(20.0);
-            }
-            ApiPart::Params(v) => {
-                self.y += pad;
-                let (bx, bw) = (x + pad, w - 2.0 * pad);
-                let style = self.fixed(12.0, 600, INK);
-                let name = self.sans(16.0, 400, INK);
-                let need = v.iter().map(|p| {
-                    let more = if p.required { self.px(60.0) } else { 0.0 };
-                    (self.wide(&p.name, SpanStyle { weight: if p.required { 700 } else { 400 }, ..name }) + more).max(self.wide(&p.kind, style))
-                }).fold(self.px(84.0), f32::max) + self.px(12.0);
-                let first = need.min(bw * 0.5);
-                self.heads(&[("Name", bx, 12.0), ("Description", bx + first, 12.0)], bx, bw);
-                for p in v {
-                    let top = self.y + self.px(10.0);
-                    let mut y = top;
-                    let color = if p.gone { INK.with_alpha(128) } else { INK };
-                    let mut own = SpanStyle { weight: if p.required { 700 } else { 400 }, color, ..name };
-                    own.strike = p.gone;
-                    let (nw, h) = self.say(&p.name, own, bx, y, Some(first - self.px(12.0)), Align::Start);
-                    if p.required {
-                        let red = self.sans(16.0, 700, Color::rgb(255, 0, 0));
-                        let (sw, _) = self.say("*", red, bx + nw + self.px(4.0), y, None, Align::Start);
-                        let small = self.sans(10.0, 700, Color::rgb(255, 0, 0).with_alpha(153));
-                        self.say("required", small, bx + nw + sw + self.px(9.0), y - self.px(1.0), None, Align::Start);
-                    }
-                    y += h + self.px(5.0);
-                    let (_, h) = self.say(&p.kind, style, bx, y, Some(first - self.px(12.0)), Align::Start);
-                    y += h + self.px(5.0);
-                    let mut lean = self.fixed(12.0, 600, Color::rgb(0x80, 0x80, 0x80));
-                    lean.italic = true;
-                    let (_, h) = self.say(&format!("({})", p.place), lean, bx, y, None, Align::Start);
-                    y += h;
-                    let old = std::mem::replace(&mut self.y, top);
-                    let (dx, dw) = (bx + first, bw - first);
-                    if !p.about.is_empty() {
-                        self.words(&p.about, dx, dw, 14.0);
-                        self.y += self.px(6.0);
-                    }
-                    for (n, t) in &p.facts {
-                        let mut r = Rich::default();
-                        r.push(n, &[Mark::Italic]);
-                        r.push(&format!(" : {t}"), &[]);
-                        let (_, h) = self.say_rich(&r, self.sans(14.0, 400, INK), dx, self.y, Some(dw), Align::Start);
-                        self.y += h + self.px(6.0);
-                    }
-                    let _ = old;
-                    self.y = self.y.max(y) + self.px(10.0);
-                }
-                self.y += pad;
-            }
-            ApiPart::Body(about, sample) => {
-                self.y += self.px(14.0);
-                if !about.is_empty() {
-                    self.words(about, x + pad, w - 2.0 * pad, 14.0);
-                    self.y += self.px(14.0);
-                }
-                self.sample(sample, id, x + pad, w - 2.0 * pad);
-                self.y += self.px(60.0);
-            }
-            ApiPart::Answers(v) => {
-                self.y += pad;
-                let (bx, bw) = (x + pad, w - 2.0 * pad);
-                let first = self.px(84.0);
-                let links = self.px(56.0);
-                self.heads(&[("Code", bx, 14.0), ("Description", bx + first, 12.0), ("Links", bx + bw - links, 14.0)], bx, bw);
-                let (all, bw) = (bw, bw - links - self.px(28.0));
-                for a in v {
-                    let style = self.sans(14.0, 400, INK);
-                    self.y += self.px(10.0);
-                    let top = self.y;
-                    let (_, h) = self.say(&a.code, style, bx, top, None, Align::Start);
-                    let none = SpanStyle { italic: true, ..style };
-                    self.say("No links", none, bx + all - links, top, None, Align::Start);
-                    if !a.about.is_empty() {
-                        self.words(&a.about, bx + first, bw - first, 16.0);
-                    }
-                    if !a.media.is_empty() {
-                        self.y += self.px(14.0);
-                        let small = self.sans(9.8, 400, INK);
-                        let (_, h) = self.say("Media type", small, bx + first, self.y, None, Align::Start);
-                        self.y += h + self.px(2.0);
-                        self.choice(&a.media, bx + first, self.y, 180.0, bw - first);
-                        self.y += self.px(34.0);
-                    }
-                    self.sample(&a.sample, model_id(own, &a.code), bx + first, bw - first);
-                    self.y = self.y.max(top + h + self.px(10.0));
-                }
-                self.y += pad;
-            }
-        }
-    }
-    fn heads(&mut self, v: &[(&str, f32, f32)], x: f32, w: f32) {
-        self.y += self.px(12.0);
-        let line = v.iter().map(|h| self.px(h.2 * 1.5)).fold(0.0, f32::max);
-        for &(t, at, size) in v {
-            let style = self.sans(size, 700, INK);
-            self.say(t, style, at, self.y + (line - self.px(size * 1.5)) / 2.0, None, Align::Start);
-        }
-        self.y += line + self.px(12.0);
-        self.fill(Rect::new(x, self.y, w, self.shop.k), 0.0, INK.with_alpha(100));
-        self.y += self.shop.k;
-    }
-
-    /// The example of a body, or what it is made of; the two names over it change between them.
-    fn sample(&mut self, s: &Sample, id: u64, x: f32, w: f32) {
-        let k = self.shop.k;
-        if s.example.is_none() && s.model.is_none() {
-            return;
-        }
-        let schema = s.model.is_some() && (s.example.is_none() || self.is_open(id, false) && !self.shop.print);
-        self.y += self.px(12.0);
-        let style = |f: &Self, on: bool| f.sans(12.0, if on { 700 } else { 400 }, INK);
-        let mut at = x;
-        let mut tabs = vec![];
-        if s.example.is_some() {
-            tabs.push(("Example Value", false));
-        }
-        if s.model.is_some() {
-            tabs.push(("Schema", true));
-        }
-        for (i, (t, of)) in tabs.iter().enumerate() {
-            if i > 0 {
-                self.fill(Rect::new(at + self.px(6.0), self.y + k, k, self.px(18.0)), 0.0, Color::BLACK.with_alpha(51));
-                at += self.px(13.0);
-            }
-            let st = style(self, *of == schema);
-            let (tw, h) = self.say(t, st, at, self.y, None, Align::Start);
-            if *of != schema {
-                self.out.hot.push((Rect::new(at, self.y, tw, h), Action::Fold(id)));
-            }
-            at += tw;
-        }
-        self.y += self.px(18.0 + 13.0);
-        if schema {
-            let (top, n) = (self.y, self.out.items.len());
-            let pad = self.px(10.0);
-            self.y += pad;
-            if let Some(m) = &s.model {
-                self.model(m, model_id(id, "model"), 0, x + pad, w - 2.0 * pad, None);
-            }
-            self.y += pad;
-            self.out.items.insert(n, Item { rect: Rect::new(x, top, w, self.y - top), shape: Shape::Fill { radius: self.px(4.0), color: Color::BLACK.with_alpha(26) }, pane: None });
-        } else if let Some(e) = &s.example {
-            let pad = self.px(6.0);
-            let style = self.fixed(12.0, 700, Color::WHITE);
-            let mut r = Rich::plain(e);
-            if s.language == "json" {
-                json_marks(e, &mut r);
-            }
-            let l = self.shape(&r, style, Some(w - 2.0 * pad), Align::Start, 1.5);
-            let h = (l.height() + 2.0 * pad).max(self.px(72.0));
-            self.fill(Rect::new(x, self.y, w, h), 4.0, Color::rgb(0x33, 0x33, 0x33));
-            self.say_rich(&r, style, x + pad, self.y + pad, Some(w - 2.0 * pad), Align::Start);
-            if !self.shop.print {
-                self.out.hot.push((Rect::new(x + w - self.px(34.0), self.y + h - self.px(34.0), self.px(28.0), self.px(28.0)), Action::Copy(e.clone())));
-            }
-            self.y += h;
+        if gone {
+            // All of it is pale.
+            self.fill(r, 4.0, paper.with_alpha(102));
         }
     }
 
-    fn models(&mut self, v: &[(String, Model)], x: f32, w: f32) {
-        let k = self.shop.k;
-        self.y += self.px(30.0);
-        let (top, n) = (self.y, self.out.items.len());
-        let open = self.is_open(MODELS_ID, true);
-        let grey = Color::rgb(0x60, 0x60, 0x60);
-        let title = self.sans(16.0, 700, grey);
-        self.say("Schemas", title, x + k + self.px(10.0), top + k + self.px(10.0), None, Align::Start);
-        self.chevron(x + w - k - self.px(40.0), top + k + self.px(12.0), if open { Way::Up } else { Way::Down }, grey);
-        self.y = top + k + self.px(49.0);
-        self.out.hot.push((Rect::new(x, top, w, self.y - top), Action::Fold(MODELS_ID)));
-        if open {
-            self.fill(Rect::new(x, self.y, w, k), 0.0, INK.with_alpha(77));
-            self.y += k + self.px(if v.len() > 1 { 20.0 } else { 5.0 });
-            for (i, (name, m)) in v.iter().enumerate() {
-                if i > 0 {
-                    self.y += self.px(if i == 1 { 20.0 } else { 15.0 });
-                }
-                let (mt, at) = (self.y, self.out.items.len());
-                let mx = x + k + self.px(20.0);
-                let mw = w - 2.0 * k - self.px(40.0);
-                let id = model_id(MODELS_ID, name);
-                self.y += self.px(if self.is_open(id, false) { 21.5 } else { 19.0 });
-                self.out.anchors.push((mt, format!("schema-{name}")));
-                self.model(m, id, 0, mx + self.px(20.0), mw - self.px(30.0), Some(name));
-                self.y = (self.y + self.px(19.0)).max(mt + self.px(71.0));
-                self.out.items.insert(at, Item { rect: Rect::new(mx, mt, mw, self.y - mt), shape: Shape::Fill { radius: self.px(4.0), color: Color::BLACK.with_alpha(13) }, pane: None });
-            }
-            self.y += self.px(20.0);
-        }
-        self.y += k;
-        self.out.items.insert(n, Item { rect: Rect::new(x, top, w, self.y - top), shape: Shape::Edge { radius: self.px(4.0), width: k, color: INK.with_alpha(77) }, pane: None });
-        self.y += self.px(36.0);
-    }
-
-    /// A schema as a tree: a name that opens it, then its members.
-    #[allow(clippy::too_many_arguments)]
-    fn model(&mut self, m: &Model, id: u64, depth: usize, x: f32, w: f32, listed: Option<&str>) {
-        let line = self.px(18.0);
-        let mono = self.fixed(12.0, 600, INK);
-        let big = self.sans(16.0, 400, Color::rgb(0x50, 0x50, 0x50));
-        let (own, about) = match m {
-            Model::Object { name, about, .. } | Model::List { name, about, .. } | Model::Simple { name, about, .. } => (name.as_str(), about.as_str()),
-            Model::Choice { name, .. } => (name.as_str(), ""),
-        };
-        let name = listed.unwrap_or(own);
-        let open = self.is_open(id, listed.is_none() && depth < 2);
-        // The name, if it has one, and the arrow that opens it.
-        let folds = !matches!(m, Model::Simple { .. });
-        let mut at = x;
-        let top = self.y;
-        let head = if listed.is_some() || depth == 0 && !name.is_empty() { self.px(24.0) } else { line };
-        if !name.is_empty() && (folds || listed.is_some()) {
-            let style = if head > line { SpanStyle { weight: if open { 700 } else { 400 }, ..big } } else { mono };
-            let (nw, _) = self.say(name, style, at, top, None, Align::Start);
-            // The arrow of a shut one stands further off.
-            at += nw + self.px(if listed.is_some() && !open { 13.0 } else { 2.0 });
-        }
-        if !folds {
-            if listed.is_some() {
-                let place = at + self.px(6.0);
-                self.simple(m, place, w - (place - x), top + self.px(3.0));
-                self.y = self.y.max(top + head);
-            } else {
-                self.simple(m, x, w, top);
-            }
-            return;
-        }
-        let d = self.px(20.0);
-        self.item(Rect::new(at, top + (head - d) / 2.0, d, d), Shape::Tick { open, color: Color::BLACK });
-        let after = at + d + self.px(4.0);
-        self.out.hot.push((Rect::new(x, top, after - x, head), Action::Fold(id)));
-        let text = top + (head - line) / 2.0 + if head > line { self.px(1.0) } else { 0.0 };
-        let brace = SpanStyle { weight: 400, ..mono };
-        match m {
-            Model::Object { members, .. } => {
-                if !open {
-                    if listed.is_none() {
-                        self.say("{...}", brace, after, text, None, Align::Start);
-                    }
-                    self.y = top + head;
-                    return;
-                }
-                self.say("{", brace, after, text, None, Align::Start);
-                self.y = top + head;
-                let left = x + self.px(24.0);
-                if !about.is_empty() {
-                    let grey = self.sans(12.0, 400, Color::rgb(0x66, 0x66, 0x66));
-                    let (_, h) = self.say(about, grey, left, self.y, Some(w - self.px(24.0)), Align::Start);
-                    self.y += h;
-                }
-                // The names take 174 pixels, as there, but no more than their share of a narrow page.
-                let first = members.iter().map(|(n, need, _)| self.wide(n, mono) + if *need { self.px(8.0) } else { 0.0 }).fold(0.0, f32::max) + self.px(16.0);
-                let first = first.max(self.px(164.0)).min(w * 0.4);
-                for (n, need, m) in members {
-                    let y = self.y;
-                    let mut r = Rich::plain(n);
-                    if *need {
-                        r.push("*", &[Mark::Color(Color::rgb(255, 0, 0))]);
-                    }
-                    let (_, h) = self.say_rich(&r, SpanStyle { weight: if *need { 700 } else { 600 }, ..mono }, left, y, Some(first), Align::Start);
-                    self.model(m, model_id(id, n), depth + 1, left + first, w - self.px(24.0) - first, None);
-                    self.y = self.y.max(y + h);
-                }
-                let (_, h) = self.say("}", brace, x, self.y, None, Align::Start);
-                self.y += h;
-            }
-            Model::List { of, facts, .. } => {
-                if !open {
-                    self.say("[...]", brace, after, text, None, Align::Start);
-                    self.y = top + head;
-                    return;
-                }
-                let (bw, _) = self.say("[", brace, after, text, None, Align::Start);
-                let _ = bw;
-                self.y = top + head;
-                let left = x + self.px(24.0);
-                if !about.is_empty() {
-                    let grey = self.sans(12.0, 400, Color::rgb(0x66, 0x66, 0x66));
-                    let (_, h) = self.say(about, grey, left, self.y, Some(w - self.px(24.0)), Align::Start);
-                    self.y += h;
-                }
-                self.facts(facts, left, w - self.px(24.0));
-                self.model(of, model_id(id, "[]"), depth + 1, left, w - self.px(24.0), None);
-                let (_, h) = self.say("]", brace, x, self.y, None, Align::Start);
-                self.y += h;
-            }
-            Model::Choice { word, of, .. } => {
-                self.say(&format!("{word} ->"), mono, after, text, None, Align::Start);
-                self.y = top + head;
-                if open {
-                    for (i, m) in of.iter().enumerate() {
-                        self.model(m, model_id(id, &i.to_string()), depth + 1, x + self.px(24.0), w - self.px(24.0), None);
-                    }
-                }
-            }
-            Model::Simple { .. } => {}
-        }
-    }
-    fn simple(&mut self, m: &Model, x: f32, w: f32, y: f32) {
-        let Model::Simple { about, kind, format, facts, .. } = m else { return };
-        let blue = self.fixed(12.0, 600, Color::rgb(0x55, 0x55, 0xaa));
-        let mut r = Rich::plain(kind);
-        if !format.is_empty() {
-            r.push(&format!("(${format})"), &[Mark::Color(Color::rgb(0x60, 0x60, 0x60))]);
-        }
-        let (_, h) = self.say_rich(&r, blue, x, y, Some(w), Align::Start);
-        self.y = y + h;
-        self.facts(facts, x, w);
-        if !about.is_empty() {
-            let style = self.sans(12.0, 400, INK);
-            let (_, h) = self.say(about, style, x, self.y, Some(w), Align::Start);
-            self.y += h;
-        }
-    }
-    fn facts(&mut self, v: &[(String, String)], x: f32, w: f32) {
-        let mut style = self.fixed(12.0, 600, GREY);
-        style.italic = true;
-        for (n, t) in v {
-            let (_, h) = self.say(&format!("{n}: {t}"), style, x, self.y, Some(w), Align::Start);
-            self.y += h;
-        }
-    }
-}
-
-/// The colours of an example: words, numbers, names.
-fn json_marks(s: &str, r: &mut Rich) {
-    let b = s.as_bytes();
-    let mut i = 0;
-    while i < b.len() {
-        let from = i;
-        match b[i] {
-            b'"' => {
-                i += 1;
-                while i < b.len() && b[i] != b'"' {
-                    i += if b[i] == b'\\' { 2 } else { 1 };
-                }
-                i = (i + 1).min(b.len());
-                let name = b.get(i) == Some(&b':');
-                r.marks.push((from..i, Mark::Color(if name { Color::rgb(0xa5, 0x46, 0x22) } else { Color::rgb(0xa2, 0xfc, 0xa2) })));
-            }
-            b'-' | b'0'..=b'9' => {
-                while i < b.len() && matches!(b[i], b'-' | b'+' | b'.' | b'0'..=b'9' | b'e' | b'E') {
-                    i += 1;
-                }
-                r.marks.push((from..i, Mark::Color(Color::rgb(0xd3, 0x63, 0x63))));
-            }
-            b'a'..=b'z' => {
-                while i < b.len() && b[i].is_ascii_lowercase() {
-                    i += 1;
-                }
-                r.marks.push((from..i, Mark::Color(Color::rgb(0xfc, 0xc2, 0x8c))));
-            }
-            _ => i += 1,
-        }
-    }
 }

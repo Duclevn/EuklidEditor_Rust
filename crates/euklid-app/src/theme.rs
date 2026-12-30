@@ -187,6 +187,9 @@ impl Theme {
         p.set_preview_border(slint_color(self.document("preview.border")));
         p.set_preview_link(slint_color(self.document("preview.link")));
         p.set_preview_hover(slint_color(self.document("preview.controlHoverBackground")));
+        p.set_preview_control(slint_color(self.document("preview.controlBackground")));
+        p.set_preview_control_foreground(slint_color(self.document("preview.controlForeground")));
+        p.set_preview_control_border(slint_color(self.document("preview.controlBorder")));
         p.set_preview_selected(slint_color(self.document("preview.selectedBackground")));
         p.set_preview_background(slint_color(self.document("preview.background")));
         p.set_terminal_background(slint_color(terminal.background));

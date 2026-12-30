@@ -1,10 +1,16 @@
 //! Pictures: PNG, JPEG, GIF, BMP, WebP, TIFF, ICO.
 use crate::draw::Picture;
-use image::{DynamicImage, ImageDecoder, ImageReader, Limits};
+use image::codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder};
+use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use std::io::Cursor;
 use std::sync::Arc;
 
+const BROKEN: &str = "This image could not be decoded, so it is not previewed.";
 pub const MAX_PIXELS: u64 = 64 * 1024 * 1024;
+
+fn size(bytes: &[u8]) -> Option<(u32, u32)> {
+    ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?.into_dimensions().ok()
+}
 
 pub fn premultiplied(i: DynamicImage) -> Picture {
     let i = i.into_rgba8();
@@ -21,19 +27,30 @@ pub fn premultiplied(i: DynamicImage) -> Picture {
     Picture { width, height, data: Arc::new(data) }
 }
 
-pub fn decode(bytes: &[u8]) -> Result<Picture, String> {
-    let size = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?.into_dimensions().map_err(|e| e.to_string())?;
-    if size.0 as u64 * size.1 as u64 > MAX_PIXELS {
-        return Err(format!("The picture has {} × {} pixels, more than can be shown.", size.0, size.1));
+/// Whether more than one picture is in it; only the first is shown.
+pub fn is_animated(bytes: &[u8]) -> bool {
+    let c = || Cursor::new(bytes);
+    match image::guess_format(bytes) {
+        Ok(ImageFormat::Gif) => GifDecoder::new(c()).is_ok_and(|d| d.into_frames().take(2).filter(|f| f.is_ok()).count() > 1),
+        Ok(ImageFormat::Png) => PngDecoder::new(c()).is_ok_and(|d| d.is_apng().unwrap_or(false)),
+        Ok(ImageFormat::WebP) => WebPDecoder::new(c()).is_ok_and(|d| d.has_animation()),
+        _ => false,
     }
-    let mut r = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
+}
+
+pub fn decode(bytes: &[u8]) -> Result<Picture, String> {
+    let size = size(bytes).ok_or(BROKEN)?;
+    if size.0 as u64 * size.1 as u64 > MAX_PIXELS {
+        return Err(format!("This image has {} × {} pixels, more than can be previewed.", size.0, size.1));
+    }
+    let mut r = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| BROKEN)?;
     let mut limits = Limits::default();
     limits.max_alloc = Some(MAX_PIXELS * 8);
     r.limits(limits);
-    let mut d = r.into_decoder().map_err(|e| e.to_string())?;
+    let mut d = r.into_decoder().map_err(|_| BROKEN)?;
     // Cameras lay pictures on their side and say so.
     let turned = d.orientation().ok();
-    let mut i = DynamicImage::from_decoder(d).map_err(|e| e.to_string())?;
+    let mut i = DynamicImage::from_decoder(d).map_err(|_| BROKEN)?;
     if let Some(t) = turned {
         i.apply_orientation(t);
     }

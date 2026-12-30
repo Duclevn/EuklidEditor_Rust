@@ -3,7 +3,8 @@
 use euklid_paint::{Canvas, Color};
 use euklid_preview::draw::{self, DiagramColors, Drawing};
 use euklid_preview::flow::Block;
-use euklid_preview::{html, image, markdown, pdf, structured, Page, Theme};
+use euklid_preview::viewer::Viewer;
+use euklid_preview::{grid::Grid, html, image, markdown, openapi, pdf, tree::Tree, Action, Page, Theme};
 use std::path::Path;
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
@@ -40,6 +41,33 @@ fn theme() -> Theme {
         syntax: [black; euklid_syntax::Class::COUNT],
         diagram: colors(),
     }
+}
+
+/// Paints a view and does with it what a hand could do.
+fn try_out(v: &mut dyn Viewer) {
+    let mut px = vec![0; 500 * 400 * 4];
+    let mut paint = |v: &mut dyn Viewer| v.paint(&mut Canvas::new(&mut px, 500, 400));
+    v.resize(500, 400, 1.0, 1.0);
+    paint(v);
+    for (x, y) in [(60.0, 60.0), (100.0, 130.0), (480.0, 390.0)] {
+        v.pointer(x, y);
+        v.press(x, y, 1);
+        v.release(x, y);
+        v.press(x, y, 1);
+        v.drag(499.0 - x, 800.0 - y);
+        v.release(499.0 - x, 800.0 - y);
+        v.selected_text();
+        paint(v);
+    }
+    let f = euklid_core::find::Finder::new("a", Default::default()).unwrap();
+    v.find(Some(&f));
+    v.find_step(false);
+    v.scroll_to(1e9, 1e9);
+    paint(v);
+    v.select_all();
+    v.selected_text();
+    v.resize(90, 70, 2.0, 3.0);
+    paint(v);
 }
 
 /// Lays a document out and paints it, as a pane does.
@@ -191,20 +219,53 @@ fn html_documents() {
 }
 #[test]
 fn yaml_documents() {
-    survive("yaml", SMALL, |s| show(structured::yaml(s)));
+    survive("yaml", SMALL, |s| Tree::new(s, Default::default()).map_or((), |mut t| try_out(&mut t)));
 }
 #[test]
 fn json_documents() {
-    survive("json", SMALL, |s| show(structured::yaml(s)));
+    survive("json", SMALL, |s| Tree::new(s, Default::default()).map_or((), |mut t| try_out(&mut t)));
 }
 #[test]
 fn apis() {
-    survive("openapi", SMALL, |s| show(structured::openapi(s)));
+    survive("openapi", SMALL, |s| show(openapi::blocks(s)));
+}
+/// With everything open that a reader can open: each operation, and what each body is made of.
+#[test]
+fn open_apis() {
+    survive("apis", SMALL, |s| {
+        let blocks = openapi::blocks(s);
+        show(blocks.clone());
+        let mut p = Page::new(theme(), || {});
+        p.resize(500, 400, 1.0);
+        p.set_blocks(blocks);
+        let until = Instant::now() + Duration::from_millis(900);
+        for deep in [0, 1, 3] {
+            if deep == 0 {
+                p.open_operations();
+            } else {
+                p.show_schemas(deep);
+            }
+            while p.work(Duration::from_millis(50)) && Instant::now() < until {}
+            let mut px = vec![0; 500 * 400 * 4];
+            let tall = p.content_height();
+            for y in (0..12).map(|i| i as f64 * tall / 12.0) {
+                p.scroll_to(y);
+                p.paint(&mut Canvas::new(&mut px, 500, 400));
+                for (x, y) in [(60.0, 90.0), (250.0, 200.0), (430.0, 330.0)] {
+                    match p.action_at(x, y) {
+                        Some(Action::Fold(id)) => p.fold(id),
+                        Some(Action::Pick(id, n)) => p.pick(id, n),
+                        _ => p.scroll_by(x, y, 40.0, 60.0),
+                    }
+                }
+            }
+        }
+    });
 }
 #[test]
 fn tables() {
-    survive("csv", SMALL, |s| show(structured::table(s, b',')));
-    survive("tsv", SMALL, |s| show(structured::table(s, b'\t')));
+    survive("csv", SMALL, |s| try_out(&mut Grid::new(s, None, Default::default())));
+    survive("tsv", SMALL, |s| try_out(&mut Grid::new(s, Some('\t'), Default::default())));
 }
 #[test]
 fn formulas() {
