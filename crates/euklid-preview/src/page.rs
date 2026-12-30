@@ -12,6 +12,8 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+pub mod export;
+
 type Layout = parley::Layout<Color>;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -40,7 +42,8 @@ pub struct Theme {
 }
 
 enum Shape {
-    Text { layout: Rc<Layout>, range: Range<usize> },
+    /// `own` is the text when it is not a part of the block's.
+    Text { layout: Rc<Layout>, range: Range<usize>, own: Option<Rc<str>> },
     Fill { radius: f32, color: Color },
     Edge { radius: f32, width: f32, color: Color },
     Picture(Picture),
@@ -114,6 +117,8 @@ struct Shop {
     theme: Theme,
     /// Pixels per CSS pixel.
     k: f32,
+    /// For paper: nothing scrolls sideways, and there is nothing to press.
+    print: bool,
     folder: Option<PathBuf>,
     formulas: HashMap<(String, bool, u32, Color), Result<Formula, String>>,
     images: HashMap<String, Option<Drawn>>,
@@ -442,7 +447,7 @@ impl Flow<'_> {
                 }
             }
         }
-        self.item(Rect::new(x, y, w, h), Shape::Text { layout: l.clone(), range: start..start + r.text.len() });
+        self.item(Rect::new(x, y, w, h), Shape::Text { layout: l.clone(), range: start..start + r.text.len(), own: None });
         for line in l.lines() {
             for i in line.items() {
                 let parley::PositionedLayoutItem::InlineBox(b) = i else { continue };
@@ -465,8 +470,9 @@ impl Flow<'_> {
                 Ok(f) => self.item(rect, Shape::Picture(f.picture)),
                 Err(_) => {
                     let color = self.shop.theme.error;
-                    let l = with_text(|t| t.line(&format!("${s}$"), &[], SpanStyle { font: FontKind::Code, size: base.size * 0.85, color, ..base }));
-                    self.item(rect, Shape::Text { layout: Rc::new(l), range: 0..0 });
+                    let own = format!("${s}$");
+                    let l = with_text(|t| t.line(&own, &[], SpanStyle { font: FontKind::Code, size: base.size * 0.85, color, ..base }));
+                    self.item(rect, label(l, &own));
                 }
             },
             Inset::Image { source, alt, link, .. } => {
@@ -477,8 +483,9 @@ impl Flow<'_> {
                         let (border, muted) = (self.shop.theme.border, self.shop.theme.muted);
                         let k = self.shop.k;
                         self.item(rect, Shape::Edge { radius: 4.0 * k, width: k, color: border });
-                        let l = with_text(|t| t.line(&missing(source, alt), &[], SpanStyle { size: base.size * 0.85, color: muted, ..base }));
-                        self.item(Rect::new(rect.x + 6.0 * k, rect.y + 3.0 * k, rect.w, rect.h), Shape::Text { layout: Rc::new(l), range: 0..0 });
+                        let own = missing(source, alt);
+                        let l = with_text(|t| t.line(&own, &[], SpanStyle { size: base.size * 0.85, color: muted, ..base }));
+                        self.item(Rect::new(rect.x + 6.0 * k, rect.y + 3.0 * k, rect.w, rect.h), label(l, &own));
                     }
                 }
                 if let Some(l) = link {
@@ -571,9 +578,10 @@ impl Flow<'_> {
                         (Some(on), _) => self.item(Rect::new(self.x - self.px(22.0), self.y + (line - self.px(14.0)) / 2.0, self.px(14.0), self.px(14.0)), Shape::Check(on)),
                         (_, Some(s)) => {
                             let base = self.base(BASE);
-                            let l = with_text(|t| t.paragraph(&format!("{}.", s + i as u64), base, &[], &[], None, TextAlign::Start, 1.5));
+                            let own = format!("{}.", s + i as u64);
+                            let l = with_text(|t| t.paragraph(&own, base, &[], &[], None, TextAlign::Start, 1.5));
                             let w = l.width();
-                            self.item(Rect::new(self.x - w - self.px(6.0), self.y, w, l.height()), Shape::Text { layout: Rc::new(l), range: 0..0 });
+                            self.item(Rect::new(self.x - w - self.px(6.0), self.y, w, l.height()), label(l, &own));
                         }
                         _ => {
                             let d = self.px(5.0);
@@ -594,6 +602,8 @@ impl Flow<'_> {
             Kind::Math(s) => match self.shop.formula(s.trim(), true, self.px(BASE), self.color) {
                 Ok(f) => {
                     let (w, h) = (f.picture.width as f32, f.picture.height as f32);
+                    let fit = if self.shop.print { (width / w).min(1.0) } else { 1.0 };
+                    let (w, h) = (w * fit, h * fit);
                     let wide = w > width;
                     if wide {
                         self.pane = Some(self.out.panes.len());
@@ -641,7 +651,7 @@ impl Flow<'_> {
             Kind::Details { open, summary, blocks } => {
                 self.folds += 1;
                 let id = hash(&summary.text, self.seed ^ self.folds);
-                let open = *self.shop.folds.get(&id).unwrap_or(open);
+                let open = self.shop.print || *self.shop.folds.get(&id).unwrap_or(open);
                 let d = self.px(8.0);
                 let h = self.px(BASE * 1.5);
                 let c = self.color;
@@ -768,8 +778,9 @@ impl Flow<'_> {
                 at += line.len();
             }
         }
-        let l = Rc::new(with_text(|t| t.paragraph(text, base, &spans, &[], None, TextAlign::Start, 1.45)));
         let pad = self.px(16.0);
+        let wrap = self.shop.print.then_some(rw - 2.0 * pad);
+        let l = Rc::new(with_text(|t| t.paragraph(text, base, &spans, &[], wrap, TextAlign::Start, 1.45)));
         let head = if language.is_empty() { 0.0 } else { self.px(30.0) };
         let (w, h) = (l.width(), l.height());
         let sheet = Rect::new(rx, self.y, rw, head + h + 2.0 * pad);
@@ -781,19 +792,21 @@ impl Flow<'_> {
             let name = with_text(|t| t.line(language, &[], small));
             let copy = with_text(|t| t.line("Copy", &[], small));
             let (y, cw) = (self.y + (head - name.height()) / 2.0, copy.width());
-            self.item(Rect::new(rx + self.px(12.0), y, name.width(), name.height()), Shape::Text { layout: Rc::new(name), range: 0..0 });
-            let place = Rect::new(rx + rw - cw - self.px(12.0), y, cw, copy.height());
-            self.item(place, Shape::Text { layout: Rc::new(copy), range: 0..0 });
-            self.out.hot.push((place.inset(-self.px(6.0)), Action::Copy(text.to_owned())));
+            self.item(Rect::new(rx + self.px(12.0), y, name.width(), name.height()), label(name, language));
+            if !self.shop.print {
+                let place = Rect::new(rx + rw - cw - self.px(12.0), y, cw, copy.height());
+                self.item(place, label(copy, "Copy"));
+                self.out.hot.push((place.inset(-self.px(6.0)), Action::Copy(text.to_owned())));
+            }
             self.item(Rect::new(rx, self.y + head, rw, k), Shape::Fill { radius: 0.0, color: theme.border });
         }
         let inner = Rect::new(rx + k, self.y + head, rw - 2.0 * k, h + 2.0 * pad);
-        if w + 2.0 * pad > inner.w {
+        if wrap.is_none() && w + 2.0 * pad > inner.w {
             self.pane = Some(self.out.panes.len());
             self.out.panes.push(Pane { rect: inner, content: w + 2.0 * pad, offset: 0.0 });
         }
         let start = self.out.text.len();
-        self.item(Rect::new(rx + pad, self.y + head + pad, w, h), Shape::Text { layout: l, range: start..start + text.len() });
+        self.item(Rect::new(rx + pad, self.y + head + pad, w, h), Shape::Text { layout: l, range: start..start + text.len(), own: None });
         self.pane = None;
         self.out.text.push_str(text);
         self.out.text.push('\n');
@@ -839,7 +852,7 @@ impl Flow<'_> {
         let (total_least, total_most): (f32, f32) = (least.iter().sum(), most.iter().sum());
         let (rx, rw) = self.room;
         let room = if total_most > self.width { rw } else { self.width };
-        let widths: Vec<f32> = if total_most <= room {
+        let mut widths: Vec<f32> = if total_most <= room {
             most.clone()
         } else if total_least >= room {
             least.clone()
@@ -848,6 +861,21 @@ impl Flow<'_> {
             let want: f32 = total_most - total_least;
             least.iter().zip(&most).map(|(a, b)| a + spare * (b - a) / want).collect()
         };
+        if self.shop.print {
+            // Only the widest columns give way, and their words break.
+            let (mut spare, mut left) = (rw, widths.len());
+            let mut sorted = widths.clone();
+            sorted.sort_by(f32::total_cmp);
+            let most = sorted.iter().find_map(|w| {
+                let share = spare / left as f32;
+                spare -= w;
+                left -= 1;
+                (*w > share).then_some(share)
+            });
+            if let Some(most) = most {
+                widths.iter_mut().for_each(|w| *w = w.min(most.max(2.5 * px)));
+            }
+        }
         let table_width: f32 = widths.iter().sum();
         let left = if table_width <= self.width { self.x } else { rx + ((rw - table_width) / 2.0).max(0.0).min(self.x - rx) };
         let shown = table_width.min(rx + rw - left);
@@ -907,6 +935,10 @@ impl Flow<'_> {
     }
 }
 
+fn label(l: Layout, own: &str) -> Shape {
+    Shape::Text { layout: Rc::new(l), range: 0..0, own: Some(own.into()) }
+}
+
 fn missing(source: &str, alt: &str) -> String {
     let name = if alt.is_empty() { source.rsplit('/').next().unwrap_or("").chars().take(60).collect() } else { alt.to_owned() };
     if source.contains("://") { format!("Picture on the web: {name}") } else { format!("Picture not found: {name}") }
@@ -938,6 +970,7 @@ impl Page {
             shop: Shop {
                 theme,
                 k: 1.0,
+                print: false,
                 folder: None,
                 formulas: HashMap::new(),
                 images: HashMap::new(),
@@ -1054,6 +1087,9 @@ impl Page {
     }
 
     fn margins(&self) -> (f32, f32) {
+        if self.shop.print {
+            return (0.0, self.width);
+        }
         let side = (self.width * 0.04).clamp(self.shop.px(16.0), self.shop.px(48.0));
         let room = (self.width - 2.0 * side).max(self.shop.px(80.0));
         (side, room)
@@ -1062,7 +1098,7 @@ impl Page {
     fn lay(&mut self, i: usize) {
         self.start_worker();
         let (side, room) = self.margins();
-        let width = room.min(self.shop.px(MEASURE));
+        let width = if self.shop.print { room } else { room.min(self.shop.px(MEASURE)) };
         let x = side + ((room - width) / 2.0).max(0.0);
         let color = self.shop.theme.foreground;
         let mut f = Flow {
@@ -1277,7 +1313,7 @@ impl Page {
             return Some(a.clone());
         }
         for it in &l.items {
-            let Shape::Text { layout, range } = &it.shape else { continue };
+            let Shape::Text { layout, range, .. } = &it.shape else { continue };
             let (x, r) = (x + it.pane.map_or(0.0, |p| l.panes[p].offset), &it.rect);
             if range.is_empty() || !r.contains(x, y) {
                 continue;
@@ -1321,7 +1357,7 @@ impl Page {
             dy * 1000.0 + dx
         };
         let best = l.items.iter().filter(|i| matches!(&i.shape, Shape::Text { range, .. } if !range.is_empty())).min_by(|a, b| score(a).total_cmp(&score(b)))?;
-        let Shape::Text { layout, range } = &best.shape else { return None };
+        let Shape::Text { layout, range, .. } = &best.shape else { return None };
         let x = x + best.pane.map_or(0.0, |p| l.panes[p].offset);
         Some(Place { block, at: range.start + hit(layout, x - best.rect.x, y - best.rect.y) })
     }
@@ -1424,7 +1460,7 @@ impl Page {
         let s = &self.slots[i];
         let Some(l) = &s.laid else { return };
         let y = l.items.iter().find_map(|it| match &it.shape {
-            Shape::Text { layout, range } if range.start <= g.start && range.end >= g.end => {
+            Shape::Text { layout, range, .. } if range.start <= g.start && range.end >= g.end => {
                 boxes(layout, g.start - range.start..g.end - range.start).first().map(|b| it.rect.y + b.y)
             }
             _ => None,
@@ -1463,7 +1499,7 @@ impl Page {
                     Shape::Fill { color, .. } => c.fill_rect(Rect::new(r.x, r.y.round(), r.w, r.h.max(1.0)), *color),
                     Shape::Edge { radius, width, color } if *radius > 0.0 => c.stroke_round_rect(r, *radius, *width, *color),
                     Shape::Edge { width, color, .. } => c.stroke_rect(r, width.round().max(1.0), *color),
-                    Shape::Text { layout, range } => {
+                    Shape::Text { layout, range, .. } => {
                         let cut = |g: &Range<usize>| (g.start.max(range.start) < g.end.min(range.end)).then(|| g.start.max(range.start) - range.start..g.end.min(range.end) - range.start);
                         for (n, (_, g)) in self.found.iter().enumerate().filter(|(_, f)| f.0 == i) {
                             for b in cut(g).into_iter().flat_map(|g| boxes(layout, g)) {

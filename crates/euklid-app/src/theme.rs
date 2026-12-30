@@ -113,6 +113,10 @@ impl Theme {
             added: c("diff.addedGutter"),
             changed: c("diff.changedGutter"),
             removed: c("diff.removedGutter"),
+            added_line: c("diff.addedBackground"),
+            changed_line: c("diff.changedBackground"),
+            removed_line: c("diff.removedBackground"),
+            gap_line: c("diff.fillerBackground"),
             syntax,
         }
     }

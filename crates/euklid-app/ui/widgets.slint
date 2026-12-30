@@ -51,15 +51,17 @@ export component PushButton inherits Rectangle {
     in property <bool> primary;
     in property <bool> focused;
     in property <bool> enabled: true;
+    // Whether Tab stops here. A dialog moves between its buttons itself.
+    in property <bool> tabbed;
     callback clicked;
     height: 28px;
     min-width: max(72px, label.preferred-width + 28px);
     horizontal-stretch: 0;
     border-radius: Shape.control;
     border-width: 1px;
-    border-color: focused ? (primary ? Palette.foreground : Palette.focus) : self.background;
+    border-color: focused || scope.has-focus ? (primary ? Palette.foreground : Palette.focus) : primary ? self.background : Palette.control-border.with-alpha(0.55);
     background: primary ? (touch.pressed ? Palette.accent-pressed : touch.has-hover ? Palette.accent-hover : Palette.accent)
-        : (touch.pressed ? Palette.selected : touch.has-hover ? Palette.pressed : Palette.hover);
+        : (touch.pressed ? Palette.selected : touch.has-hover ? Palette.pressed : transparent);
     accessible-role: button;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
@@ -69,6 +71,14 @@ export component PushButton inherits Rectangle {
         font-weight: root.primary ? 600 : 400;
         font-size: 13px;
     }
+    scope := FocusScope {
+        enabled: root.enabled && root.tabbed;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { root.clicked(); return accept; }
+            return reject;
+        }
+    }
     touch := TouchArea {
         enabled: root.enabled;
         clicked => { root.clicked(); }
@@ -77,15 +87,17 @@ export component PushButton inherits Rectangle {
 
 export component Switch inherits Rectangle {
     in property <bool> on;
+    border-width: on ? 0px : 1px;
+    border-color: Palette.control-border.with-alpha(0.7);
     width: 30px;
     height: 16px;
     border-radius: 8px;
     background: on ? Palette.accent : Palette.pressed;
     Rectangle {
-        x: root.on ? 16px : 2px;
-        width: 12px;
-        height: 12px;
-        border-radius: 6px;
+        x: root.on ? 16px : 3px;
+        width: root.on ? 12px : 10px;
+        height: self.width;
+        border-radius: self.width / 2;
         background: root.on ? Palette.accent-foreground : Palette.icon;
         animate x { duration: 100ms; }
     }

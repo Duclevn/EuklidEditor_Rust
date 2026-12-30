@@ -17,7 +17,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 /// Text over this is not previewed: 1 MiB of Markdown, 5 MiB of the rest.
-fn limit(f: Format) -> usize {
+pub fn limit(f: Format) -> usize {
     if f == Format::Markdown { 1 << 20 } else { 5 << 20 }
 }
 
@@ -76,7 +76,7 @@ pub fn page_theme(t: &Theme) -> euklid_preview::Theme {
     }
 }
 
-fn blocks(f: Format, text: &str) -> Vec<Block> {
+pub fn blocks(f: Format, text: &str) -> Vec<Block> {
     let diagram = |language: &str| vec![Block::new(Kind::Diagram { language: language.into(), source: text.into() })];
     match f {
         Format::Markdown => markdown::parse(text),
@@ -144,7 +144,11 @@ impl App {
     pub fn reads(&self, g: usize) -> bool {
         let Some(t) = self.groups.get(g).and_then(|g| g.current()) else { return false };
         let f = t.file.borrow();
-        f.binary.is_some() || (self.settings.open_in_reading && !t.as_text && f.path.is_some() && format_of(&f).is_some())
+        f.binary.is_some() || (self.settings.read_mode && !t.as_text && f.path.is_some() && format_of(&f).is_some())
+    }
+    /// Whether the file of a group would be read, but for its text being asked for.
+    pub fn could_read(&self, g: usize) -> bool {
+        self.groups.get(g).and_then(|g| g.current()).is_some_and(|t| self.settings.read_mode && t.as_text && format_of(&t.file.borrow()).is_some())
     }
     /// The pane that has the keys.
     pub fn pane_in_use(&self) -> Option<usize> {
@@ -170,7 +174,7 @@ impl App {
     }
 
     pub fn set_reading(&mut self, on: bool) {
-        self.settings.open_in_reading = on;
+        self.settings.read_mode = on;
         for t in self.groups.iter_mut().flat_map(|g| &mut g.tabs) {
             t.as_text = false;
             t.live &= !on;
@@ -190,7 +194,7 @@ impl App {
         }
     }
     pub fn show_live(&mut self, on: bool) {
-        if on && self.settings.open_in_reading {
+        if on && self.settings.read_mode {
             self.set_reading(false);
         }
         let g = self.active;

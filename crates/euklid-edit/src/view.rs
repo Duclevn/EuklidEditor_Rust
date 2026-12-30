@@ -123,6 +123,26 @@ impl Gutter {
     }
 }
 
+/// What a line of a pane of Compare Files is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DiffMark {
+    Same,
+    Added,
+    Removed,
+    Changed,
+    /// A gap that keeps the other pane's lines level.
+    Gap,
+}
+
+/// The lines of a pane of Compare Files: the number each has in its own file (0 for a gap), what it is, and the
+/// words in it that differ.
+#[derive(Default, Debug)]
+pub struct DiffLines {
+    pub numbers: Vec<u32>,
+    pub marks: Vec<DiffMark>,
+    pub words: HashMap<usize, Vec<Range<usize>>>,
+}
+
 /// One look at a document: its carets, scrolling and folds.
 pub struct View {
     pub(crate) doc: DocumentRef,
@@ -158,6 +178,7 @@ pub struct View {
     whole_word: Option<(usize, String)>,
     adjacent: Option<(usize, f32)>,
     pub(crate) highlights: Vec<Range<usize>>,
+    pub(crate) diff: Option<Rc<DiffLines>>,
     brace_cache: Option<(u64, usize, Option<(usize, Option<usize>)>)>,
 }
 
@@ -214,6 +235,7 @@ impl View {
             whole_word: None,
             adjacent: None,
             highlights: vec![],
+            diff: None,
             brace_cache: None,
         };
         v.measure();
@@ -447,12 +469,21 @@ impl View {
         (dip * self.scale).round()
     }
 
+    /// Makes this view a pane of Compare Files.
+    pub fn set_diff(&mut self, lines: DiffLines) {
+        self.diff = Some(Rc::new(lines));
+    }
     pub(crate) fn gutter(&self) -> Gutter {
         let d = self.doc.borrow();
-        let digits = d.buffer().line_count().max(1).ilog10() as usize + 1;
+        let last = self.diff.as_ref().and_then(|d| d.numbers.iter().max().copied());
+        let digits = last.map_or(d.buffer().line_count(), |n| n as usize).max(1).ilog10() as usize + 1;
         let w = with_text(|t| t.char_width(euklid_paint::FontKind::Code, self.number_style().size, 400));
+        let numbers = (w * digits.max(3) as f32).ceil() + self.px(8.0);
+        if self.diff.is_some() {
+            return Gutter { numbers, bookmarks: 0.0, folds: self.px(4.0), changes: self.px(4.0) };
+        }
         Gutter {
-            numbers: (w * digits.max(3) as f32).ceil() + self.px(8.0),
+            numbers,
             bookmarks: if d.has_bookmarks() { self.px(18.0) } else { 0.0 },
             folds: self.px(14.0),
             changes: if d.has_change_marks() { self.px(4.0) } else { 0.0 },

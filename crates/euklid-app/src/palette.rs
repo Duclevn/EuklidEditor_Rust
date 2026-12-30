@@ -4,7 +4,7 @@ use crate::commands::COMMANDS;
 use crate::PaletteRow;
 use euklid_core::encoding::{Format, Kind as Enc, CODE_PAGES};
 use euklid_core::line_commands::TextView;
-use euklid_core::{fuzzy, languages, settings};
+use euklid_core::{fuzzy, languages, outline, settings};
 use slint::{ModelRc, VecModel};
 use std::path::{Path, PathBuf};
 
@@ -20,6 +20,8 @@ pub enum Kind {
     Encodings { save: bool },
     Recent,
     Editors,
+    Symbols,
+    Compare,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +36,8 @@ enum What {
     Indent(usize, bool),
     Encoding(Format),
     Editor(usize, usize),
+    CompareWith(usize, usize),
+    CompareDisk,
 }
 
 struct Entry {
@@ -201,6 +205,43 @@ impl App {
                     add(Format::RAW, Format::RAW.label(), "");
                 }
             }
+            Kind::Symbols => {
+                let Some((text, name, language)) = self.active_tab().map(|t| {
+                    let f = t.file.borrow();
+                    let d = f.doc.borrow();
+                    let b = d.buffer();
+                    let end = b.floor(b.len().min(outline::MOST_BYTES + 4));
+                    (b.text(0, end), f.name(), d.language())
+                }) else {
+                    return v;
+                };
+                for s in outline::extract(&text, outline::syntax_for(&name, language)).symbols {
+                    let mut e = entry(What::Line(s.line, 0), s.name);
+                    e.detail = if s.container.is_empty() { s.kind } else { format!("{} in {}", s.kind, s.container) };
+                    e.keys = (s.line + 1).to_string();
+                    v.push(e);
+                }
+            }
+            Kind::Compare => {
+                let here = self.active_tab().map(|t| t.file.clone());
+                let mut seen = vec![];
+                for g in 0..self.groups.len() {
+                    for i in 0..self.groups[g].tabs.len() {
+                        let f = self.groups[g].tabs[i].file.clone();
+                        let id = f.borrow().id;
+                        if here.as_ref().is_some_and(|h| h.borrow().id == id) || f.borrow().binary.is_some() || seen.contains(&id) {
+                            continue;
+                        }
+                        seen.push(id);
+                        let f = f.borrow();
+                        let mut e = entry(What::CompareWith(g, i), f.name());
+                        e.detail = f.path.as_ref().and_then(|p| p.parent()).map_or(String::new(), |p| p.to_string_lossy().into_owned());
+                        e.icon = Some(self.icons.file(&f.name()));
+                        v.push(e);
+                    }
+                }
+                v.push(entry(What::CompareDisk, "Choose a file on disk…"));
+            }
             Kind::Editors => {
                 for g in 0..self.groups.len() {
                     for i in 0..self.groups[g].tabs.len() {
@@ -232,6 +273,8 @@ impl App {
             Kind::Encodings { save: false } => "Read the file with this encoding",
             Kind::Recent => "Recent files and folders",
             Kind::Editors => "Open editors",
+            Kind::Symbols => "Symbol of this file",
+            Kind::Compare => "Compare this file with",
         };
         let before = match &kind {
             Kind::Themes => self.settings.theme_name.clone(),
@@ -246,6 +289,8 @@ impl App {
         m.set_palette_hint(hint.into());
         m.set_palette_text("".into());
         m.set_palette_open(true);
+        self.hold_focus();
+        let m = self.model();
         m.set_palette_serial(m.get_palette_serial() + 1);
         self.filter_palette("", true);
     }
@@ -253,7 +298,7 @@ impl App {
     pub fn palette_edited(&mut self, text: &str) {
         // The box for files leads to the others.
         if self.palette.as_ref().is_some_and(|p| p.kind == Kind::Files) {
-            for (start, kind) in [(">", Kind::Commands), (":", Kind::Line)] {
+            for (start, kind) in [(">", Kind::Commands), (":", Kind::Line), ("@", Kind::Symbols)] {
                 if let Some(rest) = text.strip_prefix(start) {
                     self.open_palette(kind);
                     self.model().set_palette_text(rest.into());
@@ -279,7 +324,12 @@ impl App {
             p.shown = (0..p.all.len()).collect();
         } else if text.is_empty() {
             p.shown = (0..p.all.len()).take(500).collect();
+            if p.kind == Kind::Symbols && p.all.is_empty() {
+                footer = "This file has no symbols.".into();
+            }
         } else {
+            // `name:12` is a file and a line of it.
+            let text = if p.kind == Kind::Files { outline::line_suffix(text).map_or(text, |s| s.0) } else { text };
             let query = text.replace('\\', "/");
             let mut hits: Vec<(i32, usize)> = p
                 .all
@@ -294,7 +344,7 @@ impl App {
             hits.sort_by_key(|&(s, i)| (-s, i));
             p.shown = hits.into_iter().take(200).map(|h| h.1).collect();
             if p.shown.is_empty() {
-                footer = "Nothing matches.".into();
+                footer = if p.kind == Kind::Symbols && p.all.is_empty() { "This file has no symbols." } else { "Nothing matches." }.into();
             }
         }
         if !keep {
@@ -373,6 +423,7 @@ impl App {
     }
     pub fn palette_pick(&mut self, i: usize) {
         let Some(p) = self.palette.take() else { return };
+        let typed = self.model().get_palette_text();
         self.model().set_palette_open(false);
         self.focus(p.back);
         self.place = p.back;
@@ -383,7 +434,20 @@ impl App {
                 self.save_settings_soon();
                 self.run(&id);
             }
-            What::File(p) => self.open_file(&p, None),
+            What::File(f) => {
+                let at = if p.kind == Kind::Files { outline::line_suffix(&typed) } else { None };
+                self.open_file(&f, at.map(|(_, l, c)| (l - 1, c.max(1) - 1)));
+            }
+            What::CompareWith(g, i) => {
+                let Some(here) = self.active_tab().map(|t| self.compare_source(&t.file)) else { return };
+                let there = self.compare_source(&self.groups[g].tabs[i].file);
+                self.open_compare(here, there);
+            }
+            What::CompareDisk => {
+                if let Some(here) = self.active_tab().map(|t| self.compare_source(&t.file)) {
+                    self.compare_with_disk(here);
+                }
+            }
             What::Folder(p) => self.open_folder(p),
             What::Line(l, c) => {
                 let from = self.location();

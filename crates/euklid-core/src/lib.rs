@@ -2,6 +2,7 @@
 //! Text is UTF-8 throughout; positions are byte offsets unless a name says otherwise.
 
 pub mod auto_close;
+pub mod diff;
 pub mod encoding;
 pub mod files;
 pub mod find;

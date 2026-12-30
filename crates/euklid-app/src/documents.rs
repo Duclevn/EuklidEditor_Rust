@@ -32,6 +32,8 @@ pub struct OpenFile {
     pub conflict: Option<Conflict>,
     /// A picture or a PDF: it is shown and has no text.
     pub binary: Option<Arc<Vec<u8>>>,
+    /// The text before it was last read again from disk, for Compare Files.
+    pub before_reload: Option<std::rc::Rc<(String, Format)>>,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Conflict {
@@ -175,7 +177,7 @@ impl App {
         let model = self.group_model.clone();
         let Some(mut info) = model.row_data(i) else { return };
         let reads = self.reads(i);
-        let waits = self.settings.open_in_reading && !reads && self.groups[i].current().is_some_and(|t| t.as_text);
+        let waits = !reads && self.could_read(i);
         let g = &mut self.groups[i];
         let (w, h) = ((g.size.0 * k).round() as u32, (g.size.1 * k).round() as u32);
         let Some(t) = g.tabs.get_mut(g.current) else {
@@ -309,6 +311,7 @@ impl App {
             stamp: None,
             conflict: None,
             binary: None,
+            before_reload: None,
         }
     }
 
@@ -344,6 +347,7 @@ impl App {
                 stamp: stamp(path),
                 conflict: None,
                 binary: Some(Arc::new(bytes)),
+                before_reload: None,
             });
         }
         let (text, format) = encoding::decode(bytes);
@@ -361,6 +365,7 @@ impl App {
             stamp: stamp(path),
             conflict: None,
             binary: None,
+            before_reload: None,
         })
     }
 
@@ -727,6 +732,13 @@ impl App {
             Some(d) => d,
             None => encoding::decode(bytes),
         };
+        {
+            let doc = file.doc.borrow();
+            let b = doc.buffer();
+            let old = (b.len() <= crate::comparing::MOST_BYTES).then(|| (b.text(0, b.len()), file.format));
+            drop(doc);
+            file.before_reload = old.map(std::rc::Rc::new);
+        }
         file.format = format;
         file.conflict = None;
         file.doc.borrow_mut().reset(&text);
@@ -763,7 +775,7 @@ impl App {
                 self.save_to(&f, &p, true, |_| {});
             }
             (Some(Conflict::Gone), true) => self.drop_view(&f),
-            (None, _) if self.settings.open_in_reading && self.groups[g].current().is_some_and(|t| t.as_text) => {
+            (None, _) if self.settings.read_mode && self.groups[g].current().is_some_and(|t| t.as_text) => {
                 self.active = g;
                 self.show_as_text(false);
             }

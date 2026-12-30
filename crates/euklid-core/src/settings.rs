@@ -48,7 +48,6 @@ pub struct Settings {
     pub terminal_maximized: bool,
     pub explorer_visible: bool,
     pub preview_visible: bool,
-    pub open_in_reading: bool,
     pub terminal_visible: bool,
     pub view_zoom: f64,
     pub preview_zoom: f64,
@@ -108,7 +107,6 @@ impl Default for Settings {
             terminal_maximized: false,
             explorer_visible: true,
             preview_visible: false,
-            open_in_reading: true,
             terminal_visible: false,
             view_zoom: 1.0,
             preview_zoom: 1.0,
@@ -153,6 +151,12 @@ impl Settings {
             root.insert("editorFontSizePx".into(), Value::from(14));
         }
         root.remove("version");
+        // 1.1.0 called Read mode `openInReading`.
+        if let Some(old) = root.remove("openInReading") {
+            if old.is_boolean() && !root.contains_key("readMode") {
+                root.insert("readMode".into(), old);
+            }
+        }
         let mut s: Settings = serde_json::from_value(Value::Object(root)).map_err(|e| e.to_string())?;
         s.normalize();
         Ok((s, wrong))

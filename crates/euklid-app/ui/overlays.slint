@@ -1,6 +1,6 @@
 import { Palette, Shape, Icons } from "theme.slint";
-import { Model } from "model.slint";
-import { ScrollBar, LineInput, PushButton, Tips } from "widgets.slint";
+import { Model, SettingRow } from "model.slint";
+import { ScrollBar, LineInput, PushButton, IconButton, Switch, Tips } from "widgets.slint";
 
 export component PaletteBox inherits Rectangle {
     TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down) { Model.palette-close(); } } }
@@ -141,6 +141,198 @@ export component DialogBox inherits Rectangle {
                     clicked => { Model.dialog-answer(i); }
                 }
             }
+        }
+    }
+}
+
+// A choice of the settings window: a press, Space or Down opens its list.
+component PickLine inherits Rectangle {
+    in property <SettingRow> entry;
+    callback told;
+    function open() { Model.settings-choose(entry.id, self.absolute-position.x, self.absolute-position.y + self.height); }
+    width: 280px;
+    height: 28px;
+    border-radius: Shape.control;
+    border-width: 1px;
+    border-color: scope.has-focus ? Palette.focus : Palette.control-border;
+    background: area.has-hover ? Palette.hover : Palette.surface;
+    accessible-role: combobox;
+    accessible-label: entry.label;
+    accessible-value: entry.text;
+    accessible-action-default => { root.open(); }
+    Text { x: 8px; width: parent.width - 32px; height: 100%; text: entry.text; color: Palette.foreground; font-size: 13px; vertical-alignment: center; overflow: elide; }
+    Image { x: parent.width - 22px; width: 12px; height: 12px; source: Icons.chevron-down; colorize: Palette.muted; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.DownArrow) { root.open(); return accept; }
+            return Model.settings-key(e);
+        }
+        changed has-focus => { if (self.has-focus) { root.told(); } }
+    }
+    area := TouchArea { clicked => { scope.focus(); root.open(); } }
+}
+
+component SwitchLine inherits Rectangle {
+    in property <SettingRow> entry;
+    callback told;
+    accessible-role: switch;
+    accessible-label: entry.hint;
+    accessible-checked: entry.on;
+    accessible-action-default => { Model.settings-step(entry.id, 0); }
+    Rectangle {
+        x: -4px;
+        width: line.preferred-width + 12px;
+        height: 26px;
+        border-radius: Shape.control;
+        border-width: scope.has-focus ? 1px : 0px;
+        border-color: Palette.focus;
+    }
+    line := HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        VerticalLayout { alignment: center; Switch { on: entry.on; } }
+        Text { text: entry.hint; color: Palette.foreground; font-size: 13px; vertical-alignment: center; }
+    }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " ") { Model.settings-step(entry.id, 0); return accept; }
+            return Model.settings-key(e);
+        }
+        changed has-focus => { if (self.has-focus) { root.told(); } }
+    }
+    TouchArea { clicked => { Model.settings-step(entry.id, 0); } }
+}
+
+export component SettingsBox inherits Rectangle {
+    background: #00000066;
+    TouchArea { }
+    box := Rectangle {
+        width: min(720px, root.width - 40px);
+        height: min(520px, root.height - 40px);
+        border-radius: Shape.surface;
+        border-width: 1px;
+        border-color: Palette.separator;
+        background: Palette.raised;
+        drop-shadow-color: Palette.shadow;
+        drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 6px;
+        clip: true;
+        accessible-role: groupbox;
+        accessible-label: "Settings";
+        property <string> told;
+        scope := FocusScope {
+            key-pressed(e) => { return Model.settings-key(e); }
+            init => { self.focus(); }
+        }
+        Rectangle { x: 1px; y: 1px; width: 169px; height: parent.height - 2px; background: Palette.surface; border-top-left-radius: Shape.surface; border-bottom-left-radius: Shape.surface; }
+        nav := VerticalLayout {
+            x: 0;
+            y: 0;
+            width: 170px;
+            height: parent.height;
+            padding: 12px;
+            spacing: 2px;
+            alignment: start;
+            Text { text: "Settings"; color: Palette.foreground; font-size: 15px; font-weight: 600; height: 36px; vertical-alignment: center; }
+            for p[i] in Model.settings-pages: Rectangle {
+                height: 30px;
+                border-radius: Shape.inner;
+                background: i == Model.settings-page ? Palette.selected : page-area.has-hover ? Palette.hover : transparent;
+                accessible-role: tab;
+                accessible-label: p;
+                accessible-item-selected: i == Model.settings-page;
+                Text { x: 10px; text: p; color: Palette.foreground; font-size: 13px; vertical-alignment: center; height: 100%; }
+                page-area := TouchArea { clicked => { box.told = ""; Model.settings-show(i); scope.focus(); } }
+            }
+        }
+        Flickable {
+            x: 171px;
+            y: 0;
+            width: parent.width - 171px;
+            height: parent.height - 56px - 78px;
+            interactive: true;
+            content-height: form.preferred-height;
+            form := VerticalLayout {
+                y: 0;
+                padding: 18px;
+                spacing: 10px;
+                alignment: start;
+                for row in Model.settings-rows: over := TouchArea {
+                    height: 30px;
+                    changed has-hover => { if (self.has-hover) { box.told = row.tip; } }
+                    HorizontalLayout {
+                    spacing: 12px;
+                    Text { width: 130px; text: row.label; color: Palette.muted; font-size: 13px; vertical-alignment: center; }
+                    if row.kind == 0: VerticalLayout {
+                        alignment: center;
+                        PickLine { entry: row; told => { box.told = row.tip; } }
+                    }
+                    if row.kind == 1 || row.kind == 4: VerticalLayout {
+                        alignment: center;
+                        LineInput {
+                            width: row.kind == 4 ? 230px : 280px;
+                            text: row.text;
+                            property <string> now: row.text;
+                            changed now => { if (self.text != self.now) { self.text = self.now; } }
+                            placeholder: row.hint;
+                            edited(t) => { Model.settings-edit(row.id, t); }
+                            focus-changed(on) => { if (on) { box.told = row.tip; } }
+                            key(e) => { return Model.settings-key(e); }
+                        }
+                    }
+                    if row.kind == 4: VerticalLayout { alignment: center; PushButton { tabbed: true; text: "Browse…"; clicked => { Model.settings-choose(row.id, 0px, 0px); } } }
+                    if row.kind == 2: VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 4px;
+                            LineInput {
+                                width: 84px;
+                                text: row.text;
+                                property <string> now: row.text;
+                                changed now => { if (self.text != self.now) { self.text = self.now; } }
+                                edited(t) => { Model.settings-edit(row.id, t); }
+                                focus-changed(on) => { if (on) { box.told = row.tip; } }
+                                key(e) => {
+                                    if (e.text == Key.UpArrow) { Model.settings-step(row.id, 1); return accept; }
+                                    if (e.text == Key.DownArrow) { Model.settings-step(row.id, -1); return accept; }
+                                    return Model.settings-key(e);
+                                }
+                            }
+                            Text { text: row.hint; color: Palette.muted; font-size: 13px; vertical-alignment: center; width: 50px; }
+                            IconButton { icon: Icons.minus; tip: "Less"; clicked => { Model.settings-step(row.id, -1); } }
+                            IconButton { icon: Icons.plus; tip: "More"; clicked => { Model.settings-step(row.id, 1); } }
+                        }
+                    }
+                    if row.kind == 3: SwitchLine { entry: row; told => { box.told = row.tip; } }
+                    Rectangle { horizontal-stretch: 1; }
+                    }
+                }
+            }
+        }
+        // What the line under the mouse does.
+        Text {
+            x: 189px;
+            y: parent.height - 56px - 74px;
+            width: parent.width - 171px - 36px;
+            height: 70px;
+            text: box.told;
+            color: Palette.muted;
+            font-size: 12px;
+            wrap: word-wrap;
+            vertical-alignment: bottom;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            x: 171px;
+            y: parent.height - 55px;
+            width: parent.width - 171px;
+            height: 55px;
+            padding: 13px;
+            spacing: 8px;
+            PushButton { tabbed: true; text: "Reset Settings…"; clicked => { Model.settings-done(2); } }
+            Rectangle { horizontal-stretch: 1; }
+            PushButton { tabbed: true; text: "Save"; primary: true; clicked => { Model.settings-done(1); } }
+            PushButton { tabbed: true; text: "Cancel"; clicked => { Model.settings-done(0); } }
         }
     }
 }

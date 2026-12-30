@@ -48,6 +48,16 @@ export struct SearchRow {
     replacement: string,
     selected: bool,
 }
+// A line of the settings window. kind: 0 a choice, 1 text, 2 a number, 3 a switch, 4 a folder
+export struct SettingRow {
+    id: string,
+    label: string,
+    kind: int,
+    text: string,
+    hint: string,
+    on: bool,
+    tip: string,
+}
 export struct Scroller { total: float, page: float, value: float }
 export struct GroupInfo {
     tabs: [TabInfo],
@@ -65,6 +75,22 @@ export struct GroupInfo {
     notice-action: string,
     notice-second: string,
 }
+export struct CompareInfo {
+    left: image,
+    right: image,
+    left-title: string,
+    right-title: string,
+    left-place: string,
+    right-place: string,
+    summary: string,
+    notice: string,
+    ignore-spaces: bool,
+    can-step: bool,
+    vertical: Scroller,
+    horizontal: Scroller,
+}
+// Where a difference is, from 0 to 1.
+export struct MapMark { at: float }
 export struct StatusItem { id: string, text: string, tip: string }
 export struct PaletteRow {
     text: string,
@@ -256,4 +282,29 @@ export global Model {
     callback toggle-maximize();
     callback close();
     callback file-dropped(string);
+
+    // Compare Files
+    in property <bool> compare-open;
+    in property <CompareInfo> compare;
+    in property <[MapMark]> compare-marks;
+    callback compare-size(int, length, length);
+    callback compare-pointer(int, int, int, length, length, KeyboardModifiers);
+    callback compare-wheel(length, length, KeyboardModifiers);
+    callback compare-scroll(bool, float);
+    callback compare-key(int, KeyEvent) -> EventResult;
+    callback compare-focus(int, bool);
+    // 0 close, 1 next, 2 previous, 3 the option
+    callback compare-act(int);
+
+    // The settings window
+    in property <bool> settings-open;
+    in property <[string]> settings-pages;
+    in property <int> settings-page;
+    in property <[SettingRow]> settings-rows;
+    callback settings-show(int);
+    callback settings-choose(string, length, length);
+    callback settings-edit(string, string);
+    callback settings-step(string, int);
+    callback settings-done(int);
+    callback settings-key(KeyEvent) -> EventResult;
 }

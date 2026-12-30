@@ -1,5 +1,5 @@
 use crate::layout::LineLayout;
-use crate::view::View;
+use crate::view::{DiffMark, View};
 use crate::ChangeKind;
 use euklid_core::line_commands::TextView;
 use euklid_paint::cells::{clusters, control_picture, CellStyle};
@@ -29,6 +29,10 @@ pub struct EditorTheme {
     pub added: Color,
     pub changed: Color,
     pub removed: Color,
+    pub added_line: Color,
+    pub changed_line: Color,
+    pub removed_line: Color,
+    pub gap_line: Color,
     pub syntax: [Color; Class::COUNT],
 }
 
@@ -54,6 +58,10 @@ impl Default for EditorTheme {
             added: Color::rgb(0, 150, 0),
             changed: Color::rgb(200, 150, 0),
             removed: Color::rgb(200, 0, 0),
+            added_line: Color::rgb(225, 245, 225),
+            changed_line: Color::rgb(250, 240, 210),
+            removed_line: Color::rgb(250, 225, 225),
+            gap_line: g(238),
             syntax: [g(20); Class::COUNT],
         }
     }
@@ -131,10 +139,22 @@ impl View {
                 starts.extend(layout.wraps(self.wrap_width()));
             }
             let active = line == caret_line;
+            if let Some(d) = &self.diff {
+                let color = match d.marks.get(line) {
+                    Some(DiffMark::Added) => Some(theme.added_line),
+                    Some(DiffMark::Removed) => Some(theme.removed_line),
+                    Some(DiffMark::Changed) => Some(theme.changed_line),
+                    Some(DiffMark::Gap) => Some(theme.gap_line),
+                    _ => None,
+                };
+                if let Some(color) = color {
+                    c.fill_rect(Rect::new(gw, y.round(), self.width as f32 - gw, (y + lh).round() - y.round()), color);
+                }
+            }
             if sub == 0 {
                 self.paint_gutter(c, line, y, active, gutter, &theme);
             }
-            if active && self.focused {
+            if active && self.focused && self.diff.is_none() {
                 let top = y - sub as f32 * lh;
                 c.fill_rect(Rect::new(gw, top.max(0.0), self.width as f32 - gw, lh * starts.len() as f32 - (top.max(0.0) - top)), theme.current_line);
                 for &r in &self.options.rulers {
@@ -190,7 +210,14 @@ impl View {
     fn paint_gutter(&self, c: &mut Canvas, line: usize, y: f32, active: bool, g: crate::view::Gutter, theme: &EditorTheme) {
         let lh = self.line_height;
         let style = self.number_style();
-        let number = (line + 1).to_string();
+        let number = match &self.diff {
+            Some(d) => d.numbers.get(line).copied().unwrap_or(0) as usize,
+            None => line + 1,
+        };
+        if number == 0 {
+            return;
+        }
+        let number = number.to_string();
         let color = if active { theme.line_number_active } else { theme.line_number };
         with_text(|t| {
             let w = t.char_width(euklid_paint::FontKind::Code, style.size, 400);
@@ -224,7 +251,13 @@ impl View {
                 c.stroke_path(&p, theme.fold_marker, &Stroke { width: 1.25 * s, ..Default::default() });
             }
         }
-        if let Some(k) = d.change_mark(line) {
+        let mark = match self.diff.as_ref().and_then(|d| d.marks.get(line)) {
+            Some(DiffMark::Added) => Some(ChangeKind::Added),
+            Some(DiffMark::Removed) => Some(ChangeKind::Removed),
+            Some(DiffMark::Changed) => Some(ChangeKind::Changed),
+            _ => d.change_mark(line),
+        };
+        if let Some(k) = mark {
             let color = match k {
                 ChangeKind::Added => theme.added,
                 ChangeKind::Changed => theme.changed,
@@ -257,6 +290,14 @@ impl View {
             c.fill_round_rect(rect, self.px(2.0), Color { a: 28, ..color });
             c.stroke_round_rect(rect, self.px(2.0), 1.0, Color { a: 90, ..color });
         };
+        if let Some(words) = self.diff.as_ref().and_then(|d| d.words.get(&r.line)) {
+            for w in words {
+                let (a, b) = (w.start.clamp(r.a, r.b), w.end.clamp(r.a, r.b));
+                if b > a {
+                    c.fill_rect(Rect::new(x(a), r.y, x(b) - x(a), lh), Color { a: 70, ..theme.changed });
+                }
+            }
+        }
         if let Some(w) = word {
             let text = &r.layout.text;
             let own = self.main_selection().start();

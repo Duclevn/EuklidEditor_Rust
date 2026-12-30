@@ -19,6 +19,7 @@ ratex-font-loader = { version = "0.1.16", features = ["embed-fonts"] }
 ratex-render = { version = "0.1.16", features = ["embed-fonts"] }
 resvg = "0.51"
 hayro = "0.10"
+krilla = { version = "0.8", default-features = false, features = ["raster-images"] }
 euklid-core.workspace = true
 euklid-paint.workspace = true
 euklid-syntax = { path = "../euklid-syntax" }

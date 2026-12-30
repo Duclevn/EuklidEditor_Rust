@@ -3,8 +3,10 @@
 
 mod app;
 mod commands;
+mod comparing;
 mod documents;
 mod explorer;
+mod exporting;
 mod finding;
 mod icons;
 mod keys;
@@ -13,6 +15,7 @@ mod previews;
 mod run;
 mod searching;
 mod sessions;
+mod settings_window;
 mod terminals;
 mod theme;
 
@@ -239,6 +242,24 @@ fn wire(ui: &MainWindow) {
     m.on_palette_close(|| with(|a| a.close_palette()));
     m.on_dialog_answer(|i| with(move |a| a.answer_dialog(Some(i as usize))));
     m.on_dialog_key(move |e| used(ask(false, |a| a.key(Place::Field(Field::Dialog), &e))));
+    m.on_compare_size(|s, w, h| with(move |a| a.compare_size(s as usize, w, h)));
+    m.on_compare_pointer(|s, k, b, x, y, m| with(move |a| a.compare_pointer(s as usize, k, b, x, y, m)));
+    m.on_compare_wheel(|x, y, m| with(move |a| a.compare_wheel(x, y, m)));
+    m.on_compare_scroll(|across, v| with(move |a| a.compare_scroll(across, v)));
+    m.on_compare_key(move |s, e| used(ask(false, |a| a.key(Place::Compare(s as usize), &e))));
+    m.on_compare_focus(|s, on| with(move |a| a.focus_changed(Place::Compare(s as usize), on)));
+    m.on_compare_act(|what| with(move |a| match what {
+        0 => a.close_compare(),
+        1 => a.go_to_difference(true),
+        2 => a.go_to_difference(false),
+        _ => a.compare_option(),
+    }));
+    m.on_settings_show(|i| with(move |a| a.settings_page(i as usize)));
+    m.on_settings_edit(|id, t| with(move |a| a.settings_edit(&id, &t)));
+    m.on_settings_step(|id, by| with(move |a| a.settings_step(&id, by)));
+    m.on_settings_choose(|id, x, y| with(move |a| a.settings_choose(&id, x, y)));
+    m.on_settings_done(|how| with(move |a| a.settings_done(how)));
+    m.on_settings_key(move |e| used(ask(false, |a| a.key(Place::Field(Field::Settings), &e))));
     m.on_recent(|folder, i| {
         with(move |a| {
             let list = if folder { &a.settings.recent_folders } else { &a.settings.recent_files };

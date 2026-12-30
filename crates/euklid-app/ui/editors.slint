@@ -1,6 +1,6 @@
 import { Palette, Shape, Icons } from "theme.slint";
 import { Model, TabInfo, GroupInfo, RecentRow } from "model.slint";
-import { IconButton, ScrollBar, AcrossBar, LineInput, PushButton, Tips } from "widgets.slint";
+import { IconButton, ScrollBar, AcrossBar, LineInput, PushButton, Switch, Tips } from "widgets.slint";
 import { Surface } from "surface.slint";
 
 export component Tab inherits Rectangle {
@@ -441,5 +441,119 @@ export component TerminalPane inherits Rectangle {
         page: Model.terminal-scroll.page;
         value: Model.terminal-scroll.value;
         moved(v) => { Model.terminal-scrolled(v); }
+    }
+}
+
+component CompareSide inherits Rectangle {
+    in property <int> side;
+    in property <image> picture;
+    in property <string> title;
+    in property <string> place;
+    head := Rectangle {
+        y: 0;
+        height: 28px;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 10px;
+            Text { text: root.title; color: Palette.foreground; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            Text { text: root.place; color: Palette.subtle; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        }
+    }
+    surface := Surface {
+        y: head.height;
+        height: root.height - self.y;
+        picture: root.picture;
+        accessible-role: text;
+        accessible-label: root.title;
+        pointer(k, b, x, y, m) => { Model.compare-pointer(root.side, k, b, x, y, m); if (k == 0) { self.take-focus(); } }
+        wheel(x, y, m) => { Model.compare-wheel(x, y, m); }
+        resized => { Model.compare-size(root.side, self.width, self.height); }
+        key(e) => { return Model.compare-key(root.side, e); }
+        focus-changed(on) => { Model.compare-focus(root.side, on); }
+        property <int> serial: Model.focus-serial;
+        changed serial => { if (Model.focus-target == 13 + root.side) { self.take-focus(); } }
+        init => {
+            Model.compare-size(root.side, self.width, self.height);
+            if (Model.focus-target == 13 + root.side) { self.take-focus(); }
+        }
+    }
+}
+
+// Two texts side by side, over the editors.
+export component ComparePane inherits Rectangle {
+    background: Palette.editor-background;
+    border-radius: Shape.surface;
+    clip: true;
+    TouchArea { }
+    bar := Rectangle {
+        y: 0;
+        height: Shape.header-height;
+        background: Palette.tabs-background;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 6px;
+            spacing: 6px;
+            Text { text: Model.compare.summary; color: Palette.foreground; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; accessible-role: text; }
+            Rectangle {
+                width: option.preferred-width;
+                accessible-role: switch;
+                accessible-label: "Ignore spaces at line ends";
+                accessible-checked: Model.compare.ignore-spaces;
+                option := HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    VerticalLayout { alignment: center; Switch { on: Model.compare.ignore-spaces; } }
+                    Text { text: "Ignore spaces at line ends"; color: Palette.muted; font-size: 12px; vertical-alignment: center; }
+                }
+                TouchArea { clicked => { Model.compare-act(3); } }
+            }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.chevron-up; tip: "Previous Difference (Shift+F7)"; enabled: Model.compare.can-step; clicked => { Model.compare-act(2); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.chevron-down; tip: "Next Difference (F7)"; enabled: Model.compare.can-step; clicked => { Model.compare-act(1); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Close (Esc)"; clicked => { Model.compare-act(0); } } }
+        }
+    }
+    note := Rectangle {
+        y: bar.height;
+        height: Model.compare.notice != "" ? 30px : 0px;
+        background: Palette.raised;
+        clip: true;
+        Text { x: 12px; width: parent.width - 24px; height: 100%; text: Model.compare.notice; color: Palette.foreground; font-size: 12px; vertical-alignment: center; overflow: elide; }
+    }
+    panes := Rectangle {
+        y: bar.height + note.height;
+        height: root.height - self.y;
+        property <length> each: (self.width - 13px) / 2;
+        CompareSide { x: 0; width: panes.each; side: 0; picture: Model.compare.left; title: Model.compare.left-title; place: Model.compare.left-place; }
+        Rectangle { x: panes.each; width: 1px; background: Palette.separator; }
+        CompareSide { x: panes.each + 1px; width: panes.each; side: 1; picture: Model.compare.right; title: Model.compare.right-title; place: Model.compare.right-place; }
+        down := ScrollBar {
+            x: parent.width - 12px;
+            y: 28px;
+            height: parent.height - 28px;
+            visible: self.total > self.page + 0.5;
+            total: Model.compare.vertical.total;
+            page: Model.compare.vertical.page;
+            value: Model.compare.vertical.value;
+            moved(v) => { Model.compare-scroll(false, v); }
+        }
+        for m in down.visible ? Model.compare-marks : []: Rectangle {
+            x: parent.width - 3px;
+            y: 28px + m.at * (parent.height - 31px);
+            width: 3px;
+            height: 3px;
+            background: Palette.accent;
+        }
+        AcrossBar {
+            x: 0;
+            y: parent.height - 12px;
+            width: parent.width - 12px;
+            visible: self.total > self.page + 0.5;
+            total: Model.compare.horizontal.total;
+            page: Model.compare.horizontal.page;
+            value: Model.compare.horizontal.value;
+            moved(v) => { Model.compare-scroll(true, v); }
+        }
     }
 }

@@ -71,7 +71,6 @@ fn text_tool(id: &str) -> Option<text_tools::Kind> {
 
 /// Commands of the original that this version does not do yet. They are shown but cannot be chosen.
 pub const LATER: &[&str] = &[
-    "file.exportPdf",
     "terminal.nextProblem",
     "terminal.previousProblem",
     "terminal.runActiveFile",
@@ -82,12 +81,8 @@ pub const LATER: &[&str] = &[
     "terminal.insertFileReference",
     "terminal.addNote",
     "terminal.addToAgent",
-    "tools.compare",
-    "tools.compareBeforeReload",
-    "settings.open",
     "help.documentation",
     "help.keyboardShortcuts",
-    "edit.goToSymbol",
 ];
 
 impl App {
@@ -105,7 +100,7 @@ impl App {
             "view.toggleTerminal" => m.get_show_terminal(),
             "view.toggleViewOnly" => m.get_document_only(),
             "view.togglePreview" => m.get_show_preview(),
-            "view.toggleReading" => s.open_in_reading,
+            "view.toggleReading" => s.read_mode,
             "view.toggleWordWrap" => s.word_wrap,
             "view.toggleWhitespace" => s.show_whitespace,
             "view.toggleLineEndings" => s.show_line_endings,
@@ -125,9 +120,12 @@ impl App {
             "edit.copy" | "edit.selectAll" | "edit.find" | "edit.goToLine" => tab.is_some(),
             _ if reads && (id.starts_with("edit.") || id.starts_with("markdown.") || id == "language.select" || id == "file.saveWithEncoding" || id == "file.reopenWithEncoding") => false,
             "view.togglePreview" => tab.is_some_and(|t| crate::previews::format_of(&t.file.borrow()).is_some()),
+            "file.exportPdf" => self.can_export(),
+            "edit.goToSymbol" => tab.is_some(),
+            "tools.compareBeforeReload" => tab.is_some_and(|t| t.file.borrow().before_reload.is_some()),
             "edit.undo" => doc.is_some_and(|d| d.can_undo()),
             "edit.redo" => doc.is_some_and(|d| d.can_redo()),
-            "edit.cut" | "edit.copy" | "edit.paste" | "edit.selectAll" => true,
+            "edit.cut" | "edit.paste" => true,
             "file.save" | "file.saveAs" | "file.close" | "file.closeOthers" | "file.closeAll" => tab.is_some(),
             "file.saveAll" => !self.unsaved().is_empty(),
             "edit.formatDocument" => doc.is_some_and(|d| euklid_core::formatting::kind_of(d.language().id).is_some()),
@@ -267,6 +265,7 @@ impl App {
             match kind {
                 "open" => return self.open_file(Path::new(rest), None),
                 "folder" => return self.open_folder(PathBuf::from(rest)),
+                "setting" => return self.settings_chosen(rest),
                 "shell" => {
                     let s = crate::terminals::shells().into_iter().nth(rest.parse().unwrap_or(0));
                     return self.new_terminal(s, None);
@@ -372,20 +371,12 @@ impl App {
                 }
                 self.open_file(&p, None);
             }
-            "settings.reset" => self.confirm(
-                "Reset all settings to their defaults?",
-                "The open folder, the recent files and folders and open tabs are kept.",
-                &["Reset", "Cancel"],
-                |a, i| {
-                    if i == Some(0) {
-                        a.settings = a.settings.reset();
-                        a.apply_theme();
-                        a.apply_layout();
-                        a.apply_options();
-                        a.apply_terminal_look();
-                    }
-                },
-            ),
+            "settings.reset" => self.ask_reset_settings(),
+            "tools.compare" => self.compare_files(),
+            "tools.compareBeforeReload" => self.compare_before_reload(),
+            "edit.goToSymbol" => self.open_palette(crate::palette::Kind::Symbols),
+            "file.exportPdf" => self.export_pdf(),
+            "settings.open" => self.open_settings(0),
 
             "edit.undo" => self.on_view(|v| {
                 v.undo();
@@ -539,7 +530,7 @@ impl App {
                 self.show_live(on);
             }
             "view.toggleReading" => {
-                let on = !self.settings.open_in_reading;
+                let on = !self.settings.read_mode;
                 self.set_reading(on);
             }
             "view.backToReading" => self.show_as_text(false),
@@ -729,6 +720,15 @@ impl App {
 
     pub fn status_click(&mut self, id: &str, x: f32, y: f32) {
         match id {
+            "export.open" | "export.show" => {
+                if let Some(p) = self.exporting.done.clone() {
+                    if id == "export.open" {
+                        self.open_file(&p, None);
+                    } else {
+                        show_in_system(&p);
+                    }
+                }
+            }
             "eol" => {
                 let items = ["edit.convertLineEndingsToCrlf", "edit.convertLineEndingsToLf", "edit.convertLineEndingsToCr"].map(|c| Item::Command(c.into())).into();
                 self.open_menu(items, x, y);

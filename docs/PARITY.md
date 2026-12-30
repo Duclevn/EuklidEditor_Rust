@@ -30,7 +30,7 @@ closing and Markdown work there; the terminal does not run in Wine.
 | One window per profile; files handed to the open window; `--profile`, `--new-window`, `--wait` | No | |
 | Own title bar with menus, command centre, window buttons | Yes | snapping on Windows not tried |
 | Closing by X, File > Exit and Alt+F4 | Yes | tried in Wine too |
-| Export as PDF | No | |
+| Export as PDF | Yes | also from HTML, OpenAPI, Mermaid, PlantUML and SVG; text can be selected, headings are the outline |
 
 ## Editing
 
@@ -53,7 +53,7 @@ closing and Markdown work there; the terminal does not run in Wine.
 | Format JSON, XML and SVG | Yes | the original's tests carried over |
 | Input methods (Vietnamese) | Yes | see [proofs](proofs/README.md) |
 | Base64 and URL encoding | Yes | |
-| Compare files, compare with the version before a reload | No | |
+| Compare files, compare with the version before a reload | Yes | over the editors, with the words that differ marked |
 
 ## Finding
 
@@ -64,7 +64,7 @@ closing and Markdown work there; the terminal does not run in Wine.
 | Preserve case when replacing | Core | |
 | Find and replace in files | Yes | not carried over: Preserve case, undo of the whole replacement |
 | Go to File, Command Palette, Go to Line | Yes | `name:12` in Go to File is missing |
-| Go to Symbol | No | |
+| Go to Symbol | Yes | also `@` in Go to File, and `name:12` for a line |
 | Back and Forward | Yes | |
 
 ## Explorer
@@ -121,7 +121,7 @@ closing and Markdown work there; the terminal does not run in Wine.
 | Feature | State | Notes |
 |---|---|---|
 | `settings.json` with the same keys as 1.1.1 | Yes | |
-| Settings window | No | |
+| Settings window | Yes | |
 | Default, Dark and Light themes | Yes | the original's files, unchanged |
 | `keybindings.json` in VS Code's format | Yes | |
 | Keyboard shortcuts and User Guide windows | No | |

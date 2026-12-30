@@ -62,6 +62,8 @@ pub enum Place {
     Preview,
     Tree,
     Terminal,
+    /// A side of Compare Files.
+    Compare(usize),
     /// A line of text: the find bar, the search view, a dialog, the palette.
     Field(Field),
 }
@@ -71,6 +73,7 @@ pub enum Field {
     Search,
     Palette,
     Dialog,
+    Settings,
 }
 
 type Answer = Box<dyn FnOnce(&mut App, Option<usize>, String)>;
@@ -129,6 +132,10 @@ pub struct App {
     pub term_tabs: Rc<VecModel<crate::TabInfo>>,
     pub explorer: Explorer,
     pub menu: Option<OpenMenu>,
+    /// What the settings window is about to change.
+    pub draft: Option<crate::settings_window::Draft>,
+    pub compare: Option<crate::comparing::Compare>,
+    pub exporting: crate::exporting::Exporting,
     pub dialogs: Vec<Dialog>,
     picks: Option<Picked>,
     clipboard: Option<arboard::Clipboard>,
@@ -199,6 +206,9 @@ impl App {
             explorer: Explorer::default(),
             menu: None,
             dialogs: vec![],
+            draft: None,
+            compare: None,
+            exporting: Default::default(),
             picks: None,
             clipboard: None,
             clicks: Clicks::default(),
@@ -257,6 +267,9 @@ impl App {
             g.dirty = true;
         }
         self.term_dirty = true;
+        if let Some(c) = &mut self.compare {
+            c.dirty = true;
+        }
         self.touch_chrome();
     }
 
@@ -269,6 +282,9 @@ impl App {
         }
         if std::mem::take(&mut self.term_dirty) {
             self.paint_terminal();
+        }
+        if self.compare.as_mut().is_some_and(|c| std::mem::take(&mut c.dirty)) {
+            self.paint_compare();
         }
         if std::mem::take(&mut self.chrome_dirty) {
             self.refresh_chrome();
@@ -396,6 +412,10 @@ impl App {
             let (width, spaces) = t.view.indentation();
             let doc = t.view.document().borrow();
             let mut add = |id: &str, text: String, tip: &str| items.push(StatusItem { id: id.into(), text: text.into(), tip: tip.into() });
+            if self.exporting.done.is_some() {
+                add("export.open", "Open PDF".into(), "");
+                add("export.show", "Show in Folder".into(), "");
+            }
             add("edit.goToLine", place, "Go to Line");
             add("edit.selectIndentation", if spaces { format!("Spaces: {width}") } else { format!("Tab Size: {width}") }, "Indentation");
             add("encoding", format, "Encoding");
@@ -404,7 +424,7 @@ impl App {
         }
         let m = self.model();
         m.set_can_read(can_read);
-        m.set_reading(self.settings.open_in_reading);
+        m.set_reading(self.settings.read_mode);
         m.set_folder_name(folder.as_str().into());
         let center = match (name.is_empty(), folder.is_empty()) {
             (false, false) => format!("{name} — {folder}"),
@@ -421,9 +441,11 @@ impl App {
     /// A line in the status bar for a while.
     pub fn say(&mut self, text: impl Into<String>) {
         self.message_text = text.into();
+        self.exporting.done = None;
         self.message.start(TimerMode::SingleShot, Duration::from_secs(8), || {
             with(|a| {
                 a.message_text.clear();
+                a.exporting.done = None;
                 a.touch_chrome();
             })
         });
@@ -484,6 +506,11 @@ impl App {
 
     pub fn focus(&mut self, p: Place) {
         log(&format!("focus goes to {p:?}"));
+        if matches!(p, Place::Editor(_)) && self.compare.is_some() {
+            // The editors are wanted: what lies over them goes.
+            self.place = p;
+            self.close_compare();
+        }
         let target = match p {
             Place::Editor(g) => {
                 self.active = g.min(self.groups.len().saturating_sub(1));
@@ -492,6 +519,7 @@ impl App {
             Place::Tree => 10,
             Place::Preview => 11,
             Place::Terminal => 12,
+            Place::Compare(side) => 13 + side.min(1) as i32,
             Place::Field(_) => return,
         };
         self.focus_serial += 1;
@@ -503,6 +531,10 @@ impl App {
         self.focus(Place::Editor(self.active));
     }
 
+    /// Something opens over the window and takes the keys: a move of the focus that is still under way is called off.
+    pub fn hold_focus(&mut self) {
+        self.model().set_focus_target(-1);
+    }
     pub fn focus_changed(&mut self, p: Place, on: bool) {
         log(&format!("focus: {p:?} {on}"));
         match p {
@@ -514,6 +546,12 @@ impl App {
                     v.set_focused(on);
                 }
                 self.groups[g].dirty = true;
+            }
+            Place::Compare(side) => {
+                if let Some(c) = &mut self.compare {
+                    c.views[side.min(1)].set_focused(on);
+                }
+                self.touch_compare();
             }
             Place::Terminal => {
                 if let Some(t) = self.terminals.get_mut(self.terminal) {
@@ -564,11 +602,25 @@ impl App {
         if place == Place::Tree && self.chord.is_empty() && name == "F2" {
             return self.tree_key(&name);
         }
+        if place == Place::Field(Field::Settings) {
+            let page = self.model().get_settings_page() as usize;
+            match name.as_str() {
+                "Ctrl+Tab" | "Ctrl+PageDown" => self.settings_page((page + 1) % 4),
+                "Ctrl+Shift+Tab" | "Ctrl+PageUp" => self.settings_page((page + 3) % 4),
+                _ => return self.field_key(Field::Settings, &name, e),
+            }
+            return true;
+        }
+        if let Place::Compare(side) = place {
+            if self.chord.is_empty() && self.compare_key(side, &name) {
+                return true;
+            }
+        }
         let asks = matches!(place, Place::Field(Field::Dialog | Field::Palette));
         if !keys::is_alt_gr(e, &raw) && !(asks && self.chord.is_empty() && !name.contains("Ctrl+")) && !(place == Place::Terminal && self.terminal_keeps(&name)) {
             let whole = if self.chord.is_empty() { name.clone() } else { format!("{} {name}", self.chord) };
             match self.keys.look_up(&whole) {
-                Found::Command(id) if matches!(place, Place::Field(_) | Place::Tree) && Self::field_keeps(&id) => return false,
+                Found::Command(id) if matches!(place, Place::Field(_) | Place::Tree | Place::Compare(_)) && Self::field_keeps(&id) => return false,
                 Found::Command(id) => {
                     self.chord.clear();
                     if place == Place::Field(Field::Dialog) {
@@ -609,6 +661,7 @@ impl App {
             Place::Tree => self.tree_key(&name),
             Place::Preview => self.preview_key(0, &name),
             Place::Field(f) => self.field_key(f, &name, e),
+            Place::Compare(_) => false,
         }
     }
 
@@ -628,6 +681,8 @@ impl App {
                 let d = if matches!(name, "Tab" | "Right") { 1 } else { n - 1 };
                 m.set_dialog_default((m.get_dialog_default() + d) % n);
             }
+            (Field::Settings, "Esc") => self.settings_done(0),
+            (Field::Settings, "Enter") => self.settings_done(1),
             (Field::Palette, _) => return self.palette_key(name),
             (Field::Search, _) => return self.search_key(name),
             (Field::Find { replace }, _) => return self.find_key(replace, name),
@@ -658,6 +713,7 @@ impl App {
                     Some((Place::Editor(g), x, y)) => a.editor_drag(g, x, y),
                     Some((Place::Terminal, x, y)) => a.terminal_drag(x, y),
                     Some((Place::Preview, x, y)) => a.preview_drag(0, x, y),
+                    Some((Place::Compare(side), x, y)) => a.compare_drag(side, x, y),
                     _ => a.drag_timer.stop(),
                 })
             });
@@ -906,6 +962,7 @@ impl App {
         // Built anew, so that it takes the keyboard.
         m.set_dialog_open(true);
         m.set_dialog_serial(m.get_dialog_serial() + 1);
+        m.set_focus_target(-1);
     }
     pub fn answer_dialog(&mut self, i: Option<usize>) {
         let Some(d) = self.dialogs.pop() else { return };

@@ -36,6 +36,9 @@ impl Drawing {
         let s = tree.size();
         Ok(Self { width: s.width(), height: s.height(), tree: Arc::new(tree) })
     }
+    pub fn tree(&self) -> &usvg::Tree {
+        &self.tree
+    }
     /// The same for copies of one drawing.
     pub fn id(&self) -> usize {
         Arc::as_ptr(&self.tree) as usize
