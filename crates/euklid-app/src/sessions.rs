@@ -129,9 +129,11 @@ impl App {
         let mut open: Vec<(String, FileRef)> = vec![];
         let mut current = [0, 0];
         for t in s.tabs {
-            let key = if t.file_path.is_empty() { t.untitled_name.clone() } else { t.file_path.clone() };
+            let name = if t.file_path.is_empty() { t.untitled_name.clone() } else { t.file_path.clone() };
+            // Two outputs of one Terminal have the same name and are not the same text.
+            let key = if t.file_path.is_empty() { format!("{name}/{}", t.backup_id) } else { name.clone() };
             if t.lost {
-                gone.push(format!("the unsaved changes of {key} could not be read"));
+                gone.push(format!("the unsaved changes of {name} could not be read"));
                 if t.file_path.is_empty() {
                     continue;
                 }
@@ -148,7 +150,7 @@ impl App {
                         f
                     }
                     Err(e) => {
-                        gone.push(format!("{key}: {e}"));
+                        gone.push(format!("{name}: {e}"));
                         continue;
                     }
                 },

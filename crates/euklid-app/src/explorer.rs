@@ -108,15 +108,18 @@ fn free_name(folder: &Path, name: &str) -> PathBuf {
 /// Copies a file, or a folder with all it holds, and never goes over what is there. Links are left out and counted.
 fn copy_all(from: &Path, to: &Path, left: &mut usize) -> std::io::Result<()> {
     if !from.is_dir() {
-        let mut new = std::fs::OpenOptions::new().write(true).create_new(true).open(to)?;
-        let done = std::fs::File::open(from).and_then(|mut old| std::io::copy(&mut old, &mut new)).and_then(|_| new.sync_all());
-        drop(new);
+        std::fs::OpenOptions::new().write(true).create_new(true).open(to)?;
+        // The system's own copy takes along what a file carries beside its text.
+        let done = std::fs::copy(from, to).and_then(|_| match std::fs::OpenOptions::new().write(true).open(to) {
+            Ok(f) => f.sync_all(),
+            // A copy that is read-only as the first is.
+            Err(_) => Ok(()),
+        });
         if done.is_err() {
             // Half a file is worse than none.
             let _ = std::fs::remove_file(to);
-            return done;
         }
-        return std::fs::metadata(from).and_then(|m| std::fs::set_permissions(to, m.permissions()));
+        return done;
     }
     std::fs::create_dir(to)?;
     for e in std::fs::read_dir(from)? {
@@ -129,13 +132,31 @@ fn copy_all(from: &Path, to: &Path, left: &mut usize) -> std::io::Result<()> {
     }
     Ok(())
 }
+/// Every file of a folder, or the one file, with its time and size.
+fn state(at: &Path, out: &mut Vec<(PathBuf, Option<(std::time::SystemTime, u64)>)>) {
+    if at.is_dir() && !is_link(at) {
+        out.push((at.to_owned(), None));
+        std::fs::read_dir(at).into_iter().flatten().flatten().for_each(|e| state(&e.path(), out));
+    } else {
+        out.push((at.to_owned(), crate::documents::stamp(at)));
+    }
+}
 /// Copies to another disk, and takes the original away only when every part of it stands there.
 fn move_across(from: &Path, to: &Path) -> std::io::Result<()> {
     if is_link(from) {
         return Err(std::io::Error::other("A link cannot be moved to another disk."));
     }
-    let mut left = 0;
+    let now = || {
+        let mut all = vec![];
+        state(from, &mut all);
+        all.sort();
+        all
+    };
+    let (before, mut left) = (now(), 0);
     copy_all(from, to, &mut left)?;
+    if now() != before {
+        return Err(std::io::Error::other("It changed while it was copied, so the original stays where it is, beside the copy."));
+    }
     if left > 0 {
         return Err(std::io::Error::other(format!("It holds {left} links that cannot be copied, so the original stays where it is, beside the copy.")));
     }

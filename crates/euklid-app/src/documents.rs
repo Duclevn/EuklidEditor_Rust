@@ -508,6 +508,8 @@ impl App {
         if m.len() > MAX_BYTES {
             return Err(format!("It has {} MiB; the editor opens files up to {} MiB.", m.len() >> 20, MAX_BYTES >> 20));
         }
+        // Taken before the bytes: a file written meanwhile is then read again.
+        let stamp = stamp(path);
         let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
         let disk = files::hash(&bytes);
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -521,7 +523,7 @@ impl App {
                 untitled: String::new(),
                 format: Format::default(),
                 disk: Some(disk),
-                stamp: stamp(path),
+                stamp,
                 conflict: None,
                 binary: Some(Arc::new(bytes)),
                 before_reload: None,
@@ -541,7 +543,7 @@ impl App {
             untitled: String::new(),
             format,
             disk: Some(disk),
-            stamp: stamp(path),
+            stamp,
             conflict: None,
             binary: None,
             before_reload: None,
@@ -929,7 +931,8 @@ impl App {
                     file.path = Some(tidy(path));
                     file.format = format;
                     file.disk = Some(files::hash(&bytes));
-                    file.stamp = stamp(path);
+                    // The next look reads it once more: another program may have written it right after.
+                    file.stamp = None;
                     file.conflict = None;
                     file.misses = 0;
                     let mut doc = file.doc.borrow_mut();
@@ -996,15 +999,15 @@ impl App {
             }
             // A long log that grows is read beside the window, one time after the other.
             f.borrow_mut().reading = true;
-            let id = f.borrow().id;
+            let (id, known) = (f.borrow().id, f.borrow().disk);
             std::thread::spawn(move || {
                 let read = read_steady(&path).map(|r| r.map(|(b, s)| (files::hash(&b), b, s)));
                 let _ = slint::invoke_from_event_loop(move || {
                     with(move |a| {
                         let Some(f) = a.files().into_iter().find(|f| f.borrow().id == id) else { return };
                         f.borrow_mut().reading = false;
-                        // Another stamp or path: it was saved from here meanwhile.
-                        let current = f.borrow().stamp == old && f.borrow().path.as_ref() == Some(&path);
+                        // Other bytes, stamp or path: it was saved from here meanwhile, and what was read may be older.
+                        let current = f.borrow().stamp == old && f.borrow().disk == known && f.borrow().path.as_ref() == Some(&path);
                         if current {
                             a.disk_was_read(&f, read, chosen);
                         }
@@ -1130,8 +1133,10 @@ impl App {
             }
             (Some(Conflict::Gone), false) => {
                 let p = f.borrow().path.clone().unwrap();
-                self.save_to(&f, &p, Save { force: true, ..Save::default() }, Box::new(|_| {}));
+                // Another program may have put a file there again since.
+                self.save_to(&f, &p, Save { force: is_gone(&p), ..Save::default() }, Box::new(|_| {}));
             }
+            (Some(Conflict::Gone), true) if f.borrow().modified() => self.ask_each(vec![f], Rc::new(|a: &mut App, f: &FileRef| a.drop_view(f)), Box::new(|_| {})),
             (Some(Conflict::Gone), true) => self.drop_view(&f),
             (None, _) if self.settings.read_mode && self.groups[g].current().is_some_and(|t| t.as_text) => {
                 self.active = g;

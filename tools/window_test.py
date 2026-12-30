@@ -515,6 +515,25 @@ def a_crash_loses_nothing(w):
     assert text_of(w) == "chưa lưu saved\n"
 
 
+def two_texts_of_one_name(w):
+    """Two outputs of one Terminal, and one text shown in both groups."""
+    import hashlib
+    kept = w.config / "Session"
+    kept.mkdir()
+    tabs = []
+    for text, group in (("first", 0), ("second", 0), ("second", 1)):
+        name = hashlib.sha256(text.encode()).hexdigest()[:32]
+        (kept / f"{name}.txt").write_text(text)
+        tabs.append({"untitledName": "bash output", "backupId": name, "group": group, "current": text == "second"})
+    (kept / "session.json").write_text(json.dumps({"tabs": tabs}))
+    w.start()
+    w.click(1257, 18)
+    w.ends()
+    after = json.loads((kept / "session.json").read_text())["tabs"]
+    texts = [(kept / f"{t['backupId']}.txt").read_text() for t in after]
+    assert texts == ["first", "second", "second"], texts
+
+
 def replacing_in_files(w):
     w.file("a.txt", "foo Foo FOO food\n")
     b = w.work / "sub" / "b.txt"
