@@ -56,6 +56,7 @@ pub struct Compare {
     totals: String,
     notice: String,
     ready: bool,
+    failed: bool,
     pub dirty: bool,
 }
 
@@ -70,7 +71,7 @@ fn lines_of(n: usize) -> String {
 }
 
 fn read(s: &Source) -> Result<(String, Format), String> {
-    let large = || format!("{} is larger than 5 MiB. Compare Files takes smaller files.", s.title);
+    let large = || format!("{} is larger than 5 MiB; Compare Files handles smaller files.", s.title);
     if s.too_large {
         return Err(large());
     }
@@ -86,7 +87,7 @@ fn read(s: &Source) -> Result<(String, Format), String> {
         _ => Default::default(),
     };
     if format.kind == encoding::Kind::Raw {
-        return Err(format!("{} is not text, so its lines cannot be compared.", s.title));
+        return Err(format!("{} is binary (or not valid text); open it in the editor to look at it.", s.title));
     }
     Ok((text, format))
 }
@@ -171,10 +172,27 @@ impl App {
         self.open_compare(left, self.compare_source(&f));
     }
 
+    fn compare_options(&self) -> euklid_edit::Options {
+        euklid_edit::Options { word_wrap: false, rulers: vec![], ..self.options() }
+    }
+    /// Another theme, font or tab width.
+    pub fn compare_look(&mut self) {
+        let options = self.compare_options();
+        if let Some(c) = &mut self.compare {
+            for v in &mut c.views {
+                v.set_options(options.clone());
+                v.set_theme(self.editor_theme.clone());
+            }
+            c.dirty = true;
+        }
+    }
+    /// Whether both sides are here to be judged.
+    pub fn compare_is_ready(&self) -> bool {
+        self.compare.as_ref().is_some_and(|c| c.ready && !c.failed)
+    }
+
     pub fn open_compare(&mut self, left: Source, right: Source) {
-        let mut options = self.options();
-        options.word_wrap = false;
-        options.rulers.clear();
+        let options = self.compare_options();
         let view = |s: &Source| {
             let mut doc = Document::new("");
             doc.set_language(languages::shown_for_path(&s.path.as_ref().map_or(s.title.clone(), |p| p.to_string_lossy().into_owned())));
@@ -200,6 +218,7 @@ impl App {
             totals: String::new(),
             notice: String::new(),
             ready: false,
+            failed: false,
             dirty: true,
         });
         self.start_compare();
@@ -240,6 +259,7 @@ impl App {
         c.totals.clear();
         match out.result {
             Err(e) => {
+                c.failed = true;
                 c.summary = e;
                 for v in &mut c.views {
                     v.document().borrow_mut().reset("");
@@ -285,9 +305,9 @@ impl App {
     }
 
     pub fn close_compare(&mut self) {
-        // To close a review is to reject it.
+        // To close a review is to reject it, but not by a key that was meant for the terminal a moment ago.
         if self.reviews() > 0 {
-            return self.decide_review(false);
+            return if self.review_is_fresh() { self.touch_compare() } else { self.decide_review(false) };
         }
         self.end_compare();
     }
@@ -331,6 +351,7 @@ impl App {
     pub fn paint_compare(&mut self) {
         let k = self.scale();
         let review = self.reviews() as i32;
+        let can_accept = review > 0 && !self.review_is_fresh() && self.compare_is_ready();
         let Some(c) = &mut self.compare else { return };
         let mut pictures: Vec<slint::ModelRc<crate::Strip>> = vec![];
         for ((v, board), size) in c.views.iter_mut().zip(&mut c.boards).zip(c.size) {
@@ -371,6 +392,7 @@ impl App {
             notice: c.notice.as_str().into(),
             ignore_spaces: c.ignore_spaces,
             review,
+            can_accept,
             can_step: !c.starts.is_empty(),
             vertical: Scroller { total: (ch / k as f64) as f32, page: h as f32 / k, value: (sy / k as f64) as f32 },
             horizontal: Scroller { total: wide / k, page: w as f32 / k, value: sx / k },

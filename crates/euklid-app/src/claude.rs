@@ -12,11 +12,14 @@ use euklid_core::ide::{self, Event, Server, Step};
 use euklid_core::line_commands::TextView;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 const NAME: &str = "Euklid Editor";
 const LONGEST_SELECTION: usize = 64 * 1024;
 /// Reviews that wait at once.
 const REVIEWS: usize = 16;
+/// A review opens by itself, perhaps while something is typed in the terminal: for this long no key answers it.
+const FRESH: Duration = Duration::from_millis(500);
 
 pub struct Review {
     client: u64,
@@ -37,6 +40,13 @@ pub struct Claude {
     /// The first one is shown.
     reviews: Vec<Review>,
     shown: Option<Value>,
+    /// Since when it is shown.
+    since: Option<Instant>,
+    /// It was left without an answer, to look at something else; the status bar leads back to it.
+    aside: bool,
+    /// The programs that are connected, as they are named when one is to be chosen.
+    names: Vec<(u64, usize, Instant)>,
+    connected: usize,
 }
 
 /// An absolute path on a disk of this computer: a network path would make Windows sign in to another one.
@@ -100,15 +110,21 @@ impl App {
         }
         self.show_review();
         self.claude.server = None;
+        self.claude.names.clear();
     }
 
     fn claude_event(&mut self, e: Event) {
         match e {
-            Event::Opened(_) => self.say("Claude Code is connected to this window."),
+            Event::Opened(client) => {
+                self.claude.connected += 1;
+                self.claude.names.push((client, self.claude.connected, Instant::now()));
+                self.say("Claude Code connected to this window");
+            }
             Event::Closed(client) => {
+                self.claude.names.retain(|n| n.0 != client);
                 self.claude.reviews.retain(|r| r.client != client);
                 self.show_review();
-                self.say("Claude Code disconnected.");
+                self.say("Claude Code disconnected");
             }
             Event::Message(client, text) => match ide::answer(&text) {
                 Step::Nothing => {}
@@ -147,7 +163,8 @@ impl App {
             }
             // Only what is selected now, never the file that happens to be open.
             "getCurrentSelection" | "getLatestSelection" => {
-                let s = self.claude_selection().filter(|s| s["selection"]["isEmpty"] == false);
+                // What was selected in a tab that is read now is hidden.
+                let s = if self.reads(self.active) { None } else { self.claude_selection() }.filter(|s| s["selection"]["isEmpty"] == false);
                 ide::structured(&id, &s.unwrap_or_else(|| failure("No text selected")))
             }
             "openFile" => {
@@ -199,7 +216,7 @@ impl App {
 
     /// The selection of the text that is shown; lines and columns count from 0, columns in UTF-16.
     fn claude_selection(&self) -> Option<Value> {
-        if self.reads(self.active) {
+        if self.only() {
             return None;
         }
         let t = self.active_tab()?;
@@ -220,7 +237,7 @@ impl App {
 
     /// Opens a file and leaves the keyboard where it is, most often in the terminal.
     fn claude_open(&mut self, path: &str, a: &Value) -> bool {
-        let Some(p) = local(path).filter(|p| p.is_file()) else { return false };
+        let Some(p) = local(path).filter(|p| p.is_file() && !self.only()) else { return false };
         let place = self.place;
         self.open_file(&p, None);
         let opened = self.active_tab().is_some_and(|t| t.file.borrow().path.as_deref() == Some(&p));
@@ -257,6 +274,7 @@ impl App {
         let (old, new, tab, proposed) = (text("old_file_path"), text("new_file_path"), text("tab_name"), text("new_file_contents"));
         match self.review_of(client, id.clone(), &old, &new, tab.clone(), proposed) {
             Ok(r) => {
+                self.claude.aside = false;
                 self.claude.reviews.push(r);
                 self.show_review();
             }
@@ -268,6 +286,9 @@ impl App {
     }
     fn review_of(&self, client: u64, id: Value, old: &str, new: &str, tab: String, text: String) -> Result<Review, String> {
         let path = local(old).filter(|_| new == old || local(new).is_some()).ok_or("it named a file that is not a local path.")?;
+        if self.only() {
+            return Err("the editor is in Document Only.".into());
+        }
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         if self.claude.reviews.len() >= REVIEWS {
             return Err("too many reviews are open. Answer one of them, then ask again.".into());
@@ -308,7 +329,11 @@ impl App {
     }
 
     /// Shows the first review that waits, or lets go of one that is no longer asked for.
-    fn show_review(&mut self) {
+    pub fn show_review(&mut self) {
+        if self.claude.aside && !self.claude.reviews.is_empty() {
+            return self.touch_chrome();
+        }
+        self.claude.aside = false;
         let first = self.claude.reviews.first().map(|r| r.id.clone());
         if first == self.claude.shown {
             self.touch_compare();
@@ -322,14 +347,35 @@ impl App {
         let text = same(&r.text, left.text.as_ref().map_or("", |t| &t.0));
         let right = Source { title: "Proposed by Claude Code".into(), path: Some(r.path.clone()), text: Some((text, r.format)), ..Default::default() };
         self.open_compare(left, right);
+        self.claude.since = Some(Instant::now());
+        slint::Timer::single_shot(FRESH, || with(|a| a.touch_compare()));
         self.come_forward();
+        self.touch_chrome();
+    }
+    /// The editors are wanted: the review waits, and nobody has answered it.
+    pub fn review_aside(&mut self) {
+        self.claude.aside = true;
+        self.claude.shown = None;
+        self.end_compare();
+        self.touch_chrome();
+    }
+    pub fn review_again(&mut self) {
+        self.claude.aside = false;
+        self.show_review();
+    }
+    /// How many reviews wait out of sight.
+    pub fn reviews_aside(&self) -> usize {
+        if self.claude.aside { self.claude.reviews.len() } else { 0 }
+    }
+    pub fn review_is_fresh(&self) -> bool {
+        self.claude.since.is_some_and(|t| t.elapsed() < FRESH)
     }
     /// How many reviews wait, when one is shown.
     pub fn reviews(&self) -> usize {
         self.claude.shown.as_ref().map_or(0, |_| self.claude.reviews.len())
     }
     pub fn decide_review(&mut self, accept: bool) {
-        if self.reviews() == 0 {
+        if self.reviews() == 0 || (accept && (self.review_is_fresh() || !self.compare_is_ready())) {
             return;
         }
         let r = self.claude.reviews.remove(0);
@@ -352,6 +398,9 @@ impl App {
     }
     fn apply_review(&mut self, r: &Review) -> Result<String, String> {
         const STALE: &str = "the document changed while you reviewed it.";
+        if self.only() {
+            return Err(STALE.into());
+        }
         let mut on_disk = None;
         if let Ok(b) = std::fs::read(&r.path) {
             on_disk = Some(files::hash(&b));
@@ -372,7 +421,7 @@ impl App {
         {
             let file = f.borrow();
             let mut doc = file.doc.borrow_mut();
-            if doc.is_modified() || (r.disk.is_some() && file.disk != r.disk) || doc.read_only {
+            if doc.is_modified() || (r.disk.is_some() && (file.disk != r.disk || file.format != r.format)) || doc.read_only {
                 return Err(STALE.into());
             }
             let before = doc.text();
@@ -398,14 +447,42 @@ impl App {
     /// Hands the file and the selected lines to Claude Code, as its own editors do.
     pub fn send_selection_to_claude(&mut self) {
         let clients = self.claude.server.as_ref().map(Server::clients).unwrap_or_default();
-        // The one that connected last is the one that is being talked to.
-        let Some(client) = clients.last().copied() else {
+        if clients.is_empty() {
             return self.say("No Claude Code is connected to this window. Start it in the Terminal.");
-        };
+        }
         let Some(s) = self.claude_selection() else { return self.say("Open a saved file to send it to Claude Code.") };
         let range = &s["selection"];
         let text = ide::notification("at_mentioned", json!({"filePath": s["filePath"], "lineStart": range["start"]["line"], "lineEnd": range["end"]["line"]}));
-        self.claude_send(client, &text);
-        self.say("Sent the selection to Claude Code.");
+        if let [client] = clients.as_slice() {
+            return self.send_mention(*client, &text);
+        }
+        let since = |t: Instant| match t.elapsed().as_secs() / 60 {
+            0 => "connected just now".to_owned(),
+            m if m < 60 => format!("connected {m} min ago"),
+            m => format!("connected {} h ago", m / 60),
+        };
+        let there = self.claude.names.iter().filter(|n| clients.contains(&n.0));
+        let names: Vec<(u64, String)> = there.map(|n| (n.0, format!("Claude Code #{}, {}", n.1, since(n.2)))).collect();
+        let mut buttons: Vec<&str> = names.iter().map(|n| n.1.as_str()).collect();
+        buttons.push("Cancel");
+        let known: Vec<u64> = names.iter().map(|n| n.0).collect();
+        self.question(
+            "Send Selection to Claude Code",
+            "Choose the connection that should receive the file path and line numbers.",
+            &buttons,
+            0,
+            move |a, i| {
+                if let Some(client) = i.and_then(|i| known.get(i)) {
+                    a.send_mention(*client, &text);
+                }
+            },
+        );
+    }
+    fn send_mention(&mut self, client: u64, text: &str) {
+        if !self.claude.server.as_ref().is_some_and(|s| s.clients().contains(&client)) {
+            return self.say("That Claude Code connection closed. Nothing was sent.");
+        }
+        self.claude_send(client, text);
+        self.say("Sent the selection to Claude Code");
     }
 }

@@ -1,7 +1,8 @@
 //! The one search dialect of the find bar and Find in Files: a regular expression run over each line, a literal query
 //! escaped, whole words as `\b(?:…)\b`, and one replacement syntax. A match never spans a line.
-use fancy_regex::{Captures, Regex, RegexBuilder};
+use fancy_regex::{Captures, Regex, RegexBuilder, RegexInput};
 use std::ops::Range;
+use std::sync::{Arc, OnceLock};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Options {
@@ -13,6 +14,10 @@ pub struct Options {
 #[derive(Clone)]
 pub struct Finder {
     regex: Regex,
+    /// The same without empty matches, once it is needed.
+    filled: Arc<OnceLock<Option<Regex>>>,
+    query: String,
+    case_sensitive: bool,
     is_regex: bool,
     /// A match in a line is also a match in a text of several lines.
     anywhere: bool,
@@ -26,38 +31,63 @@ impl Finder {
         if query.is_empty() {
             return Err(String::new());
         }
-        let mut p = if o.regex { query.to_owned() } else { fancy_regex::escape(query).into_owned() };
+        let wrong = |e: &str| format!("The regular expression is not valid: {}.", e.trim_end_matches('.'));
+        let mut p = if o.regex { crate::pcre::translate(query, !o.case_sensitive).map_err(|e| wrong(&e))? } else { fancy_regex::escape(query).into_owned() };
         if o.whole_word {
             p = format!(r"\b(?:{p})\b");
         }
-        let regex = RegexBuilder::new(&p).case_insensitive(!o.case_sensitive).backtrack_limit(200_000).build().map_err(|e| {
+        let regex = build(&p, o.case_sensitive, false).map_err(|e| {
             // The first line says what is wrong; the drawing under it needs a fixed-pitch font.
             let text = e.to_string();
-            let last = text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().trim_start_matches("error: ").to_owned();
-            format!("The regular expression is not valid: {last}.")
+            wrong(text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().trim_start_matches("error: "))
         })?;
         // `[^` is no anchor. Look-around may ask for the edge of a line in ways a whole text has not.
         let anywhere = !o.regex || {
             let q = query.replace("[^", "[");
-            !["^", "$", "(?", r"\A", r"\z", r"\Z", r"\G", r"\K"].iter().any(|a| q.contains(a))
+            !["^", "$", "(?", "(*", r"\A", r"\z", r"\Z", r"\G", r"\K"].iter().any(|a| q.contains(a))
         };
-        Ok(Self { regex, is_regex: o.regex, anywhere })
+        Ok(Self { regex, filled: Arc::default(), query: p, case_sensitive: o.case_sensitive, is_regex: o.regex, anywhere })
     }
 
-    /// Every match in a line without its line break; empty ones too (`^`). False from `visit` stops.
-    pub fn each<'t>(&self, line: &'t str, mut visit: impl FnMut(Range<usize>, &Captures<'t>) -> bool) -> bool {
-        for c in self.regex.captures_iter(line) {
-            // An expression that takes too long finds nothing more in this line.
-            let Ok(c) = c else { return true };
-            let m = c.get(0).unwrap();
-            if !visit(m.start()..m.end(), &c) {
+    /// Goes through a line as QRegularExpression did: behind an empty match, one that is not empty is looked for at
+    /// the same place, and only then the next letter on. (`a*` finds two places in `aab` up to the `b`.)
+    /// An expression that takes too long finds nothing more in this line.
+    fn walk<'t, M>(&self, line: &'t str, find: impl Fn(&Regex, RegexInput<'t, str>) -> Option<(Range<usize>, M)>, mut visit: impl FnMut(Range<usize>, M) -> bool) -> bool {
+        // Should the engine fail over an expression, its line has no more matches; the window goes on.
+        let find = |r: &Regex, i: RegexInput<'t, str>| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| find(r, i))).ok().flatten();
+        let mut at = 0;
+        let mut after_empty = false;
+        while at <= line.len() {
+            let input = RegexInput::new(line).from_pos(at);
+            let mut found = None;
+            if after_empty {
+                let filled = self.filled.get_or_init(|| build(&self.query, self.case_sensitive, true).ok());
+                found = filled.as_ref().and_then(|r| find(r, input.anchored(true)));
+                if found.is_none() {
+                    let Some(c) = line[at..].chars().next() else { return true };
+                    at += c.len_utf8();
+                }
+            }
+            let Some((r, m)) = found.or_else(|| find(&self.regex, RegexInput::new(line).from_pos(at))) else { return true };
+            if !visit(r.clone(), m) {
                 return false;
             }
+            after_empty = r.is_empty();
+            at = r.end.max(at);
         }
         true
     }
+    /// Every match in a line without its line break; empty ones too (`^`). False from `visit` stops.
+    pub fn each<'t>(&self, line: &'t str, mut visit: impl FnMut(Range<usize>, &Captures<'t, str>) -> bool) -> bool {
+        self.walk(line, |r, i| r.captures_input(i).ok().flatten().map(|c| (c.get(0).unwrap().range(), c)), |r, c| visit(r, &c))
+    }
     pub fn ranges(&self, line: &str) -> Vec<Range<usize>> {
-        self.regex.find_iter(line).map_while(|m| m.ok()).map(|m| m.start()..m.end()).collect()
+        let mut out = vec![];
+        self.walk(line, |r, i| r.find_input(i).ok().flatten().map(|m| (m.range(), ())), |r, ()| {
+            out.push(r);
+            true
+        });
+        out
     }
     /// Every place in a text of several lines where a match in one of them can be: fast, and some may be none.
     /// `None` when only looking at each line tells. `visit` gives where to go on.
@@ -82,7 +112,7 @@ impl Finder {
 
     /// The text for one match: `$1`, `${1}`, `\1`, `\n` and the like in regular expressions, else as typed.
     /// `None` when it would insert more than `budget`, which it uses up.
-    pub fn expand(&self, replacement: &str, c: &Captures, keep_case: bool, budget: &mut usize) -> Option<String> {
+    pub fn expand(&self, replacement: &str, c: &Captures<str>, keep_case: bool, budget: &mut usize) -> Option<String> {
         let mut t = if self.is_regex { groups(replacement, c, *budget)? } else { replacement.to_owned() };
         if keep_case {
             t = preserve_case(&c[0], &t);
@@ -92,7 +122,11 @@ impl Finder {
     }
 }
 
-fn groups(r: &str, c: &Captures, limit: usize) -> Option<String> {
+fn build(p: &str, case_sensitive: bool, filled: bool) -> fancy_regex::Result<Regex> {
+    RegexBuilder::new(p).case_insensitive(!case_sensitive).backtrack_limit(1_000_000).max_prog_size(200_000).find_not_empty(filled).build()
+}
+
+fn groups(r: &str, c: &Captures<str>, limit: usize) -> Option<String> {
     let most = c.len() - 1;
     let group = |n: usize| c.get(n).map_or("", |m| m.as_str());
     let b = r.as_bytes();

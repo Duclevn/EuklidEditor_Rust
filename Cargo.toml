@@ -93,8 +93,6 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.regex-automata]
 opt-level = 3
-[profile.release.package."fancy-regex@0.16.2"]
-opt-level = 3
 [profile.release.package."fancy-regex@0.20.2"]
 opt-level = 3
 [profile.release.package.aho-corasick]

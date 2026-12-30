@@ -1579,6 +1579,34 @@ impl Page {
         let s = &self.slots[i];
         s.laid.as_ref().and_then(|l| l.lines.iter().rev().find(|p| p.0 <= y + 1.0).map(|p| p.1)).or(s.block.line)
     }
+    /// The first and the last line of the source, counted from 0, of what is selected, or else of what is in view; and
+    /// whether something is selected. The last one may be more than there are.
+    pub fn source_lines(&self) -> Option<(usize, usize, bool)> {
+        let (top, bottom, selected) = match self.selection {
+            Some((a, b)) => (self.height_of(a, false)?, self.height_of(b, true)?, true),
+            None => (self.scroll + 1.0, self.scroll + self.height as f64, false),
+        };
+        let mut lines: Vec<(f64, usize)> = vec![];
+        for s in &self.slots {
+            lines.extend(s.block.line.map(|l| (s.y as f64, l)));
+            lines.extend(s.laid.iter().flat_map(|l| &l.lines).map(|(y, n)| ((s.y + y) as f64, *n)));
+        }
+        lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let first = lines.iter().rev().find(|l| l.0 <= top + 1.0).or(lines.first())?.1;
+        let next = lines.iter().find(|l| l.0 >= bottom && l.1 > first);
+        Some((first, next.map_or(usize::MAX, |l| l.1 - 1), selected))
+    }
+    /// Where a letter stands in the document: its top, or the bottom of the one before it.
+    fn height_of(&self, p: Place, before: bool) -> Option<f64> {
+        let s = self.slots.get(p.block)?;
+        let l = s.laid.as_ref()?;
+        let at = if before { p.at.saturating_sub(1) } else { p.at };
+        let (r, b) = l.items.iter().find_map(|it| match &it.shape {
+            Shape::Text { layout, range, .. } if range.contains(&at) => boxes(layout, at - range.start..range.end - range.start).first().map(|b| (it.rect, *b)),
+            _ => None,
+        })?;
+        Some((s.y + r.y + if before { b.bottom() } else { b.y }) as f64)
+    }
     pub fn has_folds(&self) -> bool {
         self.slots.iter().any(|s| folds_in(std::slice::from_ref(&s.block)) > 0)
     }

@@ -740,6 +740,25 @@ impl App {
             _ => {}
         }
     }
+    /// The lines of a Markdown text that are selected or in view on its page. Nothing while the page shows an older text.
+    pub fn page_lines(&self) -> Option<(usize, usize, bool)> {
+        let pane = &self.panes[self.pane_in_use()?];
+        let now = &pane.now;
+        let f = self.active_tab()?.file.clone();
+        let f = f.borrow();
+        let d = f.doc.borrow();
+        let shows = now.file.as_ref().is_some_and(|o| o.borrow().id == f.id) && now.revision == d.revision();
+        if !shows || self.only() || f.binary.is_some() || d.raw() || format_of(&f) != Some(Format::Markdown) {
+            return None;
+        }
+        let (first, last, selected) = now.page.source_lines()?;
+        let b = d.buffer();
+        let mut last = last.min(b.line_count() - 1);
+        while last > first && b.line_text(last).trim().is_empty() {
+            last -= 1;
+        }
+        (first <= last).then_some((first, last, selected))
+    }
     fn pane_menu(&mut self, p: usize) {
         let pane = &self.panes[p];
         let chosen = pane.selected_text().is_some();
@@ -764,6 +783,9 @@ impl App {
         items.extend(["view.zoomIn", "view.zoomOut", "view.zoomReset"].map(|c| Item::Command(c.into())));
         if self.can_export() {
             items.extend([Item::Line, Item::Command("file.exportPdf".into())]);
+        }
+        if let Some((_, _, selected)) = self.page_lines() {
+            items.extend(self.agent_items(if selected { "chosen" } else { "shown" }));
         }
         let (x, y) = self.mouse;
         let (dx, dy) = self.surface_origin();

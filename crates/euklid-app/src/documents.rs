@@ -289,6 +289,7 @@ impl App {
                 t.view.set_options(o.clone());
             }
         }
+        self.compare_look();
         self.touch_all();
         self.save_settings_soon();
     }

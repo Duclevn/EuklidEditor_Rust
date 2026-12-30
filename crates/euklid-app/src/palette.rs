@@ -24,6 +24,8 @@ pub enum Kind {
     Editors,
     Symbols,
     Compare,
+    /// Every command that has keys.
+    Keys,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -151,6 +153,23 @@ impl App {
                     e.keys = self.keys.shown_key(id);
                     v.push(e);
                 }
+            }
+            Kind::Keys => {
+                let mut bound: Vec<Entry> = COMMANDS
+                    .iter()
+                    .filter_map(|c| {
+                        let keys = self.keys.shown_key(c.id);
+                        let (category, name) = (crate::commands::category(c.id), crate::commands::palette_name(c.id));
+                        let mut e = entry(What::Command(c.id.into()), if category.is_empty() { name.to_string() } else { format!("{category}: {name}") });
+                        e.keys = keys;
+                        (!e.keys.is_empty()).then_some(e)
+                    })
+                    .collect();
+                bound.sort_by_key(|e| e.text.to_lowercase());
+                let mut first = entry(What::Command("settings.openKeybindings".into()), "Customize Keyboard Shortcuts…");
+                first.detail = "keybindings.json".into();
+                v.push(first);
+                v.extend(bound);
             }
             Kind::Files => {
                 let root = self.explorer.root().map(Path::to_owned);
@@ -368,6 +387,7 @@ impl App {
             Kind::Editors => "Select an open editor".into(),
             Kind::Symbols => "Go to a symbol in the editor".into(),
             Kind::Compare => format!("Compare {} with…", name()),
+            Kind::Keys => "Keyboard Shortcuts (Enter runs the command)".into(),
         };
         let before = match &kind {
             Kind::Themes => self.settings.theme_name.clone(),

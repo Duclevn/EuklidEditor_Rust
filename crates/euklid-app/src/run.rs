@@ -788,10 +788,7 @@ impl App {
             "terminal.addToAgent" => self.add_to_agent(),
             "terminal.sendSelectionToClaude" => self.send_selection_to_claude(),
             "help.documentation" => self.open_help("User Guide", include_str!("../assets/USER-GUIDE.md")),
-            "help.keyboardShortcuts" => {
-                let text = crate::commands::shortcuts_page(&self.keys);
-                self.open_help("Keyboard Shortcuts", &text);
-            }
+            "help.keyboardShortcuts" => self.open_palette(crate::palette::Kind::Keys),
             "help.about" => self.about(),
             _ => {}
         }
@@ -836,6 +833,7 @@ impl App {
                     }
                 }
             }
+            "review.show" => self.review_again(),
             "eol" => self.open_palette(crate::palette::Kind::Ends),
             "encoding" => self.open_palette(crate::palette::Kind::Encoding),
             _ => self.run(id),

@@ -6,6 +6,7 @@ mod buffer;
 mod document;
 mod layout;
 mod paint;
+pub mod search;
 mod view;
 
 pub use buffer::Buffer;

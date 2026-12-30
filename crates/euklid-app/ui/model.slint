@@ -120,6 +120,7 @@ export struct CompareInfo {
     can-step: bool,
     // Changes that Claude Code proposes and that wait, this one included; 0 for a comparison.
     review: int,
+    can-accept: bool,
     vertical: Scroller,
     horizontal: Scroller,
 }
@@ -313,6 +314,10 @@ export global Model {
     in property <string> find-result;
     in property <bool> find-error;
     in property <int> find-serial;
+    /// The last time the bar took the keys: one that only moves to the other group leaves them.
+    in-out property <int> find-taken;
+    /// The bar stands at the bottom, where it covers no match.
+    in property <bool> find-low;
     callback find-edited();
     callback find-toggle(int);
     callback find-key(bool, KeyEvent) -> EventResult;

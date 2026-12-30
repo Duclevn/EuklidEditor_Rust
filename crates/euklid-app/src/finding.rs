@@ -1,66 +1,30 @@
 //! The find bar.
 use crate::app::{App, Place};
+use crate::app::with;
+use crate::documents::FileRef;
 use euklid_core::find::{Finder, Options};
 use euklid_core::line_commands::TextView;
-use euklid_edit::{Edit, View};
-use slint::SharedString;
-use std::ops::Range;
+use euklid_edit::search::{Said, Search};
+use euklid_edit::View;
+use euklid_paint::Rect;
+use slint::{Timer, TimerMode};
+use std::rc::Rc;
+use std::time::Duration;
 
-/// More matches are counted as "10000+" and not marked.
-const MOST: usize = 10_000;
+/// Above this many bytes, a text is looked through again only when typing pauses.
+const LONG: usize = 8 << 20;
 
-/// Every match in `within`, line by line.
-pub fn matches(v: &View, f: &Finder, within: Range<usize>, most: usize) -> Vec<Range<usize>> {
-    matches_in(v.document().borrow().buffer(), f, within, most)
+/// The find bar over a text: what it has found, and where.
+#[derive(Default)]
+pub struct Finding {
+    search: Search,
+    /// The tab it belongs to: its group and its file.
+    on: Option<(usize, FileRef)>,
+    wait: Timer,
 }
 
-fn matches_in(b: &euklid_edit::Buffer, f: &Finder, within: Range<usize>, most: usize) -> Vec<Range<usize>> {
-    let mut out = vec![];
-    let (first, last) = (b.line_at(within.start), b.line_at(within.end));
-    // False when there are enough.
-    let look = |l: usize, out: &mut Vec<Range<usize>>| {
-        let start = b.line_start(l);
-        for r in f.ranges(&b.line_text(l)) {
-            let r = start + r.start..start + r.end;
-            if r.start >= within.start && r.end <= within.end {
-                out.push(r);
-                if out.len() >= most {
-                    return false;
-                }
-            }
-        }
-        true
-    };
-    // A part of the text at a time; most of a long one is passed over without a look at its lines.
-    const PART: usize = 1 << 20;
-    let mut line = first;
-    while line <= last {
-        let from = b.line_start(line);
-        let end = b.line_at(from + PART).clamp(line, last);
-        let part = b.text(from, b.line_end(end));
-        let mut next = line;
-        let mut enough = false;
-        let quick = f.candidates(&part, |r| {
-            let (s, e) = (b.line_at(from + r.start).max(next), b.line_at(from + r.end).min(end));
-            for l in s..=e {
-                if !look(l, &mut out) {
-                    enough = true;
-                    return None;
-                }
-            }
-            next = next.max(e + 1);
-            (next <= end).then(|| b.line_start(next) - from)
-        });
-        if quick.is_none() {
-            enough = (next..=end).any(|l| !look(l, &mut out));
-        }
-        if enough {
-            break;
-        }
-        line = end + 1;
-    }
-    out
-}
+/// A longer selection is no query.
+const MOST_CHOSEN: usize = 200;
 
 /// What the find bar looks in, as the window numbers it.
 const PREVIEW: i32 = 2;
@@ -197,41 +161,32 @@ impl App {
             self.show_as_text(true);
         }
         self.end_simple_find();
-        self.model().set_find_simple(false);
+        let m = self.model();
+        m.set_find_simple(false);
+        m.set_find_replace(replace);
+        m.set_find_group(g as i32);
+        self.find_follow();
         let Some(v) = self.active_view() else { return };
-        let texts = v.selected_texts();
-        let s = v.main_selection();
-        let many_lines = texts.first().is_some_and(|t| t.contains(['\n', '\r']));
-        let doc_len = v.document().borrow().buffer().len();
-        let part = many_lines && s.end() - s.start() < doc_len;
-        if part {
-            self.find_range = Some(s.start()..s.end());
+        let chosen = v.main_selection();
+        let short = chosen.end() - chosen.start() <= 4 * MOST_CHOSEN;
+        let chosen = if short { v.document().borrow().buffer().text(chosen.start(), chosen.end()) } else { String::new() };
+        if !chosen.is_empty() && !chosen.contains(['\n', '\r']) && chosen.encode_utf16().count() <= MOST_CHOSEN {
+            self.model().set_find_text(chosen.into());
         }
         let m = self.model();
-        if part {
-            m.set_find_selection(true);
-        } else if let Some(t) = texts.first().filter(|t| !t.is_empty() && t.len() < 1000 && !many_lines) {
-            m.set_find_text(t.as_str().into());
-        }
-        m.set_find_replace(replace || (m.get_find_replace() && m.get_find_group() >= 0));
-        m.set_find_group(g as i32);
         m.set_find_serial(m.get_find_serial() + 1);
-        self.find_again(false);
+        let finder = self.finder();
+        self.on_text(|s, v| {
+            s.set_finder(finder);
+            s.anchor_here(v);
+            s.count(v)
+        });
     }
     pub fn close_find(&mut self) {
         let from = self.model().get_find_group();
         self.end_simple_find();
-        let m = self.model();
-        m.set_find_group(-1);
-        m.set_find_selection(false);
-        self.find_range = None;
-        self.found.clear();
-        for g in &mut self.groups {
-            if let Some(v) = g.view_mut() {
-                v.set_highlights(vec![]);
-            }
-            g.dirty = true;
-        }
+        self.leave_text();
+        self.model().set_find_group(-1);
         match from {
             PREVIEW => self.focus(Place::Preview),
             TERMINAL => self.focus(Place::Terminal),
@@ -240,135 +195,137 @@ impl App {
         self.touch();
     }
 
-    /// Looks for the text anew and marks what it finds. `jump` goes to the first match from the caret on.
-    pub fn find_again(&mut self, jump: bool) {
+    /// The bar lets go of the text it was on: nothing is marked there and nothing limited to a part.
+    fn leave_text(&mut self) {
+        self.finding.wait.stop();
+        if self.finding.on.take().is_some() {
+            for t in self.groups.iter_mut().flat_map(|g| &mut g.tabs) {
+                t.view.set_highlights(vec![]);
+                t.view.set_scope(None);
+            }
+            for g in &mut self.groups {
+                g.dirty = true;
+            }
+        }
+        self.finding.search = Search::default();
+        self.model().set_find_selection(false);
+    }
+
+    /// Before the window is painted: the bar stands over the text that is being edited, and knows what became of it.
+    pub fn find_follow(&mut self) {
+        let m = self.model();
+        let g = m.get_find_group();
+        if !(0..=1).contains(&g) {
+            if self.finding.on.is_some() {
+                self.leave_text();
+            }
+            return;
+        }
+        let g = self.active;
+        if m.get_find_simple() != self.reads(g) || self.groups[g].current().is_none() {
+            // A document that is read has a bar of its own.
+            self.end_simple_find();
+            self.leave_text();
+            return self.model().set_find_group(-1);
+        }
+        if m.get_find_simple() {
+            return;
+        }
+        if m.get_find_group() != g as i32 {
+            m.set_find_group(g as i32);
+        }
+        let file = self.groups[g].current().unwrap().file.clone();
+        if !self.finding.on.as_ref().is_some_and(|(at, f)| *at == g && Rc::ptr_eq(f, &file)) {
+            self.leave_text();
+            self.finding.on = Some((g, file));
+            let finder = self.finder();
+            return self.on_text(|s, v| {
+                s.begin(v);
+                s.set_finder(finder);
+                s.count(v)
+            });
+        }
+        let Some(v) = self.groups[g].view_mut() else { return };
+        if self.finding.search.is_behind(v) {
+            self.finding.search.follow(v);
+            if v.document().borrow().buffer().len() > LONG {
+                return self.find_later(|s, v| s.count(v));
+            }
+            self.on_text(|s, v| s.count(v));
+        }
+        let limited = self.finding.search.scope().is_some();
+        self.model().set_find_selection(limited);
+    }
+    fn find_later(&mut self, what: fn(&mut Search, &mut View) -> Said) {
+        self.finding.wait.start(TimerMode::SingleShot, Duration::from_millis(200), move || with(move |a| a.on_text(what)));
+    }
+    /// Does something with the text under the bar and shows what came of it.
+    fn on_text(&mut self, what: impl FnOnce(&mut Search, &mut View) -> Said) {
+        self.finding.wait.stop();
+        let Some(g) = self.finding.on.as_ref().map(|o| o.0) else { return };
+        let Some(v) = self.groups.get_mut(g).and_then(|g| g.view_mut()) else { return };
+        let before = (v.document().borrow().revision(), v.main_selection());
+        let said = what(&mut self.finding.search, v);
+        let after = (v.document().borrow().revision(), v.main_selection());
+        let limited = self.finding.search.scope().is_some();
+        let m = self.model();
+        m.set_find_result(said.text.into());
+        m.set_find_error(said.error);
+        m.set_find_selection(limited);
+        self.groups[g].dirty = true;
+        self.keep_clear(g);
+        if before != after {
+            self.edited(g);
+        }
+        self.touch_chrome();
+    }
+    /// The bar goes to the bottom while it would cover the match.
+    fn keep_clear(&mut self, g: usize) {
+        let (scale, m) = (self.scale(), self.model());
+        let height = if m.get_find_replace() { 68.0 } else { 38.0 };
+        let low = m.get_find_low();
+        let (w, h) = self.groups[g].size;
+        let Some(v) = self.groups[g].view_mut() else { return };
+        let mut now = false;
+        if v.has_selection() {
+            let r = v.selection_rect();
+            let r = Rect::new(r.x / scale - 3.0, r.y / scale - 2.0, r.w / scale + 6.0, r.h / scale + 2.0);
+            let wide = (w - 24.0).max(360f32.min(w - 8.0)).min(460.0);
+            let x = (w - wide - 18.0).max(4.0);
+            let covers = |y: f32| Rect::new(x, y, wide, height).intersects(&r);
+            let bottom = (h - height - 4.0).max(0.0);
+            now = (covers(0.0) || low) && !covers(bottom);
+        }
+        self.model().set_find_low(now);
+    }
+
+    /// Looks for the text anew. `typed` goes to the first match from where the search began.
+    pub fn find_again(&mut self, typed: bool) {
         if self.simple_find(None) {
             return;
         }
-        let g = self.model().get_find_group();
-        if g < 0 || g as usize >= self.groups.len() {
-            return;
-        }
+        self.find_follow();
         let finder = self.finder();
-        let range = self.find_range.clone();
-        let Some(v) = self.groups[g as usize].view_mut() else { return };
-        let mut error = false;
-        let text;
-        let mut found = vec![];
-        match finder {
-            Ok(f) => {
-                let whole = 0..v.document().borrow().buffer().len();
-                let within = range.map_or(whole.clone(), |r| r.start.min(whole.end)..r.end.min(whole.end));
-                found = matches(v, &f, within, MOST);
-                if jump {
-                    let from = v.main_selection().start();
-                    if let Some(r) = found.iter().find(|r| r.start >= from).or(found.first()) {
-                        v.select(r.start, r.end);
-                        v.reveal_centered();
-                    }
-                }
-                let s = v.main_selection();
-                let n = found.len();
-                let at = found.iter().position(|r| r.start == s.start() && r.end == s.end());
-                text = match (n, at) {
-                    (0, _) => "No results".into(),
-                    (MOST, _) => format!("{MOST}+"),
-                    (_, Some(i)) => format!("{} of {n}", i + 1),
-                    (1, None) => "1 result".into(),
-                    (_, None) => format!("{n} results"),
-                };
-                v.set_highlights(found.clone());
-            }
-            Err(e) => {
-                error = !e.is_empty();
-                text = e;
-                v.set_highlights(vec![]);
-            }
+        self.finding.search.set_finder(finder);
+        let long = self.active_view().is_some_and(|v| v.document().borrow().buffer().len() > LONG);
+        match (typed, long) {
+            (true, true) => self.find_later(|s, v| s.typed(v)),
+            (true, false) => self.on_text(|s, v| s.typed(v)),
+            _ => self.on_text(|s, v| s.count(v)),
         }
-        self.found = found;
-        let m = self.model();
-        m.set_find_result(SharedString::from(&text));
-        m.set_find_error(error);
-        self.groups[g as usize].dirty = true;
-        self.touch_chrome();
     }
 
     fn find_step(&mut self, forward: bool) {
-        if self.simple_find(Some(forward)) {
-            return;
+        if !self.simple_find(Some(forward)) {
+            self.find_follow();
+            self.on_text(|s, v| s.step(v, forward));
         }
-        let g = self.model().get_find_group().max(0) as usize;
-        self.find_again(false);
-        let found = std::mem::take(&mut self.found);
-        if let Some(v) = self.groups.get_mut(g).and_then(|g| g.view_mut()) {
-            let s = v.main_selection();
-            let next = if forward {
-                found.iter().find(|r| r.start >= s.end() && (r.start, r.end) != (s.start(), s.end())).or(found.first())
-            } else {
-                found.iter().rev().find(|r| r.end <= s.start() && (r.start, r.end) != (s.start(), s.end())).or(found.last())
-            };
-            if let Some(r) = next {
-                v.select(r.start, r.end);
-                v.reveal_centered();
-            }
-        }
-        self.found = found;
-        self.find_again(false);
-        self.edited(g);
     }
 
     fn replace(&mut self, all: bool) {
-        let g = self.model().get_find_group().max(0) as usize;
-        let Ok(f) = self.finder() else { return };
+        self.find_follow();
         let with = self.model().get_replace_text().to_string();
-        let range = self.find_range.clone();
-        let Some(v) = self.groups.get_mut(g).and_then(|g| g.view_mut()) else { return };
-        let mut budget = euklid_core::find::MAX_REPLACEMENT;
-        let mut edits = vec![];
-        let mut too_much = false;
-        let s = v.main_selection();
-        {
-            let doc = v.document().borrow();
-            let b = doc.buffer();
-            let within = range.map_or(0..b.len(), |r| r.start.min(b.len())..r.end.min(b.len()));
-            let within = if all { within } else { s.start()..s.end() };
-            for l in b.line_at(within.start)..=b.line_at(within.end) {
-                let text = b.line_text(l);
-                let start = b.line_start(l);
-                let ok = f.each(&text, |r, c| {
-                    let (a, z) = (start + r.start, start + r.end);
-                    if a >= within.start && z <= within.end && (all || (a, z) == (s.start(), s.end())) {
-                        match f.expand(&with, c, false, &mut budget) {
-                            Some(t) => edits.push(Edit::new(a, z - a, t)),
-                            None => return false,
-                        }
-                    }
-                    true
-                });
-                if !ok {
-                    too_much = true;
-                    break;
-                }
-            }
-        }
-        if too_much {
-            return self.say("The replacements would add more than 16 MiB; nothing was changed.");
-        }
-        let n = edits.len();
-        if n > 0 {
-            let end = edits.last().map(|e| e.position + e.inserted.len());
-            v.replace_ranges(edits);
-            if let (false, Some(end)) = (all, end) {
-                v.select(end, end);
-            }
-        }
-        self.edited(g);
-        if all {
-            self.find_again(false);
-            self.say(format!("{n} replaced."));
-        } else {
-            self.find_step(true);
-        }
+        self.on_text(|s, v| if all { s.replace_all(v, &with) } else { s.replace(v, &with) });
     }
 
     pub fn find_action(&mut self, what: &str) {
@@ -385,13 +342,8 @@ impl App {
                 m.set_find_replace(!m.get_find_replace());
             }
             "bookmark" => {
-                let g = self.model().get_find_group().max(0) as usize;
-                if let Some(v) = self.groups.get_mut(g).and_then(|g| g.view_mut()) {
-                    let mut doc = v.document().borrow_mut();
-                    let lines: Vec<usize> = self.found.iter().map(|r| doc.buffer().line_at(r.start)).collect();
-                    doc.add_bookmarks(lines);
-                }
-                self.edited(g);
+                self.find_follow();
+                self.on_text(Search::bookmark);
             }
             _ => {}
         }
@@ -402,27 +354,25 @@ impl App {
             0 => m.set_find_case(!m.get_find_case()),
             1 => m.set_find_word(!m.get_find_word()),
             2 => m.set_find_regex(!m.get_find_regex()),
+            _ if m.get_find_simple() => return,
             _ => {
-                let on = !m.get_find_selection();
-                m.set_find_selection(on);
-                let s = self.active_view().map(|v| v.main_selection());
-                self.find_range = s.filter(|s| on && !s.is_empty()).map(|s| s.start()..s.end());
-                if self.find_range.is_none() {
-                    self.model().set_find_selection(false);
-                }
+                self.find_follow();
+                let on = !self.model().get_find_selection();
+                return self.on_text(|s, v| s.limit(v, on));
             }
         }
-        self.find_again(false);
+        self.find_again(true);
     }
     /// The keys of the find bar beyond typing.
     pub fn find_key(&mut self, in_replace: bool, name: &str) -> bool {
         match name {
-            "Ctrl+Alt+Enter" | "Alt+L" if self.model().get_find_simple() => {}
+            "Ctrl+Alt+Enter" | "Ctrl+Shift+1" | "Alt+L" if self.model().get_find_simple() => {}
             "Down" if self.model().get_find_simple() => self.find_step(true),
             "Enter" if in_replace => self.replace(false),
             "Enter" => self.find_step(true),
             "Shift+Enter" => self.find_step(false),
-            "Ctrl+Alt+Enter" => self.replace(true),
+            "Ctrl+Alt+Enter" if self.model().get_find_replace() => self.replace(true),
+            "Ctrl+Shift+1" if self.model().get_find_replace() => self.replace(false),
             "Esc" => self.close_find(),
             "Alt+C" => self.find_toggle(0),
             "Alt+W" => self.find_toggle(1),
@@ -432,34 +382,5 @@ impl App {
             _ => return false,
         }
         true
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use euklid_core::find::Options;
-    use euklid_core::line_commands::TextView;
-
-    #[test]
-    fn long_texts_are_found_as_their_lines_are() {
-        let mut text = String::new();
-        for i in 0..60_000 {
-            text += &format!("dòng {i} abc  foo_{} Foo{}", i % 7, ["\n", "\r\n", "\r", " bar\n\n"][i % 4]);
-        }
-        let b = &euklid_edit::Buffer::new(&text);
-        let cases = [("foo", 0), ("Foo", 1), ("foo", 2), (r"foo_\d\s+Foo", 4), (r"abc[^x]*b", 4), (r"^dòng \d+9 ", 4), (r"Foo$", 5), (r"\s*", 4), ("khong co", 0)];
-        for (query, kind) in cases {
-            let f = Finder::new(query, Options { case_sensitive: kind & 1 != 0, whole_word: kind & 2 != 0, regex: kind & 4 != 0 }).unwrap();
-            let within = 1000..b.len() - 5;
-            let slow: Vec<_> = (0..b.line_count())
-                .flat_map(|l| f.ranges(&b.line_text(l)).into_iter().map(move |r| (l, r)))
-                .map(|(l, r)| b.line_start(l) + r.start..b.line_start(l) + r.end)
-                .filter(|r| r.start >= within.start && r.end <= within.end)
-                .collect();
-            for most in [5, 100, usize::MAX] {
-                assert_eq!(matches_in(b, &f, within.clone(), most), slow[..slow.len().min(most)], "{query}");
-            }
-        }
     }
 }

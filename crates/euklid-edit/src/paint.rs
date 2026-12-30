@@ -311,6 +311,10 @@ impl View {
                 }
             }
         }
+        if let Some(s) = self.scope.as_ref().filter(|s| s.start < r.start + r.b && s.end > r.start + r.a) {
+            let (a, b) = (x(s.start.saturating_sub(r.start).clamp(r.a, r.b)), x(s.end.saturating_sub(r.start).clamp(r.a, r.b)));
+            c.fill_rect(Rect::new(a, r.y, b - a, lh), Color { a: 28, ..theme.accent });
+        }
         if !self.highlights.is_empty() {
             let from = self.highlights.partition_point(|h| h.end <= r.start + r.a);
             for h in &self.highlights[from..] {

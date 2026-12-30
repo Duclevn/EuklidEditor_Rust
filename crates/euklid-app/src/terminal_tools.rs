@@ -37,6 +37,13 @@ fn lines_of(b: &euklid_edit::Buffer, start: usize, end: usize) -> (usize, usize)
     (first + 1, last + 1)
 }
 
+/// Lines of a file that is not on the disk as it is shown: their text, and where it stands.
+fn quoted_lines(f: &crate::documents::OpenFile, first: usize, last: usize, text: String, language: &str) -> Given {
+    let lines = if first == last { format!("line {first}") } else { format!("lines {first}-{last}") };
+    let state = if f.path.is_some() { "with unsaved changes" } else { "not saved" };
+    Given { text: Some((format!("{}, {lines} ({state})", f.name()), text, language.into())), ..Default::default() }
+}
+
 impl App {
     fn terminal_folders(&self) -> Folders {
         let t = self.terminals.get(self.terminal);
@@ -521,7 +528,12 @@ impl App {
     pub fn agent_items(&mut self, what: &str) -> Vec<Item> {
         let tabs = self.agent_tabs();
         let selected = what == "editor" && self.active_tab().is_some_and(|t| t.view.has_selection());
-        let add = if selected { "Add Selection to" } else { "Add to" };
+        let add = match what {
+            "chosen" => "Add Selection to",
+            "shown" => "Add Shown Lines to",
+            _ if selected => "Add Selection to",
+            _ => "Add to",
+        };
         let many = tabs.len() > 1;
         let mut items: Vec<Item> = tabs
             .into_iter()
@@ -539,6 +551,7 @@ impl App {
         let Some((id, what)) = rest.split_once(':') else { return };
         let given = match what {
             "tree" => self.tree_path().map(|p| Given { path: p.to_string_lossy().into_owned(), ..Default::default() }),
+            "chosen" | "shown" => self.given_from_page(),
             w => self.given_from_editor(w == "editor"),
         };
         if let Some(g) = given {
@@ -557,6 +570,9 @@ impl App {
         let reads = self.reads(self.active);
         let t = self.active_tab()?;
         let f = t.file.borrow();
+        if f.binary.is_some() || f.doc.borrow().raw() {
+            return None;
+        }
         let path = f.path.as_ref().map(|p| p.to_string_lossy().into_owned());
         let s = t.view.main_selection();
         if !selection || reads || s.is_empty() {
@@ -567,11 +583,19 @@ impl App {
         if let Some(path) = path.filter(|_| !d.is_modified()) {
             return Some(Given { path, first, last, text: None });
         }
-        let lines = if first == last { format!("line {first}") } else { format!("lines {first}-{last}") };
-        let state = if f.path.is_some() { "with unsaved changes" } else { "not saved" };
         let language = if d.language().id == "plaintext" { "" } else { d.language().id };
-        let source = format!("{}, {lines} ({state})", f.name());
-        Some(Given { text: Some((source, d.buffer().text(s.start(), s.end()), language.into())), ..Default::default() })
+        Some(quoted_lines(&f, first, last, d.buffer().text(s.start(), s.end()), language))
+    }
+    fn given_from_page(&self) -> Option<Given> {
+        let (first, last, _) = self.page_lines()?;
+        let f = self.active_tab()?.file.clone();
+        let f = f.borrow();
+        let d = f.doc.borrow();
+        if let Some(path) = f.path.as_ref().filter(|_| !d.is_modified()) {
+            return Some(Given { path: path.to_string_lossy().into_owned(), first: first + 1, last: last + 1, text: None });
+        }
+        let b = d.buffer();
+        Some(quoted_lines(&f, first + 1, last + 1, b.text(b.line_start(first), b.line_end(last)), "markdown"))
     }
     fn give_to_agent(&mut self, id: u64, g: Given) {
         let Some(i) = self.terminals.iter().position(|t| t.id == id) else { return };

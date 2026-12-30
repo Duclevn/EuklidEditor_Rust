@@ -230,9 +230,8 @@ pub struct App {
     pub not_kept: u32,
     /// Counts the sessions that were written.
     pub kept: u64,
-    pub found: Vec<std::ops::Range<usize>>,
     /// Find in Selection.
-    pub find_range: Option<std::ops::Range<usize>>,
+    pub finding: crate::finding::Finding,
 }
 
 pub const MENU_ROW: f32 = 29.0;
@@ -333,8 +332,7 @@ impl App {
             look_again: Timer::default(),
             not_kept: 0,
             kept: 0,
-            found: vec![],
-            find_range: None,
+            finding: Default::default(),
         };
         app.apply_theme();
         app.apply_layout();
@@ -386,6 +384,8 @@ impl App {
     fn flush(&mut self) {
         self.scheduled = false;
         let _time = time::Part::new("flush");
+        self.find_follow();
+        self.scheduled = false;
         for g in 0..self.groups.len() {
             if std::mem::take(&mut self.groups[g].dirty) {
                 self.paint_group(g);
@@ -476,6 +476,7 @@ impl App {
         for p in &mut self.panes {
             p.set_theme(&self.theme);
         }
+        self.compare_look();
         self.touch_all();
     }
 
@@ -512,6 +513,11 @@ impl App {
         let zoom = if self.only() { self.settings.view_zoom } else if self.reads(self.active) { self.settings.preview_zoom } else { self.settings.editor_font_size_px as f64 / 14.0 };
         self.model().set_zoom_text(if (zoom - 1.0).abs() > 0.001 { slint::format!("{:.0} %", zoom * 100.0) } else { "".into() });
         let (mut name, mut items) = (String::new(), vec![]);
+        let waiting = self.reviews_aside();
+        if waiting > 0 {
+            let text = if waiting == 1 { "Review Claude Code's change".to_owned() } else { format!("Review {waiting} changes of Claude Code") };
+            items.push(StatusItem { id: "review.show".into(), text: text.into(), tip: "Claude Code waits for your answer".into() });
+        }
         let mut can_read = false;
         let active = self.active;
         let reading = self.reads(active);
@@ -607,7 +613,10 @@ impl App {
         s.explorer_width = m.get_side_width() as f64;
         // Zero is the share of the window that 1.1.1 begins with, until the line is dragged.
         s.terminal_height = if m.get_terminal_height_chosen() { m.get_terminal_height() as f64 } else { 0.0 };
-        s.terminal_width = m.get_terminal_width() as f64;
+        // Zero is about 80 columns, until the edge is dragged.
+        let usual = (s.terminal_font_size * 48 + 24) as f64;
+        let width = m.get_terminal_width() as f64;
+        s.terminal_width = if s.terminal_width == 0.0 && (width - usual).abs() < 1.0 { 0.0 } else { width };
         s.terminal_maximized = m.get_terminal_maximized();
         s.preview_ratio = m.get_preview_ratio() as f64;
         s.terminal_visible = m.get_show_terminal();
@@ -653,7 +662,11 @@ impl App {
         if matches!(p, Place::Editor(_)) && self.compare.is_some() {
             // The editors are wanted: what lies over them goes.
             self.place = p;
-            self.close_compare();
+            if self.reviews() > 0 {
+                self.review_aside();
+            } else {
+                self.close_compare();
+            }
         }
         let target = match p {
             Place::Editor(g) => {
