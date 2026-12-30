@@ -1,6 +1,7 @@
 import { Palette, Shape, Icons } from "theme.slint";
 import { Model, TabInfo, GroupInfo, StageInfo, RecentRow } from "model.slint";
 import { IconButton, ScrollBar, AcrossBar, LineInput, PushButton, Check, Tips } from "widgets.slint";
+import { Frame } from "overlays.slint";
 import { Surface } from "surface.slint";
 
 // The foot of a tab: the corner between its side and the page under it.
@@ -577,7 +578,7 @@ export component EditorGroup inherits Rectangle {
         }
         if root.group.kind == 2 && root.group.stage.contents: ContentsBar { room: body.width; pane: root.index + 1; scrolled: root.group.vertical.value * 1px; parent-height: body.height; }
         if root.group.kind == 1: StartPage { }
-        if root.group.badge != "" && Model.find-group != root.index: Badge { text: root.group.badge; x: parent.width - self.width - 22px; y: 8px; }
+        if root.group.badge != "" && Model.find-group != root.index: Badge { text: root.group.badge; x: parent.width - self.width - (root.group.vertical.total > root.group.vertical.page ? 22px : 11px); y: 8px; }
         if Model.find-group == root.index && root.group.kind != 1: FindBar { y: 0; width: min(460px, max(min(360px, body.width - 8px), body.width - 24px)); x: max(4px, body.width - self.width - 18px); }
     }
 }
@@ -771,19 +772,19 @@ component CompareSide inherits Rectangle {
     in property <image> picture;
     in property <string> title;
     in property <string> place;
-    head := Rectangle {
+    Text {
         y: 0;
-        height: 28px;
-        HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 12px;
-            spacing: 10px;
-            Text { text: root.title; color: Palette.foreground; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-            Text { text: root.place; color: Palette.subtle; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-        }
+        width: parent.width;
+        height: 17px;
+        text: root.title;
+        color: Palette.foreground;
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+        TouchArea { changed has-hover => { Tips.show(self.has-hover ? root.place : "", root.absolute-position.x + 60px, root.absolute-position.y + 17px); } }
     }
     surface := Surface {
-        y: head.height;
+        y: 21px;
         height: root.height - self.y;
         picture: root.picture;
         accessible-role: text;
@@ -800,85 +801,78 @@ component CompareSide inherits Rectangle {
             if (Model.focus-target == 13 + root.side) { self.take-focus(); }
         }
     }
+    // Both sides move together, and each has its own bars.
+    ScrollBar {
+        x: parent.width - 12px;
+        y: surface.y;
+        height: surface.height;
+        visible: self.total > self.page + 0.5;
+        total: Model.compare.vertical.total;
+        page: Model.compare.vertical.page;
+        value: Model.compare.vertical.value;
+        moved(v) => { Model.compare-scroll(false, v); }
+    }
+    AcrossBar {
+        y: parent.height - 12px;
+        width: parent.width;
+        visible: self.total > self.page + 0.5;
+        total: Model.compare.horizontal.total;
+        page: Model.compare.horizontal.page;
+        value: Model.compare.horizontal.value;
+        moved(v) => { Model.compare-scroll(true, v); }
+    }
 }
 
-// Two texts side by side, over the editors.
+// Two texts side by side.
 export component ComparePane inherits Rectangle {
-    background: Palette.editor-background;
-    border-radius: Shape.surface;
-    clip: true;
-    TouchArea { }
-    bar := Rectangle {
-        y: 0;
-        height: Shape.header-height;
-        background: Palette.tabs-background;
-        HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 6px;
-            spacing: 6px;
-            if Model.compare.review > 0: Text { text: Model.compare.review > 1 ? "Change from Claude Code, " + (Model.compare.review - 1) + " more waiting" : "Change from Claude Code"; color: Palette.foreground; font-size: 13px; font-weight: 600; vertical-alignment: center; accessible-role: text; }
-            Text { text: Model.compare.summary; color: Model.compare.review > 0 ? Palette.muted : Palette.foreground; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; accessible-role: text; }
-            Rectangle {
-                width: option.preferred-width;
-                accessible-role: switch;
-                accessible-label: "Ignore trailing whitespace";
-                accessible-checked: Model.compare.ignore-spaces;
-                option := HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 10px;
-                    spacing: 8px;
-                    VerticalLayout { alignment: center; Check { on: Model.compare.ignore-spaces; } }
-                    Text { text: "Ignore trailing whitespace"; color: Palette.foreground; font-size: 13px; vertical-alignment: center; }
+    Frame {
+        title: Model.compare.title;
+        inner-width: 1100px;
+        inner-height: 680px;
+        closed => { Model.compare-act(0); }
+        VerticalLayout {
+            padding: 12px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            spacing: 8px;
+            HorizontalLayout {
+                height: 30px;
+                spacing: 8px;
+                Text { text: Model.compare.summary; color: Palette.foreground; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; accessible-role: text; }
+                option := Rectangle {
+                    width: line.preferred-width;
+                    accessible-role: checkbox;
+                    accessible-label: "Ignore trailing whitespace";
+                    accessible-checkable: true;
+                    accessible-checked: Model.compare.ignore-spaces;
+                    accessible-action-default => { Model.compare-act(3); }
+                    line := HorizontalLayout {
+                        spacing: 6px;
+                        VerticalLayout { alignment: center; Check { on: Model.compare.ignore-spaces; ringed: scope.has-focus; hovered: touch.has-hover; } }
+                        Text { text: "Ignore trailing whitespace"; color: Palette.foreground; font-size: 13px; vertical-alignment: center; }
+                    }
+                    scope := FocusScope {
+                        focus-on-click: false;
+                        key-pressed(e) => { if (e.text == " ") { Model.compare-act(3); return accept; } return reject; }
+                    }
+                    touch := TouchArea { clicked => { Model.compare-act(3); } }
                 }
-                TouchArea { clicked => { Model.compare-act(3); } }
+                PushButton { tabbed: true; text: "Previous"; tip: "Previous difference (Shift+F7)"; enabled: Model.compare.can-step; clicked => { Model.compare-act(2); } }
+                PushButton { tabbed: true; text: "Next"; tip: "Next difference (F7)"; enabled: Model.compare.can-step; clicked => { Model.compare-act(1); } }
+                if Model.compare.review == 0: PushButton { tabbed: true; text: "Close"; clicked => { Model.compare-act(0); } }
             }
-            VerticalLayout { alignment: center; IconButton { icon: Icons.chevron-up; tip: "Previous Difference (Shift+F7)"; enabled: Model.compare.can-step; clicked => { Model.compare-act(2); } } }
-            VerticalLayout { alignment: center; IconButton { icon: Icons.chevron-down; tip: "Next Difference (F7)"; enabled: Model.compare.can-step; clicked => { Model.compare-act(1); } } }
-            if Model.compare.review == 0: VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Close (Esc)"; clicked => { Model.compare-act(0); } } }
-            if Model.compare.review > 0: VerticalLayout { alignment: center; PushButton { height: 24px; tabbed: true; text: "Reject"; clicked => { Model.compare-act(5); } } }
-            if Model.compare.review > 0: VerticalLayout { alignment: center; PushButton { height: 24px; tabbed: true; primary: true; text: "Accept"; clicked => { Model.compare-act(4); } } }
-        }
-    }
-    note := Rectangle {
-        y: bar.height;
-        height: Model.compare.notice != "" ? 30px : 0px;
-        background: Palette.raised;
-        clip: true;
-        Text { x: 12px; width: parent.width - 24px; height: 100%; text: Model.compare.notice; color: Palette.foreground; font-size: 12px; vertical-alignment: center; overflow: elide; }
-    }
-    panes := Rectangle {
-        y: bar.height + note.height;
-        height: root.height - self.y;
-        property <length> each: (self.width - 13px) / 2;
-        CompareSide { x: 0; width: panes.each; side: 0; picture: Model.compare.left; title: Model.compare.left-title; place: Model.compare.left-place; }
-        Rectangle { x: panes.each; width: 1px; background: Palette.separator; }
-        CompareSide { x: panes.each + 1px; width: panes.each; side: 1; picture: Model.compare.right; title: Model.compare.right-title; place: Model.compare.right-place; }
-        down := ScrollBar {
-            x: parent.width - 12px;
-            y: 28px;
-            height: parent.height - 28px;
-            visible: self.total > self.page + 0.5;
-            total: Model.compare.vertical.total;
-            page: Model.compare.vertical.page;
-            value: Model.compare.vertical.value;
-            moved(v) => { Model.compare-scroll(false, v); }
-        }
-        for m in down.visible ? Model.compare-marks : []: Rectangle {
-            x: parent.width - 3px;
-            y: 28px + m.at * (parent.height - 31px);
-            width: 3px;
-            height: 3px;
-            background: Palette.accent;
-        }
-        AcrossBar {
-            x: 0;
-            y: parent.height - 12px;
-            width: parent.width - 12px;
-            visible: self.total > self.page + 0.5;
-            total: Model.compare.horizontal.total;
-            page: Model.compare.horizontal.page;
-            value: Model.compare.horizontal.value;
-            moved(v) => { Model.compare-scroll(true, v); }
+            HorizontalLayout {
+                spacing: 8px;
+                vertical-stretch: 1;
+                CompareSide { horizontal-stretch: 1; side: 0; picture: Model.compare.left; title: Model.compare.left-title; place: Model.compare.left-place; }
+                CompareSide { horizontal-stretch: 1; side: 1; picture: Model.compare.right; title: Model.compare.right-title; place: Model.compare.right-place; }
+            }
+            if Model.compare.notice != "" || Model.compare.review > 0: HorizontalLayout {
+                spacing: 8px;
+                Text { text: Model.compare.notice; color: Palette.foreground; font-size: 13px; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                if Model.compare.review > 0: PushButton { tabbed: true; text: "Accept"; clicked => { Model.compare-act(4); } }
+                if Model.compare.review > 0: PushButton { tabbed: true; text: "Reject"; clicked => { Model.compare-act(5); } }
+            }
         }
     }
 }

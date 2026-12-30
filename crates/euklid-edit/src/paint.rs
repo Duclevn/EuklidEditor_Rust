@@ -148,11 +148,12 @@ impl View {
                     _ => None,
                 };
                 if let Some(color) = color {
-                    c.fill_rect(Rect::new(gw, y.round(), self.width as f32 - gw, (y + lh).round() - y.round()), color);
+                    let x = gw + self.px(6.0);
+                    c.fill_rect(Rect::new(x, y.round(), self.width as f32 - x, (y + lh).round() - y.round()), color);
                 }
             }
             if sub == 0 {
-                self.paint_gutter(c, line, y, active, gutter, &theme);
+                self.paint_gutter(c, line, y, active && self.diff.is_none(), gutter, &theme);
             }
             if active && self.focused && self.diff.is_none() {
                 let top = y - sub as f32 * lh;
@@ -290,14 +291,6 @@ impl View {
             c.fill_round_rect(rect, self.px(2.0), Color { a: 28, ..color });
             c.stroke_round_rect(rect, self.px(2.0), 1.0, Color { a: 90, ..color });
         };
-        if let Some(words) = self.diff.as_ref().and_then(|d| d.words.get(&r.line)) {
-            for w in words {
-                let (a, b) = (w.start.clamp(r.a, r.b), w.end.clamp(r.a, r.b));
-                if b > a {
-                    c.fill_rect(Rect::new(x(a), r.y, x(b) - x(a), lh), Color { a: 70, ..theme.changed });
-                }
-            }
-        }
         if let Some(w) = word {
             let text = &r.layout.text;
             let own = self.main_selection().start();

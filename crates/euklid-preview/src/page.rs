@@ -50,6 +50,8 @@ enum Shape {
     Picture(Picture),
     Diagram(Drawing),
     Check(bool),
+    /// A task as Qt draws it: a square, crossed when it is done.
+    Box(bool),
     Triangle { open: bool, color: Color },
 }
 
@@ -189,6 +191,8 @@ struct Flow<'a> {
     pane: Option<usize>,
     /// Counts `<details>` in the block, to know them again.
     folds: u64,
+    /// How many lists it is in.
+    items: u32,
     seed: u64,
 }
 
@@ -273,9 +277,27 @@ impl Flow<'_> {
     fn plain(&self) -> bool {
         self.shop.look == Look::Plain && !self.shop.print
     }
-    /// The height of a line of text, as a part of its size: Qt rounds the font's own height up first.
-    fn line(&self) -> f32 {
-        if self.plain() { 1.554 } else { 1.5 }
+    /// The font's own line as Qt measures it: over the baseline, and the whole height as it counts for
+    /// the distance of lines. At 100 % both halves are whole pixels.
+    fn own_line(&self, base: &SpanStyle) -> (f32, f32) {
+        let k = self.shop.k;
+        let (up, down) = with_text(|t| t.line_metrics(base.font, base.size));
+        if k == 1.0 { (up.round(), up.round() + down.round()) } else { (up, ((up + down) / k).ceil() * k) }
+    }
+    /// The distance of lines, as a part of the text's size, for a CSS line height. In the plain look Qt
+    /// makes whole percents of the font's own line of it, by the font of the document or of its code.
+    fn leading(&self, base: &SpanStyle, css: f32) -> f32 {
+        if !self.plain() || css <= 0.0 {
+            return css;
+        }
+        let own = self.own_line(base).1;
+        if css == 1.0 {
+            return own / base.size;
+        }
+        let of = if base.font == FontKind::Code { *base } else { self.base(BASE) };
+        let (up, down) = with_text(|t| t.line_metrics(of.font, of.size));
+        let spacing = if self.shop.k == 1.0 { up.round() + down.round() } else { up + down };
+        own * (css * 100.0 * of.size / spacing).round() / 100.0 / base.size
     }
     fn base(&self, size: f32) -> SpanStyle {
         SpanStyle::new(FontKind::Ui, self.px(size), self.color)
@@ -283,6 +305,8 @@ impl Flow<'_> {
 
     /// The layout of a text with marks, at most `width` wide.
     fn shape(&mut self, r: &Rich, base: SpanStyle, width: Option<f32>, align: Align, line_height: f32) -> Layout {
+        let line_height = self.leading(&base, line_height);
+        let plain = self.plain();
         let mut spans: Vec<Span> = vec![];
         // Marks overlap; each stretch between their edges has one style.
         let mut edges: Vec<usize> = r.marks.iter().flat_map(|(g, _)| [g.start, g.end]).collect();
@@ -300,6 +324,9 @@ impl Flow<'_> {
                     Mark::Code => {
                         s.font = FontKind::Code;
                         s.size *= 0.85;
+                        if plain {
+                            s.size = (s.size / self.shop.k).round() * self.shop.k;
+                        }
                     }
                     Mark::Keyboard => {
                         s.font = FontKind::Code;
@@ -392,7 +419,12 @@ impl Flow<'_> {
         let l = Rc::new(self.shape(r, base, width, align, line_height));
         let (w, h) = (l.width(), l.height());
         let start = self.out.text.len();
-        let y = self.y;
+        // Qt puts what a line has over its font's own height under the letters.
+        let lift = match l.get(0) {
+            Some(line) if self.plain() && r.insets.is_empty() => line.metrics().baseline - self.own_line(&base).0,
+            _ => 0.0,
+        };
+        let y = self.y - lift;
         // Behind the letters: code, keys, marked text.
         for (g, m) in &r.marks {
             let theme = &self.shop.theme;
@@ -473,7 +505,11 @@ impl Flow<'_> {
     fn blocks(&mut self, v: &[Block], gap: f32) {
         for (i, b) in v.iter().enumerate() {
             if i > 0 {
-                let g = if matches!(b.kind, Kind::Heading(..)) { gap.max(self.px(24.0)) } else { gap };
+                let g = match (&v[i - 1].kind, &b.kind) {
+                    (_, Kind::Heading(..)) => gap.max(self.px(24.0)),
+                    (before, Kind::List { .. }) if self.plain() && (self.items > 0 || matches!(before, Kind::List { .. })) => self.px(4.0),
+                    _ => gap,
+                };
                 self.y += g;
             }
             self.block(b);
@@ -492,7 +528,7 @@ impl Flow<'_> {
         let theme = self.shop.theme.clone();
         match &b.kind {
             Kind::Paragraph(r, a) => {
-                let (_, h) = self.text(r, self.base(BASE), x, Some(width), *a, self.line());
+                let (_, h) = self.text(r, self.base(BASE), x, Some(width), *a, 1.5);
                 self.y += h;
             }
             Kind::Heading(n, r, a) => {
@@ -501,18 +537,11 @@ impl Flow<'_> {
                 if *n == 6 {
                     base.color = theme.muted;
                 }
-                // Qt puts the letters lower within their line, and takes what is over from under them.
-                let (lower, less) = match (self.plain(), n) {
-                    (false, _) => (0.0, 0.0),
-                    (_, 1) => (self.px(1.5), self.px(1.5)),
-                    _ => (self.px(2.5), self.px(0.5)),
-                };
-                self.y += lower;
                 let (_, h) = self.text(r, base, x, Some(width), *a, 1.25);
-                self.y += h - lower - less;
+                self.y += h;
             }
             Kind::Rule if self.plain() => {
-                self.item(Rect::new(x, self.y + self.px(12.0), width, k), Shape::Fill { radius: 0.0, color: theme.border });
+                self.item(Rect::new(x, self.y + self.px(12.0), width, k), Shape::Fill { radius: 0.0, color: theme.foreground });
                 self.y += self.px(25.0);
             }
             Kind::Quote(v, None) if self.plain() => {
@@ -522,7 +551,10 @@ impl Flow<'_> {
                 self.width -= self.px(84.0);
                 self.blocks(v, 16.0 * k);
                 (self.x, self.width) = old;
-                let r = Rect::new(x + self.px(44.0), top, width - self.px(84.0), self.y - top);
+                let base = self.base(BASE);
+                // The room under the last line belongs to the page.
+                let under = self.leading(&base, 1.5) * base.size - self.own_line(&base).1;
+                let r = Rect::new(x + self.px(44.0), top, width - self.px(84.0), self.y - top - under);
                 self.out.items.insert(at, Item { rect: r, shape: Shape::Fill { radius: 0.0, color: theme.subtle }, pane: None });
             }
             Kind::Rule => {
@@ -567,30 +599,36 @@ impl Flow<'_> {
                 self.width -= indent;
                 for (i, item) in items.iter().enumerate() {
                     if i > 0 {
-                        self.y += if *loose { self.px(16.0) } else { self.px(4.0) };
+                        self.y += if *loose && !plain { self.px(16.0) } else { self.px(4.0) };
                     }
-                    let line = self.px(BASE * self.line());
+                    let base = self.base(BASE);
+                    let line = if plain { self.own_line(&base).1 } else { self.px(BASE * 1.5) };
+                    let space = if k == 1.0 { 4.0 } else { self.px(4.4) };
                     match (item.task, start) {
+                        (Some(on), _) if plain => {
+                            let d = self.px(14.0);
+                            self.item(Rect::new(self.x - space - d, self.y + (line - d) / 2.0, d, d), Shape::Box(on));
+                        }
                         (Some(on), _) => self.item(Rect::new(self.x - self.px(22.0), self.y + (line - self.px(14.0)) / 2.0, self.px(14.0), self.px(14.0)), Shape::Check(on)),
                         (_, Some(s)) => {
-                            let base = self.base(BASE);
                             let own = format!("{}.", s + i as u64);
-                            let height = self.line();
-                            let l = with_text(|t| t.paragraph(&own, base, &[], &[], None, TextAlign::Start, height));
+                            let l = with_text(|t| t.paragraph(&own, base, &[], &[], None, TextAlign::Start, line / base.size));
                             let w = l.width();
-                            self.item(Rect::new(self.x - w - self.px(if plain { 4.4 } else { 6.0 }), self.y, w, l.height()), label(l, &own));
+                            self.item(Rect::new(self.x - w - if plain { space } else { self.px(6.0) }, self.y, w, l.height()), label(l, &own));
                         }
                         _ => {
                             let d = self.px(if plain { 7.0 } else { 5.0 });
                             let c = self.color;
-                            self.item(Rect::new(self.x - self.px(if plain { 11.4 } else { 16.0 }), self.y + (line - d) / 2.0, d, d), Shape::Fill { radius: d / 2.0, color: c });
+                            self.item(Rect::new(self.x - if plain { space + d } else { self.px(16.0) }, self.y + (line - d) / 2.0, d, d), Shape::Fill { radius: d / 2.0, color: c });
                         }
                     }
                     if item.blocks.is_empty() {
-                        self.y += line;
+                        self.y += self.leading(&base, 1.5) * base.size;
                     }
-                    let gap = if *loose { 16.0 * k } else { 4.0 * k };
+                    let gap = if *loose || plain { 16.0 * k } else { 4.0 * k };
+                    self.items += 1;
                     self.blocks(&item.blocks, gap);
+                    self.items -= 1;
                 }
                 (self.x, self.width) = old;
             }
@@ -721,7 +759,7 @@ impl Flow<'_> {
         let k = self.shop.k;
         let theme = self.shop.theme.clone();
         let (rx, rw) = (self.x, self.width);
-        let size = BASE * 0.85;
+        let size = if self.plain() { (BASE * 0.85).round() } else { BASE * 0.85 };
         let base = SpanStyle { font: FontKind::Code, ..self.base(size) };
         let mut spans = vec![];
         if let Some(lexer) = euklid_syntax::lexer_for_tag(language) {
@@ -736,6 +774,7 @@ impl Flow<'_> {
                     if t.class != Class::Text {
                         let mut s = base;
                         s.color = theme.syntax[t.class as usize];
+                        s.italic = self.plain() && t.class == Class::Comment;
                         spans.push(Span { range: at + t.start as usize..at + t.end as usize, style: s });
                     }
                 }
@@ -745,9 +784,12 @@ impl Flow<'_> {
         if self.plain() {
             // One rounded shape, 8 over and under its lines and with nothing on it.
             let text = text.trim_end_matches('\n');
-            let l = Rc::new(with_text(|t| t.paragraph(text, base, &spans.iter().filter(|s| s.range.end <= text.len()).cloned().collect::<Vec<_>>(), &[], None, TextAlign::Start, 1.45)));
+            let leading = self.leading(&base, 1.45);
+            let l = Rc::new(with_text(|t| t.paragraph(text, base, &spans.iter().filter(|s| s.range.end <= text.len()).cloned().collect::<Vec<_>>(), &[], None, TextAlign::Start, leading)));
             let (w, h, pad) = (l.width(), l.height(), self.px(8.0));
-            let sheet = Rect::new(rx, self.y - pad, rw, h + 2.0 * pad);
+            let (up, own) = self.own_line(&base);
+            let lift = l.get(0).map_or(0.0, |line| line.metrics().baseline - up);
+            let sheet = Rect::new(rx, self.y - pad, rw, h - leading * base.size + own + 2.0 * pad);
             self.item(sheet, Shape::Fill { radius: 6.0 * k, color: theme.code_background });
             let side = self.px(14.0);
             if w + 2.0 * side > rw {
@@ -755,7 +797,7 @@ impl Flow<'_> {
                 self.out.panes.push(Pane { rect: sheet, content: w + 2.0 * side, offset: 0.0 });
             }
             let start = self.out.text.len();
-            self.item(Rect::new(rx + side, self.y, w, h), Shape::Text { layout: l, range: start..start + text.len(), own: None });
+            self.item(Rect::new(rx + side, self.y - lift, w, h), Shape::Text { layout: l, range: start..start + text.len(), own: None });
             self.pane = None;
             self.out.text.push_str(text);
             self.out.text.push('\n');
@@ -804,7 +846,8 @@ impl Flow<'_> {
         let plain = self.plain();
         // In the plain look each cell has a border of its own; in the other two cells share one.
         let (px, py, over) = if plain { (self.px(14.0), self.px(6.0), self.px(1.0)) } else { (self.px(13.5), self.px(6.0), self.px(1.0)) };
-        let leading = if plain { 1.375 } else { 1.5 };
+        let sides = if plain { self.px(27.0) } else { 2.0 * px };
+        let leading = if plain { 1.0 } else { 1.5 };
         // The grid: where each cell starts when cells span rows and columns.
         let mut taken: HashMap<(usize, usize), ()> = HashMap::new();
         let mut places = vec![];
@@ -831,8 +874,8 @@ impl Flow<'_> {
             let w = l.calculate_content_widths();
             let n = cell.columns as f32;
             for i in c..(c + cell.columns).min(columns) {
-                least[i] = least[i].max((w.min.min(self.shop.px(320.0)) + 2.0 * px) / n);
-                most[i] = most[i].max((w.max + 2.0 * px + 1.0) / n);
+                least[i] = least[i].max((w.min.min(self.shop.px(320.0)) + sides) / n);
+                most[i] = most[i].max((w.max.ceil() + sides + if plain { 0.0 } else { 1.0 }) / n);
             }
         }
         // As the web does: each column its text on one line if there is room; else shared by need.
@@ -844,18 +887,15 @@ impl Flow<'_> {
         } else if total_least >= room {
             least.clone()
         } else if plain {
-            // Qt's way: every column its longest word, then the same share of what is left until its text fits.
-            let mut widths = least.clone();
-            let mut spare = room - total_least;
+            // Qt's way: the same share for every column that needs it, but never less than its longest word.
+            let mut fixed: Vec<Option<f32>> = vec![None; columns];
             loop {
-                let before = spare;
-                for i in 0..widths.len() {
-                    let more = (most[i] - widths[i]).min(spare / (widths.len() - i) as f32).max(0.0);
-                    widths[i] += more;
-                    spare -= more;
-                }
-                if spare <= 0.5 || before - spare < 0.5 {
-                    break widths;
+                let open = fixed.iter().filter(|f| f.is_none()).count().max(1);
+                let share = (room - fixed.iter().flatten().sum::<f32>()) / open as f32;
+                let held = |i: usize| if least[i] > share { Some(least[i]) } else if most[i] < share { Some(most[i]) } else { None };
+                match (0..columns).filter(|&i| fixed[i].is_none()).find_map(|i| Some((i, held(i)?))) {
+                    Some((i, w)) => fixed[i] = Some(w),
+                    None => break fixed.iter().map(|f| f.unwrap_or(share)).collect(),
                 }
             }
         } else {
@@ -891,7 +931,7 @@ impl Flow<'_> {
         let mut laid = vec![];
         for &(r, c, cell) in &places {
             let end = (c + cell.columns).min(columns);
-            let w = xs[end] - xs[c] - 2.0 * px;
+            let w = (xs[end] - xs[c] - sides).ceil();
             let h = self.shape(&cell.rich, base, Some(w), cell.align, leading).height() + 2.0 * py + over;
             if cell.rows == 1 {
                 heights[r] = heights[r].max(h);
@@ -1126,7 +1166,13 @@ impl Page {
         ((shown - room) / 2.0, room)
     }
 
+    /// Only the plain look is Qt's own text; the others were a browser's.
+    fn in_browser(&self) -> Option<euklid_paint::AsPage> {
+        (self.shop.look != Look::Plain || self.shop.print).then(euklid_paint::as_page)
+    }
+
     fn lay(&mut self, i: usize) {
+        let _page = self.in_browser();
         self.start_worker();
         let (side, room) = self.margins();
         let width = if self.shop.print || self.shop.look == Look::Plain { room } else { room.min(self.shop.px(MEASURE)) };
@@ -1142,6 +1188,7 @@ impl Page {
             color,
             pane: None,
             folds: 0,
+            items: 0,
             seed: self.slots[i].seed,
         };
         f.block(&self.slots[i].block);
@@ -1157,9 +1204,13 @@ impl Page {
         // Under the bar with the button of the contents.
         let mut y = if self.shop.look == Look::Reader { 64.0 } else { 16.0 } * k;
         let columns = (self.margins().1.min(MEASURE * k) / (8.0 * k)).max(10.0);
+        let plain = self.shop.look == Look::Plain && !self.shop.print;
+        let mut listed = false;
         for (i, s) in self.slots.iter_mut().enumerate() {
+            let after = std::mem::replace(&mut listed, matches!(s.block.kind, Kind::List { .. }));
             s.top = match &s.block.kind {
                 _ if i == 0 => 0.0,
+                Kind::List { .. } if plain && after => 4.0 * k,
                 Kind::Heading(..) => 24.0 * k,
                 Kind::Group { gap, .. } => *gap * k,
                 _ => 16.0 * k,
@@ -1541,6 +1592,7 @@ impl Page {
     // ---- Painting ----
 
     pub fn paint(&mut self, c: &mut Canvas) {
+        let _page = self.in_browser();
         c.clear(self.shop.theme.background);
         let k = self.shop.k;
         let theme = self.shop.theme.clone();
@@ -1612,6 +1664,25 @@ impl Page {
                             }
                         } else {
                             c.stroke_round_rect(b, 3.0 * k, k, theme.muted);
+                        }
+                    }
+                    Shape::Box(on) => {
+                        let line = |from: (f32, f32), to: (f32, f32), c: &mut Canvas, width: f32| {
+                            let mut p = PathBuilder::new();
+                            p.move_to(from.0, from.1);
+                            p.line_to(to.0, to.1);
+                            if let Some(p) = p.finish() {
+                                c.stroke_path(&p, theme.foreground, &Stroke { width, line_cap: euklid_paint::tiny_skia::LineCap::Square, ..Default::default() });
+                            }
+                        };
+                        let (a, b) = ((r.x, r.y), (r.right(), r.bottom()));
+                        for (f, t) in [((a.0, a.1), (b.0, a.1)), ((b.0, a.1), (b.0, b.1)), ((b.0, b.1), (a.0, b.1)), ((a.0, b.1), (a.0, a.1))] {
+                            line(f, t, c, k);
+                        }
+                        if *on {
+                            let i = r.w / 4.0;
+                            line((a.0 + i, a.1 + i), (b.0 - i, b.1 - i), c, 2.0 * k);
+                            line((b.0 - i, a.1 + i), (a.0 + i, b.1 - i), c, 2.0 * k);
                         }
                     }
                     Shape::Triangle { open, color } => {

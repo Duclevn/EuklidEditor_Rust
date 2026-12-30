@@ -1,4 +1,5 @@
 use crate::cells::CellStyle;
+use euklid_glyph::Look;
 use crate::{Canvas, Color, Rect};
 use parley::{
     Alignment, AlignmentOptions, BaselineShift, AlignmentBaseline, FontContext, FontFamily, FontStyle, FontWeight, InlineBox,
@@ -22,6 +23,7 @@ pub enum FontKind {
     Ui,
     Code,
     Serif,
+    Terminal,
 }
 
 /// The families behind [`FontKind`]; CSS lists, first installed wins.
@@ -30,6 +32,7 @@ pub struct FontSettings {
     pub ui: String,
     pub code: String,
     pub serif: String,
+    pub terminal: String,
 }
 
 impl Default for FontSettings {
@@ -39,6 +42,7 @@ impl Default for FontSettings {
             // The chain of the original's ui/CodeFont.h.
             code: CODE_FONTS.into(),
             serif: "'Cambria', 'Noto Serif', serif".into(),
+            terminal: "'Cascadia Mono', Consolas, monospace".into(),
         }
     }
 }
@@ -106,6 +110,15 @@ struct GlyphKey {
     skew: i8,
     coords: u64,
     color: u32,
+    look: Look,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Mask,
+    /// Coverage for red, green and blue.
+    Lcd,
+    Picture,
 }
 
 struct Glyph {
@@ -113,7 +126,7 @@ struct Glyph {
     top: i32,
     w: u32,
     h: u32,
-    color: bool,
+    kind: Kind,
     data: Vec<u8>,
 }
 
@@ -125,8 +138,8 @@ pub struct TextEngine {
     glyphs: HashMap<GlyphKey, Option<Rc<Glyph>>>,
     glyph_bytes: usize,
     settings: FontSettings,
-    advances: HashMap<(FontKind, u32, u16), f32>,
-    shaped: HashMap<(u64, u32, u16, bool), Option<Rc<Vec<Shaped>>>>,
+    advances: HashMap<(FontKind, u32, u16, Look), f32>,
+    shaped: HashMap<(u64, u32, u16, bool, FontKind), Option<Rc<Vec<Shaped>>>>,
 }
 
 /// A shaped cluster: glyphs of one font, placed from the pen position on the baseline.
@@ -166,7 +179,7 @@ impl TextEngine {
         for b in text.bytes() {
             h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3);
         }
-        let key = (h, style.size.to_bits(), style.weight, style.italic);
+        let key = (h, style.size.to_bits(), style.weight, style.italic, style.font);
         if let Some(r) = self.shaped.get(&key) {
             return r.clone();
         }
@@ -192,17 +205,13 @@ impl TextEngine {
 
     pub(crate) fn draw_shaped(&mut self, c: &mut Canvas, r: &Shaped, x: f32, baseline: f32, color: Color) {
         let baseline = baseline.round();
+        let look = euklid_glyph::look();
         for &(id, gx, gy) in &r.glyphs {
-            let quart = ((x + gx) * 4.0).round();
-            let px = (quart / 4.0).floor();
-            let key = GlyphKey { glyph: id, sub: (quart - px * 4.0) as u8, ..r.key };
+            let (px, sub) = place(x + gx, look);
+            let key = GlyphKey { glyph: id, sub, look, ..r.key };
             let Some(gl) = self.glyph(&r.font, key, &r.coords, color) else { continue };
             let (ix, iy) = (px as i32 + gl.left, (baseline + gy).round() as i32 - gl.top);
-            if gl.color {
-                c.draw_image(&gl.data, gl.w, gl.h, ix, iy);
-            } else {
-                c.draw_mask(&gl.data, gl.w, gl.h, ix, iy, color);
-            }
+            gl.paint(c, ix, iy, color, look);
         }
     }
 
@@ -210,6 +219,15 @@ impl TextEngine {
     pub fn set_code_family(&mut self, family: &str) {
         let clean: String = family.chars().filter(|c| !matches!(c, '\'' | '"' | '\\' | ',')).collect();
         self.settings.code = if clean.trim().is_empty() { CODE_FONTS.into() } else { format!("'{}', {CODE_FONTS}", clean.trim()) };
+        self.advances.clear();
+        self.shaped.clear();
+    }
+
+    /// The families the user named for the terminal, in order.
+    pub fn set_terminal_families(&mut self, list: &str) {
+        let names = list.split(',').map(|n| n.chars().filter(|c| !matches!(c, '\'' | '"' | '\\')).collect::<String>());
+        let names = names.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty() && n != "monospace").map(|n| format!("'{n}', "));
+        self.settings.terminal = names.chain(["monospace".to_owned()]).collect();
         self.advances.clear();
         self.shaped.clear();
     }
@@ -239,6 +257,7 @@ impl TextEngine {
             FontKind::Ui => self.settings.ui.clone(),
             FontKind::Code => self.settings.code.clone(),
             FontKind::Serif => self.settings.serif.clone(),
+            FontKind::Terminal => self.settings.terminal.clone(),
         }))
     }
 
@@ -261,7 +280,7 @@ impl TextEngine {
         b.push_default(StyleProperty::FontFamily(base_family));
         // Code reads letter by letter: `->` stays two of them.
         let no_ligatures = || StyleProperty::FontFeatures(parley::FontFeatures::Source("\"liga\" 0, \"calt\" 0".into()));
-        if base.font == FontKind::Code {
+        if matches!(base.font, FontKind::Code | FontKind::Terminal) {
             b.push_default(no_ligatures());
         }
         b.push_default(StyleProperty::FontSize(base.size));
@@ -352,12 +371,13 @@ impl TextEngine {
 
     /// Advance of a digit: the column width of a fixed-pitch font.
     pub fn char_width(&mut self, font: FontKind, size: f32, weight: u16) -> f32 {
-        if let Some(&w) = self.advances.get(&(font, size.to_bits(), weight)) {
+        let key = (font, size.to_bits(), weight, euklid_glyph::look());
+        if let Some(&w) = self.advances.get(&key) {
             return w;
         }
         let l = self.line("0000000000", &[], SpanStyle::new(font, size, Color::BLACK).weight(weight));
         let w = l.full_width() / 10.0;
-        self.advances.insert((font, size.to_bits(), weight), w);
+        self.advances.insert(key, w);
         w
     }
 
@@ -380,6 +400,23 @@ impl TextEngine {
         let out = (|| {
             let fref = FontRef::from_index(font.data.as_ref(), font.index as usize)?;
             let size = f32::from_bits(key.size);
+            let pictures = [b"COLR", b"CBDT", b"sbix"].iter().any(|t| fref.table(swash::tag_from_bytes(t)).is_some());
+            if !pictures {
+                let request = euklid_glyph::Request {
+                    font: &font.data,
+                    index: font.index,
+                    glyph: key.glyph,
+                    size,
+                    shift: key.sub as f32 / 4.0,
+                    bold: key.bold,
+                    skew: key.skew as f32,
+                    coords,
+                    look: key.look,
+                };
+                if let Some(g) = euklid_glyph::render(&request) {
+                    return (!g.data.is_empty()).then(|| Rc::new(Glyph { left: g.left, top: g.top, w: g.width, h: g.height, kind: Kind::Lcd, data: g.data }));
+                }
+            }
             let mut scaler = self.scale.builder(fref).size(size).hint(false).normalized_coords(coords.iter().copied()).build();
             let mut r = Render::new(&[
                 Source::ColorOutline(0),
@@ -413,7 +450,7 @@ impl TextEngine {
                 top: img.placement.top,
                 w: img.placement.width,
                 h: img.placement.height,
-                color: is_color,
+                kind: if is_color { Kind::Picture } else { Kind::Mask },
                 data,
             }))
         })();
@@ -450,23 +487,19 @@ impl TextEngine {
         let font = r.font();
         let coords: Vec<i16> = r.normalized_coords().iter().map(|c| c.to_bits()).collect();
         let base = run_key(r, &coords);
+        let look = euklid_glyph::look();
         let baseline = (y + run.baseline()).round();
         for g in run.positioned_glyphs() {
             let gx = x + g.x;
             if gx > clip.right() || gx + g.advance + r.font_size() < clip.x {
                 continue;
             }
-            let quart = (gx * 4.0).round();
-            let px = (quart / 4.0).floor();
-            let key = GlyphKey { glyph: g.id as u16, sub: (quart - px * 4.0) as u8, ..base };
+            let (px, sub) = place(gx, look);
+            let key = GlyphKey { glyph: g.id as u16, sub, look, ..base };
             let Some(gl) = self.glyph(font, key, &coords, color) else { continue };
             let gy = baseline + (g.y - run.baseline());
             let (ix, iy) = (px as i32 + gl.left, gy.round() as i32 - gl.top);
-            if gl.color {
-                c.draw_image(&gl.data, gl.w, gl.h, ix, iy);
-            } else {
-                c.draw_mask(&gl.data, gl.w, gl.h, ix, iy, color);
-            }
+            gl.paint(c, ix, iy, color, look);
         }
         let fm = r.font_metrics();
         let bar = |off: f32, size: f32| {
@@ -497,7 +530,34 @@ fn run_key(r: &parley::layout::Run<'_, Color>, coords: &[i16]) -> GlyphKey {
         skew: syn.skew().unwrap_or(0.0) as i8,
         coords: h,
         color: 0,
+        look: Look::Page,
     }
+}
+
+/// The pixel that a glyph begins in, and how many quarters of it are to its left.
+fn place(x: f32, look: Look) -> (f32, u8) {
+    if look == Look::Whole && euklid_glyph::on_whole_pixels() {
+        return (x.round(), 0);
+    }
+    let quart = (x * 4.0).round();
+    let px = (quart / 4.0).floor();
+    (px, (quart - px * 4.0) as u8)
+}
+
+impl Glyph {
+    fn paint(&self, c: &mut Canvas, x: i32, y: i32, color: Color, look: Look) {
+        match self.kind {
+            Kind::Picture => c.draw_image(&self.data, self.w, self.h, x, y),
+            Kind::Mask => c.draw_mask(&self.data, self.w, self.h, x, y, color),
+            Kind::Lcd => c.draw_lcd(&self.data, self.w, self.h, x, y, color, look),
+        }
+    }
+}
+
+/// This thread's engine for text that the original shows in a browser: the previews and the terminal.
+pub fn with_page_text<R>(f: impl FnOnce(&mut TextEngine) -> R) -> R {
+    let _page = euklid_glyph::as_page();
+    with_text(f)
 }
 
 /// Shorthand for [`TextEngine::draw`] on this thread's engine.

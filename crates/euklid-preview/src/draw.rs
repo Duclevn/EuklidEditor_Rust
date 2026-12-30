@@ -74,7 +74,7 @@ const SANS: &str = "'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif";
 const MONO: &str = "Consolas, 'DejaVu Sans Mono', monospace";
 
 fn measure(text: &str, family: &str, size: f64, bold: bool, italic: bool) -> (f64, f64, f64) {
-    use euklid_paint::{with_text, FontKind, SpanStyle};
+    use euklid_paint::{with_page_text, FontKind, SpanStyle};
     type Key = (String, bool, u64, bool, bool);
     thread_local!(static SEEN: std::cell::RefCell<std::collections::HashMap<Key, (f64, f64, f64)>> = Default::default());
     let mono = family.to_lowercase().contains("mono") || family.to_lowercase().contains("courier");
@@ -83,7 +83,7 @@ fn measure(text: &str, family: &str, size: f64, bold: bool, italic: bool) -> (f6
         return m;
     }
     let kind = if mono { FontKind::Code } else { FontKind::Ui };
-    let m = with_text(|t| {
+    let m = with_page_text(|t| {
         let style = SpanStyle { weight: if bold { 700 } else { 400 }, italic, ..SpanStyle::new(kind, size as f32, Color::BLACK) };
         let width = if text.is_empty() { 0.0 } else { t.line(text, &[], style).full_width() };
         // The engine's layouts count on the height of Java's own font.

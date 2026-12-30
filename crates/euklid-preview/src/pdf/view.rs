@@ -4,7 +4,7 @@ use crate::draw::Picture;
 use crate::viewer::{line_around, word_around, Colors, Extent, Pointer, Viewer, Wake};
 use crate::Action;
 use euklid_core::find::Finder;
-use euklid_paint::{with_text, Canvas, Color, FontKind, Rect, SpanStyle};
+use euklid_paint::{with_page_text, Canvas, Color, FontKind, Rect, SpanStyle};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, Condvar, Mutex};
@@ -355,7 +355,7 @@ fn strips(w: &Words, g: &Range<usize>) -> Vec<[f32; 4]> {
 
 /// A few words at the foot of the view, for a moment.
 fn chip(c: &mut Canvas, text: &str, size: (f32, f32), k: f32, colors: &Colors) {
-    let l = with_text(|t| t.line(text, &[], SpanStyle::new(FontKind::Ui, 12.0 * k, colors.surface)));
+    let l = with_page_text(|t| t.line(text, &[], SpanStyle::new(FontKind::Ui, 12.0 * k, colors.surface)));
     let (w, h) = (l.width() + 20.0 * k, 24.0 * k);
     let r = Rect::new(((size.0 - w) / 2.0).round(), (size.1 - h - 14.0 * k).round(), w.round(), h.round());
     c.fill_round_rect(r, 6.0 * k, Color { a: 225, ..colors.foreground });

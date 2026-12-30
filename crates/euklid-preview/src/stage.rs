@@ -1,7 +1,7 @@
 //! One picture or drawing on a background, to look at closely.
 use crate::draw::{self, DiagramColors, Drawing, Picture};
 use crate::viewer::{Back, Colors, Extent, Pointer, Viewer, Wake};
-use euklid_paint::{with_text, Align, Canvas, FontKind, Rect, SpanStyle};
+use euklid_paint::{with_page_text, Align, Canvas, FontKind, Rect, SpanStyle};
 use std::sync::{mpsc, Arc};
 
 const LEAST: f32 = 0.05;
@@ -246,12 +246,13 @@ impl Viewer for Stage {
         };
         // On a sheet of its own, so that it can be read over any background.
         let room = (self.size.0 - 56.0 * k).clamp(60.0 * k, 560.0 * k);
-        let l = with_text(|t| t.paragraph(text, SpanStyle::new(FontKind::Ui, 13.0 * k, color), &[], &[], Some(room), Align::Start, 1.4));
+        let l = with_page_text(|t| t.paragraph(text, SpanStyle::new(FontKind::Ui, 13.0 * k, color), &[], &[], Some(room), Align::Start, 1.4));
         let (w, h) = (l.width() + 24.0 * k, l.height() + 16.0 * k);
         let y = if self.shown.is_some() { self.size.1 - h - 14.0 * k } else { (self.size.1 - h) / 2.0 };
         let r = Rect::new(((self.size.0 - w) / 2.0).round(), y.round(), w.round(), h.round());
         c.fill_round_rect(r, 6.0 * k, self.colors.surface);
         c.stroke_round_rect(r, 6.0 * k, k, color);
+        let _page = euklid_paint::as_page();
         euklid_paint::draw_layout(c, &l, r.x + 12.0 * k, r.y + 8.0 * k);
     }
     fn extent(&self) -> Extent {

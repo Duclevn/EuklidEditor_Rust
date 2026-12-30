@@ -3,6 +3,9 @@
 use euklid_core::keybindings::{self, Keys};
 use std::collections::HashMap;
 
+/// As Qt's own key for it on each system.
+const CLOSE: &[&str] = if cfg!(windows) { &["Ctrl+F4", "Ctrl+W"] } else { &["Ctrl+W"] };
+
 pub struct Command {
     pub id: &'static str,
     pub name: &'static str,
@@ -31,7 +34,7 @@ pub const COMMANDS: &[Command] = &[
     c("edit.convertLineEndingsToCrlf", "Convert Line Endings to CRLF", &[]),
     c("edit.convertLineEndingsToLf", "Convert Line Endings to LF", &[]),
     c("edit.convertLineEndingsToCr", "Convert Line Endings to CR", &[]),
-    c("file.close", "Close Editor", &["Ctrl+W"]),
+    c("file.close", "Close Editor", CLOSE),
     c("file.closeOthers", "Close Other Editors", &[]),
     c("file.closeRight", "Close Editors to the Right", &[]),
     c("file.closeSaved", "Close Saved Editors", &[]),
@@ -267,8 +270,25 @@ pub fn palette_name(id: &str) -> &'static str {
         "view.togglePreview" => "Toggle Live Preview",
         "view.toggleViewOnly" => "Toggle Document Only",
         "view.toggleExplorer" => "Toggle Explorer",
-        "view.toggleTerminal" => "Toggle Terminal",
         _ => find(id).map_or("", |c| c.name),
+    }
+}
+
+/// The group a command is in, before its name in the palette.
+pub fn category(id: &str) -> &'static str {
+    match id.split('.').next().unwrap_or("") {
+        "file" | "workspace" => "File",
+        "edit" => "Edit",
+        "go" => "Go",
+        "search" => "Search",
+        "view" | "commandPalette" => "View",
+        "settings" | "theme" => "Preferences",
+        "language" => "Editor",
+        "terminal" => "Terminal",
+        "preview" => "Preview",
+        "tools" => "Tools",
+        "help" => "Help",
+        _ => "",
     }
 }
 

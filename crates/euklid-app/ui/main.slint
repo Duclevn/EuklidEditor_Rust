@@ -1,5 +1,5 @@
 import { Palette, Shape, Icons } from "theme.slint";
-import { Model, GroupInfo, CompareInfo, MapMark, SettingRow, TabInfo, TreeRow, MenuRow, MenuLevel, MenuTitle, StatusItem, PaletteRow, Scroller, RecentRow, SearchRow } from "model.slint";
+import { Model, GroupInfo, CompareInfo, SettingRow, TabInfo, TreeRow, MenuRow, MenuLevel, MenuTitle, StatusItem, PaletteRow, Piece, KeyCap, Scroller, RecentRow, SearchRow } from "model.slint";
 import { Blink, SurfaceBox, Pressed } from "surface.slint";
 import { Tips } from "widgets.slint";
 import { TitleBar } from "titlebar.slint";
@@ -107,7 +107,7 @@ export component MainWindow inherits Window {
 
         // The terminal takes the bottom or the right of what is left.
         property <bool> term: Model.show-terminal && !Model.document-only;
-        property <length> term-height: !term || Model.terminal-right ? 0px : Model.terminal-maximized ? self.height : min(Model.terminal-height, max(80px, self.height - 120px));
+        property <length> term-height: !term || Model.terminal-right ? 0px : Model.terminal-maximized ? self.height : min(Model.terminal-height > 0px ? Model.terminal-height : max(150px, floor(self.height * 0.35 / 1px) * 1px), max(100px, self.height - 124px));
         property <length> term-width: !term || !Model.terminal-right ? 0px : Model.terminal-maximized ? work-width : min(Model.terminal-width, max(160px, work-width - 260px));
         property <length> area-width: term-width > 0px ? work-width - term-width - 5px : work-width;
         property <length> area-height: term-height > 0px ? self.height - term-height - 5px : self.height;
@@ -143,11 +143,11 @@ export component MainWindow inherits Window {
             width: body.preview-width;
             height: body.area-height;
         }
-        if !body.hidden && Model.compare-open: ComparePane {
-            x: body.work-x;
-            y: 0;
-            width: body.area-width;
-            height: body.area-height;
+        // The height that the terminal begins with stays when the window's own changes: a shell redraws at every new size.
+        Timer {
+            interval: 300ms;
+            running: body.term && Model.terminal-height == 0px && !Model.terminal-right && !Model.terminal-maximized;
+            triggered => { Model.terminal-height = body.term-height; }
         }
         if body.term: TerminalPane {
             x: body.work-x + body.work-width - self.width;
@@ -172,7 +172,7 @@ export component MainWindow inherits Window {
             width: body.work-width;
             y: body.area-height - 1px;
             size: body.term-height;
-            dragged(d) => { Model.terminal-height = clamp(body.term-height - d, 80px, body.height - 120px); }
+            dragged(d) => { Model.terminal-height-chosen = true; Model.terminal-height = clamp(body.term-height - d, 100px, body.height - 124px); }
         }
         if body.term && !body.hidden && Model.terminal-right: Splitter {
             x: body.work-x + body.area-width - 1px;
@@ -180,6 +180,7 @@ export component MainWindow inherits Window {
             dragged(d) => { Model.terminal-width = clamp(body.term-width - d, 160px, body.work-width - 260px); }
         }
     }
+    if Model.compare-open: ComparePane { }
     if Model.settings-open: SettingsBox { }
     menus := Menus { }
     if Model.palette-open: PaletteBox { }

@@ -63,7 +63,7 @@ fn markup_and_data() {
     has("php", "<p><?php $a = \"x\"; echo $a; ?></p>", &[("<?php", Meta), ("echo", Keyword), ("?>", Meta), ("</p>", Tag)]);
     has("xml", "<?xml version=\"1.0\"?>\n<a b='1'><![CDATA[<x>]]></a>", &[("<a", Tag), ("b", Attribute), ("<![CDATA[<x>]]>", String), ("</a>", Tag)]);
     has("json", "{ \"a\": [1.5e3, true, \"b\"], // c\n x }", &[("\"a\"", Property), ("1.5e3", Number), ("true", Boolean), ("\"b\"", String), ("// c", Comment), ("x", Error)]);
-    has("yaml", "a: 1\nb: |\n  text: x\nc: \"q\" # n\n- &x yes\n- d: http://a:1", &[("a", Property), ("1", Number), ("  text: x", String), ("\"q\"", String), ("# n", Comment), ("&x", Link), ("yes", Keyword), ("d", Property)]);
+    has("yaml", "a: 1\nb: |\n  text: x\n\nc: \"q # r\" # n\n- d: yes\ne: { f: 1 }\ng: *h\n# i", &[("a", Property), ("1", Number), ("  text: x", String), ("# n", Comment), ("- d", Property), ("yes", Keyword), ("e", Property), ("*h", Link), ("# i", Comment)]);
     has("css", "a.b:hover { color: #fff; margin: -1px } /* c */ @media x { }", &[("a", Tag), (".b:hover", Type), ("margin", Property), ("color", Property), ("#fff", Constant), ("/* c */", Comment), ("@media", Meta)]);
     has("toml", "[a.b]\nx = \"y\" # c\nz = [1,\n 2]\n[c]", &[("[a.b]", Heading), ("x", Property), ("\"y\"", String), ("# c", Comment), ("2", Number), ("[c]", Heading)]);
     has("ini", "; c\n[s]\nk=v", &[("; c", Comment), ("[s]", Heading), ("k", Property)]);
@@ -72,7 +72,7 @@ fn markup_and_data() {
 #[test]
 fn markdown_and_fences() {
     has("markdown", "---\ntitle: x\n---\n# Hi\n- a **b** `c` [d](e)\n```js\nlet x = 1; /* a\nlet */\n```\n> q\n---", &[
-        ("title: x", Meta), ("#", Heading), ("**b**", Keyword), ("`c`", String), ("[d](e)", Link), ("let", Keyword), ("let */", Comment), ("---", Operator),
+        ("title: x", Meta), ("#", Heading), ("**b**", Keyword), ("`c`", String), ("[d](e)", Link), ("let x = 1; /* a", String), ("let */", String), ("---", Operator),
     ]);
 }
 

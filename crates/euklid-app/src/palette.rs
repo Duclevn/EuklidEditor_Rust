@@ -1,7 +1,7 @@
 //! The box at the top that finds things by a few letters: commands, files, lines, languages and the like.
 use crate::app::{with, App, Place};
 use crate::commands::COMMANDS;
-use crate::PaletteRow;
+use crate::{KeyCap, PaletteRow, Piece};
 use euklid_core::encoding::{Format, Kind as Enc, CODE_PAGES};
 use euklid_core::line_commands::TextView;
 use euklid_core::{fuzzy, languages, outline, settings};
@@ -18,6 +18,8 @@ pub enum Kind {
     Schemes,
     Indentation,
     Encodings { save: bool },
+    Encoding,
+    Ends,
     Recent,
     Editors,
     Symbols,
@@ -38,6 +40,7 @@ enum What {
     Editor(usize, usize),
     CompareWith(usize, usize),
     CompareDisk,
+    Next(Kind),
 }
 
 struct Entry {
@@ -48,13 +51,17 @@ struct Entry {
     path: String,
     keys: String,
     icon: Option<slint::Image>,
+    /// The one in use now.
     checked: bool,
+    modified: bool,
 }
 
 pub struct Palette {
     kind: Kind,
     all: Vec<Entry>,
     shown: Vec<usize>,
+    /// The letters of each shown name that were typed.
+    marks: Vec<Vec<usize>>,
     /// The last query and everything it found: a longer one finds nothing else.
     found: (String, Vec<usize>),
     current: usize,
@@ -93,7 +100,65 @@ fn folder_files(root: &Path) -> Vec<PathBuf> {
 }
 
 fn entry(what: What, text: impl Into<String>) -> Entry {
-    Entry { what, text: text.into(), detail: String::new(), path: String::new(), keys: String::new(), icon: None, checked: false }
+    Entry { what, text: text.into(), detail: String::new(), path: String::new(), keys: String::new(), icon: None, checked: false, modified: false }
+}
+
+impl Entry {
+    /// How well the typed letters fit, and which letters of the name they are.
+    fn fits(&self, query: &str, recent: &[String]) -> Option<(i32, Vec<usize>)> {
+        let by_name = fuzzy::find(query, &self.text);
+        // By a longer text that ends with the name.
+        let longer = |all: &str, m: fuzzy::Match| {
+            let before = all.chars().count() - self.text.chars().count();
+            (m.score, m.positions.into_iter().filter(|&p| p >= before).map(|p| p - before).collect::<Vec<_>>())
+        };
+        let mut best = by_name.map(|m| (m.score, m.positions));
+        let mut take = |other: Option<(i32, Vec<usize>)>| {
+            if other.as_ref().is_some_and(|o| best.as_ref().is_none_or(|b| o.0 > b.0)) {
+                best = other;
+            }
+        };
+        match &self.what {
+            What::Command(id) => {
+                let all = format!("{}: {}", crate::commands::category(id), self.text);
+                take(fuzzy::find(query, &all).map(|m| longer(&all, m)));
+                take(fuzzy::find(query, id).map(|m| (m.score, vec![])));
+                let used = recent.iter().position(|r| r == id).map_or(0, |i| (100 - i as i32).max(0) * 4);
+                best.map(|(s, at)| (s + used, at))
+            }
+            What::File(_) | What::Folder(_) => {
+                let all = if self.path.is_empty() { format!("{}/{}", self.detail.replace('\\', "/"), self.text) } else { self.path.clone() };
+                let named = best.is_some();
+                best = best.map(|(s, at)| (s * 2 + 200 - (all.chars().count().min(100) as i32), at));
+                if named { best } else { fuzzy::find(query, &all).map(|m| longer(&all, m)) }
+            }
+            _ => best,
+        }
+    }
+}
+
+/// A name cut where typed letters begin and end.
+fn pieces(text: &str, at: &[usize]) -> Vec<Piece> {
+    let mut out: Vec<(String, bool)> = vec![];
+    for (i, c) in text.chars().enumerate() {
+        let found = at.contains(&i);
+        match out.last_mut() {
+            Some((s, f)) if *f == found => s.push(c),
+            _ => out.push((c.into(), found)),
+        }
+    }
+    out.into_iter().map(|(s, found)| Piece { text: s.into(), found }).collect()
+}
+
+/// `Ctrl+K, Ctrl+O` as keys.
+fn caps(keys: &str) -> Vec<KeyCap> {
+    let mut out = vec![];
+    for (n, press) in keys.split(", ").filter(|p| !p.is_empty()).enumerate() {
+        for (i, k) in press.split('+').enumerate() {
+            out.push(KeyCap { text: if k.is_empty() { "+" } else { k }.into(), apart: n > 0 && i == 0 });
+        }
+    }
+    out
 }
 
 impl App {
@@ -103,27 +168,25 @@ impl App {
             Kind::Commands => {
                 let recent = self.settings.recent_commands.clone();
                 let mut ids: Vec<&str> = recent.iter().map(|s| s.as_str()).filter(|id| crate::commands::find(id).is_some()).collect();
-                let mut rest: Vec<_> = COMMANDS.iter().filter(|c| !recent.iter().any(|r| r == c.id)).collect();
-                rest.sort_by_key(|c| c.name);
-                ids.extend(rest.iter().map(|c| c.id));
+                ids.extend(COMMANDS.iter().map(|c| c.id).filter(|id| !recent.iter().any(|r| r == id)));
                 for id in ids {
-                    if id == "commandPalette.open" || !self.state_of(id).0 {
+                    if !self.state_of(id).0 {
                         continue;
                     }
                     let mut e = entry(What::Command(id.into()), crate::commands::palette_name(id));
                     e.keys = self.keys.shown_key(id);
-                    e.checked = self.state_of(id).1;
                     v.push(e);
                 }
             }
             Kind::Files => {
                 let root = self.explorer.root().map(Path::to_owned);
-                let recent: Vec<PathBuf> = self.settings.recent_files.iter().map(PathBuf::from).filter(|p| p.is_file()).collect();
-                let mut files = recent.clone();
+                let mut files = vec![];
                 if let Some(r) = &root {
                     // The list of before stands until the folder was read again.
                     if let Some((_, l)) = self.listed.as_ref().filter(|l| l.0 == *r) {
-                        files.extend(l.iter().filter(|p| !recent.contains(p)).cloned());
+                        // What was opened from here before comes first.
+                        files.extend(self.picked.iter().filter(|p| l.contains(p)).cloned());
+                        files.extend(l.iter().filter(|p| !self.picked.contains(p)).cloned());
                     }
                 }
                 for p in files {
@@ -132,6 +195,7 @@ impl App {
                     let shown = root.as_ref().and_then(|r| folder.strip_prefix(r).ok()).unwrap_or(folder);
                     let mut e = entry(What::File(p.clone()), name);
                     e.detail = shown.to_string_lossy().into_owned();
+                    e.icon = None;
                     e.path = if e.detail.is_empty() { e.text.clone() } else { format!("{}/{}", e.detail.replace('\\', "/"), e.text) };
                     v.push(e);
                 }
@@ -160,20 +224,24 @@ impl App {
                 all.sort_by_key(|l| l.label.to_lowercase());
                 for l in all {
                     let mut e = entry(What::Language(l.id), l.label);
+                    let some: Vec<_> = l.extensions.split(' ').filter(|x| !x.is_empty()).take(4).map(|x| format!(".{}", x.trim_start_matches('.'))).collect();
+                    e.detail = if some.is_empty() { l.file_names.split(' ').next().unwrap_or("").into() } else { some.join(" ") };
                     e.checked = now == Some(l.id);
                     v.push(e);
                 }
             }
             Kind::Themes => {
-                for n in ["Default", "Dark", "Light"] {
+                for (n, about) in [("Default", "Warm charcoal with a light Preview"), ("Dark", "Warm charcoal, Monokai-inspired"), ("Light", "Warm paper, Monokai Light-inspired")] {
                     let mut e = entry(What::Theme(n.into()), n);
+                    e.detail = about.into();
                     e.checked = self.settings.theme_name == n;
                     v.push(e);
                 }
             }
             Kind::Schemes => {
                 let now = self.settings.terminal_color_scheme.clone();
-                let mut e = entry(What::Scheme(String::new()), "Follow color theme");
+                let mut e = entry(What::Scheme(String::new()), "Follow Color Theme");
+                e.detail = format!("The Terminal colors of {}", self.settings.theme_name);
                 e.checked = now.is_empty();
                 v.push(e);
                 for n in crate::theme::scheme_names() {
@@ -185,8 +253,9 @@ impl App {
             Kind::Indentation => {
                 let now = self.active_tab().map(|t| t.view.indentation());
                 for spaces in [true, false] {
-                    for n in [2, 3, 4, 8] {
-                        let mut e = entry(What::Indent(n, spaces), if spaces { format!("Spaces: {n}") } else { format!("Tabs, {n} wide") });
+                    for n in [2, 4, 8] {
+                        let mut e = entry(What::Indent(n, spaces), format!("Indent Using {}: {n}", if spaces { "Spaces" } else { "Tabs" }));
+                        e.detail = if spaces { "Insert spaces" } else { "Insert tab characters" }.into();
                         e.checked = now == Some((n, spaces));
                         v.push(e);
                     }
@@ -200,17 +269,40 @@ impl App {
                     e.checked = now == Some(f);
                     v.push(e);
                 };
-                for k in [Enc::Utf8, Enc::Utf16Le, Enc::Utf16Be, Enc::Utf32Le, Enc::Utf32Be] {
-                    add(Format::new(k, false), Format::new(k, false).label(), "");
-                    if *save {
-                        add(Format::new(k, true), Format::new(k, true).label(), "with a byte order mark");
-                    }
+                let marked = if *save { "Unicode, with a byte order mark" } else { "Unicode" };
+                add(Format::new(Enc::Utf8, false), "UTF-8".into(), if *save { "Unicode, no byte order mark" } else { "Unicode" });
+                if *save {
+                    add(Format::new(Enc::Utf8, true), "UTF-8 with BOM".into(), marked);
                 }
-                for (id, name, family) in CODE_PAGES {
-                    add(Format::new(Enc::CodePage(*id), false), (*name).into(), family);
+                for (k, name) in [(Enc::Utf16Le, "UTF-16 LE"), (Enc::Utf16Be, "UTF-16 BE"), (Enc::Utf32Le, "UTF-32 LE"), (Enc::Utf32Be, "UTF-32 BE")] {
+                    add(Format::new(k, *save), name.into(), marked);
+                }
+                for (id, name, _) in CODE_PAGES {
+                    add(Format::new(Enc::CodePage(*id), false), (*name).into(), &format!("Code page {id}"));
                 }
                 if !save {
                     add(Format::RAW, Format::RAW.label(), "");
+                }
+            }
+            Kind::Encoding => {
+                for (save, name, about) in [(false, "Reopen with Encoding…", "Read the file on disk again as another encoding"), (true, "Save with Encoding…", "Save this text in another encoding")] {
+                    let mut e = entry(What::Next(Kind::Encodings { save }), name);
+                    e.detail = about.into();
+                    v.push(e);
+                }
+            }
+            Kind::Ends => {
+                let now = self.active_tab().map(|t| t.view.document().borrow().eol);
+                use euklid_edit::Eol;
+                for (id, name, about, eol) in [
+                    ("edit.convertLineEndingsToCrlf", "CRLF", "Windows line endings", Eol::CrLf),
+                    ("edit.convertLineEndingsToLf", "LF", "Unix and macOS line endings", Eol::Lf),
+                    ("edit.convertLineEndingsToCr", "CR", "Classic Mac line endings", Eol::Cr),
+                ] {
+                    let mut e = entry(What::Command(id.into()), name);
+                    e.detail = about.into();
+                    e.checked = now == Some(eol);
+                    v.push(e);
                 }
             }
             Kind::Symbols => {
@@ -248,7 +340,9 @@ impl App {
                         v.push(e);
                     }
                 }
-                v.push(entry(What::CompareDisk, "Choose a file on disk…"));
+                let mut e = entry(What::CompareDisk, "Browse for a file…");
+                e.detail = format!("Compare {} with a file on disk", self.active_tab().map(|t| t.file.borrow().name()).unwrap_or_default());
+                v.push(e);
             }
             Kind::Editors => {
                 for g in 0..self.groups.len() {
@@ -258,7 +352,8 @@ impl App {
                         let mut e = entry(What::Editor(g, i), f.name());
                         e.detail = f.path.as_ref().and_then(|p| p.parent()).map_or(String::new(), |p| p.to_string_lossy().into_owned());
                         e.icon = Some(self.icons.file(&f.name()));
-                        e.checked = f.modified();
+                        e.checked = g == self.active && self.groups[g].current == i;
+                        e.modified = f.modified();
                         v.push(e);
                     }
                 }
@@ -272,20 +367,23 @@ impl App {
             self.list_files();
         }
         let all = self.entries(&kind);
+        let name = || self.active_tab().map(|t| t.file.borrow().name()).unwrap_or_default();
         let hint = match &kind {
-            Kind::Commands => "Type the name of a command",
-            Kind::Files => "File name; > for commands, : for a line, @ for a symbol",
-            Kind::Line => "Line, or line:column",
-            Kind::Languages => "Language mode",
-            Kind::Themes => "Color theme",
-            Kind::Schemes => "Terminal color scheme",
-            Kind::Indentation => "Indentation",
-            Kind::Encodings { save: true } => "Save with this encoding",
-            Kind::Encodings { save: false } => "Read the file with this encoding",
-            Kind::Recent => "Recent files and folders",
-            Kind::Editors => "Open editors",
-            Kind::Symbols => "Symbol of this file",
-            Kind::Compare => "Compare this file with",
+            Kind::Commands => "Type a command…".to_owned(),
+            Kind::Files => "Search files by name (> commands, : line, @ symbol)".into(),
+            Kind::Line => "Type a line number".into(),
+            Kind::Languages => "Select Language Mode".into(),
+            Kind::Themes => "Select Color Theme".into(),
+            Kind::Schemes => "Select Terminal Color Scheme".into(),
+            Kind::Indentation => "Select Indentation".into(),
+            Kind::Encoding => format!("Encoding: {}", self.active_tab().map(|t| t.file.borrow().format.label()).unwrap_or_default()),
+            Kind::Encodings { save: true } => "Save with Encoding".into(),
+            Kind::Encodings { save: false } => "Reopen with Encoding".into(),
+            Kind::Ends => "Convert Line Endings".into(),
+            Kind::Recent => "Open Recent".into(),
+            Kind::Editors => "Select an open editor".into(),
+            Kind::Symbols => "Go to a symbol in the editor".into(),
+            Kind::Compare => format!("Compare {} with…", name()),
         };
         let before = match &kind {
             Kind::Themes => self.settings.theme_name.clone(),
@@ -294,8 +392,8 @@ impl App {
         };
         let back = self.palette.take().map_or(self.place, |p| p.back);
         let back = if matches!(back, Place::Field(_)) { Place::Editor(self.active) } else { back };
-        let current = all.iter().position(|e| e.checked && !matches!(kind, Kind::Commands | Kind::Editors)).unwrap_or(0);
-        self.palette = Some(Palette { kind, all, shown: vec![], found: Default::default(), current, before, back });
+        let current = all.iter().position(|e| e.checked && kind != Kind::Commands).unwrap_or(0);
+        self.palette = Some(Palette { kind, all, shown: vec![], marks: vec![], found: Default::default(), current, before, back });
         let m = self.model();
         m.set_palette_hint(hint.into());
         m.set_palette_text("".into());
@@ -372,14 +470,18 @@ impl App {
         let Some(mut p) = self.palette.take() else { return };
         let mut footer = String::new();
         let text = text.trim();
+        p.marks.clear();
         if p.kind == Kind::Line {
             let lines = self.active_tab().map_or(1, |t| t.view.document().borrow().buffer().line_count());
             let (l, c) = text.split_once([':', ',']).unwrap_or((text, "1"));
             p.all = match (l.trim().parse::<usize>(), c.trim().parse::<usize>().unwrap_or(1)) {
-                (Ok(l), c) if l > 0 => vec![entry(What::Line(l.min(lines) - 1, c.max(1) - 1), format!("Go to line {}", l.min(lines)))],
+                (Ok(l), c) if (1..=lines).contains(&l) => vec![entry(What::Line(l - 1, c.max(1) - 1), format!("Go to line {l}"))],
                 _ => vec![],
             };
-            footer = format!("The file has {lines} lines.");
+            if p.all.is_empty() {
+                let now = self.active_view().map_or(1, |v| v.caret_line_column().0 + 1);
+                footer = format!("Current line: {now}. Type a line number between 1 and {lines}.");
+            }
             p.shown = (0..p.all.len()).collect();
         } else if text.is_empty() {
             p.shown = (0..p.all.len()).take(500).collect();
@@ -391,24 +493,21 @@ impl App {
             let text = if p.kind == Kind::Files { outline::line_suffix(text).map_or(text, |s| s.0) } else { text };
             let query = text.replace('\\', "/");
             let pool = if !p.found.0.is_empty() && query.starts_with(&p.found.0) { std::mem::take(&mut p.found.1) } else { (0..p.all.len()).collect() };
-            let mut hits: Vec<(i32, usize)> = pool
-                .into_iter()
-                .filter_map(|i| {
-                    let e = &p.all[i];
-                    let by_name = fuzzy::find(&query, &e.text).map(|m| m.score + 20);
-                    let by_path = match (e.path.is_empty(), e.detail.is_empty()) {
-                        (false, _) => fuzzy::find(&query, &e.path),
-                        (true, false) => fuzzy::find(&query, &format!("{}/{}", e.detail.replace('\\', "/"), e.text)),
-                        _ => None,
-                    };
-                    by_name.max(by_path.map(|m| m.score)).map(|s| (s, i))
-                })
-                .collect();
+            let recent = &self.settings.recent_commands;
+            let mut hits: Vec<(i32, usize, Vec<usize>)> = pool.into_iter().filter_map(|i| p.all[i].fits(&query, recent).map(|(s, at)| (s, i, at))).collect();
             p.found = (query, hits.iter().map(|h| h.1).collect());
-            hits.sort_by_key(|&(s, i)| (-s, i));
-            p.shown = hits.into_iter().take(200).map(|h| h.1).collect();
+            hits.sort_by_key(|&(s, i, _)| (-s, i));
+            hits.truncate(200);
+            p.shown = hits.iter().map(|h| h.1).collect();
+            p.marks = hits.into_iter().map(|h| h.2).collect();
             if p.shown.is_empty() {
-                footer = if p.kind == Kind::Symbols && p.all.is_empty() { "This file has no symbols." } else { "Nothing matches." }.into();
+                footer = if p.kind == Kind::Symbols && p.all.is_empty() { "This file has no symbols." } else { match p.kind {
+                    Kind::Commands => "No matching commands",
+                    Kind::Files if p.all.is_empty() => "No files in this workspace",
+                    Kind::Files => "No matching files",
+                    Kind::Symbols => "No matching symbols",
+                    _ => "No matching items",
+                } }.into();
             }
         }
         if p.kind == Kind::Files && self.listing && self.listed.as_ref().map(|l| l.0.as_path()) != self.explorer.root() {
@@ -417,27 +516,46 @@ impl App {
         if !keep {
             p.current = 0;
         }
+        // Commands used before stand first while nothing is typed, with a line under them.
+        let recent = p.shown.iter().take_while(|&&i| matches!(&p.all[i].what, What::Command(id) if self.settings.recent_commands.contains(id))).count();
+        let parted = p.kind == Kind::Commands && text.is_empty() && recent > 0;
         let rows: Vec<PaletteRow> = p
             .shown
             .iter()
-            .map(|&i| {
+            .enumerate()
+            .map(|(n, &i)| {
                 let e = &p.all[i];
                 let icon = e.icon.clone().or_else(|| match &e.what {
                     What::File(_) => Some(self.icons.file(&e.text)),
                     _ => None,
                 });
+                let prefix = match (&p.kind, &e.what) {
+                    (Kind::Commands, What::Command(id)) => match crate::commands::category(id) {
+                        "" => String::new(),
+                        c => format!("{c}: "),
+                    },
+                    _ => String::new(),
+                };
                 PaletteRow {
                     text: e.text.as_str().into(),
+                    prefix: prefix.into(),
+                    pieces: ModelRc::new(VecModel::from(pieces(&e.text, p.marks.get(n).map_or(&[], |m| m)))),
                     detail: e.detail.as_str().into(),
-                    keys: e.keys.as_str().into(),
+                    caps: ModelRc::new(VecModel::from(caps(&e.keys))),
+                    note: match n {
+                        0 if parted => "recently used",
+                        _ if parted && n == recent => "other commands",
+                        _ => "",
+                    }
+                    .into(),
                     has_icon: icon.is_some(),
                     icon: icon.unwrap_or_default(),
-                    section: Default::default(),
-                    enabled: true,
                     checked: e.checked,
+                    dotted: e.modified,
                 }
             })
             .collect();
+        self.model().set_palette_line(if parted && recent < rows.len() { recent as i32 } else { -1 });
         let m = self.model();
         m.set_palette_rows(ModelRc::new(VecModel::from(rows)));
         m.set_palette_footer(footer.into());
@@ -503,6 +621,11 @@ impl App {
             }
             What::File(f) => {
                 let at = if p.kind == Kind::Files { outline::line_suffix(&typed) } else { None };
+                if p.kind == Kind::Files {
+                    self.picked.retain(|p| *p != f);
+                    self.picked.insert(0, f.clone());
+                    self.picked.truncate(20);
+                }
                 self.open_file(&f, at.map(|(_, l, c)| (l - 1, c.max(1) - 1)));
             }
             What::CompareWith(g, i) => {
@@ -539,7 +662,10 @@ impl App {
                 self.try_on(Some(&what));
                 self.save_settings_soon();
             }
+            What::Next(k) => self.open_palette(k),
             What::Indent(n, spaces) => {
+                (self.settings.insert_spaces, self.settings.tab_width) = (spaces, n as i64);
+                self.save_settings_soon();
                 let g = self.active;
                 if let Some(v) = self.active_view() {
                     v.document().borrow_mut().indentation = euklid_core::indentation::Guess { confident: true, tabs: !spaces, width: n, indented_lines: 1 };

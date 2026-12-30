@@ -260,61 +260,6 @@ pub fn compare_within(left: &[&str], right: &[&str], ignore_trailing: bool, canc
     Ok(out)
 }
 
-/// The words of two versions of a line that differ, as bytes of each. None when the lines have too little in common
-/// for that to tell anything.
-pub fn words(left: &str, right: &str) -> Option<(Vec<Range<usize>>, Vec<Range<usize>>)> {
-    if left.len() + right.len() > 4000 {
-        return None;
-    }
-    fn parts(s: &str) -> Vec<&str> {
-        let kind = |c: char| if c.is_alphanumeric() || c == '_' { 0 } else if c.is_whitespace() { 1 } else { 2 };
-        let (mut v, mut start, mut last) = (vec![], 0, 3);
-        for (i, c) in s.char_indices() {
-            let k = kind(c);
-            if i > 0 && (k != last || k == 2) {
-                v.push(&s[start..i]);
-                start = i;
-            }
-            last = k;
-        }
-        if start < s.len() {
-            v.push(&s[start..]);
-        }
-        v
-    }
-    let (a, b) = (parts(left), parts(right));
-    let runs = runs(&a, &b, false, None, 200_000).ok()?;
-    let (mut l, mut r, mut i, mut j) = (vec![], vec![], 0, 0);
-    let (mut x, mut y, mut same) = (0, 0, 0);
-    let add = |v: &mut Vec<Range<usize>>, r: Range<usize>| match v.last_mut() {
-        Some(p) if p.end == r.start => p.end = r.end,
-        _ => v.push(r),
-    };
-    for (op, n) in runs {
-        let size = |p: &[&str]| p.iter().map(|s| s.len()).sum::<usize>();
-        if op != Op::Insert {
-            let w = size(&a[i..i + n]);
-            if op == Op::Delete {
-                add(&mut l, x..x + w);
-            } else {
-                same += a[i..i + n].iter().filter(|s| !s.trim().is_empty()).map(|s| s.len()).sum::<usize>();
-            }
-            x += w;
-            i += n;
-        }
-        if op != Op::Delete {
-            let w = size(&b[j..j + n]);
-            if op == Op::Insert {
-                add(&mut r, y..y + w);
-            }
-            y += w;
-            j += n;
-        }
-    }
-    let ink = |s: &str| s.chars().filter(|c| !c.is_whitespace()).map(char::len_utf8).sum::<usize>();
-    (same * 3 >= ink(left).max(ink(right))).then_some((l, r))
-}
-
 /// A row of two panes side by side: a line of each text, or a gap.
 pub struct Row {
     pub left: Option<usize>,
@@ -466,14 +411,11 @@ mod tests {
     }
 
     #[test]
-    fn rows_stay_level_and_words_are_marked() {
+    fn rows_stay_level() {
         let (rows, starts) = rows(&cmp(&["a", "b", "b2", "c"], &["a", "x", "c", "d"]));
         let got: Vec<_> = rows.iter().map(|r| (r.left, r.right)).collect();
         assert_eq!(got, [(Some(0), Some(0)), (Some(1), Some(1)), (Some(2), None), (Some(3), Some(2)), (None, Some(3))]);
         assert_eq!(starts, [1, 4]);
-        assert_eq!(words("let a = 1;", "let b = 1;"), Some((vec![4..5], vec![4..5])));
-        assert_eq!(words("Tiếng Việt", "Tiếng Anh"), Some((vec!["Tiếng ".len().."Tiếng Việt".len()], vec!["Tiếng ".len().."Tiếng Anh".len()])));
-        assert_eq!(words("alpha", "beta gamma"), None);
     }
 
     #[test]

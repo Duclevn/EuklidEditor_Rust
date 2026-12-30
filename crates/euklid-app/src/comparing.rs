@@ -1,14 +1,14 @@
 //! Compare Files: two texts side by side over the editors, equal lines level with each other.
 use crate::app::{with, App, Place};
 use crate::documents::FileRef;
-use crate::{CompareInfo, MapMark, Model, Scroller};
+use crate::{CompareInfo, Model, Scroller};
 use euklid_core::diff::{self, Difference, Kind, Stopped};
 use euklid_core::encoding::{self, Format};
 use euklid_core::languages;
 use euklid_core::line_commands::TextView;
 use euklid_edit::{DiffLines, DiffMark, Document, Mouse, View};
 use slint::private_unstable_api::re_exports::KeyboardModifiers;
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::ComponentHandle;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -111,12 +111,6 @@ fn lay_out(texts: &[(String, Format); 2], ignore_spaces: bool, stop: &AtomicBool
             text[side].push_str(at.map_or("", |l| all[l]));
             lines[side].numbers.push(at.map_or(0, |l| l as u32 + 1));
             lines[side].marks.push(if at.is_some() { marks[side] } else { DiffMark::Gap });
-        }
-        if let (Kind::Changed, Some(l), Some(r)) = (r.kind, r.left, r.right) {
-            if let Some((x, y)) = diff::words(a[l], b[r]) {
-                lines[0].words.insert(i, x);
-                lines[1].words.insert(i, y);
-            }
         }
     }
     let note = diff::other_differences(&texts[0].0, texts[0].1, &texts[1].0, texts[1].1);
@@ -262,17 +256,20 @@ impl App {
                     v.scroll_to(0.0, 0.0);
                     v.select(0, 0);
                 }
-                c.totals = format!("{} removed, {} added", lines_of(l.removed), l.added);
+                c.totals = format!("{} removed, {} added in total", lines_of(l.removed), l.added);
                 c.summary = match (l.count, l.note.is_empty()) {
-                    (0, true) => "The files are identical.".into(),
-                    (0, false) => "No line differs.".into(),
+                    (0, true) => "The files are identical".into(),
+                    (0, false) => format!("No differences in the text. Only the {} differs", l.note),
                     _ => String::new(),
                 };
-                if !l.note.is_empty() {
-                    c.notice = format!("The files {}differ in their {}.", if l.count > 0 { "also " } else { "" }, l.note);
+                if !l.note.is_empty() && l.count > 0 {
+                    c.notice = format!("The files also differ in their {}.", l.note);
                 }
                 if !review && c.sources[0].path.is_some() && c.sources[0].path == c.sources[1].path && !c.sources.iter().any(|s| s.unsaved) {
                     c.notice = "Both sides are the same file.".into();
+                }
+                if let Some(path) = c.sources[0].path.as_ref().filter(|_| review) {
+                    c.notice = format!("Proposed change to {}. {}", path.display(), c.notice).trim_end().into();
                 }
             }
         }
@@ -318,7 +315,7 @@ impl App {
             let at = v.document().borrow().buffer().line_start(row);
             v.select(at, at);
             // A few lines before it are in view too.
-            v.scroll_to(0.0, row.saturating_sub(3) as f64 * v.line_height() as f64);
+            v.scroll_to(0.0, row.saturating_sub(2) as f64 * v.line_height() as f64);
         }
         c.dirty = true;
         self.touch();
@@ -358,6 +355,11 @@ impl App {
         };
         let right = pictures.pop().unwrap_or_default();
         let info = CompareInfo {
+            title: match review {
+                0 => slint::format!("Compare: {} ↔ {}", name(&c.sources[0]), name(&c.sources[1])),
+                1 => slint::format!("Review: {} — change from Claude Code", c.sources[0].title),
+                n => slint::format!("Review: {} — change from Claude Code, {} more waiting", c.sources[0].title, n - 1),
+            },
             left: pictures.pop().unwrap_or_default(),
             right,
             left_title: name(&c.sources[0]),
@@ -372,18 +374,8 @@ impl App {
             vertical: Scroller { total: (ch / k as f64) as f32, page: h as f32 / k, value: (sy / k as f64) as f32 },
             horizontal: Scroller { total: wide / k, page: w as f32 / k, value: sx / k },
         };
-        // Where the differences are, beside the scroll bar; neighbours are one mark.
-        let total = v.document().borrow().buffer().line_count().max(1) as f32;
-        let mut marks: Vec<MapMark> = vec![];
-        for &s in &c.starts {
-            let at = s as f32 / total;
-            if marks.last().is_none_or(|m| at - m.at > 0.004) {
-                marks.push(MapMark { at });
-            }
-        }
         let m = self.ui.global::<Model>();
         m.set_compare(info);
-        m.set_compare_marks(ModelRc::new(VecModel::from(marks)));
     }
 
     /// Both panes show the same rows; the one with shorter lines may stop sooner on the way right.

@@ -10,6 +10,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 /// How the text of a cell is set.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct CellStyle {
+    pub font: FontKind,
     pub size: f32,
     pub weight: u16,
     pub italic: bool,
@@ -17,7 +18,10 @@ pub struct CellStyle {
 
 impl CellStyle {
     pub fn new(size: f32) -> Self {
-        Self { size, weight: 400, italic: false }
+        Self { font: FontKind::Code, size, weight: 400, italic: false }
+    }
+    pub fn terminal(size: f32) -> Self {
+        Self { font: FontKind::Terminal, ..Self::new(size) }
     }
 }
 
@@ -85,9 +89,9 @@ pub fn clusters(text: &str) -> impl Iterator<Item = (usize, &str)> {
 }
 
 impl TextEngine {
-    pub fn cell_metrics(&mut self, size: f32) -> CellMetrics {
-        let width = self.char_width(FontKind::Code, size, 400);
-        let (ascent, descent) = self.line_metrics(FontKind::Code, size);
+    pub fn cell_metrics(&mut self, font: FontKind, size: f32) -> CellMetrics {
+        let width = self.char_width(font, size, 400);
+        let (ascent, descent) = self.line_metrics(font, size);
         CellMetrics { width, ascent, descent }
     }
 
@@ -119,7 +123,7 @@ impl TextEngine {
     }
 
     pub(crate) fn cell_span(style: CellStyle) -> SpanStyle {
-        SpanStyle { italic: style.italic, ..SpanStyle::new(FontKind::Code, style.size, Color::BLACK).weight(style.weight) }
+        SpanStyle { italic: style.italic, ..SpanStyle::new(style.font, style.size, Color::BLACK).weight(style.weight) }
     }
 }
 

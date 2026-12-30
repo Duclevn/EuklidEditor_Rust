@@ -134,13 +134,11 @@ pub enum DiffMark {
     Gap,
 }
 
-/// The lines of a pane of Compare Files: the number each has in its own file (0 for a gap), what it is, and the
-/// words in it that differ.
+/// The lines of a pane of Compare Files: the number each has in its own file (0 for a gap) and what it is.
 #[derive(Default, Debug)]
 pub struct DiffLines {
     pub numbers: Vec<u32>,
     pub marks: Vec<DiffMark>,
-    pub words: HashMap<usize, Vec<Range<usize>>>,
 }
 
 /// One look at a document: its carets, scrolling and folds.
@@ -322,7 +320,7 @@ impl View {
 
     fn measure(&mut self) {
         let size = self.options.font_size * self.scale;
-        self.cell = with_text(|t| t.cell_metrics(size));
+        self.cell = with_text(|t| t.cell_metrics(euklid_paint::FontKind::Code, size));
         // 1.3 times the font size, but never less than the font needs.
         let font = (self.cell.ascent + self.cell.descent).ceil();
         let want = (size * 1.3).round();
@@ -480,7 +478,7 @@ impl View {
         let w = with_text(|t| t.char_width(euklid_paint::FontKind::Code, self.number_style().size, 400));
         let numbers = (w * digits.max(3) as f32).ceil() + self.px(8.0);
         if self.diff.is_some() {
-            return Gutter { numbers, bookmarks: 0.0, folds: self.px(4.0), changes: self.px(4.0) };
+            return Gutter { numbers: numbers + self.px(2.0), bookmarks: 0.0, folds: 0.0, changes: self.px(4.0) };
         }
         Gutter {
             numbers,

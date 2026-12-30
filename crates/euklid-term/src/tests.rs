@@ -66,7 +66,7 @@ fn boxes_have_no_gaps() {
     t.paint(&mut Canvas::new(&mut px, 800, 500));
     // Along the top edge of the box every pixel from the first middle to the last is drawn.
     let (w, h) = (t.cell_w as usize, t.cell_h as usize);
-    let y = 8 + h / 2;
+    let y = 4 + h / 2;
     let row = (0..h).map(|d| y - h / 2 + d).max_by_key(|&y| (8..8 + 4 * w).filter(|&x| px[(y * 800 + x) * 4] > 100).count()).unwrap();
     let ink: Vec<usize> = (8..8 + 4 * w).filter(|&x| px[(row * 800 + x) * 4] > 100).collect();
     assert_eq!(ink.len(), ink.last().unwrap() - ink[0] + 1);

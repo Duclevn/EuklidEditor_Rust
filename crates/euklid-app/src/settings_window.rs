@@ -24,6 +24,19 @@ struct Number {
     least: i64,
     most: i64,
 }
+impl Number {
+    fn shown(&self, v: i64) -> String {
+        if self.unit.is_empty() { v.to_string() } else { format!("{v} {}", self.unit) }
+    }
+}
+
+/// The number in `14 px` or in what was typed.
+fn read(typed: &str) -> Option<i64> {
+    let t = typed.trim();
+    let end = t.find(|c: char| !c.is_ascii_digit()).unwrap_or(t.len());
+    t[..end].parse().ok()
+}
+
 const NUMBERS: [Number; 5] = [
     Number { id: "editorFontSize", unit: "px", step: 1, least: 8, most: 32 },
     Number { id: "tabWidth", unit: "", step: 1, least: 1, most: 16 },
@@ -89,7 +102,7 @@ fn chosen(s: &Settings, id: &str) -> String {
 
 impl Draft {
     fn new(s: &Settings) -> Self {
-        let typed = NUMBERS.iter().map(|n| (n.id, number_of(s, n.id).to_string())).collect();
+        let typed = NUMBERS.iter().map(|n| (n.id, n.shown(number_of(s, n.id)))).collect();
         Self { s: s.clone(), page: 0, typed, rows: Rc::default() }
     }
     fn typed(&self, id: &str) -> String {
@@ -178,8 +191,8 @@ impl Draft {
             *b = !*b;
         }
         if let Some(n) = NUMBERS.iter().find(|n| n.id == id) {
-            let now = self.typed(id).trim().parse().unwrap_or_else(|_| number_of(&self.s, id));
-            self.type_in(id, &(now + by * n.step).clamp(n.least, n.most).to_string());
+            let now = read(&self.typed(id)).unwrap_or_else(|| number_of(&self.s, id));
+            self.type_in(id, &n.shown((now + by * n.step).clamp(n.least, n.most)));
         }
     }
     fn choose(&mut self, id: &str, value: &str) {
@@ -210,7 +223,7 @@ impl Draft {
             }
         }
         for n in &NUMBERS {
-            if let Ok(v) = self.typed(n.id).trim().parse::<i64>() {
+            if let Some(v) = read(&self.typed(n.id)) {
                 set_number(&mut s, n.id, v.clamp(n.least, n.most));
             }
         }
@@ -316,8 +329,11 @@ impl App {
         self.focus_editor();
     }
     pub fn settings_changed(&mut self) {
-        let family = self.settings.editor_font_family.clone();
-        euklid_paint::with_text(|t| t.set_code_family(&family));
+        let s = &self.settings;
+        euklid_paint::with_text(|t| {
+            t.set_code_family(&s.editor_font_family);
+            t.set_terminal_families(&s.terminal_font_family);
+        });
         self.apply_theme();
         self.apply_options();
         if !self.settings.claude_code_link {
