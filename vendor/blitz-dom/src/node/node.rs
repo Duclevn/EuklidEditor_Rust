@@ -1260,6 +1260,9 @@ impl Node {
             if crate::layout::replaced::is_replaced_element(&el.name.local) && !self.has_words_for_a_picture() {
                 flags |= stylo_taffy::StyleFlags::IS_REPLACED;
             }
+            if self.has_words_for_a_picture() && styles.clone_display().is_inline_flow() {
+                flags |= stylo_taffy::StyleFlags::HAS_NO_SIZE;
+            }
             if el.name.local == local_name!("button") {
                 flags |= stylo_taffy::StyleFlags::IS_BUTTON;
             }
@@ -1826,7 +1829,7 @@ impl Node {
             return false;
         };
         if self.flags.is_inline_root()
-            || crate::layout::replaced::is_inline_box_element(&element.name.local) && !self.has_words_for_a_picture()
+            || crate::layout::replaced::is_inline_box_element(&element.name.local)
         {
             return false;
         }

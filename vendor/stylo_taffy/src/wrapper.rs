@@ -34,6 +34,8 @@ bitflags! {
         const IS_BUTTON = 1 << 3;
         /// Whether the node is a button-type input whose label always uses block layout
         const IS_BUTTON_INPUT = 1 << 4;
+        /// Euklid Editor: words that stand in for a picture in a line: the size meant for the picture does not count.
+        const HAS_NO_SIZE = 1 << 5;
     }
 }
 
@@ -250,6 +252,9 @@ impl<T: Deref<Target = ComputedValues>> taffy::CoreStyle for TaffyStyloStyle<T> 
     #[inline]
     fn size(&self) -> taffy::Size<taffy::Dimension> {
         let position_styles = self.style.get_position();
+        if self.flags.contains(StyleFlags::HAS_NO_SIZE) {
+            return taffy::Size::auto();
+        }
         self.size(taffy::Size {
             width: convert::dimension(&position_styles.width),
             height: convert::dimension(&position_styles.height),

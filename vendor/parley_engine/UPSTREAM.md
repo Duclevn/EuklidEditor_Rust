@@ -5,4 +5,4 @@ From crates.io (linebender/parley), MIT or Apache-2.0. The editor, the terminal,
 
 - A font's heights are those that Windows tells every program.
 - Letters stand on whole pixels where the system's own text does.
-- A line may end at any space, as in a browser, also before a closing bracket.
+- A line ends where Chromium lets it: at any space, between signs of ASCII by its own table, and Japanese as `line-break: normal` has it.
