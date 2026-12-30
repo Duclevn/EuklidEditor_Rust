@@ -1,4 +1,5 @@
 use crate::*;
+use alacritty_terminal::index::Line;
 use euklid_paint::Canvas;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -148,6 +149,162 @@ fn clearing_keeps_the_line_of_the_cursor() {
     let mut t = fed("\x1b[?1049hfull screen");
     t.clear();
     assert_eq!(t.screen_text(), "full screen");
+}
+
+/// How far the cursor goes for emoji of several characters: what Windows' newer console and 1.1.1 count.
+#[test]
+fn emoji_of_several_characters() {
+    let far = |s: &str| fed(s).term.grid().cursor.point.column.0;
+    for (s, n) in [
+        ("a", 1), ("ề", 1), ("e\u{302}\u{300}", 1), ("漢", 2), ("👍", 2), ("👍🏽", 2), ("👩\u{200d}💻", 2), ("👨\u{200d}👩\u{200d}👧\u{200d}👦", 2), ("⚠\u{fe0f}", 2), ("❤\u{fe0f}", 2), ("⚠", 1),
+        ("🇻🇳", 2), ("✅", 2), ("1\u{fe0f}\u{20e3}", 2), ("หนังสือ", 5), ("हिन्दी", 2), ("한국", 4), ("각", 2), ("🇻🇳🇻🇳", 4), ("🇻", 1), ("👩🏽\u{200d}🚀x", 3), ("🏽", 2), ("a🏽", 2), ("\u{200d}💻", 2), ("⚠\u{fe0f}⚠\u{fe0f}!", 5),
+    ] {
+        assert_eq!(far(s), n, "{s}");
+    }
+    assert_eq!(fed("x👩\u{200d}💻⚠\u{fe0f}y").screen_text(), "x👩\u{200d}💻⚠\u{fe0f}y");
+    // At the end of a row, and over it.
+    let mut t = term();
+    let (columns, _) = t.columns_rows();
+    t.feed(format!("{}⚠\u{fe0f}b", "a".repeat(columns - 1)).as_bytes(), &mut vec![]);
+    assert_eq!(t.term.grid().cursor.point.line.0, 1);
+    let mut t = term();
+    t.feed(format!("{}👍🏽b", "a".repeat(columns - 2)).as_bytes(), &mut vec![]);
+    assert_eq!((t.term.grid().cursor.point.line.0, t.term.grid().cursor.point.column.0), (1, 1));
+}
+
+/// 80 columns and 25 rows, whatever the font measures.
+fn vt() -> Terminal {
+    let mut t = term();
+    for w in 300..1400 {
+        t.resize(w, 700, 1.0);
+        if t.columns_rows().0 == 80 {
+            break;
+        }
+    }
+    for h in 200..1000 {
+        t.resize(t.width, h, 1.0);
+        if t.columns_rows() == (80, 25) {
+            return t;
+        }
+    }
+    panic!("no size has 80 columns and 25 rows");
+}
+
+/// The recordings that xterm.js is tested with, and the screen each leaves (tests-data/xterm, its own license beside them).
+#[test]
+fn the_recordings_of_xterm() {
+    // What xterm.js itself does not compare, and why this terminal differs.
+    const OTHER: &[(&str, &str)] = &[
+        ("t0055-EL", "xterm.js leaves it out"),
+        ("t0084-CBT", "xterm.js leaves it out"),
+        ("t0101-NLM", "xterm.js leaves it out"),
+        ("t0103-reverse_wrap", "xterm.js leaves it out"),
+        ("t0504-vim", "xterm.js leaves it out"),
+        ("t0040-REP", "repeats the last letter also after a line break"),
+        ("t0079-DECSTBM_VPR", "the margins hold VPR as they hold CUD"),
+        ("t600-DECSTBM_SR", "scrolling to the side is not known here"),
+        ("t601-DECSTBM_SL", "scrolling to the side is not known here"),
+        ("t602-DECSTBM_DECIC", "columns are not inserted"),
+        ("t603-DECSTBM_DECDC", "columns are not deleted"),
+    ];
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests-data/xterm");
+    let mut wrong = vec![];
+    let mut n = 0;
+    for f in std::fs::read_dir(folder).unwrap().flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "in")) {
+        let name = f.file_stem().unwrap().to_string_lossy().into_owned();
+        if OTHER.iter().any(|o| o.0 == name) {
+            continue;
+        }
+        n += 1;
+        // As through a pseudo-terminal: a line feed becomes CR LF.
+        let text = String::from_utf8_lossy(&std::fs::read(&f).unwrap()).replace('\n', "\r\n");
+        let mut t = vt();
+        t.feed(text.as_bytes(), &mut vec![]);
+        let g = t.term.grid();
+        let got: Vec<String> = (0..25).map(|l| t.text_between(Line(l), Line(l)).trim_end().to_owned()).collect();
+        let _ = g;
+        let want = std::fs::read_to_string(f.with_extension("text")).unwrap();
+        let want: Vec<String> = want.split('\n').take(25).map(|l| l.trim_end().to_owned()).collect();
+        if got != want {
+            let at = (0..25).find(|&i| got.get(i) != want.get(i)).unwrap();
+            wrong.push(format!("{name} row {}:\n  is     {:?}\n  should {:?}", at + 1, got.get(at), want.get(at)));
+        }
+    }
+    assert!(n > 60 && wrong.is_empty(), "{} of {n} differ\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// Bytes without sense, and sequences with sense in no order, between resizes and what the window asks for: nothing breaks,
+/// nothing hangs, and what the terminal keeps has a bound.
+#[test]
+fn nonsense() {
+    const PIECES: &[&str] = &[
+        "\x1b[", "\x1b]", "\x1bP", "\x1b_", "\x1b\\", "\x07", ";", "?", ">", "0", "1", "7", "9", "25", "80", "47", "1049", "2026", "99999999999", "h", "l", "m", "H", "A", "B", "J", "K", "L", "M", "P",
+        "@", "X", "r", "S", "T", "b", "n", "c", "u", "q", "\x1b[!p", "\x1bc", "\x1b7", "\x1b8", "\x1b[?1049h", "\x1b[?1049l", "\x1b[?6h", "\x1b[3;9r", "\x1b[2J", "\x1b[3J", "\x1b]133;A\x07",
+        "\x1b]133;D;1\x07", "\x1b]8;;http://x/\x07", "\x1b]52;c;aGk=\x07", "\x1b]0;t\x07", "\r\n", "\n", "\r", "\t", "\x08", "abc", "ề", "e\u{302}\u{300}", "漢", "👩\u{200d}💻", "⚠\u{fe0f}", "\u{200d}",
+        "🏽", "\u{fe0f}", "🇻", "\x1b(0", "\x0e", "\x0f", "\x18", "\u{9b}", "\x1b[>1u", "\x1b[<u", "\x1b[?u", "\x1b[4h", "\x1b[g", "\x1bH", "\x1b[38;2;1;2;3m", "\x1b[38:5:3m", "\x1b#8",
+    ];
+    // `EUKLID_SEED` and `EUKLID_SECONDS` for longer rounds by hand.
+    let given = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok());
+    let mut seed = 0x2545_f491_4f6c_dd1du64 ^ given("EUKLID_SEED").unwrap_or(0).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let seconds = given("EUKLID_SECONDS").unwrap_or(3);
+    let mut next = move |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let start = Instant::now();
+    let mut rounds = 0;
+    while start.elapsed() < Duration::from_secs(seconds) {
+        rounds += 1;
+        let mut t = Terminal::new(Appearance { scrollback: 200, ..Default::default() }, Rc::new(TermTheme::default()));
+        t.resize(100 + next(700) as u32, 30 + next(500) as u32, 1.0);
+        let mut n = vec![];
+        for _ in 0..300 {
+            let mut b = vec![];
+            for _ in 0..next(12) {
+                match next(8) {
+                    0 => b.push(next(256) as u8),
+                    _ => b.extend_from_slice(PIECES[next(PIECES.len())].as_bytes()),
+                }
+            }
+            t.feed(&b, &mut n);
+            match next(24) {
+                0 => t.resize(1 + next(900) as u32, 1 + next(600) as u32, [1.0, 1.25, 1.5, 2.0][next(4)]),
+                1 => t.clear(),
+                2 => t.fresh_screen(),
+                3 => t.say_ended("ended"),
+                4 => {
+                    t.find("a.*c", false, false, true);
+                    t.find_next(next(2) == 0);
+                }
+                5 => {
+                    t.mouse_down(next(900) as f32, next(600) as f32, 0, 1 + next(3) as u32, Mods::default());
+                    t.mouse_move(next(900) as f32, next(600) as f32, Mods::default());
+                    t.mouse_up(next(900) as f32, next(600) as f32, 0, Mods::default());
+                    t.selection();
+                }
+                6 => t.scroll_to_offset(next(400)),
+                7 => drop(t.walk_marks(next(2) == 0)),
+                8 => drop((t.all_text(), t.last_output(), t.at_empty_prompt(), t.cursor_line())),
+                9 => drop(t.output_lines(5000)),
+                10 => {
+                    let mut b = vec![0; (t.width * t.height * 4) as usize];
+                    t.paint(&mut Canvas::new(&mut b, t.width, t.height));
+                }
+                11 => drop(t.hyperlink_at(t.cell_at(next(900) as f32, next(600) as f32).0)),
+                _ => {}
+            }
+        }
+        assert!(t.scroll_state().0 < 200 + 4096 * 2 + 600 && t.marks.len() <= 4000);
+        // It still works.
+        t.resize(500, 300, 1.0);
+        t.say_ended("");
+        t.feed(b"\x1b[?2026l\x1bc", &mut n);
+        t.feed("vẫn chạy".as_bytes(), &mut n);
+        assert_eq!(t.screen_text(), "vẫn chạy");
+    }
+    println!("{rounds} rounds");
 }
 
 #[test]

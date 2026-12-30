@@ -29,6 +29,8 @@ collapsible_match = "allow"
 if_same_then_else = "allow"
 
 [patch.crates-io]
+# Emoji of several characters take two cells, as the console host counts them; every change is marked "Euklid Editor".
+alacritty_terminal = { path = "vendor/alacritty_terminal" }
 # PlantUML's drawings, laid out by oxidot; its UPSTREAM.md lists the changes.
 plantuml-core = { path = "vendor/plantuml-core" }
 # Letters drawn by the system's rasterizer, with whole-pixel advances at 100 %; every change is marked "Euklid Editor".

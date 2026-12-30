@@ -847,7 +847,7 @@ impl Terminal {
         s.update(b, Side::Right);
         self.term.selection = Some(s);
     }
-    fn text_between(&self, from: Line, to: Line) -> String {
+    pub(crate) fn text_between(&self, from: Line, to: Line) -> String {
         let g = self.term.grid();
         if from > to {
             return String::new();

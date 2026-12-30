@@ -51,6 +51,23 @@ impl Default for FontSettings {
     }
 }
 
+/// A sign that is a colored picture by itself, or is asked to be one, comes from these, also when the font of the text has a
+/// plain drawing of it. So browsers do.
+const EMOJI_FONTS: &str = "'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji'";
+
+fn emoji(text: &str) -> Vec<std::ops::Range<usize>> {
+    use unicode_segmentation::UnicodeSegmentation;
+    use unicode_width::UnicodeWidthChar;
+    let own = |c: char| matches!(c, '\u{231a}'..='\u{2b55}' | '\u{1f000}'..='\u{1faff}') && c.width() == Some(2) || matches!(c, '\u{1f1e6}'..='\u{1f1ff}');
+    if !text.chars().any(|c| c == '\u{fe0f}' || own(c)) {
+        return vec![];
+    }
+    text.grapheme_indices(true)
+        .filter(|(_, g)| !g.contains('\u{fe0e}') && (g.contains('\u{fe0f}') || g.chars().next().is_some_and(own)))
+        .map(|(i, g)| i..i + g.len())
+        .collect()
+}
+
 const PAGE_CODE_FONTS: &str = "'Cascadia Code', 'JetBrains Mono', Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace";
 const SANS_FONTS: &str = "Arial, 'Liberation Sans', 'Noto Sans', 'DejaVu Sans', sans-serif";
 const FIXED_FONTS: &str = "Consolas, 'Courier New', 'DejaVu Sans Mono', 'Liberation Mono', monospace";
@@ -291,6 +308,14 @@ impl TextEngine {
         let base_family = self.family(base.font);
         let families: Vec<Option<FontFamily<'static>>> =
             spans.iter().map(|s| (s.style.font != base.font).then(|| self.family(s.style.font))).collect();
+        let pictures: Vec<_> = emoji(text)
+            .into_iter()
+            .filter_map(|r| {
+                let around = spans.iter().rev().find(|s| s.range.contains(&r.start)).map_or(base.font, |s| s.style.font);
+                let FontFamily::Source(list) = self.family(around) else { return None };
+                Some((r, FontFamily::Source(format!("{EMOJI_FONTS}, {list}").into())))
+            })
+            .collect();
         let mut b = self.ctx.ranged_builder(&mut self.fonts, text, 1.0, false);
         b.push_default(StyleProperty::FontFamily(base_family));
         // Code reads letter by letter: `->` stays two of them.
@@ -357,6 +382,9 @@ impl TextEngine {
                 let v = VerticalAlign::new(AlignmentBaseline::Baseline, BaselineShift::Length(st.raise));
                 b.push(StyleProperty::VerticalAlign(v), r);
             }
+        }
+        for (r, f) in pictures {
+            b.push(StyleProperty::FontFamily(f), r);
         }
         for i in boxes {
             b.push_inline_box(InlineBox {
