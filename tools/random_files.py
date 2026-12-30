@@ -16,6 +16,8 @@ from pathlib import Path
 
 import window_test as T
 
+GONE = object()
+
 
 class Model:
     def __init__(self, w, seed):
@@ -34,14 +36,18 @@ class Model:
     def note(self, what):
         self.did.append(what)
 
+    def there(self):
+        return [n for n, t in self.disk.items() if t is not None]
+
     def dirty(self, name):
-        return name not in self.disk or self.base.get(name) is None or self.text[name] != self.base[name]
+        """The text differs from what was read or saved last, or that is not known any more."""
+        return name not in self.disk or self.text[name] != self.base[name]
 
     # ---- What it does ----
 
     def show(self, name=None):
-        name = name or self.r.choice(self.order or list(self.disk))
-        if name in self.disk:
+        name = name or self.r.choice(self.order or self.there())
+        if self.disk.get(name) is not None:
             self.w.open(name)
             if name not in self.text:
                 self.text[name] = self.base[name] = self.disk[name]
@@ -57,7 +63,8 @@ class Model:
         return name
 
     def open(self):
-        self.note(f"open {self.show(self.r.choice(list(self.disk)))}")
+        if self.there():
+            self.note(f"open {self.show(self.r.choice(self.there()))}")
 
     def new(self):
         self.untitled += 1
@@ -89,9 +96,13 @@ class Model:
         if not files:
             return
         name = self.show(self.r.choice(files))
-        conflict = self.disk[name] != self.base[name]
+        gone, conflict = self.disk[name] is None, self.disk[name] != self.base[name]
         self.w.key("ctrl+s")
         time.sleep(0.4)
+        if gone:
+            assert not (self.w.work / name).exists(), "it asks before it makes a file again that was taken away"
+            self.w.key("Left", "Return")
+            conflict = False
         if conflict and self.dirty(name):
             assert (self.w.work / name).read_text() == self.disk[name], "it asks before it writes over another version"
             if self.r.random() < 0.5:
@@ -106,7 +117,7 @@ class Model:
         """Another program writes a file."""
         name = self.r.choice(list(self.disk))
         clean = name in self.text and not self.dirty(name)
-        self.disk[name] = f"{self.word()}from elsewhere\n" + (self.disk[name] if self.r.random() < 0.5 else "")
+        self.disk[name] = f"{self.word()}from elsewhere\n" + (self.disk[name] or "" if self.r.random() < 0.5 else "")
         p = self.w.work / name
         if self.r.random() < 0.5:
             p.write_text(self.disk[name])
@@ -118,6 +129,16 @@ class Model:
         if clean:
             self.text[name] = self.base[name] = self.disk[name]
         self.note(f"elsewhere {name}, {'clean' if clean else 'not open or changed'}")
+
+    def gone(self):
+        """Another program deletes a file that is open: its text stays."""
+        names = [n for n in self.there() if n in self.text]
+        if names:
+            name = self.r.choice(names)
+            (self.w.work / name).unlink()
+            self.disk[name] = None
+            time.sleep(1.3)
+            self.note(f"gone {name}")
 
     def crash(self):
         time.sleep(2.6)
@@ -132,13 +153,14 @@ class Model:
 
     def again(self, what):
         for name in list(self.text):
-            if name in self.disk and not self.dirty(name):
-                self.text[name] = self.base[name] = self.disk[name]
+            if self.disk.get(name) is None and name in self.disk:
+                # Its text comes back as one that was never saved.
+                self.base[name] = GONE
         # Something else writes a file while nobody looks.
         if self.r.random() < 0.4:
             name = self.r.choice(list(self.disk))
             clean = name in self.text and not self.dirty(name)
-            self.disk[name] += "while it was closed\n"
+            self.disk[name] = (self.disk[name] or "") + "while it was closed\n"
             (self.w.work / name).write_text(self.disk[name])
             if clean:
                 self.text[name] = self.base[name] = self.disk[name]
@@ -155,11 +177,12 @@ class Model:
             t = T.text_of(self.w)
             assert t == self.text[name], f"{name} holds {t!r}, not {self.text[name]!r}"
         for name, t in self.disk.items():
-            t2 = (self.w.work / name).read_text()
+            p = self.w.work / name
+            t2 = p.read_text() if p.exists() else None
             assert t2 == t, f"on disk {name} holds {t2!r}, not {t!r}"
 
     def step(self):
-        f = self.r.choices([self.open, self.new, self.type, self.save, self.elsewhere, self.crash, self.quit], [2, 1, 6, 4, 3, 1, 1])[0]
+        f = self.r.choices([self.open, self.new, self.type, self.save, self.elsewhere, self.gone, self.crash, self.quit], [2, 1, 6, 4, 3, 1, 1, 1])[0]
         if f == self.new and self.untitled >= 5:
             return
         f()
