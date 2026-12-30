@@ -1906,6 +1906,8 @@ impl Page {
         c.clear(self.shop.theme.background);
         let k = self.shop.k;
         let theme = self.shop.theme.clone();
+        // What lies under the letters, for the colours of what is found and selected.
+        let (under, selected) = if self.has_sheet() { (theme.api_paper, theme.api_paper.mix(theme.accent, 0.3)) } else { (theme.background, theme.selection) };
         if self.has_sheet() {
             let (x, w) = self.margins();
             let end = self.slots.last().map_or(0.0, |s| s.y + s.height) + 33.0 * k;
@@ -1941,15 +1943,17 @@ impl Page {
                     Shape::Edge { width, color, .. } => c.stroke_rect(r, width.round().max(1.0), *color),
                     Shape::Text { layout, range, .. } => {
                         let cut = |g: &Range<usize>| (g.start.max(range.start) < g.end.min(range.end)).then(|| g.start.max(range.start) - range.start..g.end.min(range.end) - range.start);
-                        for (n, (_, g)) in self.found.iter().enumerate().filter(|(_, f)| f.0 == i) {
+                        // In order, so that the ones in this text stand together.
+                        let first = self.found.partition_point(|f| f.0 < i || f.0 == i && f.1.end <= range.start);
+                        for (n, (_, g)) in self.found.iter().enumerate().skip(first).take_while(|(_, f)| f.0 == i && f.1.start < range.end) {
                             for b in cut(g).into_iter().flat_map(|g| boxes(layout, g)) {
-                                let color = if n == self.found_at { theme.accent.mix(theme.background, 0.35) } else { theme.accent.mix(theme.background, 0.7) };
+                                let color = theme.accent.mix(under, if n == self.found_at { 0.35 } else { 0.7 });
                                 c.fill_rect(Rect::new(r.x + b.x, r.y + b.y, b.w, b.h), color);
                             }
                         }
                         if let Some(g) = chosen.as_ref().and_then(cut) {
                             for b in boxes(layout, g) {
-                                c.fill_rect(Rect::new(r.x + b.x, r.y + b.y, b.w.max(3.0), b.h), theme.selection);
+                                c.fill_rect(Rect::new(r.x + b.x, r.y + b.y, b.w.max(3.0), b.h), selected);
                             }
                         }
                         euklid_paint::draw_layout(c, layout, r.x, r.y);
