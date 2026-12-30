@@ -283,6 +283,11 @@ def openapi(p):
 def openapi_open(p):
     p.start(WORK / "api" / "openapi.yaml", settings={**DARK_BLUE, "previewRatio": 0.6})
     key("ctrl+shift+b", wait=5)
+    click(1000, 365)
+    time.sleep(1.5)
+    p.shot("06-openapi-parameters")
+    click(1000, 365)
+    time.sleep(1.5)
     click(1000, 430)
     time.sleep(1.5)
     p.shot("06-openapi-get")
@@ -470,6 +475,73 @@ def terminal(p):
     click(1205, 649)  # Move to the right side.
     time.sleep(1.5)
     p.shot("22-terminal-right")
+
+
+DIAGRAMS = """# Biểu đồ
+
+Dùng `git status` rồi `git push`, bấm <kbd>Ctrl</kbd>+<kbd>S</kbd>.
+
+```mermaid
+flowchart LR
+  A[Thiết bị của người dùng] -->|đẩy thay đổi| B(Máy chủ đồng bộ)
+  B --> C{Có xung đột?}
+  C -->|Có| D[Gộp theo từng trường]
+  C -->|Không| E[(Kho)]
+```
+
+```mermaid
+sequenceDiagram
+  participant A as Thiết bị
+  participant B as Máy chủ
+  A->>B: gửi phiên bản 41
+  Note over A,B: Mã được giữ nguyên
+  B-->>A: đã lưu
+```
+
+```mermaid
+pie title Thời gian
+  "Đọc" : 40
+  "Viết" : 60
+```
+"""
+
+
+@scene
+def diagrams(p):
+    f = WORK.parent / "diagrams.md"
+    f.write_text(DIAGRAMS, encoding="utf-8")
+    p.start(f, settings={**DARK_BLUE, "readMode": True})
+    time.sleep(6)
+    p.shot("07-mermaid")
+    u.SetCursorPos(800, 600)
+    for _ in range(8):
+        u.mouse_event(0x800, 0, 0, ctypes.c_uint32(-120).value, 0)
+        time.sleep(0.05)
+    time.sleep(1.5)
+    p.shot("07-mermaid-2")
+
+
+@scene
+def questions(p):
+    f = WORK.parent / "ask.txt"
+    f.write_text("one line\n", encoding="utf-8")
+    p.start(f, settings=DARK_BLUE)
+    u.SetCursorPos(184, 53)
+    time.sleep(2)
+    p.shot("17-tooltip", still=True)
+    u.SetCursorPos(700, 600)
+    click(700, 600)
+    text("new ")
+    key("ctrl+w", wait=1)
+    p.shot("17-unsaved")
+    key("esc", wait=0.5)
+    key("ctrl+g", wait=0.6)
+    p.shot("17-go-to-line")
+    key("esc")
+    p.palette("about")
+    time.sleep(1)
+    p.shot("17-about")
+    key("esc")
 
 
 @scene
