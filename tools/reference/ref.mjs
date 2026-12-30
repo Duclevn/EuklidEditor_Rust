@@ -89,6 +89,20 @@ async function worker() {
         }
         return o;
       }, process.env.SVG));
+      if (process.env.OPEN) {
+        // Everything that can be opened in Swagger UI, for a few rounds: what opens may hold more.
+        rec.open = await page.evaluate(async rounds => {
+          const p = document.querySelector("#preview"), rest = () => new Promise(r => setTimeout(r, 120));
+          for (let i = 0; i < rounds; i++) {
+            const shut = [...p.querySelectorAll(".opblock-tag-section:not(.is-open) .opblock-tag, .opblock:not(.is-open) .opblock-summary-control, button.model-box-control[aria-expanded=false], section.models:not(.is-open) button.models-control, .json-schema-2020-12-accordion__icon--collapsed, .json-schema-2020-12-accordion[aria-expanded=false]")];
+            if (!shut.length) break;
+            const fresh = shut.map(b => b.closest("button,.opblock-tag") ?? b).filter(b => !b.dataset.clicked).slice(0, 1500);
+            for (const b of fresh) { b.dataset.clicked = 1; b.click(); }
+            await rest();
+          }
+          return p.innerText;
+        }, +process.env.OPEN);
+      }
       if (process.env.HTML) rec.html = await page.evaluate(() => document.querySelector("#preview").innerHTML);
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, name + ".png"), fullPage: true });
     } catch (e) {
