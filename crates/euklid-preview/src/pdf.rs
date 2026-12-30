@@ -382,7 +382,7 @@ mod tests {
         let c = Color::rgb(1, 2, 3);
         let colors = Colors { surface: c, foreground: c, accent: c, error: c, light: c, dark: c, checker: (c, c) };
         let mut v = PdfView::new(sample(), colors, Arc::new(|| {}));
-        v.resize(840, 600, 1.0, 1.0);
+        v.resize(840, 300, 1.0, 1.0);
         // The page is 816 wide and stands 12 from the edge at the size it has.
         let at = |x: f32, y: f32| (12.0 + x * 96.0 / 72.0, 12.0 + (792.0 - y) * 96.0 / 72.0);
         let ((x0, y0), (x1, y1)) = (at(73.0, 724.0), at(140.0, 704.0));
@@ -403,9 +403,9 @@ mod tests {
         // Both pages have the word.
         v.scroll_to(0.0, 0.0);
         v.find(Some(&Finder::new("hello", Options::default()).unwrap()));
-        let mut px = vec![0; 840 * 600 * 4];
+        let mut px = vec![0; 840 * 300 * 4];
         for _ in 0..200 {
-            v.paint(&mut Canvas::new(&mut px, 840, 600));
+            v.paint(&mut Canvas::new(&mut px, 840, 300));
             if v.found().1 == 2 {
                 break;
             }
@@ -414,7 +414,7 @@ mod tests {
         assert_eq!(v.found(), (0, 2));
         v.find_step(true);
         assert!(v.extent().y > 600.0);
-        v.zoom(5.0, 400.0, 300.0);
+        v.zoom(5.0, 400.0, 150.0);
         assert!(v.extent().width > 840.0);
         v.zoom_reset();
         assert_eq!(v.extent().width, 840.0);

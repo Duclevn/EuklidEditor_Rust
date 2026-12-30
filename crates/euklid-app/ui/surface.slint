@@ -21,6 +21,9 @@ export component Surface inherits Rectangle {
     // Where the input method shows its window.
     in property <SurfaceBox> spot;
     in property <MouseCursor> cursor: text;
+    // What a screen reader says of it: its name, and the line with the caret.
+    in property <string> name;
+    in property <string> spoken;
     out property <bool> has-focus: input.has-focus;
     // kind: 0 down, 1 up, 2 move; button: 0 left, 1 middle, 2 right, 3 none
     callback pointer(int, int, length, length, KeyboardModifiers);
@@ -70,6 +73,9 @@ export component Surface inherits Rectangle {
         changed has-hover => { if (!self.has-hover) { root.left(); } }
     }
     input := TextInput {
+        accessible-role: text-input;
+        accessible-label: root.name;
+        accessible-value: root.spoken;
         x: root.spot.x;
         y: root.spot.y;
         width: 400px;

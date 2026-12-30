@@ -778,6 +778,10 @@ impl Terminal {
         let t = self.text_between(from, end.unwrap_or(g.bottommost_line()).min(g.bottommost_line()));
         (!t.is_empty()).then_some(t)
     }
+    /// The text of the line with the cursor.
+    pub fn cursor_line(&self) -> String {
+        self.line_at(self.term.grid().cursor.point).text.trim_end().to_owned()
+    }
     /// The whole line of text (its wrapped rows joined) around a cell.
     pub fn line_at(&self, p: Point) -> OutputLine {
         let start = self.term.line_search_left(p);

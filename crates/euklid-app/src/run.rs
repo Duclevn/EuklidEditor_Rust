@@ -118,7 +118,7 @@ impl App {
             "tools.compareBeforeReload" => tab.is_some_and(|t| t.file.borrow().before_reload.is_some()),
             "edit.undo" => doc.is_some_and(|d| d.can_undo()),
             "edit.redo" => doc.is_some_and(|d| d.can_redo()),
-            "edit.cut" | "edit.paste" => true,
+            "edit.cut" | "edit.paste" => tab.is_some() || self.place == Place::Terminal || matches!(self.place, Place::Field(_)),
             "file.save" | "file.saveAs" | "file.close" | "file.closeOthers" | "file.closeAll" => tab.is_some(),
             "file.saveAll" => !self.unsaved().is_empty(),
             "edit.formatDocument" => doc.is_some_and(|d| euklid_core::formatting::kind_of(d.language().id).is_some()),

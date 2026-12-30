@@ -249,6 +249,16 @@ impl App {
         info.vertical = Scroller { total: (ch / k as f64) as f32, page: h as f32 / k, value: (sy / k as f64) as f32 };
         info.horizontal = Scroller { total: cw / k, page: w as f32 / k, value: sx / k };
         info.kind = 0;
+        // A very long line is not something to listen to.
+        let (line, _) = v.caret_line_column();
+        let spoken = {
+            let d = v.document().borrow();
+            let (start, end) = (d.buffer().line_start(line), d.buffer().line_end(line));
+            d.buffer().text(start, d.buffer().floor(end.min(start + 2000)))
+        };
+        if info.line != spoken.as_str() {
+            info.line = spoken.as_str().into();
+        }
         let file = t.file.borrow();
         let (notice, first, second) = match (file.conflict, file.format.kind) {
             (Some(Conflict::Changed), _) => (format!("{} changed on disk. Your changes here are not saved.", file.name()), "Reload", "Keep Mine"),

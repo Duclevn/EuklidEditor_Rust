@@ -340,8 +340,10 @@ export component EditorGroup inherits Rectangle {
         height: root.height - self.y;
         clip: true;
         surface := Surface {
-            visible: root.group.kind != 1;
-            cursor: root.group.kind == 0 ? MouseCursor.text : Pointers.of(root.group.pointer);
+            // Stays under the start page too, for the keys.
+            cursor: root.group.kind == 1 ? MouseCursor.default : root.group.kind == 0 ? MouseCursor.text : Pointers.of(root.group.pointer);
+            name: root.group.kind == 1 ? "Start page" : root.group.kind == 2 ? "Document" : "Editor";
+            spoken: root.group.line;
             picture: root.group.picture;
             carets: root.group.carets;
             spot: root.group.spot;
@@ -412,6 +414,7 @@ export component PreviewPane inherits Rectangle {
     surface := Surface {
         y: head.height + (Model.preview-stage.shown ? 36px : 0px);
         height: root.height - self.y;
+        name: "Preview";
         picture: Model.preview-picture;
         cursor: Pointers.of(Model.preview-pointer-kind);
         pointer(k, b, x, y, m) => { Model.preview-pointer(k, b, x, y, m); if (k == 0) { self.take-focus(); } }
@@ -511,6 +514,8 @@ export component TerminalPane inherits Rectangle {
         y: head.height + 4px + (offer.visible ? offer.height : 0px);
         width: root.width - 8px;
         height: root.height - self.y;
+        name: "Terminal";
+        spoken: Model.terminal-line;
         picture: Model.terminal-picture;
         spot: Model.terminal-spot;
         cursor: Model.terminal-link ? MouseCursor.pointer : MouseCursor.text;

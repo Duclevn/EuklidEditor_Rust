@@ -81,6 +81,8 @@ export struct GroupInfo {
     kind: int,
     // 0 arrow, 1 hand, 2 text, 3 something to move about
     pointer: int,
+    // The line with the caret, for screen readers.
+    line: string,
     stage: StageInfo,
     notice: string,
     notice-action: string,
@@ -218,6 +220,8 @@ export global Model {
     callback terminal-wheel(length, length, KeyboardModifiers);
     callback terminal-size(length, length);
     // Where the terminal's text stands in the window, for files dropped on it.
+    // The line with the cursor, for screen readers.
+    in property <string> terminal-line;
     in-out property <length> terminal-x;
     in-out property <length> terminal-y;
     callback terminal-key(KeyEvent) -> EventResult;
