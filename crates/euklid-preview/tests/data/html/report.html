@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Báo cáo quý</title>
+<style>
+  :root { --main: #0b6e4f; --soft: #e8f5f0; }
+  body { font: 15px/1.5 "Segoe UI", Arial, sans-serif; margin: 0; background: #f4f5f7; color: #222; counter-reset: part; }
+  header { background: linear-gradient(90deg, var(--main), #08a045); color: #fff; padding: 24px 32px; }
+  header h1 { margin: 0; font-size: 26px; }
+  nav ul { list-style: none; margin: 10px 0 0; padding: 0; }
+  nav li { display: inline-block; margin-right: 14px; }
+  nav a { color: #d8ffe9; text-decoration: none; border-bottom: 1px dotted; }
+  main { max-width: 860px; margin: 20px auto; padding: 0 16px; }
+  h2::before { counter-increment: part; content: counter(part) ". "; color: var(--main); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .card { background: #fff; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.12); padding: 14px 16px; }
+  .card b { display: block; font-size: 24px; color: var(--main); }
+  table { border-collapse: collapse; width: 100%; background: #fff; }
+  caption { text-align: left; padding: 6px 0; font-style: italic; color: #666; }
+  th, td { border-bottom: 1px solid #ddd; padding: 8px 10px; text-align: left; }
+  th { background: var(--soft); }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:nth-child(even) td { background: #fafafa; }
+  .badge { padding: 2px 8px; border-radius: 10px; background: #d7f5e3; color: #065f46; font-size: 12px; }
+  .badge.late { background: #fde2e1; color: #9b1c1c; }
+  footer { text-align: center; color: #888; padding: 24px; }
+  @media (max-width: 500px) { header { padding: 12px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Báo cáo quý 3: Trạm Mây Hồng</h1>
+  <nav><ul><li><a href="#so-lieu">Số liệu</a></li> <li><a href="#cong-viec">Công việc</a></li> <li><a href="https://example.com">Trang ngoài</a></li></ul></nav>
+</header>
+<main>
+  <h2 id="so-lieu">Số liệu chính</h2>
+  <div class="cards">
+    <div class="card"><b>1.284</b>đơn hàng</div>
+    <div class="card"><b>96%</b>giao đúng hẹn</div>
+    <div class="card"><b>4,7 ★</b>đánh giá</div>
+  </div>
+  <h2 id="cong-viec">Công việc</h2>
+  <table>
+    <caption>Các việc trong tháng 9</caption>
+    <thead><tr><th>Việc</th><th>Người làm</th><th>Trạng thái</th><th>Giờ</th></tr></thead>
+    <tbody>
+      <tr><td>Đổi mẫu hoá đơn</td><td>Nhóm Lá</td><td><span class="badge">xong</span></td><td class="n">12</td></tr>
+      <tr><td>Kiểm kho</td><td>Nhóm Đá</td><td><span class="badge late">trễ</span></td><td class="n">30</td></tr>
+      <tr><td>Sửa máy in <code>K-2</code></td><td>Nhóm Lá</td><td><span class="badge">xong</span></td><td class="n">3</td></tr>
+    </tbody>
+  </table>
+  <h2>Biểu đồ</h2>
+  <svg viewBox="0 0 300 100" width="600" height="200" role="img">
+    <g fill="var(--main)"><rect x="20" y="40" width="40" height="50"/><rect x="80" y="20" width="40" height="70"/><rect x="140" y="55" width="40" height="35"/></g>
+    <text x="20" y="98" font-size="9">T7</text><text x="80" y="98" font-size="9">T8</text><text x="140" y="98" font-size="9">T9</text>
+  </svg>
+  <details open><summary>Ghi chú</summary><p>Số liệu trong trang này là bịa ra để thử.</p></details>
+</main>
+<footer>Trang mẫu</footer>
+<script>document.body.innerHTML = "scripts ran"</script>
+</body>
+</html>

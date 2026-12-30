@@ -1,0 +1,16 @@
+# blitz-dom 0.3.0-beta.8
+
+From crates.io (DioxusLabs/blitz), MIT or Apache-2.0. Changes, each marked "Euklid Editor" in the source:
+
+- Tables: borders that collapse are worked out as CSS 2.2 says, for cells, rows, groups, columns and the table; captions;
+  widths that cells ask for are wishes, percentages count, and the rest is shared out (`src/layout/table.rs`).
+- Inline elements have their margins, borders and padding (`src/text/parley/mod.rs`, `src/layout/inline/build.rs`); tabs in
+  text that keeps its white space; `<wbr>`.
+- CSS counters and quotes in `::before` and `::after` (`BaseDocument::count`, `src/layout/construct.rs`); more kinds of
+  numbers for lists (`src/layout/list.rs`).
+- SVG in a page takes its colours and letters from the page's sheets, may use parts of another SVG of the page, and has a
+  browser's size where it says none; a hook works out the sheets of an SVG file (`src/node/serialize.rs`, `src/util.rs`,
+  `src/layout/`).
+- Generic families are the ones a browser on Windows has (`src/text/parley/stylo_to_parley.rs`).
+- `:has()` and `:nth-child(… of …)` are read (`src/stylo/prefs.rs`). Sizes that are no number do not reach the line breaker.
+- Tests, benches and what only they need are left out.

@@ -14,8 +14,10 @@ use euklid_core::find::Finder;
 use euklid_preview::flow::{Align, Block, Kind, Rich};
 use euklid_preview::format::{self, Format};
 use euklid_preview::grid::Grid;
+use euklid_preview::structured::Written;
 use euklid_preview::tree::Tree;
 use euklid_preview::pdf::{self, view::PdfView};
+use euklid_preview::site::{Paper, SiteView};
 use euklid_preview::stage::{Source, Stage};
 use euklid_preview::viewer::{Back, Colors, DataColors, Pointer, Viewer, Wake};
 use euklid_preview::{html, markdown, openapi, Action, Look, Page};
@@ -66,6 +68,9 @@ struct Sight {
     pdf: Option<PdfView>,
     stage: Option<Stage>,
     grid: Option<Grid>,
+    site: Option<SiteView>,
+    /// This page took too long to lay out: only its text and pictures are shown.
+    plain: bool,
     tree: Option<Tree>,
     /// The text of the tree is shown, not the tree.
     code: bool,
@@ -165,7 +170,10 @@ pub fn page_theme(t: &Theme) -> euklid_preview::Theme {
 
 /// What a reader makes of a document. A mistake in the reader costs the preview, not the window with the text in it.
 pub fn blocks(f: Format, text: &str) -> Vec<Block> {
-    std::panic::catch_unwind(|| read(f, text)).unwrap_or_else(|_| {
+    guarded(text, || read(f, text)).unwrap_or_else(|b| b)
+}
+fn guarded<T>(text: &str, read: impl FnOnce() -> T) -> Result<T, Vec<Block>> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(read)).map_err(|_| {
         let source = Kind::Code { language: String::new(), text: text.chars().take(64 << 10).collect() };
         vec![Block::new(Kind::Problem("This document could not be shown. This is its text.".into())), Block::new(source)]
     })
@@ -178,9 +186,8 @@ fn read(f: Format, text: &str) -> Vec<Block> {
         Format::Mermaid => diagram("mermaid"),
         Format::PlantUml => diagram("plantuml"),
         Format::Svg => diagram("svg"),
-        Format::OpenApi => openapi::blocks(text),
         // They have views of their own.
-        Format::Yaml | Format::Csv | Format::Tsv | Format::Pdf | Format::Image => vec![Block::new(Kind::Problem("This document cannot be previewed.".into()))],
+        Format::OpenApi | Format::OpenApiJson | Format::Yaml | Format::Csv | Format::Tsv | Format::Pdf | Format::Image => vec![Block::new(Kind::Problem("This document cannot be previewed.".into()))],
     }
 }
 /// The text itself, coloured, under a word about why.
@@ -202,7 +209,8 @@ enum Contents {
     Pdf(Arc<Vec<u8>>),
     Stage(Source),
     Grid(String, Option<char>),
-    Tree(String),
+    Tree(String, Written),
+    Site(String),
     Nothing(String, String),
 }
 fn contents(f: &OpenFile) -> Contents {
@@ -231,9 +239,17 @@ fn contents(f: &OpenFile) -> Contents {
     let text = d.text();
     match format {
         Format::Svg => Contents::Stage(Source::Drawing(text)),
+        Format::Html => Contents::Site(text),
         Format::Csv => Contents::Grid(text, None),
         Format::Tsv => Contents::Grid(text, Some('\t')),
-        Format::Yaml => Contents::Tree(text),
+        Format::Yaml => Contents::Tree(text, Written::Yaml),
+        Format::OpenApi | Format::OpenApiJson => {
+            let written = if format == Format::OpenApi { Written::Yaml } else { Written::Json };
+            match guarded(&text, || openapi::blocks(&text, written)) {
+                Ok(None) => Contents::Tree(text, written),
+                Ok(Some(b)) | Err(b) => Contents::Blocks(b),
+            }
+        }
         // A text with the name of a picture.
         Format::Pdf | Format::Image => none("No visual Preview is available for this binary format. The raw bytes remain editable."),
         _ => Contents::Blocks(blocks(format, &text)),
@@ -243,7 +259,7 @@ fn contents(f: &OpenFile) -> Contents {
 impl Sight {
     fn new(theme: &Theme, index: usize) -> Self {
         let wake = Self::wake(index);
-        Self { file: None, revision: 0, page: Page::new(page_theme(theme), move || wake()), pdf: None, stage: None, grid: None, tree: None, code: false, nothing: None }
+        Self { file: None, revision: 0, page: Page::new(page_theme(theme), move || wake()), pdf: None, stage: None, grid: None, site: None, plain: false, tree: None, code: false, nothing: None }
     }
     /// Another thread has something ready for the pane.
     fn wake(index: usize) -> Wake {
@@ -253,6 +269,12 @@ impl Sight {
             });
         })
     }
+    fn go_to_anchor(&mut self, name: &str) -> bool {
+        match &mut self.site {
+            Some(s) => s.go_to_anchor(name.trim_start_matches('#')),
+            None => self.page.go_to_anchor(name),
+        }
+    }
     fn is(&self, f: &FileRef) -> bool {
         self.file.as_ref().is_some_and(|o| Rc::ptr_eq(o, f))
     }
@@ -261,6 +283,7 @@ impl Sight {
             Self { pdf: Some(v), .. } => Some(v),
             Self { stage: Some(v), .. } => Some(v),
             Self { grid: Some(v), .. } => Some(v),
+            Self { site: Some(v), .. } => Some(v),
             Self { tree: Some(v), code: false, .. } => Some(v),
             _ => None,
         }
@@ -270,6 +293,7 @@ impl Sight {
             Self { pdf: Some(v), .. } => Some(v),
             Self { stage: Some(v), .. } => Some(v),
             Self { grid: Some(v), .. } => Some(v),
+            Self { site: Some(v), .. } => Some(v),
             Self { tree: Some(v), code: false, .. } => Some(v),
             _ => None,
         }
@@ -300,7 +324,7 @@ impl Pane {
         if let Some(v) = &mut self.now.tree {
             v.set_colors(viewer_colors(t));
         }
-        if self.now.stage.is_some() {
+        if self.now.stage.is_some() || self.now.site.is_some() {
             // Drawings are made in the colours of the theme.
             self.now.revision = u64::MAX;
         }
@@ -372,7 +396,7 @@ impl Pane {
     }
     pub fn data(&self) -> DataInfo {
         match &self.now.tree {
-            Some(t) => DataInfo { shown: true, code: self.now.code, about: format!("YAML • {}", t.about()).into(), filter: t.filter().into() },
+            Some(t) => DataInfo { shown: true, code: self.now.code, about: format!("{} • {}", t.written.language().to_uppercase(), t.about()).into(), filter: t.filter().into() },
             None => DataInfo::default(),
         }
     }
@@ -387,7 +411,7 @@ impl Pane {
     pub fn stage(&self) -> StageInfo {
         match self.now.stage.as_ref().filter(|s| s.refusal().is_none()).and_then(|s| s.stage()) {
             Some((scale, fits, back)) => StageInfo { shown: true, scale: if scale == 0.0 { "".into() } else if fits { "Fit".into() } else { slint::format!("{:.0}%", scale * 100.0) }, fits, actual: (scale - 1.0).abs() < 0.001, back: back as i32, contents: false },
-            None => StageInfo { contents: self.now.pdf.is_none() && self.now.stage.is_none() && self.now.nothing.is_none() && self.now.page.look() == Look::Reader && !self.now.page.headings().is_empty(), ..Default::default() },
+            None => StageInfo { contents: self.now.seen().is_none() && self.now.nothing.is_none() && self.now.page.look() == Look::Reader && !self.now.page.headings().is_empty(), ..Default::default() },
         }
     }
 }
@@ -543,19 +567,20 @@ impl App {
         now.revision = revision;
         now.nothing = None;
         let what = match what {
-            Contents::Tree(text) => {
-                let new = std::panic::catch_unwind(|| Tree::new(&text, colors.clone())).unwrap_or_else(|_| Err("This document could not be shown. This is its text.".into()));
+            Contents::Tree(text, written) => {
+                let new = std::panic::catch_unwind(|| Tree::new(&text, written, colors.clone())).unwrap_or_else(|_| Err("This document could not be shown. This is its text.".into()));
                 match new {
                     Ok(mut t) => {
                         if let Some(old) = &now.tree {
                             t.stand_as(old);
                         }
+                        let code = t.code(&text);
                         now.tree = Some(t);
-                        Contents::Blocks(as_code("yaml", &text, None))
+                        Contents::Blocks(as_code(written.language(), &code, None))
                     }
                     Err(e) => {
                         now.tree = None;
-                        Contents::Blocks(as_code("yaml", &text, Some(e)))
+                        Contents::Blocks(as_code(written.language(), &text, Some(e)))
                     }
                 }
             }
@@ -578,13 +603,23 @@ impl App {
             },
             w => Some(w),
         };
+        let what = match what {
+            Some(Contents::Site(text)) if now.plain => Some(Contents::Blocks(guarded(&text, || html::parse(&text)).unwrap_or_else(|b| b))),
+            w => w,
+        };
         match what {
+            Some(Contents::Site(text)) => {
+                (now.pdf, now.stage, now.grid) = (None, None, None);
+                now.page.set_blocks(vec![]);
+                let paper = Paper { ground: self.theme.document("preview.paperBackground"), text: self.theme.document("preview.paperForeground") };
+                now.site.get_or_insert_with(|| SiteView::new(colors, Sight::wake(p))).show(text, folder, paper);
+            }
             Some(Contents::Stage(source)) => {
-                (now.pdf, now.grid) = (None, None);
+                (now.pdf, now.grid, now.site) = (None, None, None);
                 now.stage.get_or_insert_with(|| Stage::new(colors, Sight::wake(p))).show(source);
             }
             Some(Contents::Grid(text, separator)) => {
-                (now.pdf, now.stage) = (None, None);
+                (now.pdf, now.stage, now.site) = (None, None, None);
                 let mut g = Grid::new(&text, separator, colors);
                 if let Some(old) = &now.grid {
                     g.stand_as(old);
@@ -592,12 +627,12 @@ impl App {
                 now.grid = Some(g);
             }
             Some(Contents::Nothing(title, detail)) => {
-                (now.pdf, now.stage, now.grid) = (None, None, None);
+                (now.pdf, now.stage, now.grid, now.site) = (None, None, None, None);
                 now.page.set_blocks(vec![]);
                 now.nothing = Some((title, detail));
             }
             Some(Contents::Blocks(b)) => {
-                (now.pdf, now.stage, now.grid) = (None, None, None);
+                (now.pdf, now.stage, now.grid, now.site) = (None, None, None, None);
                 now.page.set_folder(folder);
                 now.page.set_look(match format {
                     Some(Format::Markdown) if euklid_preview::flow::draws(&b) => Look::Reader,
@@ -611,10 +646,27 @@ impl App {
         self.pane_changed(p);
     }
 
+    /// A page that could not be drawn as its styles say is shown without them, with a word about why.
+    fn show_plainly(&mut self, p: usize, why: String, slow: bool) {
+        let now = &mut self.panes[p].now;
+        let Some(file) = now.file.clone() else { return };
+        let text = file.borrow().doc.borrow().text();
+        let mut b = vec![Block::new(Kind::Problem(why))];
+        b.extend(guarded(&text, || html::parse(&text)).unwrap_or_else(|b| b));
+        now.site = None;
+        now.plain |= slow;
+        now.page.set_folder(file.borrow().path.as_ref().and_then(|p| p.parent().map(|p| p.to_owned())));
+        now.page.set_look(Look::Page);
+        now.page.set_blocks(b);
+    }
+
     /// Paints a pane at a size in pixels: the picture and how it scrolls, down and across.
     pub fn draw_pane(&mut self, p: usize, w: u32, h: u32) -> (slint::ModelRc<crate::Strip>, Scroller, Scroller) {
         let k = self.scale();
         let zoom = self.page_zoom() as f32;
+        if let Some((why, slow)) = self.panes[p].now.site.as_ref().and_then(|s| s.failed()) {
+            self.show_plainly(p, why, slow);
+        }
         let pane = &mut self.panes[p];
         pane.dirty = false;
         let mut news = false;
@@ -758,7 +810,7 @@ impl App {
             }
             2 | 3 => t.fold_all(what == 2),
             _ => {
-                let text = now.file.as_ref().map(|f| f.borrow().doc.borrow().text());
+                let text = now.file.as_ref().map(|f| t.code(&f.borrow().doc.borrow().text()));
                 if let Some(t) = text {
                     self.copy_text(t);
                     self.say("Copied.");
@@ -1002,7 +1054,7 @@ impl App {
     }
     fn follow_link(&mut self, p: usize, url: &str) {
         if url.starts_with('#') {
-            if !self.panes[p].now.page.go_to_anchor(url) {
+            if !self.panes[p].now.go_to_anchor(url) {
                 self.say(format!("There is no {url} in this document."));
             }
             return;
@@ -1020,7 +1072,7 @@ impl App {
         if let Some(a) = anchor {
             self.update_previews();
             if let Some(p) = self.pane_in_use() {
-                self.panes[p].now.page.go_to_anchor(&a);
+                self.panes[p].now.go_to_anchor(&a);
             }
         }
     }

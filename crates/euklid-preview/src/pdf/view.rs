@@ -335,7 +335,7 @@ impl PdfView {
 }
 
 /// The boxes around a range of letters, one for each stretch on a line.
-fn strips(w: &Words, g: &Range<usize>) -> Vec<[f32; 4]> {
+pub(crate) fn strips(w: &Words, g: &Range<usize>) -> Vec<[f32; 4]> {
     let from = w.letters.partition_point(|l| l.end as usize <= g.start);
     let mut out: Vec<[f32; 4]> = vec![];
     for l in w.letters[from..].iter().take_while(|l| (l.start as usize) < g.end) {

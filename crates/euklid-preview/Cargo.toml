@@ -23,6 +23,9 @@ ratex-layout = "0.1.16"
 ratex-types = "0.1.16"
 ratex-render = { version = "0.1.16", features = ["embed-fonts"] }
 resvg = "0.51"
+roxmltree = "0.21"
+svgtypes = "0.16"
+csscolorparser = "0.8"
 skrifa = "0.44"
 hayro = "0.10"
 memmap2 = "0.9"
@@ -32,4 +35,16 @@ euklid-paint.workspace = true
 euklid-syntax = { path = "../euklid-syntax" }
 comrak = { version = "1.5", default-features = false }
 scraper = { version = "0.29", default-features = false }
+blitz-dom = { version = "=0.3.0-beta.8", default-features = false, features = ["system-fonts", "svg", "floats", "woff", "writing-mode"] }
+blitz-html = "=0.3.0-beta.8"
+blitz-traits = "=0.3.0-beta.8"
+blitz-paint = "=0.3.0-beta.8"
+anyrender = "0.16"
+anyrender_vello_cpu = "0.20"
+parley = "0.14"
+peniko = "0.6"
+kurbo = "0.13"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "tiff", "ico"] }
+
+[dev-dependencies]
+tempfile = "3"

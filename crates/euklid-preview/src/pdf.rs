@@ -467,12 +467,16 @@ mod tests {
             << /Type /Annot /Subtype /Square /Rect [10 70 30 90] /IC [0 0 1] /C [1 0 0] /BS << /W 4 >> >> \
             << /Type /Annot /Subtype /Underline /Rect [10 10 90 20] /C [0 1 0] >> \
             << /Type /Annot /Subtype /Ink /Rect [50 70 90 90] /C [1 0 0] /BS << /W 4 >> /InkList [[50 80 90 80]] >> \
+            << /Type /Annot /Subtype /Text /Rect [70 25 70 25] /Contents (note) >> \
+            << /Type /Annot /Subtype /FreeText /Rect [10 22 60 38] /C [0 1 1] /DA (/X 12 Tf 1 0 0 rg) /Contents (HHHH HHHH) >> \
             << /Type /Annot /Subtype /Square /Rect [40 70 45 90] /IC [0 0 1] /F 2 >>]";
         let d = page("0 g 40 45 20 10 re f", "", marks, vec![]);
         assert_eq!((at(&d, 20.0, 42.0), at(&d, 50.0, 50.0)), ([255, 255, 0], [0, 0, 0]));
         assert_eq!((at(&d, 20.0, 80.0), at(&d, 12.0, 80.0)), ([0, 0, 255], [255, 0, 0]));
         assert_eq!((at(&d, 50.0, 11.0), at(&d, 70.0, 80.0)), ([0, 255, 0], [255, 0, 0]));
         assert_eq!(at(&d, 42.0, 80.0), [255; 3], "a hidden one");
+        assert_eq!((at(&d, 88.0, 44.0), at(&d, 71.0, 25.5)), ([255, 255, 0], [255; 3]), "the sign of a note");
+        assert_eq!((at(&d, 57.0, 35.0), at(&d, 13.7, 30.0)), ([0, 255, 255], [255, 0, 0]), "a text without a picture");
         // One that must not turn with its page keeps its upper left corner and stands upright.
         let form = stream("/Type /XObject /Subtype /Form /BBox [0 0 10 20]", b"1 0 0 rg 0 0 10 20 re f");
         let d = page("", "", "/Rotate 90 /Annots [<< /Type /Annot /Subtype /Stamp /F 20 /Rect [40 30 50 50] /AP << /N 5 0 R >> >>]", vec![form]);

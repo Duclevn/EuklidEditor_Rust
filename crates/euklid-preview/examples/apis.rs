@@ -4,7 +4,7 @@ use euklid_paint::Color;
 use euklid_preview::draw::DiagramColors;
 use euklid_preview::flow::Kind;
 use euklid_preview::page::{Page, Theme};
-use euklid_preview::structured::{self, Value};
+use euklid_preview::structured::{self, Value, Written};
 use euklid_preview::openapi;
 use std::io::BufRead;
 use std::time::{Duration, Instant};
@@ -110,10 +110,14 @@ fn main() {
         for f in std::io::stdin().lock().lines().map_while(Result::ok) {
             let Ok(text) = std::fs::read_to_string(&f) else { continue };
             let begin = Instant::now();
-            let mut blocks = openapi::blocks(&text);
+            let written = if f.ends_with(".json") { Written::Json } else { Written::Yaml };
+            let Some(mut blocks) = openapi::blocks(&text, written) else {
+                eprintln!("{f}: no API");
+                continue;
+            };
             if before && matches!(blocks[0].kind, Kind::Api(_)) {
                 blocks = {
-                    let v = structured::parse(&text).unwrap();
+                    let v = structured::parse(&text, written).unwrap();
                     let new = v.get("openapi").is_some();
                     openapi::blocks_of(as_before(v, new, ""))
                 };

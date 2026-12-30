@@ -287,8 +287,68 @@ fn draw_plain_annotation<'a>(
                 ops += "S\n";
             }
         }
+        // A note: the sign for one, at its lower left corner.
+        "Text" => {
+            let Some(r) = annot.get::<Rect>(RECT) else {
+                return false;
+            };
+            let (x0, y0) = (r.x0 as f32 + 0.5, r.y0 as f32 + 4.5);
+            let (x1, y1) = (x0 + 19.0, y0 + 15.0);
+            let _ = writeln!(
+                ops,
+                "1 1 0 rg 0 G 1 w {x0} {y0} m {x0} {y1} l {x1} {y1} l {x1} {y0} l {} {y0} l {} {} l {} {y0} l h B",
+                x0 + 12.0, x0 + 8.0, y0 - 4.0, x0 + 4.0
+            );
+            for i in 1..4 {
+                let y = y1 - 15.0 / 4.0 * i as f32;
+                let _ = writeln!(ops, "{} {y} m {} {y} l S", x0 + 2.0, x1 - 2.0);
+            }
+        }
+        "FreeText" => {
+            let Some(r) = annot.get::<Rect>(RECT) else {
+                return false;
+            };
+            let (x, y, w, h) = (r.x0 as f32, r.y0 as f32, r.width() as f32, r.height() as f32);
+            let given = annot.get::<hayro_syntax::object::String<'_>>(b"DA").map(|d| String::from_utf8_lossy(d.as_bytes()).into_owned()).unwrap_or_default();
+            let words: Vec<&str> = given.split_whitespace().collect();
+            let size = words.iter().position(|w| *w == "Tf").and_then(|i| words.get(i.checked_sub(1)?)?.parse::<f32>().ok()).filter(|s| *s > 0.0).unwrap_or(12.0).min(500.0);
+            // Of the colour nothing but numbers is taken.
+            let ink = words.iter().rposition(|w| matches!(*w, "g" | "rg" | "k")).and_then(|i| {
+                let n = match words[i] { "g" => 1, "rg" => 3, _ => 4 };
+                let v = words.get(i.checked_sub(n)?..i)?;
+                v.iter().all(|v| v.parse::<f32>().is_ok()).then(|| format!("{} {}", v.join(" "), words[i]))
+            });
+            if let Some(c) = color(b"C", true) {
+                let _ = writeln!(ops, "{c}{x} {y} {w} {h} re f");
+            }
+            let _ = writeln!(ops, "0 G 1 w {} {} {} {} re S", x + 0.5, y + 0.5, w - 1.0, h - 1.0);
+            let _ = writeln!(ops, "{x} {y} {w} {h} re W n BT {} /Helv {size} Tf {} TL {} {} Td", ink.unwrap_or_else(|| "0 g".into()), size * 1.2, x + 2.0, y + h - 1.0 - size);
+            let text = annot.get::<hayro_syntax::object::String<'_>>(b"Contents").map(|t| words_of(t.as_bytes())).unwrap_or_default();
+            if text.chars().any(|c| c as u32 > 255) {
+                // Helvetica has no letters for it; the reader is told that something is missing.
+                (context.settings.warning_sink)(InterpreterWarning::UnresolvedAnnotationAppearance);
+            }
+            // As many lines as there is room for.
+            for l in broken(&text, (w - 4.0) / size * 1000.0).into_iter().take((h / size / 1.2) as usize + 1) {
+                ops += "<";
+                for c in l.chars() {
+                    let _ = write!(ops, "{:02x}", if (c as u32) < 256 { c as u32 } else { 0x3f });
+                }
+                ops += "> Tj T*\n";
+            }
+            ops += "ET\n";
+        }
         _ => return false,
     }
+    // The letters of a text that says nothing about its own.
+    let own;
+    let resources = if kind == "FreeText" {
+        const HELVETICA: &[u8] = b"<< /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >>";
+        own = Resources::new(<Dict<'_> as hayro_syntax::object::FromBytes<'_>>::from_bytes(HELVETICA).unwrap_or_default());
+        &own
+    } else {
+        resources
+    };
     context.save_state();
     context.push_root_transform();
     let alpha = annot.get::<f32>(b"CA").unwrap_or(1.0).clamp(0.0, 1.0);
@@ -301,6 +361,43 @@ fn draw_plain_annotation<'a>(
     context.pop_root_transform();
     context.restore_state(device);
     true
+}
+
+/// Euklid Editor: a text string of PDF.
+fn words_of(b: &[u8]) -> String {
+    let wide = |b: &[u8], f: fn([u8; 2]) -> u16| String::from_utf16_lossy(&b.chunks_exact(2).map(|c| f([c[0], c[1]])).collect::<Vec<_>>());
+    match b {
+        [0xfe, 0xff, r @ ..] => wide(r, u16::from_be_bytes),
+        [0xff, 0xfe, r @ ..] => wide(r, u16::from_le_bytes),
+        [0xef, 0xbb, 0xbf, r @ ..] => String::from_utf8_lossy(r).into_owned(),
+        _ => b.iter().map(|c| *c as char).collect(),
+    }
+}
+
+/// Euklid Editor: a text in lines no wider than `most` thousandths of its size, in Helvetica.
+fn broken(text: &str, most: f32) -> Vec<String> {
+    #[rustfmt::skip]
+    const WIDE: [u16; 95] = [
+        278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556,
+        556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+        667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556,
+        556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+    ];
+    let wide = |s: &str| s.chars().map(|c| *WIDE.get((c as usize).wrapping_sub(32)).unwrap_or(&556) as f32).sum::<f32>();
+    let mut out = vec![];
+    for l in text.replace("\r\n", "\n").split(['\n', '\r']) {
+        let (mut line, mut at) = (String::new(), 0.0);
+        for w in l.split_inclusive(' ') {
+            if !line.is_empty() && at + wide(w.trim_end()) > most {
+                out.push(core::mem::take(&mut line));
+                at = 0.0;
+            }
+            line += w;
+            at += wide(w);
+        }
+        out.push(line);
+    }
+    out
 }
 
 fn appearance_stream<'a>(annot: &Dict<'a>) -> Option<Stream<'a>> {

@@ -270,13 +270,8 @@ impl Shop {
         if let Some(i) = self.images.get(source) {
             return i.clone();
         }
-        let bytes = if let Some(data) = source.strip_prefix("data:") {
-            let (head, body) = data.split_once(',')?;
-            if head.ends_with(";base64") {
-                euklid_core::text_tools::base64_decode_bytes(body).ok()
-            } else {
-                Some(percent(body).into_bytes())
-            }
+        let bytes = if source.starts_with("data:") {
+            embedded(source)
         } else {
             euklid_core::preview_links::local_image(self.folder.as_ref()?, source)
         };
@@ -314,7 +309,19 @@ impl Shop {
     }
 }
 
-fn percent(s: &str) -> String {
+/// What stands in an address that brings its bytes along.
+pub(crate) fn embedded(source: &str) -> Option<Vec<u8>> {
+    let (head, body) = source.strip_prefix("data:")?.split_once(',')?;
+    if head.ends_with(";base64") {
+        // Some have line breaks or signs of a percent encoding in them.
+        let body: String = percent(body).split_ascii_whitespace().collect();
+        euklid_core::text_tools::base64_decode_bytes(&body).ok()
+    } else {
+        Some(percent(body).into_bytes())
+    }
+}
+
+pub(crate) fn percent(s: &str) -> String {
     let b = s.as_bytes();
     let (mut out, mut i) = (vec![], 0);
     while i < b.len() {
@@ -328,7 +335,7 @@ fn percent(s: &str) -> String {
 fn decode(b: &[u8]) -> Option<Drawn> {
     let head = String::from_utf8_lossy(&b[..b.len().min(1024)]);
     if head.contains("<svg") {
-        return Drawing::new(std::str::from_utf8(b).ok()?).ok().map(Drawn::Vector);
+        return Drawing::of_file(std::str::from_utf8(b).ok()?).ok().map(Drawn::Vector);
     }
     crate::image::decode(b).ok().map(Drawn::Pixels)
 }

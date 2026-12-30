@@ -46,6 +46,11 @@ hayro-interpret = { path = "vendor/hayro-interpret" }
 parley_engine = { path = "vendor/parley_engine" }
 i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }
 i-slint-backend-winit = { path = "vendor/i-slint-backend-winit" }
+# HTML pages; UPSTREAM.md of each lists the changes.
+blitz-dom = { path = "vendor/blitz-dom" }
+blitz-html = { path = "vendor/blitz-html" }
+stylo_taffy = { path = "vendor/stylo_taffy" }
+blitz-paint = { path = "vendor/blitz-paint" }
 
 [profile.dev]
 opt-level = 1

@@ -6,6 +6,8 @@ pub enum Format {
     Mermaid,
     PlantUml,
     OpenApi,
+    /// In JSON.
+    OpenApiJson,
     Html,
     Yaml,
     Csv,
@@ -50,7 +52,7 @@ pub fn detect(name: &str, language: &str, picked: bool, text: &str) -> Option<Fo
             "html" => Format::Html,
             "yaml" if api() => Format::OpenApi,
             "yaml" => Format::Yaml,
-            "json" if api() => Format::OpenApi,
+            "json" if api() => Format::OpenApiJson,
             _ => return None,
         },
     })
@@ -114,7 +116,7 @@ mod tests {
         assert_eq!(detect("Untitled-1", "markdown", ""), Some(Format::Markdown));
         assert_eq!(detect("a.puml", "plaintext", ""), Some(Format::PlantUml));
         assert_eq!(detect("a.yaml", "yaml", "# x\nopenapi: 3.1.0"), Some(Format::OpenApi));
-        assert_eq!(detect("a.json", "json", r#"{"info":{"x":"}"},"openapi":"3"}"#), Some(Format::OpenApi));
+        assert_eq!(detect("a.json", "json", r#"{"info":{"x":"}"},"openapi":"3"}"#), Some(Format::OpenApiJson));
         assert_eq!(detect("a.json", "json", r#"{"info":{"openapi":"3"}}"#), None);
         assert_eq!(detect("a.rs", "rust", ""), None);
         // A picked language decides alone.

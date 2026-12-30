@@ -4,6 +4,7 @@
 use euklid_paint::{Canvas, Color};
 use euklid_preview::draw::DiagramColors;
 use euklid_preview::flow::{Api, Block, Kind};
+use euklid_preview::structured::Written;
 use euklid_preview::{openapi, Action, Page, Theme};
 use std::path::Path;
 use std::time::Duration;
@@ -41,7 +42,7 @@ fn theme() -> Theme {
 fn page(text: &str) -> Page {
     let mut p = Page::new(theme(), || {});
     p.resize(900, 900, 1.0);
-    p.set_blocks(openapi::blocks(text));
+    p.set_blocks(openapi::blocks(text, Written::Yaml).unwrap());
     p
 }
 fn words(p: &mut Page) -> String {
@@ -204,7 +205,7 @@ fn what_is_wrong_is_said_and_can_be_hidden() {
 #[test]
 fn references_to_elsewhere_are_refused() {
     for to in ["https://example.org/a.json", "other.yaml#/a", "file:///etc/passwd", "#//example.org/a", "#http://example.org"] {
-        let b = openapi::blocks(&api(&format!("{{\"/a\":{{\"$ref\":\"{to}\"}}}}"), ""));
+        let b = openapi::blocks(&api(&format!("{{\"/a\":{{\"$ref\":\"{to}\"}}}}"), ""), Written::Yaml).unwrap();
         assert!(matches!(&b[0].kind, Kind::Problem(s) if s.contains("OpenAPI references are not allowed: $.paths./a.$ref: only same-document fragment references are allowed")), "{to}: {:?}", b[0].kind);
         // Its source is there all the same.
         assert!(b.iter().any(|b| matches!(&b.kind, Kind::Code { text, .. } if text.contains(to))), "{to}");
@@ -258,9 +259,31 @@ fn a_long_example_scrolls_in_itself() {
 #[test]
 fn only_what_changed_is_laid_out_anew() {
     let one = "{\"/a\":{\"get\":{\"summary\":\"A\",\"responses\":{}}},\"/b\":{\"get\":{\"summary\":\"B\",\"responses\":{}}}}";
-    let blocks = |s: &str| -> Vec<Block> { openapi::blocks(&api(s, "")).into_iter().filter(|b| matches!(b.kind, Kind::Api(Api::Operation { .. }))).collect() };
+    let blocks = |s: &str| -> Vec<Block> { openapi::blocks(&api(s, ""), Written::Yaml).unwrap().into_iter().filter(|b| matches!(b.kind, Kind::Api(Api::Operation { .. }))).collect() };
     let (a, b) = (blocks(one), blocks(&one.replace("\"B\"", "\"New\"")));
     assert_eq!(a.len(), 2);
     assert!(a[0] == b[0]);
     assert!(a[1] != b[1]);
+}
+
+/// YAML would take it, but no tool that reads the file as JSON does: the preview says where the mistake is.
+#[test]
+fn broken_json_is_not_drawn_as_if_it_were_whole() {
+    let good = r#"{"openapi": "3.0.0", "info": {"title": "Sách", "version": "1"}, "paths": {}}"#;
+    assert!(matches!(openapi::blocks(good, Written::Json).unwrap()[0].kind, Kind::Api(_)));
+    for bad in [good.replace("{}}", "{},}"), good.replace("{}}", "{}"), good.replace('"', "'"), good.replace("{}}", "{}} x"), format!("// words\n{good}")] {
+        let b = openapi::blocks(&bad, Written::Json).unwrap();
+        assert!(matches!(&b[0].kind, Kind::Problem(p) if p.contains("not valid JSON") && p.contains("line ")), "{bad}");
+        assert!(matches!(&b[1].kind, Kind::Code { language, text } if language == "json" && *text == bad));
+    }
+}
+
+/// A version without quotes is a number. 1.1.1 and Swagger UI don't take it for an API either.
+#[test]
+fn a_version_that_is_a_number_makes_no_api() {
+    for t in ["swagger: 2.0\npaths: {}\n", "openapi: 3.0\npaths: {}\n", "swagger: \"1.2\"\n", "- openapi: \"3.0.0\"\n"] {
+        assert!(openapi::blocks(t, Written::Yaml).is_none(), "{t}");
+    }
+    assert!(openapi::blocks("swagger: \"2.0\"\npaths: {}\n", Written::Yaml).is_some());
+    assert!(openapi::blocks("openapi: 3.0.0\npaths: {}\n", Written::Yaml).is_some());
 }

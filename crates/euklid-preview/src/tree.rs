@@ -1,6 +1,6 @@
 //! A document of values as a tree to fold, to look through and to copy from: YAML.
 use crate::page::{boxes, hit};
-use crate::structured::{self, Value};
+use crate::structured::{self, Value, Written};
 use crate::viewer::{word_around, Colors, Extent, Pointer, Viewer};
 use crate::Action;
 use euklid_core::find::Finder;
@@ -79,6 +79,7 @@ struct Drawn {
 }
 
 pub struct Tree {
+    pub written: Written,
     root: Value,
     nodes: Vec<Node>,
     rows: Vec<Row>,
@@ -164,11 +165,12 @@ fn breaks(text: &str, most: usize) -> Vec<Range<usize>> {
 
 impl Tree {
     /// The message says why it is no tree.
-    pub fn new(text: &str, colors: Colors) -> Result<Self, String> {
-        let root = structured::parse(text)?;
+    pub fn new(text: &str, written: Written, colors: Colors) -> Result<Self, String> {
+        let root = structured::parse(text, written)?;
         let mut nodes = vec![];
         grow(&mut nodes, None, &root, 0, 0, 0);
         let mut t = Self {
+            written,
             root,
             hits: vec![],
             dim: vec![],
@@ -251,6 +253,13 @@ impl Tree {
             Value::Map(m) => &m[i].1,
             v => v,
         })
+    }
+    /// The text of the Code view: JSON is set anew, YAML stays as it is written.
+    pub fn code(&self, text: &str) -> String {
+        match self.written {
+            Written::Json => self.root.json(0),
+            Written::Yaml => text.into(),
+        }
     }
     /// The path and the value of what stands at a height of the pane.
     pub fn what_is_at(&self, y: f32) -> Option<(String, String)> {
@@ -821,7 +830,7 @@ mod tests {
     fn tree(text: &str) -> Tree {
         let c = |v| Color::rgb(v, v, v);
         let data = crate::viewer::DataColors { background: c(255), hover: c(240), key: c(10), string: c(60), ..Default::default() };
-        let mut t = Tree::new(text, Colors { surface: c(1), foreground: c(2), accent: c(3), error: c(4), light: c(250), dark: c(20), checker: (c(255), c(200)), data }).unwrap();
+        let mut t = Tree::new(text, Written::Yaml, Colors { surface: c(1), foreground: c(2), accent: c(3), error: c(4), light: c(250), dark: c(20), checker: (c(255), c(200)), data }).unwrap();
         t.resize(500, 700, 1.0, 1.0);
         t
     }
@@ -862,7 +871,7 @@ mod tests {
         );
         assert_eq!(lines(&tree("[1, [], {}]")), ["[", "  [0]: 1", "  [1]: [", "  ]", "  2: {", "  }", "]"]);
         assert_eq!((tree("").about().as_str(), tree("x").about().as_str(), tree("- 1").about().as_str()), ("object", "string", "1 item"));
-        assert!(Tree::new("a: [1", tree("a: 1").colors.clone()).is_err());
+        assert!(Tree::new("a: [1", Written::Yaml, tree("a: 1").colors.clone()).is_err());
     }
 
     #[test]
@@ -954,7 +963,7 @@ mod tests {
         let mut t = tree(TEXT);
         t.fold_all(true);
         t.toggle(t.rows[row(&t, "servers")].node);
-        let mut n = Tree::new(&format!("first: 1\n{TEXT}"), t.colors.clone()).unwrap();
+        let mut n = Tree::new(&format!("first: 1\n{TEXT}"), Written::Yaml, t.colors.clone()).unwrap();
         n.stand_as(&t);
         assert!(lines(&n).iter().any(|l| l.starts_with("  servers: [  2 items")) && lines(&n).contains(&"        x: 1".to_owned()));
         assert!(paint(&mut n).iter().any(|b| *b != 0));

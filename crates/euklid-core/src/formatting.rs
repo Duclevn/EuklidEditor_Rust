@@ -393,6 +393,11 @@ fn scan(t: &str) -> Result<Vec<Piece>, Problem> {
             }
             let mut brackets = 0;
             loop {
+                // A comment of the subset may hold anything.
+                if doctype && brackets > 0 && b[j.min(b.len())..].starts_with(b"<!--") {
+                    j = until(j + 4, "-->").map_or_else(|| stop(j, "Unterminated comment"), Ok)?;
+                    continue;
+                }
                 match b.get(j) {
                     None => return stop(begin, if doctype { "Unterminated declaration" } else { "Unterminated tag" }),
                     Some(q @ (b'"' | b'\'')) => match b[j + 1..].iter().position(|c| c == q) {
@@ -555,6 +560,12 @@ mod tests {
         j("{\"a\":1", "Unclosed '{'", 6);
         j("{} {}", "Unexpected content after the end of the JSON value", 3);
         j("/* open", "Unterminated comment", 0);
+    }
+
+    #[test]
+    fn a_comment_among_declarations_may_hold_anything() {
+        let t = "<!DOCTYPE a [\n<!ELEMENT a EMPTY>\n<!-- it's ] > \" -->\n]>\n<a><b/></a>";
+        assert_eq!(format(Kind::Xml, t, "  ", "\n").unwrap(), "<!DOCTYPE a [\n<!ELEMENT a EMPTY>\n<!-- it's ] > \" -->\n]>\n<a>\n  <b/>\n</a>");
     }
 
     #[test]

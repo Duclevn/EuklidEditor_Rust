@@ -17,3 +17,12 @@ node pair.mjs pair.png old.jsonl drawn NAME …                         # side b
 
 `ref.mjs` takes the token names from the original's `viewer/renderer/src/bridge/protocol.ts`; change the paths at its top to
 where the original's source and release are. `pick.py` wrote `crates/euklid-preview/tests/data/mermaid*`.
+
+HTML pages, against the browser without scripts and without a network:
+
+```sh
+python3 html_small.py pages > pages.txt                               # or any other list of pages
+mkdir theirs ours && node html.mjs theirs < pages.txt
+cargo run -p euklid-preview --example sites -- ours < pages.txt
+python3 html.py pages.txt ours theirs
+```
