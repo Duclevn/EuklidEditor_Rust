@@ -175,7 +175,7 @@ impl App {
         for l in t.term.output_lines(ROWS) {
             for c in links::candidates(&l.text) {
                 let Target::File { path, line: None, .. } = c.target else { continue };
-                if t.seen.len() >= 32 || t.seen.contains(&path) || euklid_preview::format::detect(&path, euklid_core::languages::shown_for_path(&path).id, "").is_none() {
+                if t.seen.len() >= 32 || t.seen.contains(&path) || euklid_preview::format::detect(&path, euklid_core::languages::shown_for_path(&path).id, false, "").is_none() {
                     continue;
                 }
                 t.seen.insert(path.clone());

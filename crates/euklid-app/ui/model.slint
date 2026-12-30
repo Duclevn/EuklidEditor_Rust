@@ -84,6 +84,21 @@ export struct StageInfo {
     // A document with a button for its contents.
     contents: bool,
 }
+// Over a tree of values: which side is shown, and a few words about it.
+export struct DataInfo {
+    shown: bool,
+    code: bool,
+    about: string,
+    filter: string,
+}
+// In place of a page when there is none.
+export struct NothingInfo {
+    title: string,
+    detail: string,
+    icon: image,
+    // In a window with nothing but the document: the ways out of it.
+    alone: bool,
+}
 export struct ContentsRow { text: string, level: int }
 export struct GroupInfo {
     tabs: [TabInfo],
@@ -100,6 +115,8 @@ export struct GroupInfo {
     // The line with the caret, for screen readers.
     line: [string],
     stage: StageInfo,
+    data: DataInfo,
+    nothing: NothingInfo,
     // Offers the preview over the text, where no text stands under it.
     badge: string,
     notice: string,
@@ -245,6 +262,12 @@ export global Model {
     in property <StageInfo> preview-stage;
     // The pane (0 beside the text, 1 and 2 the groups) and the button.
     callback stage-action(int, int);
+    in property <DataInfo> preview-data;
+    in property <NothingInfo> preview-nothing;
+    // The pane and what to do: 0 the tree, 1 its text, 2 unfold all, 3 fold all, 4 copy.
+    callback data-action(int, int);
+    callback data-filter(int, string);
+    callback preview-left();
     // The table of contents: over which pane it is open (-1 none), and its lines.
     in property <int> contents-pane: -1;
     in property <[ContentsRow]> contents-rows;

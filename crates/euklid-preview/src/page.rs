@@ -1089,7 +1089,7 @@ fn missing(source: &str, alt: &str) -> String {
 }
 
 /// The boxes around a range of a laid-out text, one per line.
-fn boxes(l: &Layout, g: Range<usize>) -> Vec<Rect> {
+pub(crate) fn boxes(l: &Layout, g: Range<usize>) -> Vec<Rect> {
     let a = Cursor::from_byte_index(l, g.start, Affinity::Downstream);
     let b = Cursor::from_byte_index(l, g.end, Affinity::Upstream);
     parley::Selection::new(a, b)
@@ -1100,7 +1100,7 @@ fn boxes(l: &Layout, g: Range<usize>) -> Vec<Rect> {
         .collect()
 }
 
-fn hit(l: &Layout, x: f32, y: f32) -> usize {
+pub(crate) fn hit(l: &Layout, x: f32, y: f32) -> usize {
     Cursor::from_point(l, x, y).index()
 }
 

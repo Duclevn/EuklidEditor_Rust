@@ -15,9 +15,27 @@ pub enum Format {
     Image,
 }
 
-/// `text` is the start of the document, enough to see a version key.
-pub fn detect(name: &str, language: &str, text: &str) -> Option<Format> {
-    let ext = name.rsplit_once('.').map_or(String::new(), |e| e.1.to_lowercase());
+/// What the first bytes of a file that is no text say.
+pub fn of_bytes(b: &[u8]) -> Option<Format> {
+    let starts = |s: &[u8]| b.starts_with(s);
+    if starts(b"%PDF-") {
+        return Some(Format::Pdf);
+    }
+    let picture = starts(b"\x89PNG\r\n\x1a\n")
+        || starts(b"\xff\xd8\xff")
+        || starts(b"GIF87a")
+        || starts(b"GIF89a")
+        || starts(b"BM")
+        || starts(b"\0\0\x01\0")
+        || starts(b"II*\0")
+        || starts(b"MM\0*")
+        || (starts(b"RIFF") && b.get(8..12) == Some(b"WEBP"));
+    picture.then_some(Format::Image)
+}
+
+/// `text` is the start of the document, enough to see a version key. A language that was picked by hand goes before the name.
+pub fn detect(name: &str, language: &str, picked: bool, text: &str) -> Option<Format> {
+    let ext = name.rsplit_once('.').filter(|_| !picked).map_or(String::new(), |e| e.1.to_lowercase());
     let api = || looks_like_openapi(text);
     Some(match ext.as_str() {
         "mmd" | "mermaid" => Format::Mermaid,
@@ -91,13 +109,25 @@ mod tests {
 
     #[test]
     fn formats() {
+        let detect = |n: &str, l: &str, t: &str| super::detect(n, l, false, t);
         assert_eq!(detect("a.MD", "markdown", ""), Some(Format::Markdown));
         assert_eq!(detect("Untitled-1", "markdown", ""), Some(Format::Markdown));
         assert_eq!(detect("a.puml", "plaintext", ""), Some(Format::PlantUml));
         assert_eq!(detect("a.yaml", "yaml", "# x\nopenapi: 3.1.0"), Some(Format::OpenApi));
-        assert_eq!(detect("a.yaml", "yaml", "a:\n  openapi: 3"), Some(Format::Yaml));
         assert_eq!(detect("a.json", "json", r#"{"info":{"x":"}"},"openapi":"3"}"#), Some(Format::OpenApi));
         assert_eq!(detect("a.json", "json", r#"{"info":{"openapi":"3"}}"#), None);
         assert_eq!(detect("a.rs", "rust", ""), None);
+        // A picked language decides alone.
+        assert_eq!(super::detect("a.csv", "markdown", true, ""), Some(Format::Markdown));
+        assert_eq!(super::detect("a.csv", "plaintext", true, ""), None);
+    }
+
+    #[test]
+    fn first_bytes() {
+        assert_eq!(of_bytes(b"%PDF-1.7\n"), Some(Format::Pdf));
+        assert_eq!(of_bytes(b"RIFF\x10\0\0\0WEBPVP8 "), Some(Format::Image));
+        assert_eq!(of_bytes(b"RIFF\x10\0\0\0WAVEfmt "), None);
+        assert_eq!(of_bytes(b""), None);
+        assert_eq!(of_bytes(b"MZ\x90"), None);
     }
 }

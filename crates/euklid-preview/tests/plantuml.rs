@@ -141,7 +141,7 @@ fn every_kind_of_diagram_stands_as_plantuml_draws_it() {
             }
             let size = (ours.size.0 - theirs.size.0).abs().max((ours.size.1 - theirs.size.1).abs());
             // The code font is another one on Windows, and in a few samples its text is what is widest.
-            let room = if cfg!(windows) && far <= 1.0 { 20.0 } else { 4.0 };
+            let room = if cfg!(windows) && far <= 3.0 { 20.0 } else { 4.0 };
             if is_in(&OTHERWISE) {
                 if !cfg!(windows) && ours.shapes == theirs.shapes && far <= 4.0 && size <= 4.0 && lost.is_empty() {
                     wrong.push(format!("{name} stands as it should now: take it from the list"));

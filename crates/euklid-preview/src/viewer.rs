@@ -9,7 +9,7 @@ use std::time::Duration;
 /// Called from other threads when there is something new to paint.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Colors {
     pub surface: Color,
     pub foreground: Color,
@@ -18,6 +18,34 @@ pub struct Colors {
     pub light: Color,
     pub dark: Color,
     pub checker: (Color, Color),
+    pub data: DataColors,
+}
+
+/// What tables and trees are drawn with.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct DataColors {
+    pub background: Color,
+    pub muted: Color,
+    pub border: Color,
+    pub subtle: Color,
+    pub code: Color,
+    pub selected: Color,
+    pub selected_text: Color,
+    pub focus: Color,
+    /// Text, ground and edge of a warning.
+    pub warning: [Color; 3],
+    pub control: Color,
+    pub control_text: Color,
+    pub key: Color,
+    pub sign: Color,
+    pub bracket: Color,
+    pub string: Color,
+    pub number: Color,
+    pub word: Color,
+    pub null: Color,
+    pub guide: Color,
+    pub hover: Color,
+    pub badge: Color,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -64,12 +92,28 @@ pub trait Viewer {
     /// Around the middle, by a button or a key.
     fn zoom_step(&mut self, more: bool);
     fn zoom_reset(&mut self);
+    /// Whether it has no scale of its own but follows the one of all pages.
+    fn zooms_with_pages(&self) -> bool {
+        false
+    }
     fn press(&mut self, x: f32, y: f32, clicks: u32);
     fn drag(&mut self, x: f32, y: f32);
     fn release(&mut self, _x: f32, _y: f32) -> Option<Action> {
         None
     }
     fn pointer(&mut self, x: f32, y: f32) -> Pointer;
+    /// The pointer went away.
+    fn leave(&mut self) {}
+    /// Whether the last move of the pointer changed the picture.
+    fn restless(&mut self) -> bool {
+        false
+    }
+    /// Shift and Ctrl, as they are held at the next press.
+    fn hold(&mut self, _shift: bool, _ctrl: bool) {}
+    /// A key that means something here, by its name. False leaves it to the pane, which scrolls.
+    fn key(&mut self, _name: &str) -> bool {
+        false
+    }
     fn selected_text(&self) -> Option<String> {
         None
     }

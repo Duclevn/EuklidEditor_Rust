@@ -1,14 +1,10 @@
-//! YAML as a tree, OpenAPI as documentation, CSV as a table.
-use crate::flow::{Align, Block, Cell, Kind, Mark, Rich, Answer, Api, ApiPart, Model, Param, Sample};
-use euklid_paint::Color;
+//! Values, from JSON or YAML, and the documentation of an API that they hold.
+use crate::flow::{Block, Kind, Answer, Api, ApiPart, Model, Param, Sample};
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
+use std::collections::HashMap;
 use std::fmt;
 
 /// The original's limits.
-const MAX_NODES: usize = 20_000;
-const MAX_DEPTH: usize = 100;
-const MAX_ROWS: usize = 10_000;
-const MAX_COLUMNS: usize = 100;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -63,9 +59,18 @@ impl<'de> Deserialize<'de> for Value {
                 Ok(Value::List(v))
             }
             fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Value, A::Error> {
-                let mut v = vec![];
+                let mut v: Vec<(String, Value)> = vec![];
+                let mut places: HashMap<String, usize> = HashMap::new();
                 while let Some((k, x)) = a.next_entry::<Value, Value>()? {
-                    v.push((k.scalar(), x));
+                    let k = k.scalar();
+                    // Of two with the same name the last one counts.
+                    match places.get(&k) {
+                        Some(&i) => v[i].1 = x,
+                        None => {
+                            places.insert(k.clone(), v.len());
+                            v.push((k, x));
+                        }
+                    }
                 }
                 Ok(Value::Map(v))
             }
@@ -79,6 +84,21 @@ impl Value {
         match self {
             Value::Map(m) => m.iter().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
+        }
+    }
+    /// Objects in the order that JavaScript goes through them: names that are numbers first, the smallest before.
+    fn ordered(self) -> Value {
+        let number = |k: &str| k.parse::<u32>().ok().filter(|n| *n < u32::MAX && n.to_string() == k);
+        match self {
+            Value::Map(m) => {
+                let mut v: Vec<_> = m.into_iter().map(|(k, x)| (k, x.ordered())).collect();
+                if v.iter().any(|(k, _)| number(k).is_some()) {
+                    v.sort_by_key(|(k, _)| number(k).map_or((1, 0), |n| (0, n)));
+                }
+                Value::Map(v)
+            }
+            Value::List(l) => Value::List(l.into_iter().map(Value::ordered).collect()),
+            v => v,
         }
     }
     fn text(&self, key: &str) -> Option<&str> {
@@ -126,7 +146,7 @@ impl Value {
     }
 }
 
-fn parse(text: &str) -> Result<Value, String> {
+pub(crate) fn parse(text: &str) -> Result<Value, String> {
     if text.trim_start().starts_with(['{', '[']) {
         if let Ok(v) = serde_json::from_str(text) {
             return Ok(v);
@@ -139,43 +159,9 @@ fn parse(text: &str) -> Result<Value, String> {
 fn problem(text: &str, message: String) -> Vec<Block> {
     vec![Block::new(Kind::Problem(message)), Block::new(Kind::Code { language: "yaml".into(), text: text.into() })]
 }
-fn para(r: Rich) -> Block {
-    Block::new(Kind::Paragraph(r, Align::Start))
-}
-fn group(blocks: Vec<Block>, gap: f32, indent: f32) -> Block {
-    Block::new(Kind::Group { blocks, gap, indent, frame: None })
-}
-
-// ---- YAML ----
-
-pub fn yaml(text: &str) -> Vec<Block> {
-    let v = match parse(text) {
-        Ok(v) => v,
-        Err(e) => return problem(text, e),
-    };
-    let mut nodes = 0;
-    let mut out = vec![];
-    match &v {
-        // One block for each key at the top, so that a long file is laid out a part at a time.
-        Value::Map(m) => out.extend(m.iter().map(|(k, x)| group(vec![node(Some(k), x, false, &step("$", k, false), 1, &mut nodes)], 2.0, 0.0))),
-        Value::List(l) => out.extend(l.iter().enumerate().map(|(i, x)| (i.to_string(), x)).map(|(i, x)| group(vec![node(Some(&i), x, true, &step("$", &i, true), 1, &mut nodes)], 2.0, 0.0))),
-        _ => out.push(node(None, &v, false, "$", 0, &mut nodes)),
-    }
-    if nodes > MAX_NODES {
-        out.push(Block::new(Kind::Problem("The tree stops here: the document has more than 20,000 values.".into())));
-    }
-    out
-}
-
-fn key(r: &mut Rich, k: Option<&str>, index: bool) {
-    if let Some(k) = k {
-        r.push(&if index { format!("[{k}]") } else { k.to_owned() }, &[Mark::Mono, if index { Mark::Muted } else { Mark::Bold }]);
-        r.push(": ", &[Mark::Mono]);
-    }
-}
 
 /// The JSONPath of a value in the one at `path`.
-fn step(path: &str, key: &str, index: bool) -> String {
+pub(crate) fn step(path: &str, key: &str, index: bool) -> String {
     let mut c = key.chars();
     let word = c.next().is_some_and(|c| c.is_ascii_alphabetic() || "_$".contains(c)) && c.all(|c| c.is_ascii_alphanumeric() || "_$".contains(c));
     match index {
@@ -184,116 +170,6 @@ fn step(path: &str, key: &str, index: bool) -> String {
         false => format!("{path}[{}]", serde_json::to_string(key).unwrap_or_default()),
     }
 }
-/// The value at a path that the tree gave, as text: a word as it is, the rest as JSON.
-pub fn value_at(text: &str, path: &str) -> Option<String> {
-    fn walk(v: &Value, at: &str, path: &str) -> Option<String> {
-        if at == path {
-            return Some(match v {
-                Value::Text(s) => s.clone(),
-                v => v.json(0),
-            });
-        }
-        let inside = |p: String, v: &Value| path.starts_with(&p).then(|| walk(v, &p, path)).flatten();
-        match v {
-            Value::Map(m) => m.iter().find_map(|(k, v)| inside(step(at, k, false), v)),
-            Value::List(l) => l.iter().enumerate().find_map(|(i, v)| inside(step(at, &i.to_string(), true), v)),
-            _ => None,
-        }
-    }
-    walk(&parse(text).ok()?, "$", path)
-}
-
-fn node(k: Option<&str>, v: &Value, index: bool, path: &str, depth: usize, nodes: &mut usize) -> Block {
-    *nodes += 1;
-    let mut r = Rich::default();
-    if *nodes > MAX_NODES || depth > MAX_DEPTH {
-        r.push("…", &[Mark::Muted]);
-        return para(r);
-    }
-    key(&mut r, k, index);
-    let count = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
-    let (open, close, badge, children): (_, _, _, Vec<(String, &Value)>) = match v {
-        Value::Map(m) if !m.is_empty() => ("{", "}", count(m.len(), "prop"), m.iter().map(|(k, v)| (k.clone(), v)).collect()),
-        Value::List(l) if !l.is_empty() => ("[", "]", count(l.len(), "item"), l.iter().enumerate().map(|(i, v)| (i.to_string(), v)).collect()),
-        _ => {
-            match v {
-                Value::Text(s) => r.push(&format!("\"{s}\""), &[Mark::Mono, Mark::Color(STRING)]),
-                Value::Number(s) => r.push(s, &[Mark::Mono, Mark::Color(NUMBER)]),
-                v => r.push(&v.json(0), &[Mark::Mono, Mark::Color(WORD)]),
-            }
-            // Under the text of a summary, past the triangle.
-            return Block { id: path.to_owned(), ..group(vec![para(r)], 0.0, 16.0) };
-        }
-    };
-    let list = matches!(v, Value::List(_));
-    r.push(&format!("{open}{close} "), &[Mark::Mono]);
-    r.push(&badge, &[Mark::Muted, Mark::Small]);
-    if !list {
-        let mut names: Vec<&str> = children.iter().take(4).map(|c| c.0.as_str()).collect();
-        if children.len() > 4 {
-            names.push("…");
-        }
-        r.push(&format!("  {}", names.join(", ")), &[Mark::Muted, Mark::Small]);
-    }
-    let mut inside = vec![];
-    for (k, v) in children {
-        inside.push(node(Some(&k), v, list, &step(path, &k, list), depth + 1, nodes));
-        if *nodes > MAX_NODES {
-            break;
-        }
-    }
-    Block { id: path.to_owned(), ..Block::new(Kind::Details { open: depth < 2, summary: r, blocks: vec![group(inside, 2.0, 16.0)] }) }
-}
-
-const STRING: Color = Color { r: 0x4C, g: 0x8C, b: 0x4A, a: 255 };
-const NUMBER: Color = Color { r: 0x3A, g: 0x7C, b: 0xC8, a: 255 };
-const WORD: Color = Color { r: 0xA8, g: 0x5C, b: 0xB8, a: 255 };
-
-// ---- CSV and TSV ----
-
-pub fn table(text: &str, separator: u8) -> Vec<Block> {
-    let mut reader = csv::ReaderBuilder::new().delimiter(separator).has_headers(false).flexible(true).from_reader(text.as_bytes());
-    let mut rows: Vec<Vec<Cell>> = vec![];
-    let (mut more, mut wide, mut columns) = (false, false, 0);
-    for r in reader.records() {
-        let r = match r {
-            Ok(r) => r,
-            Err(e) => return vec![Block::new(Kind::Problem(e.to_string()))],
-        };
-        if rows.len() > MAX_ROWS {
-            more = true;
-            break;
-        }
-        wide |= r.len() > MAX_COLUMNS;
-        columns = columns.max(r.len().min(MAX_COLUMNS));
-        let head = rows.is_empty();
-        rows.push(r.iter().take(MAX_COLUMNS).map(|c| Cell { rich: Rich::plain(c), head, columns: 1, rows: 1, ..Default::default() }).collect());
-    }
-    if rows.is_empty() {
-        return vec![Block::new(Kind::Problem("The table is empty.".into()))];
-    }
-    for r in &mut rows {
-        while r.len() < columns {
-            r.push(Cell { columns: 1, rows: 1, head: false, ..Default::default() });
-        }
-    }
-    let mut about = Rich::default();
-    about.push(&format!("{} rows, {columns} columns", rows.len() - 1), &[Mark::Muted]);
-    let mut out = vec![para(about)];
-    if more || wide {
-        out.push(Block::new(Kind::Problem("Only the first 10,000 rows and 100 columns are shown.".into())));
-    }
-    // A long table in parts, each with the heading; one part is laid out at a time.
-    let head = rows.remove(0);
-    if rows.is_empty() {
-        out.push(Block::new(Kind::Table(vec![head.clone()])));
-    }
-    for part in rows.chunks(500) {
-        out.push(Block::new(Kind::Table(std::iter::once(head.clone()).chain(part.iter().cloned()).collect())));
-    }
-    out
-}
-
 // ---- OpenAPI ----
 
 const METHODS: [&str; 8] = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
@@ -301,7 +177,7 @@ const METHODS: [&str; 8] = ["get", "put", "post", "delete", "options", "head", "
 /// The documentation of an API. Nothing is requested, and references outside the document are refused.
 pub fn openapi(text: &str) -> Vec<Block> {
     let doc = match parse(text) {
-        Ok(v) => v,
+        Ok(v) => v.ordered(),
         Err(e) => return problem(text, e),
     };
     if let Some(r) = outside(&doc, "$") {
@@ -678,27 +554,14 @@ mod tests {
     }
 
     #[test]
-    fn paths() {
-        let t = "a:\n  b-c: [1, {d: x}]\nab: 2\n";
-        assert_eq!(value_at(t, r#"$.a["b-c"][1].d"#).as_deref(), Some("x"));
-        assert_eq!(value_at(t, r#"$.a["b-c"][1]"#).as_deref(), Some("{\n  \"d\": \"x\"\n}"));
-        assert_eq!(value_at(t, "$.ab").as_deref(), Some("2"));
-        assert_eq!(value_at(t, "$.b"), None);
-    }
-    #[test]
-    fn yaml_tree() {
-        let v = yaml("name: Euklid\nport: 8080\nitems:\n  - a\n  - on: yes\nempty: {}\n");
-        assert_eq!(v.len(), 4);
-        let w = words(&v);
-        assert!(w.contains("name: \"Euklid\"") && w.contains("port: 8080") && w.contains("items: [] 2 items") && w.contains("[0]: \"a\"") && w.contains("empty: {}"), "{w}");
-        assert!(matches!(yaml("a: [1")[0].kind, Kind::Problem(_)));
-    }
-
-    #[test]
-    fn csv_table() {
-        let v = table("a,b\n1,\"x, y\"\n2\n", b',');
-        let w = words(&v);
-        assert!(w.contains("2 rows, 2 columns") && w.contains("a|b|1|x, y|2||"), "{w}");
+    fn objects_are_as_javascript_has_them() {
+        let v: Value = serde_json::from_str(r#"{"b": 1, "404": 2, "a": 3, "200": 4, "b": 5, "01": 6, "default": 7}"#).unwrap();
+        let Value::Map(m) = &v else { panic!() };
+        let all: Vec<_> = m.iter().map(|(k, v)| format!("{k}={}", v.scalar())).collect();
+        // The last of two counts, at the place of the first.
+        assert_eq!(all, ["b=5", "404=2", "a=3", "200=4", "01=6", "default=7"]);
+        let Value::Map(m) = v.ordered() else { panic!() };
+        assert_eq!(m.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(), ["200", "404", "b", "a", "01", "default"]);
     }
 
     #[test]

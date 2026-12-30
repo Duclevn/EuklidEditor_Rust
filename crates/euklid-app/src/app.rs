@@ -173,7 +173,7 @@ pub struct App {
     #[cfg_attr(windows, allow(dead_code))]
     pointer: Option<(f32, f32)>,
     /// The pane and the value of a tree that its menu is about.
-    pub tree_place: Option<(usize, String)>,
+    pub tree_place: Option<(String, String)>,
     /// The cell of the terminal whose link was looked for last.
     pub term_hover: Option<euklid_term::Point>,
     /// Where the mouse was over the terminal last.
@@ -511,7 +511,7 @@ impl App {
         let folder = self.explorer.folder_name();
         // The shown zoom, when it is not the usual one.
         let zoom = if self.only() { self.settings.view_zoom } else if self.reads(self.active) { self.settings.preview_zoom } else { self.settings.editor_font_size_px as f64 / 14.0 };
-        self.model().set_zoom_text(if (zoom - 1.0).abs() > 0.001 { slint::format!("{:.0} %", zoom * 100.0) } else { "".into() });
+        self.model().set_zoom_text(if (zoom - 1.0).abs() > 0.001 { slint::format!("{:.0}%", zoom * 100.0) } else { "".into() });
         let (mut name, mut items) = (String::new(), vec![]);
         let waiting = self.reviews_aside();
         if waiting > 0 {
@@ -526,7 +526,7 @@ impl App {
             let file = t.file.borrow();
             name = file.name();
             let language = file.doc.borrow().language();
-            can_read = crate::previews::format_of(&file).is_some();
+            can_read = crate::previews::can_render(&file);
             let format = file.format.label();
             let bytes = file.binary.as_ref().map(|b| b.len());
             drop(file);

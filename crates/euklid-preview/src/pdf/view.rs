@@ -392,11 +392,23 @@ impl Viewer for PdfView {
             }
             last = page;
             c.fill_rect(r, Color::rgb(255, 255, 255));
+            if let Some((_, None)) = self.bands.get(&page) {
+                let k = self.k;
+                let l = with_page_text(|t| t.line("This page could not be drawn.", &[], SpanStyle::new(FontKind::Ui, 13.0 * k, Color::rgb(90, 90, 90))));
+                euklid_paint::draw_layout(c, &l, (r.x + (r.w - l.width()) / 2.0).round(), (r.y + 24.0 * k).round());
+            }
             if let Some((j, Some(p))) = self.bands.get(&page) {
                 let s = r.w / j.width as f32;
                 let (x, y) = (r.x + j.part[0] as f32 * s, r.y + j.part[1] as f32 * s);
                 // One of another size does until the new one is there.
                 c.draw_image_scaled(&p.data, p.width, p.height, Rect::new(x, y, p.width as f32 * s, p.height as f32 * s), true);
+            }
+            if self.d.missing(page) {
+                let k = self.k;
+                let l = with_page_text(|t| t.line("Part of this page could not be drawn.", &[], SpanStyle::new(FontKind::Ui, 12.0 * k, Color::rgb(90, 60, 0))));
+                let note = Rect::new(r.x, r.y + r.h - 22.0 * k, (l.width() + 16.0 * k).min(r.w), 22.0 * k);
+                c.fill_rect(note, Color::rgb(255, 243, 205));
+                euklid_paint::draw_layout(c, &l, (note.x + 8.0 * k).round(), (note.y + 3.0 * k).round());
             }
             let Some(w) = self.d.words_ready(page) else { continue };
             for n in self.found.partition_point(|f| f.0 < page)..self.found.partition_point(|f| f.0 <= page) {
@@ -418,7 +430,7 @@ impl Viewer for PdfView {
             let mut text = format!("{} / {}", page + 1, self.tops.len());
             let zoom = self.all_zoom * self.own_zoom;
             if (zoom - 1.0).abs() > 0.005 {
-                text += &format!("  ·  {:.0} %", zoom * 100.0);
+                text += &format!("  ·  {:.0}%", zoom * 100.0);
             }
             chip(c, &text, self.size, self.k, &self.colors);
         }

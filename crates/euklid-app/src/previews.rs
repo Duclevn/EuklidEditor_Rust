@@ -5,16 +5,19 @@ use crate::board::Board;
 use crate::documents::{FileRef, OpenFile};
 use crate::commands::Item;
 use crate::theme::Theme;
-use crate::{Scroller, StageInfo};
+use crate::{DataInfo, NothingInfo, Scroller, StageInfo};
+use euklid_preview::delimited::counted;
 use euklid_preview::draw::DiagramColors;
 use euklid_core::line_commands::TextView;
 use euklid_core::preview_links;
 use euklid_core::find::Finder;
 use euklid_preview::flow::{Align, Block, Kind, Rich};
 use euklid_preview::format::{self, Format};
+use euklid_preview::grid::Grid;
+use euklid_preview::tree::Tree;
 use euklid_preview::pdf::{self, view::PdfView};
 use euklid_preview::stage::{Source, Stage};
-use euklid_preview::viewer::{Back, Colors, Pointer, Viewer, Wake};
+use euklid_preview::viewer::{Back, Colors, DataColors, Pointer, Viewer, Wake};
 use euklid_preview::{html, markdown, structured, Action, Look, Page};
 use slint::private_unstable_api::re_exports::KeyboardModifiers;
 use slint::{Timer, TimerMode};
@@ -29,10 +32,30 @@ pub fn limit(f: Format) -> usize {
 
 /// What a file is shown as; `None` when there is nothing to preview.
 pub fn format_of(f: &OpenFile) -> Option<Format> {
+    if let Some(b) = &f.binary {
+        // The bytes decide, whatever the name says; damaged ones get their message from the reader.
+        return format::of_bytes(b).or_else(|| format::detect(&f.name(), "", false, ""));
+    }
     let d = f.doc.borrow();
     let b = d.buffer();
-    format::detect(&f.name(), d.language().id, &b.text(0, b.floor(b.len().min(256 * 1024))))
+    if d.raw() {
+        // Shown a letter for each byte; the first ones are enough.
+        let start = b.text(0, b.floor(b.len().min(64)));
+        return format::of_bytes(&start.chars().map(|c| c as u32 as u8).collect::<Vec<_>>());
+    }
+    // Only JSON and YAML are looked into.
+    let look = matches!(d.language().id, "json" | "yaml");
+    let start = if look { b.text(0, b.floor(b.len().min(256 * 1024))) } else { String::new() };
+    format::detect(&f.name(), d.language().id, d.language_overridden || f.path.is_none(), &start)
 }
+/// Whether there is a page of a file. One that is too long is left to the editor.
+pub fn can_render(f: &OpenFile) -> bool {
+    let Some(format) = format_of(f) else { return false };
+    let d = f.doc.borrow();
+    f.binary.is_some() || d.raw() || d.buffer().len() <= limit(format)
+}
+/// So many bytes of a file that is no text are read.
+const MOST_BYTES: usize = 64 << 20;
 
 /// What a pane shows of one file.
 struct Sight {
@@ -42,6 +65,12 @@ struct Sight {
     page: Page,
     pdf: Option<PdfView>,
     stage: Option<Stage>,
+    grid: Option<Grid>,
+    tree: Option<Tree>,
+    /// The text of the tree is shown, not the tree.
+    code: bool,
+    /// Why there is no page: a title and a sentence.
+    nothing: Option<(String, String)>,
 }
 /// How many files a pane keeps ready after another one took their place.
 const KEPT: usize = 4;
@@ -72,6 +101,29 @@ fn viewer_colors(t: &Theme) -> Colors {
         light: c("preview.artboardLight"),
         dark: c("preview.artboardDark"),
         checker: (c("preview.checkerboardLight"), c("preview.checkerboardDark")),
+        data: DataColors {
+            background: c("preview.background"),
+            muted: c("preview.mutedForeground"),
+            border: c("preview.border"),
+            subtle: c("preview.subtleBackground"),
+            code: c("preview.codeBackground"),
+            selected: c("preview.selectedBackground"),
+            selected_text: c("preview.selectedForeground"),
+            focus: c("preview.focusRing"),
+            warning: [c("preview.warningForeground"), c("preview.warningBackground"), c("preview.warningBorder")],
+            control: c("preview.controlBackground"),
+            control_text: c("preview.controlForeground"),
+            key: c("preview.jsonKey"),
+            sign: c("preview.jsonColon"),
+            bracket: c("preview.jsonBracket"),
+            string: c("preview.jsonString"),
+            number: c("preview.jsonNumber"),
+            word: c("preview.jsonBoolean"),
+            null: c("preview.jsonNull"),
+            guide: c("preview.jsonGuide"),
+            hover: c("preview.jsonHoverBackground"),
+            badge: c("preview.jsonBadgeBackground"),
+        },
     }
 }
 
@@ -126,12 +178,22 @@ fn read(f: Format, text: &str) -> Vec<Block> {
         Format::Mermaid => diagram("mermaid"),
         Format::PlantUml => diagram("plantuml"),
         Format::Svg => diagram("svg"),
-        Format::Yaml => structured::yaml(text),
         Format::OpenApi => structured::openapi(text),
-        Format::Csv => structured::table(text, b','),
-        Format::Tsv => structured::table(text, b'\t'),
-        _ => vec![Block::new(Kind::Problem("This kind of document has no preview in this version yet.".into()))],
+        // They have views of their own.
+        Format::Yaml | Format::Csv | Format::Tsv | Format::Pdf | Format::Image => vec![Block::new(Kind::Problem("This document cannot be previewed.".into()))],
     }
+}
+/// The text itself, coloured, under a word about why.
+fn as_code(language: &str, text: &str, problem: Option<String>) -> Vec<Block> {
+    let mut out: Vec<_> = problem.map(|p| Block::new(Kind::Problem(p))).into_iter().collect();
+    let shown = &text[..text.floor_char_boundary(64 << 10)];
+    let whole = out.is_empty() || shown.len() == text.len();
+    out.push(Block::new(Kind::Code { language: language.into(), text: if whole { text.into() } else { shown.into() } }));
+    if !whole {
+        let note = format!("Showing the first {} of {} characters; the editor has the full text.", counted(shown.chars().count()), counted(text.chars().count()));
+        out.push(Block::new(Kind::Paragraph(Rich::plain(&note), Align::Start)));
+    }
+    out
 }
 
 /// What to show of a file.
@@ -139,27 +201,41 @@ enum Contents {
     Blocks(Vec<Block>),
     Pdf(Arc<Vec<u8>>),
     Stage(Source),
+    Grid(String, Option<char>),
+    Tree(String),
+    Nothing(String, String),
 }
 fn contents(f: &OpenFile) -> Contents {
-    let problem = |t: String| Contents::Blocks(vec![Block::new(Kind::Problem(t))]);
+    let none = |detail: &str| Contents::Nothing(format!("No preview for {}", f.name()), detail.into());
     let d = f.doc.borrow();
+    let raw = d.raw() || f.binary.is_some();
     let Some(format) = format_of(f) else {
-        let label = d.language().label;
-        return Contents::Blocks(vec![Block::new(Kind::Paragraph(Rich::plain(&format!("Nothing to preview for {label}")), Align::Center))]);
+        if raw {
+            return none("No visual Preview is available for this binary format. The raw bytes remain editable.");
+        }
+        let detail = "The editor already shows this file. Preview renders Markdown, HTML, YAML, OpenAPI, CSV, SVG, diagrams, PDF and images.";
+        return Contents::Nothing(format!("Nothing to preview for {}", d.language().label), detail.into());
     };
-    if let Some(b) = &f.binary {
+    if raw {
+        let b = f.binary.clone().unwrap_or_else(|| Arc::new(d.text().chars().map(|c| c as u32 as u8).collect()));
         return match format {
-            _ if b.len() > 64 << 20 => problem("No preview: the file is larger than 64 MiB.".into()),
-            Format::Pdf => Contents::Pdf(b.clone()),
-            _ => Contents::Stage(Source::Picture(b.clone())),
+            _ if b.len() > MOST_BYTES => none(&format!("Binary Preview is limited to {} MiB.", MOST_BYTES >> 20)),
+            Format::Pdf => Contents::Pdf(b),
+            _ => Contents::Stage(Source::Picture(b)),
         };
     }
     if d.buffer().len() > limit(format) {
-        return problem(format!("No preview for {}: it is larger than {} MiB.", f.name(), limit(format) >> 20));
+        let what = if format == Format::Markdown { "Markdown Preview" } else { "Preview" };
+        return none(&format!("{what} is limited to {} MiB; the editor buffer remains available.", limit(format) >> 20));
     }
     let text = d.text();
     match format {
         Format::Svg => Contents::Stage(Source::Drawing(text)),
+        Format::Csv => Contents::Grid(text, None),
+        Format::Tsv => Contents::Grid(text, Some('\t')),
+        Format::Yaml => Contents::Tree(text),
+        // A text with the name of a picture.
+        Format::Pdf | Format::Image => none("No visual Preview is available for this binary format. The raw bytes remain editable."),
         _ => Contents::Blocks(blocks(format, &text)),
     }
 }
@@ -167,7 +243,7 @@ fn contents(f: &OpenFile) -> Contents {
 impl Sight {
     fn new(theme: &Theme, index: usize) -> Self {
         let wake = Self::wake(index);
-        Self { file: None, revision: 0, page: Page::new(page_theme(theme), move || wake()), pdf: None, stage: None }
+        Self { file: None, revision: 0, page: Page::new(page_theme(theme), move || wake()), pdf: None, stage: None, grid: None, tree: None, code: false, nothing: None }
     }
     /// Another thread has something ready for the pane.
     fn wake(index: usize) -> Wake {
@@ -181,16 +257,20 @@ impl Sight {
         self.file.as_ref().is_some_and(|o| Rc::ptr_eq(o, f))
     }
     fn seen(&self) -> Option<&dyn Viewer> {
-        match (&self.pdf, &self.stage) {
-            (Some(v), _) => Some(v),
-            (_, Some(v)) => Some(v),
+        match self {
+            Self { pdf: Some(v), .. } => Some(v),
+            Self { stage: Some(v), .. } => Some(v),
+            Self { grid: Some(v), .. } => Some(v),
+            Self { tree: Some(v), code: false, .. } => Some(v),
             _ => None,
         }
     }
     fn viewer(&mut self) -> Option<&mut dyn Viewer> {
-        match (&mut self.pdf, &mut self.stage) {
-            (Some(v), _) => Some(v),
-            (_, Some(v)) => Some(v),
+        match self {
+            Self { pdf: Some(v), .. } => Some(v),
+            Self { stage: Some(v), .. } => Some(v),
+            Self { grid: Some(v), .. } => Some(v),
+            Self { tree: Some(v), code: false, .. } => Some(v),
             _ => None,
         }
     }
@@ -215,6 +295,9 @@ impl Pane {
         self.kept.clear();
         self.now.page.set_theme(page_theme(t));
         if let Some(v) = self.now.viewer() {
+            v.set_colors(viewer_colors(t));
+        }
+        if let Some(v) = &mut self.now.tree {
             v.set_colors(viewer_colors(t));
         }
         if self.now.stage.is_some() {
@@ -287,10 +370,24 @@ impl Pane {
             None => (self.now.page.found_at(), self.now.page.found_count()),
         }
     }
+    pub fn data(&self) -> DataInfo {
+        match &self.now.tree {
+            Some(t) => DataInfo { shown: true, code: self.now.code, about: format!("YAML • {}", t.about()).into(), filter: t.filter().into() },
+            None => DataInfo::default(),
+        }
+    }
+    /// The page that says why there is none.
+    pub fn nothing(&self, icons: &mut crate::icons::Icons, alone: bool) -> NothingInfo {
+        let (Some(file), Some((title, detail))) = (&self.now.file, self.now.nothing.clone().or_else(|| self.now.stage.as_ref()?.refusal())) else { return NothingInfo::default() };
+        let name = file.borrow().name();
+        let title = if title.is_empty() { format!("No preview for {name}") } else { title };
+        let detail = if alone { "Euklid Editor cannot show this kind of file in Document Only. Return to the workspace to edit the raw bytes.".into() } else { detail };
+        NothingInfo { title: title.into(), detail: detail.into(), icon: icons.file(&name), alone }
+    }
     pub fn stage(&self) -> StageInfo {
-        match self.now.stage.as_ref().and_then(|s| s.stage()) {
-            Some((scale, fits, back)) => StageInfo { shown: true, scale: if scale > 0.0 { slint::format!("{:.0} %", scale * 100.0) } else { "".into() }, fits, actual: (scale - 1.0).abs() < 0.001, back: back as i32, contents: false },
-            None => StageInfo { contents: self.now.pdf.is_none() && self.now.stage.is_none() && self.now.page.look() == Look::Reader && !self.now.page.headings().is_empty(), ..Default::default() },
+        match self.now.stage.as_ref().filter(|s| s.refusal().is_none()).and_then(|s| s.stage()) {
+            Some((scale, fits, back)) => StageInfo { shown: true, scale: if scale == 0.0 { "".into() } else if fits { "Fit".into() } else { slint::format!("{:.0}%", scale * 100.0) }, fits, actual: (scale - 1.0).abs() < 0.001, back: back as i32, contents: false },
+            None => StageInfo { contents: self.now.pdf.is_none() && self.now.stage.is_none() && self.now.nothing.is_none() && self.now.page.look() == Look::Reader && !self.now.page.headings().is_empty(), ..Default::default() },
         }
     }
 }
@@ -300,11 +397,12 @@ impl App {
     pub fn reads(&self, g: usize) -> bool {
         let Some(t) = self.groups.get(g).and_then(|g| g.current()) else { return false };
         let f = t.file.borrow();
-        f.binary.is_some() || f.help || ((self.settings.read_mode || self.only()) && !t.as_text && f.path.is_some() && format_of(&f).is_some())
+        let alone = self.only() && f.doc.borrow().raw();
+        f.binary.is_some() || f.help || alone || ((self.settings.read_mode || self.only()) && !t.as_text && f.path.is_some() && can_render(&f))
     }
     /// Whether the file of a group would be read, but for its text being asked for.
     pub fn could_read(&self, g: usize) -> bool {
-        self.groups.get(g).and_then(|g| g.current()).is_some_and(|t| self.settings.read_mode && t.as_text && format_of(&t.file.borrow()).is_some())
+        self.groups.get(g).and_then(|g| g.current()).is_some_and(|t| self.settings.read_mode && t.as_text && can_render(&t.file.borrow()))
     }
     /// The pane that has the keys.
     pub fn pane_in_use(&self) -> Option<usize> {
@@ -443,6 +541,29 @@ impl App {
         let colors = viewer_colors(&self.theme);
         let now = &mut self.panes[p].now;
         now.revision = revision;
+        now.nothing = None;
+        let what = match what {
+            Contents::Tree(text) => {
+                let new = std::panic::catch_unwind(|| Tree::new(&text, colors.clone())).unwrap_or_else(|_| Err("This document could not be shown. This is its text.".into()));
+                match new {
+                    Ok(mut t) => {
+                        if let Some(old) = &now.tree {
+                            t.stand_as(old);
+                        }
+                        now.tree = Some(t);
+                        Contents::Blocks(as_code("yaml", &text, None))
+                    }
+                    Err(e) => {
+                        now.tree = None;
+                        Contents::Blocks(as_code("yaml", &text, Some(e)))
+                    }
+                }
+            }
+            w => {
+                now.tree = None;
+                w
+            }
+        };
         let what = match what {
             Contents::Pdf(bytes) => match pdf::Document::open(bytes) {
                 Ok(d) => {
@@ -453,17 +574,30 @@ impl App {
                     now.pdf = Some(v);
                     None
                 }
-                Err(e) => {
-                    now.pdf = None;
-                    Some(Contents::Blocks(vec![Block::new(Kind::Problem(e))]))
-                }
+                Err(e) => Some(Contents::Nothing(format!("No preview for {}", file.borrow().name()), e)),
             },
             w => Some(w),
         };
         match what {
-            Some(Contents::Stage(source)) => now.stage.get_or_insert_with(|| Stage::new(colors, Sight::wake(p))).show(source),
+            Some(Contents::Stage(source)) => {
+                (now.pdf, now.grid) = (None, None);
+                now.stage.get_or_insert_with(|| Stage::new(colors, Sight::wake(p))).show(source);
+            }
+            Some(Contents::Grid(text, separator)) => {
+                (now.pdf, now.stage) = (None, None);
+                let mut g = Grid::new(&text, separator, colors);
+                if let Some(old) = &now.grid {
+                    g.stand_as(old);
+                }
+                now.grid = Some(g);
+            }
+            Some(Contents::Nothing(title, detail)) => {
+                (now.pdf, now.stage, now.grid) = (None, None, None);
+                now.page.set_blocks(vec![]);
+                now.nothing = Some((title, detail));
+            }
             Some(Contents::Blocks(b)) => {
-                now.stage = None;
+                (now.pdf, now.stage, now.grid) = (None, None, None);
                 now.page.set_folder(folder);
                 now.page.set_look(match format {
                     Some(Format::Markdown) if euklid_preview::flow::draws(&b) => Look::Reader,
@@ -525,7 +659,10 @@ impl App {
         }
         let (strips, bar, across) = self.draw_pane(0, w, h);
         let stage = self.panes[0].stage();
+        let (data, nothing) = (self.panes[0].data(), self.panes[0].nothing(&mut self.icons, false));
         let m = self.model();
+        m.set_preview_data(data);
+        m.set_preview_nothing(nothing);
         m.set_preview_stage(stage);
         m.set_preview_horizontal(across);
         m.set_preview_strips(strips);
@@ -558,7 +695,7 @@ impl App {
         let k = self.scale();
         let (x, y) = self.mouse;
         if m.control {
-            if let Some(v) = self.panes[p].now.viewer() {
+            if let Some(v) = self.panes[p].now.viewer().filter(|v| !v.zooms_with_pages()) {
                 v.zoom((dy / 120.0).clamp(-3.0, 3.0), x * k, y * k);
                 return self.pane_changed(p);
             }
@@ -602,8 +739,56 @@ impl App {
         }
         self.pane_changed(p);
     }
-    pub fn preview_zoom(&mut self, p: usize, by: i32) {
+    /// The buttons over a tree: 0 shows it, 1 its text, 2 unfolds all, 3 folds all, 4 copies the text.
+    pub fn data_action(&mut self, p: usize, what: i32) {
+        let looked_in = self.found_pane() == Some(p);
+        let now = &mut self.panes[p].now;
+        let Some(t) = now.tree.as_mut() else { return };
+        match what {
+            0 | 1 => {
+                if now.code != (what == 1) {
+                    if looked_in {
+                        self.panes[p].find(None);
+                    }
+                    self.panes[p].now.code = what == 1;
+                    if looked_in {
+                        self.find_again(false);
+                    }
+                }
+            }
+            2 | 3 => t.fold_all(what == 2),
+            _ => {
+                let text = now.file.as_ref().map(|f| f.borrow().doc.borrow().text());
+                if let Some(t) = text {
+                    self.copy_text(t);
+                    self.say("Copied.");
+                }
+            }
+        }
+        self.pane_changed(p);
+    }
+    pub fn data_filter(&mut self, p: usize, text: &str) {
+        if let Some(t) = self.panes[p].now.tree.as_mut() {
+            t.set_filter(text);
+            self.pane_changed(p);
+        }
+    }
+    pub fn preview_left(&mut self, p: usize) {
         if let Some(v) = self.panes[p].now.viewer() {
+            v.leave();
+            if v.restless() {
+                self.pane_changed(p);
+            }
+        }
+    }
+    /// Shift and Ctrl for the press that follows.
+    pub fn hold_keys(&mut self, p: usize, m: KeyboardModifiers) {
+        if let Some(v) = self.panes[p].now.viewer() {
+            v.hold(m.shift, m.control);
+        }
+    }
+    pub fn preview_zoom(&mut self, p: usize, by: i32) {
+        if let Some(v) = self.panes[p].now.viewer().filter(|v| !v.zooms_with_pages()) {
             match by {
                 0 => v.zoom_reset(),
                 _ => v.zoom_step(by > 0),
@@ -628,7 +813,7 @@ impl App {
             self.settings.view_zoom = zoom;
         } else {
             self.settings.preview_zoom = zoom;
-            self.say(format!("Preview zoom: {:.0} %", zoom * 100.0));
+            self.say(format!("Preview zoom: {:.0}%", zoom * 100.0));
         }
         self.touch_chrome();
         for p in 0..self.panes.len() {
@@ -691,7 +876,11 @@ impl App {
         }
         let now = &mut self.panes[p].now;
         if let Some(v) = now.viewer() {
-            return v.pointer(px, py) as i32;
+            let kind = v.pointer(px, py) as i32;
+            if v.restless() {
+                self.pane_changed(p);
+            }
+            return kind;
         }
         let pointer = match () {
             _ if now.page.action_at(px, py).is_some() => Pointer::Hand,
@@ -722,20 +911,18 @@ impl App {
     pub fn preview_item(&mut self, what: &str) {
         let Some(p) = self.pane_in_use() else { return };
         match (what, self.tree_place.take()) {
+            ("expandAll" | "collapseAll", _) if self.panes[p].now.tree.is_some() => self.data_action(p, if what == "expandAll" { 2 } else { 3 }),
             ("expandAll" | "collapseAll", _) => {
                 self.panes[p].now.page.fold_all(what == "expandAll");
                 self.pane_changed(p);
             }
-            ("copyPath", Some((_, path))) => {
+            ("copyPath", Some((path, _))) => {
                 self.say(format!("Copied {path}"));
                 self.copy_text(path);
             }
-            ("copyValue", Some((p, path))) => {
-                let text = self.panes[p].now.file.as_ref().map(|f| f.borrow().doc.borrow().text());
-                if let Some(v) = text.and_then(|t| structured::value_at(&t, &path)) {
-                    self.copy_text(v);
-                    self.say(format!("Copied the value of {path}"));
-                }
+            ("copyValue", Some((path, value))) => {
+                self.copy_text(value);
+                self.say(format!("Copied the value of {path}"));
             }
             _ => {}
         }
@@ -770,15 +957,14 @@ impl App {
             items.push(Item::Line);
         }
         let text_item = |id: &str, text: &str| Item::Text { id: id.into(), text: text.into(), checked: false };
-        if self.panes[p].now.seen().is_none() {
-            let page = &self.panes[p].now.page;
-            self.tree_place = page.anchor_at(self.mouse.1 * self.scale()).filter(|a| a.starts_with('$')).map(|a| (p, a.to_owned()));
-            if self.tree_place.is_some() {
-                items.extend([text_item("preview.copyValue", "Copy Value"), text_item("preview.copyPath", "Copy Path"), Item::Line]);
-            }
-            if page.has_folds() {
-                items.extend([text_item("preview.expandAll", "Expand All"), text_item("preview.collapseAll", "Collapse All"), Item::Line]);
-            }
+        let now = &self.panes[p].now;
+        let tree = now.tree.as_ref().filter(|_| !now.code);
+        self.tree_place = tree.and_then(|t| t.what_is_at(self.mouse.1 * self.scale()));
+        if self.tree_place.is_some() {
+            items.extend([text_item("preview.copyValue", "Copy Value"), text_item("preview.copyPath", "Copy Path"), Item::Line]);
+        }
+        if tree.is_some() || (now.seen().is_none() && now.page.has_folds()) {
+            items.extend([text_item("preview.expandAll", "Expand All"), text_item("preview.collapseAll", "Collapse All"), Item::Line]);
         }
         items.extend(["view.zoomIn", "view.zoomOut", "view.zoomReset"].map(|c| Item::Command(c.into())));
         if self.can_export() {
@@ -859,9 +1045,13 @@ impl App {
         }
         let k = self.scale();
         let height = if p == 0 { self.panes[0].size.1 } else { self.groups[p - 1].size.1 };
-        let screen = (height * k - 40.0 * k) as f64;
+        let screen = (height * k * 0.9) as f64;
         let line = 40.0 * k as f64;
         let now = &mut self.panes[p].now;
+        if now.viewer().is_some_and(|v| v.key(name)) {
+            self.pane_changed(p);
+            return true;
+        }
         let (x, y) = match now.viewer() {
             Some(v) => (v.extent().x, v.extent().y),
             None => (0.0, now.page.scroll()),

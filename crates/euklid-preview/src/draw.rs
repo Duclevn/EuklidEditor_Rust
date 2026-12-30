@@ -27,20 +27,21 @@ pub struct Drawing {
 /// slant; the engine's own way is the first in the list, which may be a bold italic one.
 struct Fonts {
     /// They are looked up when the first text needs one.
-    all: Arc<LazyLock<Arc<Database>>>,
+    all: &'static LazyLock<Arc<Database>>,
     own: usvg::FontdbResolver,
     found: std::sync::Mutex<std::collections::HashMap<(usvg::FontKey, char), Option<usvg::FontKey>>>,
 }
 
+/// The fonts of the system, listed once.
+pub(crate) static INSTALLED: LazyLock<Arc<Database>> = LazyLock::new(|| {
+    let mut all = Database::new();
+    all.load_system_fonts();
+    Arc::new(all)
+});
+
 impl Fonts {
     fn system() -> Self {
-        let all = Arc::new(LazyLock::new((|| {
-            let mut all = Database::new();
-            all.load_system_fonts();
-            Arc::new(all)
-        }) as fn() -> _));
-        let same = all.clone();
-        Self { all, own: usvg::FontdbResolver::new(move || Arc::clone(&**same)), found: Default::default() }
+        Self { all: &INSTALLED, own: usvg::FontdbResolver::new(|| INSTALLED.clone()), found: Default::default() }
     }
     fn has(&self, id: usvg::fontdb::ID, c: char) -> bool {
         use skrifa::MetadataProvider;

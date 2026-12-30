@@ -1,5 +1,5 @@
 import { Palette, Shape, Icons } from "theme.slint";
-import { Model, TabInfo, GroupInfo, StageInfo, RecentRow } from "model.slint";
+import { Model, TabInfo, GroupInfo, StageInfo, DataInfo, NothingInfo, RecentRow } from "model.slint";
 import { IconButton, ScrollBar, AcrossBar, LineInput, PushButton, Check, Tips } from "widgets.slint";
 import { Frame } from "overlays.slint";
 import { Surface, Strip } from "surface.slint";
@@ -405,6 +405,106 @@ component StageBar inherits Rectangle {
     }
 }
 
+component DataButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> chosen;
+    in property <bool> bare;
+    callback clicked;
+    height: 28px;
+    width: label.preferred-width + (bare ? 20px : 18px);
+    border-radius: bare ? 0px : Shape.control;
+    border-width: bare ? 0px : 1px;
+    border-color: Palette.preview-control-border;
+    background: chosen || touch.pressed ? Palette.preview-selected : touch.has-hover ? Palette.preview-hover : Palette.preview-control;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-checkable: bare;
+    accessible-checked: chosen;
+    accessible-action-default => { root.clicked(); }
+    label := Text { text: root.text; font-size: 12.8px; font-weight: root.chosen ? 600 : 400; color: Palette.preview-control-foreground; accessible-role: none; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Over a tree of values. What finds no room goes, the least needed first; the menu of the page has it all.
+component DataBar inherits Rectangle {
+    in property <int> pane;
+    in property <DataInfo> info;
+    background: Palette.preview-background;
+    property <length> room: self.width - 32px - 100px - (info.code ? 0px : 90px);
+    property <bool> has-copy: room >= 60px;
+    property <bool> has-folds: !info.code && room >= 60px + 190px;
+    property <bool> has-about: room >= 60px + (info.code ? 0px : 190px) + about.preferred-width + 16px;
+    HorizontalLayout {
+        x: 16px;
+        y: 8px;
+        width: parent.width - 32px;
+        height: 28px;
+        spacing: 6px;
+        Rectangle {
+            width: tree.width + code.width + 2px;
+            horizontal-stretch: 0;
+            border-radius: Shape.control;
+            border-width: 1px;
+            border-color: Palette.preview-control-border;
+            clip: true;
+            tree := DataButton { x: 1px; y: 1px; height: 26px; bare: true; text: "Tree"; chosen: !root.info.code; clicked => { Model.data-action(root.pane, 0); } }
+            code := DataButton { x: 1px + tree.width; y: 1px; height: 26px; bare: true; text: "Code"; chosen: root.info.code; clicked => { Model.data-action(root.pane, 1); } }
+        }
+        if root.has-folds: DataButton { text: "Expand all"; clicked => { Model.data-action(root.pane, 2); } }
+        if root.has-folds: DataButton { text: "Collapse all"; clicked => { Model.data-action(root.pane, 3); } }
+        if !root.info.code: LineInput {
+            horizontal-stretch: 1;
+            placeholder: "Filter keys or values…";
+            text: root.info.filter;
+            font-size: 12.8px;
+            field: Palette.preview-control;
+            border: Palette.preview-control-border;
+            ink: Palette.preview-control-foreground;
+            faint: Palette.preview-muted;
+            chosen: Palette.preview-selected;
+            chosen-ink: Palette.preview-foreground;
+            edited(t) => { Model.data-filter(root.pane, t); }
+            key(e) => {
+                if (e.text == Key.Escape && self.text != "") {
+                    self.text = "";
+                    Model.data-filter(root.pane, "");
+                    return EventResult.accept;
+                }
+                return EventResult.reject;
+            }
+        }
+        if root.info.code: Rectangle { horizontal-stretch: 1; }
+        about := Text { visible: root.has-about; width: root.has-about ? self.preferred-width : 0px; text: root.info.about; color: Palette.preview-muted; font-size: 12.8px; vertical-alignment: center; }
+        if root.has-copy: DataButton { text: "Copy"; clicked => { Model.data-action(root.pane, 4); } }
+    }
+}
+
+component NothingPage inherits Rectangle {
+    in property <NothingInfo> info;
+    background: info.alone ? Palette.editor-background : Palette.preview-background;
+    // Takes what the page under it would get.
+    TouchArea { }
+    VerticalLayout {
+        x: (parent.width - self.width) / 2;
+        width: min(400px, parent.width - 48px);
+        y: max(24px, (parent.height - self.height) * 4 / 9);
+        height: self.preferred-height;
+        HorizontalLayout { height: 48px; alignment: center; VerticalLayout { alignment: center; Image { width: 40px; height: 40px; source: root.info.icon; } } }
+        Rectangle { height: 12px; }
+        Text { text: root.info.title; color: root.info.alone ? Palette.foreground : Palette.preview-foreground; font-size: 16px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
+        Rectangle { height: 6px; }
+        Text { text: root.info.detail; color: root.info.alone ? Palette.muted : Palette.preview-muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+        Rectangle { height: 18px; }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            if root.info.alone: PushButton { text: "Back to Workspace"; primary: true; tabbed: true; clicked => { Model.command("view.toggleViewOnly"); } }
+            if root.info.alone: PushButton { text: "Open Another File…"; tabbed: true; clicked => { Model.command("file.open"); } }
+            if !root.info.alone && Model.show-preview: DataButton { text: "Close Preview"; clicked => { Model.command("view.togglePreview"); } }
+        }
+    }
+}
+
 // Stays over a read document: the button of its contents, and the list that it opens.
 component ContentsBar inherits Rectangle {
     in property <int> pane;
@@ -542,8 +642,14 @@ export component EditorGroup inherits Rectangle {
         pane: root.index + 1;
         info: root.group.stage;
     }
+    if root.group.kind == 2 && root.group.data.shown: DataBar {
+        y: strip.height + notice.height;
+        height: 44px;
+        pane: root.index + 1;
+        info: root.group.data;
+    }
     body := Rectangle {
-        y: strip.height + notice.height + (root.group.kind == 2 && root.group.stage.shown ? 36px : 0px);
+        y: strip.height + notice.height + (root.group.kind != 2 ? 0px : root.group.stage.shown ? 36px : root.group.data.shown ? 44px : 0px);
         height: root.height - self.y;
         clip: true;
         surface := Surface {
@@ -600,6 +706,7 @@ export component EditorGroup inherits Rectangle {
         }
         if root.group.kind == 2 && root.group.stage.contents: ContentsBar { room: body.width; pane: root.index + 1; scrolled: root.group.bars[0].value * 1px; parent-height: body.height; }
         if root.group.kind == 1: StartPage { }
+        if root.group.kind == 2 && root.group.nothing.title != "": NothingPage { info: root.group.nothing; }
         if root.group.badge != "" && Model.find-group != root.index: Badge { text: root.group.badge; x: parent.width - self.width - (root.group.bars[0].total > root.group.bars[0].page ? 21px : 10px); y: 8px; }
         if Model.find-group == root.index && root.group.kind != 1: FindBar { y: Model.find-low ? max(0px, body.height - self.height - 4px) : 0; width: min(460px, max(min(360px, body.width - 8px), body.width - 24px)); x: max(4px, body.width - self.width - 18px); }
     }
@@ -624,8 +731,14 @@ export component PreviewPane inherits Rectangle {
         pane: 0;
         info: Model.preview-stage;
     }
+    if Model.preview-data.shown: DataBar {
+        y: head.height;
+        height: 44px;
+        pane: 0;
+        info: Model.preview-data;
+    }
     surface := Surface {
-        y: head.height + (Model.preview-stage.shown ? 36px : 0px);
+        y: head.height + (Model.preview-stage.shown ? 36px : Model.preview-data.shown ? 44px : 0px);
         height: root.height - self.y;
         name: "Preview";
         strips: Model.preview-strips;
@@ -633,6 +746,7 @@ export component PreviewPane inherits Rectangle {
         pointer(k, b, x, y, m) => { Model.preview-pointer(k, b, x, y, m); if (k == 0) { self.take-focus(); } }
         wheel(x, y, m) => { Model.preview-wheel(x, y, m); }
         resized => { Model.preview-size(self.width, self.height); }
+        left => { Model.preview-left(); }
         key(e) => { return Model.preview-key(e); }
         focus-changed(on) => { Model.preview-focus(on); }
         property <int> serial: Model.focus-serial;
@@ -670,6 +784,7 @@ export component PreviewPane inherits Rectangle {
         clip: true;
         ContentsBar { room: root.width; pane: 0; scrolled: Model.preview-vertical.value * 1px; parent-height: surface.height; }
     }
+    if Model.preview-nothing.title != "": NothingPage { y: head.height; height: root.height - head.height; info: Model.preview-nothing; }
     if Model.find-group == 2: FindBar { y: head.height; width: min(400px, max(min(360px, root.width - 8px), root.width - 24px)); x: max(4px, root.width - self.width - 18px); }
 }
 
