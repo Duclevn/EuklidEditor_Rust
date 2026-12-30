@@ -1,0 +1,236 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+//! Euklid Editor: a code and document editor drawn by Slint, with no browser engine inside.
+
+mod app;
+mod commands;
+mod documents;
+mod explorer;
+mod finding;
+mod icons;
+mod keys;
+mod palette;
+mod run;
+mod terminals;
+mod theme;
+
+slint::include_modules!();
+
+use app::{ask, with, App, Field, Place};
+use slint::winit_030::WinitWindowAccessor;
+use slint::ComponentHandle;
+use std::path::PathBuf;
+
+fn config_folder() -> PathBuf {
+    if let Some(p) = std::env::var_os("EUKLID_CONFIG") {
+        return p.into();
+    }
+    let base = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+    };
+    base.unwrap_or_default().join("Euklid Editor")
+}
+
+const USAGE: &str = "Euklid Editor
+
+Usage: euklid-editor [files or a folder]
+
+A file may end in :line or :line:column.
+  --help      Show this text
+  --version   Show the version
+";
+
+/// `file:42:5` when there is no file of that whole name.
+fn target(arg: &str) -> (PathBuf, Option<(usize, usize)>) {
+    let whole = PathBuf::from(arg);
+    if whole.exists() {
+        return (whole, None);
+    }
+    let mut parts = arg.rsplitn(3, ':');
+    let numbers: Vec<Option<usize>> = parts.by_ref().take(2).map(|p| p.parse().ok()).collect();
+    if let (Some(c), Some(l)) = (numbers.first().copied().flatten(), numbers.get(1).copied().flatten()) {
+        let start = arg.len() - arg.rsplitn(3, ':').take(2).map(|p| p.len() + 1).sum::<usize>();
+        return (PathBuf::from(&arg[..start]), Some((l.max(1) - 1, c.max(1) - 1)));
+    }
+    if let (Some(l), Some((p, _))) = (numbers.first().copied().flatten(), arg.rsplit_once(':')) {
+        return (PathBuf::from(p), Some((l.max(1) - 1, 0)));
+    }
+    (whole, None)
+}
+
+fn main() {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    for a in &arguments {
+        match a.as_str() {
+            "--help" | "-h" => return print!("{USAGE}"),
+            "--version" | "-V" => return println!("Euklid Editor {}", env!("CARGO_PKG_VERSION")),
+            _ => {}
+        }
+    }
+    let ui = MainWindow::new().expect("the window could not be made");
+    wire(&ui);
+    let mut app = App::new(ui.clone_strong(), config_folder());
+    let s = app.settings.clone();
+    if let [_, _, w, h] = s.window_bounds[..] {
+        ui.window().set_size(slint::LogicalSize::new(w.max(480.0) as f32, h.max(320.0) as f32));
+    }
+    let (mut folder, mut files) = (None, vec![]);
+    for a in arguments.iter().filter(|a| !a.starts_with("--")) {
+        let (p, at) = target(a);
+        if p.is_dir() { folder = Some(p) } else { files.push((p, at)) }
+    }
+    let folder = folder.or_else(|| Some(PathBuf::from(&s.workspace_path)).filter(|p| files.is_empty() && p.is_dir()));
+    if let Some(f) = folder {
+        app.open_folder(f);
+        app.model().set_show_side(s.explorer_visible);
+    }
+    app.recent_rows();
+    for (p, at) in files {
+        app.open_file(&p, at);
+    }
+    app::install(app);
+    ui.window().on_winit_window_event(|_, e| {
+        let e = e.clone();
+        // The key's own event comes right after this one, so it must be seen now.
+        ask((), |a| a.on_winit(&e));
+        slint::winit_030::EventResult::Propagate
+    });
+    ui.window().on_close_requested(|| {
+        with(|a| a.request_close());
+        // The window goes when the answer is known.
+        slint::CloseRequestResponse::KeepWindowShown
+    });
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        with(move |a| {
+            a.make_titles();
+            if s.window_maximized {
+                a.toggle_maximize();
+            }
+            if s.terminal_visible {
+                a.show_terminal(true);
+                a.focus_editor();
+            }
+            if a.groups[0].tabs.is_empty() {
+                a.focus(Place::Editor(0));
+            }
+        })
+    });
+    ui.show().expect("the window could not be shown");
+    slint::run_event_loop_until_quit().expect("the event loop failed");
+    // Shells end with the window.
+    drop(app::remove());
+}
+
+fn wire(ui: &MainWindow) {
+    use slint::private_unstable_api::re_exports::EventResult;
+    let m = ui.global::<Model>();
+    let used = |b: bool| if b { EventResult::Accept } else { EventResult::Reject };
+    m.on_menu_title(|i, p| with(move |a| a.menu_title(i as usize, p)));
+    m.on_menu_hover(|l, i| with(move |a| a.menu_hover(l as usize, i as usize)));
+    m.on_menu_pick(|l, i| with(move |a| a.menu_pick(l as usize, i as usize)));
+    m.on_menu_close(|| with(|a| a.close_menu()));
+    m.on_command(|id| with(move |a| a.run(&id)));
+    m.on_drag(|| with(|a| a.drag_window()));
+    m.on_minimize(|| with(|a| a.ui.window().set_minimized(true)));
+    m.on_toggle_maximize(|| with(|a| a.toggle_maximize()));
+    m.on_close(|| with(|a| a.request_close()));
+
+    m.on_tree_click(|i, k, m| with(move |a| a.tree_click(i as usize, k, m)));
+    m.on_tree_menu(|i, x, y| with(move |a| a.tree_menu(i, x, y)));
+    m.on_tree_key(move |e| used(ask(false, |a| a.key(Place::Tree, &e))));
+    m.on_tree_commit(|t, ok| with(move |a| a.tree_commit(&t, ok)));
+
+    m.on_tab_click(|g, i, b, x, y| {
+        with(move |a| {
+            let (g, i) = (g as usize, i as usize);
+            match b {
+                0 => a.show_tab(g, i),
+                1 => a.close_tab(g, i),
+                2 => {
+                    a.show_tab(g, i);
+                    a.tab_menu(x, y);
+                }
+                _ => {
+                    a.groups[g].tabs[i].passing = false;
+                    a.touch_chrome();
+                }
+            }
+        })
+    });
+    m.on_tab_close(|g, i| with(move |a| a.close_tab(g as usize, i as usize)));
+    m.on_tab_move(|g, i, to| with(move |a| a.move_tab(g as usize, i as usize, to as usize)));
+    m.on_editor_pointer(|g, k, b, x, y, m| with(move |a| a.editor_pointer(g as usize, k, b, x, y, m)));
+    m.on_editor_wheel(|g, x, y, m| with(move |a| a.editor_wheel(g as usize, x, y, m)));
+    m.on_editor_size(|g, w, h| with(move |a| a.editor_resized(g as usize, w, h)));
+    m.on_editor_left(|g| with(move |a| a.editor_left(g as usize)));
+    m.on_editor_key(move |g, e| used(ask(false, |a| a.key(Place::Editor(g as usize), &e))));
+    m.on_editor_typed(|g, t| with(move |a| a.editor_typed(g as usize, &t)));
+    m.on_editor_composing(|g, t| with(move |a| a.editor_composing(g as usize, &t)));
+    m.on_editor_focus(|g, on| with(move |a| a.focus_changed(Place::Editor(g as usize), on)));
+    m.on_editor_scroll(|g, across, v| with(move |a| a.editor_scroll(g as usize, across, v)));
+    m.on_notice_action(|g, i| with(move |a| a.notice_action(g as usize, i == 1)));
+
+    m.on_preview_key(move |e| used(ask(false, |a| a.key(Place::Preview, &e))));
+    m.on_preview_focus(|on| with(move |a| a.focus_changed(Place::Preview, on)));
+
+    m.on_terminal_tab(|i, b, x, y| {
+        with(move |a| {
+            let i = i as usize;
+            match b {
+                1 => a.close_terminal(i),
+                2 => {
+                    a.select_terminal(i);
+                    a.terminal_menu(x, y);
+                }
+                3 => a.run("terminal.renameTab"),
+                _ => a.select_terminal(i),
+            }
+        })
+    });
+    m.on_terminal_tab_close(|i| with(move |a| a.close_terminal(i as usize)));
+    m.on_terminal_pointer(|k, b, x, y, m| with(move |a| a.terminal_pointer(k, b, x, y, m)));
+    m.on_terminal_wheel(|_, y, m| with(move |a| a.terminal_wheel(y, 0.0, 0.0, m)));
+    m.on_terminal_size(|w, h| with(move |a| a.terminal_resized(w, h)));
+    m.on_terminal_key(move |e| used(ask(false, |a| a.key(Place::Terminal, &e))));
+    m.on_terminal_typed(|t| with(move |a| a.terminal_typed(&t)));
+    m.on_terminal_composing(|t| with(move |a| a.terminal_composing(&t)));
+    m.on_terminal_focus(|on| with(move |a| a.focus_changed(Place::Terminal, on)));
+    m.on_terminal_scrolled(|v| with(move |a| a.terminal_scrolled(v)));
+    m.on_terminal_profiles(|x, y| with(move |a| a.terminal_profiles(x, y)));
+
+    m.on_status_click(|id, x, y| with(move |a| a.status_click(&id, x, y)));
+    m.on_find_edited(|| with(|a| a.find_again(true)));
+    m.on_find_toggle(|i| with(move |a| a.find_toggle(i)));
+    m.on_find_action(|w| with(move |a| a.find_action(&w)));
+    m.on_find_key(move |replace, e| used(ask(false, |a| a.key(Place::Field(Field::Find { replace }), &e))));
+
+    m.on_palette_edited(|t| with(move |a| a.palette_edited(&t)));
+    m.on_palette_key(move |e| used(ask(false, |a| a.key(Place::Field(Field::Palette), &e))));
+    m.on_palette_pick(|i| with(move |a| a.palette_pick(i as usize)));
+    m.on_palette_close(|| with(|a| a.close_palette()));
+    m.on_dialog_answer(|i| with(move |a| a.answer_dialog(Some(i as usize))));
+    m.on_dialog_key(move |e| used(ask(false, |a| a.key(Place::Field(Field::Dialog), &e))));
+    m.on_recent(|folder, i| {
+        with(move |a| {
+            let list = if folder { &a.settings.recent_folders } else { &a.settings.recent_files };
+            if let Some(p) = list.get(i as usize).map(PathBuf::from) {
+                if folder { a.open_folder(p) } else { a.open_file(&p, None) }
+            }
+        })
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn places_in_arguments() {
+        assert_eq!(target("no/such.rs:42:5"), ("no/such.rs".into(), Some((41, 4))));
+        assert_eq!(target("no/such.rs:42"), ("no/such.rs".into(), Some((41, 0))));
+        assert_eq!(target("no/such.rs"), ("no/such.rs".into(), None));
+        assert_eq!(target(r"C:\a.txt"), (r"C:\a.txt".into(), None));
+        assert_eq!(target(r"C:\a.txt:7"), (r"C:\a.txt".into(), Some((6, 0))));
+    }
+}

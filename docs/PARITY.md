@@ -1,0 +1,137 @@
+# Parity with Euklid Editor 1.1.1
+
+What the Qt version does, and where the Rust version stands. Read from the 1.1.1 source, its User Guide and its docs.
+
+- **Yes**: works in the window and was tried there.
+- **Core**: written and tested, not yet connected to the window.
+- **Partly**: works with the gaps named.
+- **Proof**: shown to work in a test program.
+- **No**: not started.
+- **Choice**: needs a decision, see the end.
+
+Nothing here has been tried on Windows yet unless a line says so. **Draft: the "Yes" lines still have to be tried in the running window.**
+
+## Files and windows
+
+| Feature | State | Notes |
+|---|---|---|
+| New, open, open with drag and drop, recent files and folders | Yes | drag and drop not tried |
+| Save, Save As, Save All, Revert | Yes | |
+| Atomic save that keeps rights, links and attributes | Yes | the Windows part is written, not tried |
+| Conflict when a file changed on disk; reload when it did not change here | Yes | looks when the window gets the focus; no file watcher yet |
+| Change marks beside lines (added, changed, deleted) | Core | |
+| UTF-8, UTF-16, UTF-32 with their marks; raw bytes | Yes | |
+| Reopen and save with 13 code pages | Yes | |
+| Line endings: shown, converted | Yes | |
+| Tabs: move, close, reopen, close others, modified dot | Yes | |
+| Two editor groups on the same or other files | Yes | |
+| Unsaved work and tabs come back after a restart (hot exit) | No | |
+| One window per profile; files handed to the open window; `--profile`, `--new-window`, `--wait` | No | |
+| Own title bar with menus, command centre, window buttons | Yes | snapping on Windows not tried |
+| Closing by X, File > Exit and Alt+F4 | Yes | |
+| Export as PDF | No | |
+
+## Editing
+
+| Feature | State | Notes |
+|---|---|---|
+| Large files | Yes | 87 MB and a million lines tried; the original stops at 64 MiB |
+| Several cursors, rectangular selection, next occurrence, all occurrences | Yes | |
+| Undo in steps, shared by both groups | Yes | |
+| Line commands (move, copy, delete, sort, duplicates, trim, join, reverse) | Yes | |
+| Upper, lower, title, sentence and inverted case | Yes | |
+| Smart indentation, Tab and Shift+Tab, guessed indentation | Yes | |
+| Brackets and quotes that close themselves | Yes | |
+| Toggle comment by language | Yes | |
+| Folding, fold levels | Yes | |
+| Bracket matching, Go to Bracket | Yes | |
+| Word wrap, white space, line endings, rulers, indentation guides | Yes | |
+| Bookmarks | Yes | |
+| Syntax colours for 46 languages | Yes | own lexers with the original's word lists |
+| Markdown: lists go on, tables, tasks, headings | Yes | |
+| Format JSON, XML and SVG | No | |
+| Input methods (Vietnamese) | Yes | see [proofs](proofs/README.md) |
+| Base64 and URL encoding | Yes | |
+| Compare files, compare with the version before a reload | No | |
+
+## Finding
+
+| Feature | State | Notes |
+|---|---|---|
+| Find and replace with case, whole word, regular expressions, in the selection | Yes | |
+| Bookmark matching lines | Yes | |
+| Preserve case when replacing | Core | |
+| Find and replace in files | No | |
+| Go to File, Command Palette, Go to Line | Yes | `name:12` in Go to File is missing |
+| Go to Symbol | No | |
+| Back and Forward | Yes | |
+
+## Explorer
+
+| Feature | State | Notes |
+|---|---|---|
+| Tree with the original's symbols, keys, natural order | Yes | |
+| New file, new folder, rename, delete to the recycle bin | Yes | |
+| Drag into another folder, cut, copy and paste of files | No | |
+| Follows changes on disk by itself | No | Refresh in its menu |
+
+## Terminal
+
+| Feature | State | Notes |
+|---|---|---|
+| Shell in a pseudo-terminal (ConPTY on Windows) | Yes | Linux tried, Windows not yet |
+| VT emulation, true colour, wide characters, links, reflow | Yes | joined emoji take the width of their parts |
+| Tabs: new, rename, duplicate, close, bell | Yes | |
+| Bottom or right, maximised | Yes | |
+| Selection, copy, paste with a question before several lines | Yes | |
+| Kitty keyboard, win32-input-mode | Core | |
+| Marks per command, jump between commands, last output | Partly | the PowerShell script is not carried over yet |
+| Find in the terminal | Core | |
+| Colour schemes, fonts, cursor, scrollback | Partly | no settings window yet |
+| Profiles in `profiles.json`, detected agents | No | shells are found by themselves |
+| Ctrl+click on paths and links; problems with F8 | No | |
+| Run file (F5), run selection (F9) | No | |
+| Written files offered in the preview | No | |
+| Change Folder after Open Folder | No | |
+| Add to Agent, notes, file references | No | |
+| Link to Claude Code (open files, review changes) | No | |
+
+## Preview
+
+| Feature | State | Notes |
+|---|---|---|
+| Markdown beside the text | Proof | own layout, see [proofs](proofs/README.md) |
+| Mermaid | Proof | |
+| PlantUML | Proof | a few faults are listed with the proof |
+| Formulas (KaTeX's language) | Proof | |
+| Alerts, footnotes, front matter, tasks, raw HTML | Proof | |
+| OpenAPI | No | Swagger UI is JavaScript; a reader of our own is planned |
+| HTML pages, scripts off | Choice | |
+| CSV and TSV as a table | No | |
+| Pictures, SVG | No | |
+| PDF | No | |
+| Read mode, Document Only | Partly | Document Only shows the text |
+| Scrolls with the text; double click goes to the line | Core | |
+| Zoom, find, selection, copy | Core | |
+
+## Settings and help
+
+| Feature | State | Notes |
+|---|---|---|
+| `settings.json` with the same keys as 1.1.1 | Yes | |
+| Settings window | No | |
+| Default, Dark and Light themes | Yes | the original's files, unchanged |
+| `keybindings.json` in VS Code's format | Yes | |
+| Keyboard shortcuts and User Guide windows | No | |
+| Screen readers | Partly | the window's controls are named; the text itself is not read out yet |
+
+## What cannot be the same
+
+- **Swagger UI** runs in a browser engine. An OpenAPI file will be shown by a reader written here: servers, paths, parameters,
+  schemas and examples, without Swagger's "Try it out", which 1.1.1 disables as well.
+- **HTML files** need a browser engine to look exactly as in a browser. See the choice below.
+
+## Choices
+
+1. **HTML preview**: either the text, headings, lists, tables, pictures and simple colours of the page (works now, small), or
+   a separate CSS engine in Rust (Blitz: closer to a browser, still young, adds many megabytes).

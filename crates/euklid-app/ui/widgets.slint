@@ -1,0 +1,195 @@
+import { Palette, Shape, Icons } from "theme.slint";
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip;
+    in property <color> ink: Palette.icon;
+    in property <color> hover-color: Palette.foreground;
+    in property <color> hover-background: Palette.hover;
+    in property <color> pressed-background: Palette.pressed;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <length> icon-size: 16px;
+    callback clicked;
+    callback tip-changed(string, length, length);
+    width: 26px;
+    height: 26px;
+    border-radius: Shape.control;
+    background: touch.pressed ? pressed-background : touch.has-hover && enabled ? hover-background : checked ? Palette.selected : transparent;
+    accessible-role: button;
+    accessible-label: tip;
+    accessible-action-default => { root.clicked(); }
+    Image {
+        source: root.icon;
+        width: root.icon-size;
+        height: root.icon-size;
+        colorize: !root.enabled ? Palette.disabled : touch.has-hover || root.checked ? root.hover-color : root.ink;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+        changed has-hover => {
+            Tips.show(self.has-hover ? root.tip : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height);
+        }
+    }
+}
+
+// The one tooltip of the window.
+export global Tips {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+    public function show(t: string, x: length, y: length) {
+        self.text = t;
+        self.x = x;
+        self.y = y;
+    }
+}
+
+export component PushButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> focused;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 28px;
+    min-width: max(72px, label.preferred-width + 28px);
+    horizontal-stretch: 0;
+    border-radius: Shape.control;
+    border-width: 1px;
+    border-color: focused ? (primary ? Palette.foreground : Palette.focus) : self.background;
+    background: primary ? (touch.pressed ? Palette.accent-pressed : touch.has-hover ? Palette.accent-hover : Palette.accent)
+        : (touch.pressed ? Palette.selected : touch.has-hover ? Palette.pressed : Palette.hover);
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    label := Text {
+        text: root.text;
+        color: !root.enabled ? Palette.disabled : root.primary ? Palette.accent-foreground : Palette.foreground;
+        font-weight: root.primary ? 600 : 400;
+        font-size: 13px;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    width: 30px;
+    height: 16px;
+    border-radius: 8px;
+    background: on ? Palette.accent : Palette.pressed;
+    Rectangle {
+        x: root.on ? 16px : 2px;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: root.on ? Palette.accent-foreground : Palette.icon;
+        animate x { duration: 100ms; }
+    }
+}
+
+// A pill in a track. `total` and `page` are in any one unit; `value` runs from 0 to total - page.
+component Bar inherits Rectangle {
+    in property <bool> horizontal;
+    in property <float> total;
+    in property <float> page;
+    in property <float> value;
+    in property <color> thumb: Palette.scrollbar;
+    in property <color> thumb-hover: Palette.scrollbar-hover;
+    callback moved(float);
+    private property <length> track: horizontal ? self.width : self.height;
+    private property <length> length: max(32px, track * min(1, page / max(1, total)));
+    private property <length> offset: (track - length) * min(1, max(0, value / max(0.0001, total - page)));
+    private property <float> grabbed;
+    visible: total > page + 0.5;
+    Rectangle {
+        private property <length> edge: touch.has-hover || touch.pressed ? 2px : 3px;
+        x: root.horizontal ? root.offset + 2px : edge;
+        y: root.horizontal ? edge : root.offset + 2px;
+        width: root.horizontal ? root.length - 4px : root.width - 2 * edge;
+        height: root.horizontal ? root.height - 2 * edge : root.length - 4px;
+        border-radius: 4px;
+        background: touch.has-hover || touch.pressed ? root.thumb-hover : root.thumb;
+    }
+    touch := TouchArea {
+        private property <length> at: root.horizontal ? self.mouse-x : self.mouse-y;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                if (self.at < root.offset || self.at > root.offset + root.length) {
+                    root.moved(min(root.total - root.page, max(0, (self.at - root.length / 2) / max(1px, root.track - root.length) * (root.total - root.page))));
+                }
+                root.grabbed = (self.at - root.offset) / 1px;
+            }
+        }
+        moved => {
+            root.moved(min(root.total - root.page, max(0, (self.at - root.grabbed * 1px) / max(1px, root.track - root.length) * (root.total - root.page))));
+        }
+    }
+}
+
+export component ScrollBar inherits Bar { width: 12px; }
+export component AcrossBar inherits Bar { horizontal: true; height: 12px; }
+
+export component LineInput inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <color> field: Palette.surface;
+    in property <color> border: Palette.control-border;
+    in property <color> ink: Palette.foreground;
+    in property <color> faint: Palette.muted;
+    in property <length> font-size: 13px;
+    in property <bool> error;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback key(KeyEvent) -> EventResult;
+    callback focus-changed(bool);
+    public function take-focus() { input.focus(); input.select-all(); }
+    public function select-all() { input.select-all(); }
+    height: 28px;
+    border-radius: Shape.control;
+    border-width: 1px;
+    border-color: error ? Palette.error : input.has-focus ? Palette.focus : border;
+    background: field;
+    accessible-role: text-input;
+    accessible-label: placeholder;
+    accessible-value: text;
+    clip: true;
+    Text {
+        x: 8px;
+        width: root.width - 16px;
+        vertical-alignment: center;
+        height: 100%;
+        text: root.placeholder;
+        color: root.faint;
+        font-size: root.font-size;
+        visible: input.text == "" && input.preedit-text == "";
+        overflow: elide;
+    }
+    Rectangle {
+        x: 8px;
+        width: root.width - 16px;
+        clip: true;
+        input := TextInput {
+            x: 0;
+            width: max(parent.width, self.preferred-width);
+            height: 100%;
+            vertical-alignment: center;
+            single-line: true;
+            font-size: root.font-size;
+            color: root.ink;
+            selection-background-color: Palette.selected;
+            selection-foreground-color: Palette.foreground;
+            text-cursor-width: 1px;
+            edited => { root.edited(self.text); }
+            key-pressed(e) => { return root.key(e); }
+            changed has-focus => { root.focus-changed(self.has-focus); }
+            cursor-position-changed(p) => {
+                if (p.x + self.x < 0) { self.x = -p.x; }
+                else if (p.x + self.x > parent.width - 2px) { self.x = parent.width - p.x - 2px; }
+            }
+        }
+    }
+}

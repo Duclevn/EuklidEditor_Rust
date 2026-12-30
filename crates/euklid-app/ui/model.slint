@@ -1,0 +1,256 @@
+import { SurfaceBox } from "surface.slint";
+
+export struct MenuTitle { text: string, x: length, width: length }
+export struct MenuRow {
+    text: string,
+    keys: string,
+    enabled: bool,
+    checked: bool,
+    separator: bool,
+    submenu: bool,
+}
+export struct MenuLevel {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    current: int,
+    rows: [MenuRow],
+}
+export struct TabInfo {
+    title: string,
+    tip: string,
+    icon: image,
+    has-icon: bool,
+    active: bool,
+    modified: bool,
+    // The tab of a file opened by one click: shown in italics until it is edited or kept.
+    passing: bool,
+}
+export struct TreeRow {
+    name: string,
+    icon: image,
+    depth: int,
+    folder: bool,
+    expanded: bool,
+    selected: bool,
+    editing: bool,
+}
+export struct SearchRow {
+    file: bool,
+    icon: image,
+    name: string,
+    detail: string,
+    expanded: bool,
+    before: string,
+    hit: string,
+    after: string,
+    replacement: string,
+    selected: bool,
+}
+export struct Scroller { total: float, page: float, value: float }
+export struct GroupInfo {
+    tabs: [TabInfo],
+    picture: image,
+    carets: [SurfaceBox],
+    spot: SurfaceBox,
+    vertical: Scroller,
+    horizontal: Scroller,
+    active: bool,
+    // What the group shows: 0 text, 1 the start page, 2 a picture or a document without text
+    kind: int,
+    notice: string,
+    notice-action: string,
+    notice-second: string,
+}
+export struct StatusItem { id: string, text: string, tip: string }
+export struct PaletteRow {
+    text: string,
+    detail: string,
+    keys: string,
+    icon: image,
+    has-icon: bool,
+    section: string,
+    enabled: bool,
+    checked: bool,
+}
+export struct RecentRow { icon: image, name: string, place: string }
+
+export global Model {
+    in property <string> window-title;
+    in property <string> center-text;
+    in property <bool> maximized;
+    in property <bool> active: true;
+    in property <bool> custom-frame: true;
+
+    // Menus
+    in property <[MenuTitle]> menu-titles;
+    in property <int> open-menu: -1;
+    in property <[MenuLevel]> menu-levels;
+    callback menu-title(int, bool);
+    callback menu-hover(int, int);
+    callback menu-pick(int, int);
+    callback menu-close();
+
+    // Layout
+    in property <bool> show-side: true;
+    in property <int> side-view;
+    in-out property <length> side-width: 232px;
+    in property <bool> show-terminal;
+    in property <bool> terminal-right;
+    in property <bool> terminal-maximized;
+    in-out property <length> terminal-height: 240px;
+    in-out property <length> terminal-width: 420px;
+    in property <bool> show-preview;
+    in-out property <length> preview-width: 400px;
+    in property <bool> reading;
+    in property <bool> can-read;
+    in property <bool> document-only;
+    in-out property <float> split: 0.5;
+    in property <bool> show-editor: true;
+
+    // Explorer
+    in property <string> folder-name;
+    in property <[TreeRow]> tree;
+    in property <int> tree-current: -1;
+    in property <int> tree-editing: -1;
+    in property <string> tree-edit-text;
+    callback tree-click(int, int, KeyboardModifiers);
+    callback tree-menu(int, length, length);
+    callback tree-key(KeyEvent) -> EventResult;
+    callback tree-commit(string, bool);
+
+    // Editors
+    in property <[GroupInfo]> groups;
+    // Counted up to give a group's text (or the preview, the tree, the terminal) the keyboard.
+    in property <int> focus-serial;
+    in property <int> focus-target;
+    callback tab-click(int, int, int, length, length);
+    callback tab-close(int, int);
+    callback tab-move(int, int, int);
+    callback editor-pointer(int, int, int, length, length, KeyboardModifiers);
+    callback editor-wheel(int, length, length, KeyboardModifiers);
+    callback editor-size(int, length, length);
+    callback editor-left(int);
+    callback editor-key(int, KeyEvent) -> EventResult;
+    callback editor-typed(int, string);
+    callback editor-composing(int, string);
+    callback editor-focus(int, bool);
+    callback editor-scroll(int, bool, float);
+    callback notice-action(int, int);
+
+    // Preview
+    in property <string> preview-title;
+    in property <image> preview-picture;
+    in property <Scroller> preview-vertical;
+    in property <Scroller> preview-horizontal;
+    in property <MouseCursor> preview-cursor: default;
+    callback preview-pointer(int, int, length, length, KeyboardModifiers);
+    callback preview-wheel(length, length, KeyboardModifiers);
+    callback preview-size(length, length);
+    callback preview-key(KeyEvent) -> EventResult;
+    callback preview-scroll(bool, float);
+    callback preview-focus(bool);
+
+    // Terminal
+    in property <[TabInfo]> terminal-tabs;
+    in property <image> terminal-picture;
+    in property <SurfaceBox> terminal-spot;
+    in property <Scroller> terminal-scroll;
+    in property <bool> terminal-running;
+    in property <MouseCursor> terminal-cursor: text;
+    callback terminal-tab(int, int, length, length);
+    callback terminal-tab-close(int);
+    callback terminal-pointer(int, int, length, length, KeyboardModifiers);
+    callback terminal-wheel(length, length, KeyboardModifiers);
+    callback terminal-size(length, length);
+    callback terminal-key(KeyEvent) -> EventResult;
+    callback terminal-typed(string);
+    callback terminal-composing(string);
+    callback terminal-focus(bool);
+    callback terminal-scrolled(float);
+    callback terminal-profiles(length, length);
+
+    // Status bar
+    in property <string> status-message;
+    in property <bool> status-busy;
+    in property <[StatusItem]> status-items;
+    callback status-click(string, length, length);
+
+    // Find bar (one, over the active group)
+    in property <int> find-group: -1;
+    in property <bool> find-replace;
+    in-out property <string> find-text;
+    in-out property <string> replace-text;
+    in property <bool> find-case;
+    in property <bool> find-word;
+    in property <bool> find-regex;
+    in property <bool> find-selection;
+    in property <string> find-result;
+    in property <bool> find-error;
+    in property <int> find-serial;
+    callback find-edited();
+    callback find-toggle(int);
+    callback find-key(bool, KeyEvent) -> EventResult;
+    callback find-action(string);
+
+    // Search in the folder
+    in-out property <string> search-text;
+    in-out property <string> search-replace;
+    in-out property <string> search-include;
+    in-out property <string> search-exclude;
+    in property <bool> search-case;
+    in property <bool> search-word;
+    in property <bool> search-regex;
+    in property <bool> search-show-replace;
+    in property <bool> search-show-files;
+    in property <string> search-message;
+    in property <bool> search-busy;
+    in property <[SearchRow]> search-rows;
+    in property <int> search-serial;
+    callback search-edited();
+    callback search-toggle(int);
+    callback search-click(int, int);
+    callback search-replace-row(int);
+    callback search-replace-all();
+    callback search-key(KeyEvent) -> EventResult;
+
+    // Quick picks
+    in property <bool> palette-open;
+    in property <string> palette-hint;
+    in property <string> palette-footer;
+    in-out property <string> palette-text;
+    in property <[PaletteRow]> palette-rows;
+    in property <int> palette-current;
+    in property <int> palette-serial;
+    callback palette-edited(string);
+    callback palette-key(KeyEvent) -> EventResult;
+    callback palette-pick(int);
+    callback palette-close();
+
+    // One question at a time
+    in property <bool> dialog-open;
+    in property <string> dialog-title;
+    in property <string> dialog-text;
+    in property <[string]> dialog-buttons;
+    in property <int> dialog-default;
+    in property <bool> dialog-has-input;
+    in-out property <string> dialog-input;
+    in property <bool> dialog-warning;
+    in property <int> dialog-serial;
+    callback dialog-answer(int);
+    callback dialog-key(KeyEvent) -> EventResult;
+
+    // Start page
+    in property <[RecentRow]> recent-folders;
+    in property <[RecentRow]> recent-files;
+    callback recent(bool, int);
+
+    // Window
+    callback command(string);
+    callback drag();
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+    callback file-dropped(string);
+}

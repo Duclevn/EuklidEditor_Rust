@@ -1,0 +1,19 @@
+use std::fmt::Write;
+
+fn main() {
+    let config = slint_build::CompilerConfiguration::new().embed_resources(slint_build::EmbedResourcesKind::EmbedFiles);
+    slint_build::compile_with_config("ui/main.slint", config).unwrap();
+    // The file and folder symbols, by name.
+    let root = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets/symbols/icons");
+    let mut out = String::from("pub const SYMBOLS: &[(&str, &[u8])] = &[\n");
+    for folder in ["files", "folders"] {
+        let mut paths: Vec<_> = std::fs::read_dir(root.join(folder)).unwrap().map(|e| e.unwrap().path()).collect();
+        paths.sort();
+        for p in paths.iter().filter(|p| p.extension().is_some_and(|e| e == "svg")) {
+            writeln!(out, "({:?}, include_bytes!({:?})),", p.file_stem().unwrap().to_str().unwrap(), p.to_str().unwrap()).unwrap();
+        }
+    }
+    out += "];\n";
+    std::fs::write(std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("symbols.rs"), out).unwrap();
+    println!("cargo:rerun-if-changed=assets");
+}

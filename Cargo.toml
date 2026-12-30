@@ -32,6 +32,10 @@ debug = "line-tables-only"
 opt-level = 2
 debug = false
 
+# The Slint compiler runs inside the build script.
+[profile.dev.build-override]
+opt-level = 2
+
 [profile.release]
 opt-level = "s"
 lto = "thin"

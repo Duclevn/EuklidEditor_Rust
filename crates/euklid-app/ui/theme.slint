@@ -1,0 +1,117 @@
+// The colours of the theme file in use, set from Rust.
+export global Palette {
+    in-out property <color> background: #2A3038;
+    in-out property <color> surface: #303841;
+    in-out property <color> raised: #3A434D;
+    in-out property <color> separator: #3C4550;
+    in-out property <color> control-border: #8A96A3;
+    in-out property <color> foreground: #D8DEE9;
+    in-out property <color> muted: #ADB3BF;
+    in-out property <color> subtle: #9AA2AD;
+    in-out property <color> icon: #A6ACB9;
+    in-out property <color> disabled: #818F9B;
+    in-out property <color> accent: #F9AE58;
+    in-out property <color> accent-hover: #FAC761;
+    in-out property <color> accent-pressed: #E0994A;
+    in-out property <color> accent-soft: #4B4539;
+    in-out property <color> accent-foreground: #303841;
+    in-out property <color> hover: #39424C;
+    in-out property <color> pressed: #434C57;
+    in-out property <color> selected: #4E5A65;
+    in-out property <color> focus: #F9AE58;
+    in-out property <color> shadow: #161A1E;
+    in-out property <color> scrollbar: #67727D;
+    in-out property <color> scrollbar-hover: #7D8994;
+    in-out property <color> error: #F58282;
+    in-out property <color> warning: #F9AE58;
+    in-out property <color> information: #5FB4B4;
+    in-out property <color> title-background: #20262D;
+    in-out property <color> title-foreground: #D8DEE9;
+    in-out property <color> close-hover: #C42B1C;
+    in-out property <color> close-hover-foreground: white;
+    in-out property <color> rail-background: #2A3038;
+    in-out property <color> rail-icon: #A6ACB9;
+    in-out property <color> rail-active: #D8DEE9;
+    in-out property <color> rail-accent: #F9AE58;
+    in-out property <color> side-background: #F1ECE9;
+    in-out property <color> side-foreground: #2C292D;
+    in-out property <color> side-muted: #6E6A70;
+    in-out property <color> side-row-hover: #E8E1DD;
+    in-out property <color> side-row-selected: #E0D7D2;
+    in-out property <color> side-row-selected-foreground: #2C292D;
+    in-out property <color> side-icon: #6E6A70;
+    in-out property <color> side-icon-active: #2C292D;
+    in-out property <color> side-accent: #F9AE58;
+    in-out property <color> side-scrollbar: #CFC7C2;
+    in-out property <color> side-scrollbar-hover: #B0A8A3;
+    in-out property <color> side-control-hover: #E3DBD6;
+    in-out property <color> side-control-pressed: #D8CFC9;
+    in-out property <color> side-input: white;
+    in-out property <color> side-input-border: #8A8580;
+    in-out property <color> side-error: #C0392B;
+    in-out property <color> tabs-background: #2A3038;
+    in-out property <color> tabs-active: #303841;
+    in-out property <color> tabs-active-foreground: #D8DEE9;
+    in-out property <color> tabs-foreground: #A6ACB9;
+    in-out property <color> tabs-dot: #F9AE58;
+    in-out property <color> tabs-hover: #303841;
+    in-out property <color> editor-background: #303841;
+    in-out property <color> preview-background: #FDF9F7;
+    in-out property <color> terminal-background: #300A24;
+    in-out property <color> status-background: #20262D;
+    in-out property <color> status-foreground: #ADB3BF;
+    in-out property <string> ui-font: "";
+}
+
+// The radii of the original's ui/Shape.h and the heights of ui/ChromeMetrics.h.
+export global Shape {
+    out property <length> control: 4px;
+    out property <length> inner: 3px;
+    out property <length> surface: 6px;
+    out property <length> title-height: 36px;
+    out property <length> header-height: 34px;
+    out property <length> status-height: 24px;
+    out property <length> gap: 5px;
+}
+
+export global Icons {
+    out property <image> arrow-down: @image-url("../assets/lucide/icons/arrow-down.svg");
+    out property <image> arrow-up: @image-url("../assets/lucide/icons/arrow-up.svg");
+    out property <image> check: @image-url("../assets/lucide/icons/check.svg");
+    out property <image> chevron-down: @image-url("../assets/lucide/icons/chevron-down.svg");
+    out property <image> chevron-right: @image-url("../assets/lucide/icons/chevron-right.svg");
+    out property <image> chevron-left: @image-url("../assets/lucide/icons/chevron-left.svg");
+    out property <image> chevron-up: @image-url("../assets/lucide/icons/chevron-up.svg");
+    out property <image> columns: @image-url("../assets/lucide/icons/columns-2.svg");
+    out property <image> ellipsis: @image-url("../assets/lucide/icons/ellipsis.svg");
+    out property <image> eye: @image-url("../assets/lucide/icons/eye.svg");
+    out property <image> file-plus: @image-url("../assets/lucide/icons/file-plus.svg");
+    out property <image> files: @image-url("../assets/lucide/icons/files.svg");
+    out property <image> folder-open: @image-url("../assets/lucide/icons/folder-open.svg");
+    out property <image> folder-plus: @image-url("../assets/lucide/icons/folder-plus.svg");
+    out property <image> list-collapse: @image-url("../assets/lucide/icons/list-collapse.svg");
+    out property <image> list-tree: @image-url("../assets/lucide/icons/list-tree.svg");
+    out property <image> list-x: @image-url("../assets/lucide/icons/list-x.svg");
+    out property <image> maximize: @image-url("../assets/lucide/icons/maximize-2.svg");
+    out property <image> minimize: @image-url("../assets/lucide/icons/minimize-2.svg");
+    out property <image> panel-bottom: @image-url("../assets/lucide/icons/panel-bottom.svg");
+    out property <image> panel-right: @image-url("../assets/lucide/icons/panel-right.svg");
+    out property <image> plus: @image-url("../assets/lucide/icons/plus.svg");
+    out property <image> refresh: @image-url("../assets/lucide/icons/refresh-cw.svg");
+    out property <image> replace: @image-url("../assets/lucide/icons/replace.svg");
+    out property <image> replace-all: @image-url("../assets/lucide/icons/replace-all.svg");
+    out property <image> case-sensitive: @image-url("../assets/lucide/icons/case-sensitive.svg");
+    out property <image> whole-word: @image-url("../assets/lucide/icons/whole-word.svg");
+    out property <image> regex: @image-url("../assets/lucide/icons/regex.svg");
+    out property <image> in-selection: @image-url("../assets/lucide/icons/square-dashed-text.svg");
+    out property <image> bookmark-plus: @image-url("../assets/lucide/icons/bookmark-plus.svg");
+    out property <image> restart: @image-url("../assets/lucide/icons/rotate-ccw.svg");
+    out property <image> search: @image-url("../assets/lucide/icons/search.svg");
+    out property <image> settings: @image-url("../assets/lucide/icons/settings.svg");
+    out property <image> square: @image-url("../assets/lucide/icons/square.svg");
+    out property <image> terminal: @image-url("../assets/lucide/icons/terminal.svg");
+    out property <image> alert: @image-url("../assets/lucide/icons/triangle-alert.svg");
+    out property <image> x: @image-url("../assets/lucide/icons/x.svg");
+    out property <image> reader: @image-url("../assets/app/reader.svg");
+    out property <image> app: @image-url("../assets/app/euklid-editor-small.svg");
+}

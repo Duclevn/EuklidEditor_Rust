@@ -1,0 +1,467 @@
+//! The box at the top that finds things by a few letters: commands, files, lines, languages and the like.
+use crate::app::{App, Place};
+use crate::commands::COMMANDS;
+use crate::PaletteRow;
+use euklid_core::encoding::{Format, Kind as Enc, CODE_PAGES};
+use euklid_core::line_commands::TextView;
+use euklid_core::{fuzzy, languages, settings};
+use slint::{ModelRc, VecModel};
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Kind {
+    Commands,
+    Files,
+    Line,
+    Languages,
+    Themes,
+    Schemes,
+    Indentation,
+    Encodings { save: bool },
+    Recent,
+    Editors,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum What {
+    Command(String),
+    File(PathBuf),
+    Folder(PathBuf),
+    Line(usize, usize),
+    Language(&'static str),
+    Theme(String),
+    Scheme(String),
+    Indent(usize, bool),
+    Encoding(Format),
+    Editor(usize, usize),
+}
+
+struct Entry {
+    what: What,
+    text: String,
+    detail: String,
+    keys: String,
+    icon: Option<slint::Image>,
+    checked: bool,
+}
+
+pub struct Palette {
+    kind: Kind,
+    all: Vec<Entry>,
+    shown: Vec<usize>,
+    current: usize,
+    /// The theme or scheme before the list was opened; a line only looked at is not kept.
+    before: String,
+    back: Place,
+}
+
+/// Files listed at most: a folder with more is searched as far as this.
+const MOST_FILES: usize = 50_000;
+const SKIPPED: &[&str] = &[".git", "node_modules", ".svn", ".hg", "target", "__pycache__", ".venv"];
+
+/// The files under a folder, by their paths from it.
+pub fn folder_files(root: &Path) -> Vec<PathBuf> {
+    let mut out = vec![];
+    let mut waiting = std::collections::VecDeque::from([root.to_owned()]);
+    while let Some(d) = waiting.pop_front() {
+        let Ok(list) = std::fs::read_dir(&d) else { continue };
+        let mut list: Vec<_> = list.flatten().collect();
+        list.sort_by_key(|e| e.file_name());
+        for e in list {
+            let Ok(t) = e.file_type() else { continue };
+            if t.is_dir() {
+                if !SKIPPED.contains(&e.file_name().to_string_lossy().as_ref()) {
+                    waiting.push_back(e.path());
+                }
+            } else {
+                out.push(e.path());
+                if out.len() >= MOST_FILES {
+                    return out;
+                }
+            }
+        }
+    }
+    out
+}
+
+fn entry(what: What, text: impl Into<String>) -> Entry {
+    Entry { what, text: text.into(), detail: String::new(), keys: String::new(), icon: None, checked: false }
+}
+
+impl App {
+    fn entries(&mut self, kind: &Kind) -> Vec<Entry> {
+        let mut v = vec![];
+        match kind {
+            Kind::Commands => {
+                let recent = self.settings.recent_commands.clone();
+                let mut ids: Vec<&str> = recent.iter().map(|s| s.as_str()).filter(|id| crate::commands::find(id).is_some()).collect();
+                let mut rest: Vec<_> = COMMANDS.iter().filter(|c| !recent.iter().any(|r| r == c.id)).collect();
+                rest.sort_by_key(|c| c.name);
+                ids.extend(rest.iter().map(|c| c.id));
+                for id in ids {
+                    if id == "commandPalette.open" || !self.state_of(id).0 {
+                        continue;
+                    }
+                    let mut e = entry(What::Command(id.into()), crate::commands::find(id).unwrap().name);
+                    e.keys = self.keys.first_key(id).into();
+                    e.checked = self.state_of(id).1;
+                    v.push(e);
+                }
+            }
+            Kind::Files => {
+                let root = self.explorer.root().map(Path::to_owned);
+                let recent: Vec<PathBuf> = self.settings.recent_files.iter().map(PathBuf::from).filter(|p| p.is_file()).collect();
+                let mut files = recent.clone();
+                if let Some(r) = &root {
+                    files.extend(folder_files(r).into_iter().filter(|p| !recent.contains(p)));
+                }
+                for p in files {
+                    let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                    let folder = p.parent().unwrap_or(Path::new(""));
+                    let shown = root.as_ref().and_then(|r| folder.strip_prefix(r).ok()).unwrap_or(folder);
+                    let mut e = entry(What::File(p.clone()), name);
+                    e.detail = shown.to_string_lossy().into_owned();
+                    v.push(e);
+                }
+            }
+            Kind::Recent => {
+                for p in self.settings.recent_folders.clone() {
+                    let path = PathBuf::from(&p);
+                    let name = path.file_name().map_or(p.clone(), |n| n.to_string_lossy().into_owned());
+                    let mut e = entry(What::Folder(path), &name);
+                    e.icon = Some(self.icons.folder(&name));
+                    e.detail = p;
+                    v.push(e);
+                }
+                for p in self.settings.recent_files.clone() {
+                    let path = PathBuf::from(&p);
+                    let name = path.file_name().map_or(p.clone(), |n| n.to_string_lossy().into_owned());
+                    let mut e = entry(What::File(path), &name);
+                    e.detail = p;
+                    v.push(e);
+                }
+            }
+            Kind::Line => {}
+            Kind::Languages => {
+                let now = self.active_tab().map(|t| t.view.document().borrow().language().id);
+                let mut all: Vec<_> = languages::ALL.iter().collect();
+                all.sort_by_key(|l| l.label.to_lowercase());
+                for l in all {
+                    let mut e = entry(What::Language(l.id), l.label);
+                    e.checked = now == Some(l.id);
+                    v.push(e);
+                }
+            }
+            Kind::Themes => {
+                for n in ["Default", "Dark", "Light"] {
+                    let mut e = entry(What::Theme(n.into()), n);
+                    e.checked = self.settings.theme_name == n;
+                    v.push(e);
+                }
+            }
+            Kind::Schemes => {
+                let now = self.settings.terminal_color_scheme.clone();
+                let mut e = entry(What::Scheme(String::new()), "Follow color theme");
+                e.checked = now.is_empty();
+                v.push(e);
+                for n in crate::theme::scheme_names() {
+                    let mut e = entry(What::Scheme(n.clone()), &n);
+                    e.checked = now == n;
+                    v.push(e);
+                }
+            }
+            Kind::Indentation => {
+                let now = self.active_tab().map(|t| t.view.indentation());
+                for spaces in [true, false] {
+                    for n in [2, 3, 4, 8] {
+                        let mut e = entry(What::Indent(n, spaces), if spaces { format!("Spaces: {n}") } else { format!("Tabs, {n} wide") });
+                        e.checked = now == Some((n, spaces));
+                        v.push(e);
+                    }
+                }
+            }
+            Kind::Encodings { save } => {
+                let now = self.active_tab().map(|t| t.file.borrow().format);
+                let mut add = |f: Format, name: String, detail: &str| {
+                    let mut e = entry(What::Encoding(f), name);
+                    e.detail = detail.into();
+                    e.checked = now == Some(f);
+                    v.push(e);
+                };
+                for k in [Enc::Utf8, Enc::Utf16Le, Enc::Utf16Be, Enc::Utf32Le, Enc::Utf32Be] {
+                    add(Format::new(k, false), Format::new(k, false).label(), "");
+                    if *save {
+                        add(Format::new(k, true), Format::new(k, true).label(), "with a byte order mark");
+                    }
+                }
+                for (id, name, family) in CODE_PAGES {
+                    add(Format::new(Enc::CodePage(*id), false), (*name).into(), family);
+                }
+                if !save {
+                    add(Format::RAW, Format::RAW.label(), "");
+                }
+            }
+            Kind::Editors => {
+                for g in 0..self.groups.len() {
+                    for i in 0..self.groups[g].tabs.len() {
+                        let f = self.groups[g].tabs[i].file.clone();
+                        let f = f.borrow();
+                        let mut e = entry(What::Editor(g, i), f.name());
+                        e.detail = f.path.as_ref().and_then(|p| p.parent()).map_or(String::new(), |p| p.to_string_lossy().into_owned());
+                        e.icon = Some(self.icons.file(&f.name()));
+                        e.checked = f.modified();
+                        v.push(e);
+                    }
+                }
+            }
+        }
+        v
+    }
+
+    pub fn open_palette(&mut self, kind: Kind) {
+        let all = self.entries(&kind);
+        let hint = match &kind {
+            Kind::Commands => "Type the name of a command",
+            Kind::Files => "File name; > for commands, : for a line, @ for a symbol",
+            Kind::Line => "Line, or line:column",
+            Kind::Languages => "Language mode",
+            Kind::Themes => "Color theme",
+            Kind::Schemes => "Terminal color scheme",
+            Kind::Indentation => "Indentation",
+            Kind::Encodings { save: true } => "Save with this encoding",
+            Kind::Encodings { save: false } => "Read the file with this encoding",
+            Kind::Recent => "Recent files and folders",
+            Kind::Editors => "Open editors",
+        };
+        let before = match &kind {
+            Kind::Themes => self.settings.theme_name.clone(),
+            Kind::Schemes => self.settings.terminal_color_scheme.clone(),
+            _ => String::new(),
+        };
+        let back = self.palette.take().map_or(self.place, |p| p.back);
+        let back = if matches!(back, Place::Field(_)) { Place::Editor(self.active) } else { back };
+        let current = all.iter().position(|e| e.checked && !matches!(kind, Kind::Commands | Kind::Editors)).unwrap_or(0);
+        self.palette = Some(Palette { kind, all, shown: vec![], current, before, back });
+        let m = self.model();
+        m.set_palette_hint(hint.into());
+        m.set_palette_text("".into());
+        m.set_palette_open(true);
+        m.set_palette_serial(m.get_palette_serial() + 1);
+        self.filter_palette("", true);
+    }
+
+    pub fn palette_edited(&mut self, text: &str) {
+        // The box for files leads to the others.
+        if self.palette.as_ref().is_some_and(|p| p.kind == Kind::Files) {
+            for (start, kind) in [(">", Kind::Commands), (":", Kind::Line)] {
+                if let Some(rest) = text.strip_prefix(start) {
+                    self.open_palette(kind);
+                    self.model().set_palette_text(rest.into());
+                    return self.filter_palette(rest, false);
+                }
+            }
+        }
+        self.filter_palette(text, false);
+    }
+
+    fn filter_palette(&mut self, text: &str, keep: bool) {
+        let Some(mut p) = self.palette.take() else { return };
+        let mut footer = String::new();
+        let text = text.trim();
+        if p.kind == Kind::Line {
+            let lines = self.active_tab().map_or(1, |t| t.view.document().borrow().buffer().line_count());
+            let (l, c) = text.split_once([':', ',']).unwrap_or((text, "1"));
+            p.all = match (l.trim().parse::<usize>(), c.trim().parse::<usize>().unwrap_or(1)) {
+                (Ok(l), c) if l > 0 => vec![entry(What::Line(l.min(lines) - 1, c.max(1) - 1), format!("Go to line {}", l.min(lines)))],
+                _ => vec![],
+            };
+            footer = format!("The file has {lines} lines.");
+            p.shown = (0..p.all.len()).collect();
+        } else if text.is_empty() {
+            p.shown = (0..p.all.len()).take(500).collect();
+        } else {
+            let query = text.replace('\\', "/");
+            let mut hits: Vec<(i32, usize)> = p
+                .all
+                .iter()
+                .enumerate()
+                .filter_map(|(i, e)| {
+                    let by_name = fuzzy::find(&query, &e.text).map(|m| m.score + 20);
+                    let by_path = (!e.detail.is_empty()).then(|| fuzzy::find(&query, &format!("{}/{}", e.detail.replace('\\', "/"), e.text)).map(|m| m.score)).flatten();
+                    by_name.max(by_path).map(|s| (s, i))
+                })
+                .collect();
+            hits.sort_by_key(|&(s, i)| (-s, i));
+            p.shown = hits.into_iter().take(200).map(|h| h.1).collect();
+            if p.shown.is_empty() {
+                footer = "Nothing matches.".into();
+            }
+        }
+        if !keep {
+            p.current = 0;
+        }
+        let rows: Vec<PaletteRow> = p
+            .shown
+            .iter()
+            .map(|&i| {
+                let e = &p.all[i];
+                let icon = e.icon.clone().or_else(|| match &e.what {
+                    What::File(_) => Some(self.icons.file(&e.text)),
+                    _ => None,
+                });
+                PaletteRow {
+                    text: e.text.as_str().into(),
+                    detail: e.detail.as_str().into(),
+                    keys: e.keys.as_str().into(),
+                    has_icon: icon.is_some(),
+                    icon: icon.unwrap_or_default(),
+                    section: Default::default(),
+                    enabled: true,
+                    checked: e.checked,
+                }
+            })
+            .collect();
+        let m = self.model();
+        m.set_palette_rows(ModelRc::new(VecModel::from(rows)));
+        m.set_palette_footer(footer.into());
+        m.set_palette_current(p.current as i32);
+        self.palette = Some(p);
+    }
+
+    fn palette_move(&mut self, to: usize) {
+        let Some(p) = &mut self.palette else { return };
+        p.current = to;
+        let what = p.shown.get(to).map(|&i| p.all[i].what.clone());
+        self.model().set_palette_current(to as i32);
+        // Themes are tried on while the list is walked through.
+        self.try_on(what.as_ref());
+    }
+    fn try_on(&mut self, what: Option<&What>) {
+        match what {
+            Some(What::Theme(n)) => self.settings.theme_name = n.clone(),
+            Some(What::Scheme(n)) => self.settings.terminal_color_scheme = n.clone(),
+            _ => return,
+        }
+        self.apply_theme();
+    }
+
+    pub fn palette_key(&mut self, name: &str) -> bool {
+        let Some(p) = &self.palette else { return false };
+        let n = p.shown.len();
+        let i = p.current;
+        match name {
+            "Esc" => self.close_palette(),
+            "Enter" => self.palette_pick(i),
+            _ if n == 0 => return false,
+            "Down" => self.palette_move((i + 1) % n),
+            "Up" => self.palette_move((i + n - 1) % n),
+            "PageDown" => self.palette_move((i + 10).min(n - 1)),
+            "PageUp" => self.palette_move(i.saturating_sub(10)),
+            _ => return false,
+        }
+        true
+    }
+    pub fn close_palette(&mut self) {
+        let Some(p) = self.palette.take() else { return };
+        match p.kind {
+            Kind::Themes => self.try_on(Some(&What::Theme(p.before))),
+            Kind::Schemes => self.try_on(Some(&What::Scheme(p.before))),
+            _ => {}
+        }
+        self.model().set_palette_open(false);
+        self.focus(p.back);
+    }
+    pub fn palette_pick(&mut self, i: usize) {
+        let Some(p) = self.palette.take() else { return };
+        self.model().set_palette_open(false);
+        self.focus(p.back);
+        self.place = p.back;
+        let Some(what) = p.shown.get(i).map(|&i| p.all[i].what.clone()) else { return };
+        match what {
+            What::Command(id) => {
+                settings::remember(&mut self.settings.recent_commands, &id, settings::MAX_RECENT_COMMANDS);
+                self.save_settings_soon();
+                self.run(&id);
+            }
+            What::File(p) => self.open_file(&p, None),
+            What::Folder(p) => self.open_folder(p),
+            What::Line(l, c) => {
+                let from = self.location();
+                let g = self.active;
+                if let Some(v) = self.active_view() {
+                    v.go_to(l, c);
+                }
+                self.note_jump(from);
+                self.edited(g);
+                self.focus_editor();
+            }
+            What::Language(id) => {
+                if let (Some(t), Some(l)) = (self.active_tab(), languages::by_id(id)) {
+                    let mut d = t.view.document().borrow_mut();
+                    d.set_language(l);
+                    d.language_overridden = true;
+                }
+                self.touch_all();
+            }
+            What::Theme(_) | What::Scheme(_) => {
+                self.try_on(Some(&what));
+                self.save_settings_soon();
+            }
+            What::Indent(n, spaces) => {
+                let g = self.active;
+                if let Some(v) = self.active_view() {
+                    v.document().borrow_mut().indentation = euklid_core::indentation::Guess { confident: true, tabs: !spaces, width: n, indented_lines: 1 };
+                }
+                self.edited(g);
+            }
+            What::Encoding(f) => self.use_encoding(f, p.kind == Kind::Encodings { save: true }),
+            What::Editor(g, i) => self.show_tab(g, i),
+        }
+    }
+
+    fn use_encoding(&mut self, f: Format, save: bool) {
+        let Some(file) = self.active_tab().map(|t| t.file.clone()) else { return };
+        if save {
+            let old = std::mem::replace(&mut file.borrow_mut().format, f);
+            let text = file.borrow().doc.borrow().text();
+            if let Err(e) = euklid_core::encoding::encode(&text, f) {
+                file.borrow_mut().format = old;
+                return self.tell("The file was not saved", &e);
+            }
+            return self.save_then(vec![file], |a| a.touch_all());
+        }
+        let path = file.borrow().path.clone();
+        let Some(bytes) = path.and_then(|p| std::fs::read(p).ok()) else { return };
+        let read = euklid_core::encoding::decode_as(&bytes, f.kind);
+        match read {
+            Err(e) => self.tell("The file was not reopened", &e),
+            Ok((text, format)) => {
+                let go = move |a: &mut App| {
+                    {
+                        let mut o = file.borrow_mut();
+                        o.format = format;
+                        o.conflict = None;
+                        o.disk = Some(euklid_core::files::hash(&bytes));
+                        let mut d = o.doc.borrow_mut();
+                        d.reset(&text);
+                        let l = o.path.as_ref().map(|p| languages::shown_for_path(&p.to_string_lossy()));
+                        if let (Some(l), false) = (l, d.language_overridden) {
+                            d.set_language(l);
+                        }
+                    }
+                    a.touch_all();
+                };
+                let modified = self.active_tab().is_some_and(|t| t.file.borrow().modified());
+                if modified {
+                    self.confirm("Reopen the file?", "Your changes since the last save are lost.", &["Reopen", "Cancel"], move |a, i| {
+                        if i == Some(0) {
+                            go(a);
+                        }
+                    });
+                } else {
+                    go(self);
+                }
+            }
+        }
+    }
+}

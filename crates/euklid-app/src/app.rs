@@ -1,0 +1,982 @@
+//! The window's state and what its events do to it.
+use crate::commands::{self, Found, Item, KeyMap};
+use crate::documents::{Group, PREVIEWABLE};
+use crate::explorer::Explorer;
+use crate::keys::{self, Raw};
+use crate::terminals::TermTab;
+use crate::theme::Theme;
+use crate::{Blink, MainWindow, MenuLevel, MenuRow, Model, StatusItem};
+use euklid_core::navigation::History;
+use euklid_core::settings::Settings;
+use euklid_edit::EditorTheme;
+use euklid_term::TermTheme;
+use slint::private_unstable_api::re_exports::{KeyEvent, KeyboardModifiers};
+use slint::winit_030::{winit, WinitWindowAccessor};
+use slint::{ComponentHandle, ModelRc, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+thread_local! {
+    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+}
+
+pub fn install(app: App) {
+    APP.with(|a| *a.borrow_mut() = Some(app));
+}
+pub fn remove() -> Option<App> {
+    APP.with(|a| a.borrow_mut().take())
+}
+
+/// Runs `f` on the window's state; later, when the state is in use already (an event inside an event).
+pub fn with(f: impl FnOnce(&mut App) + 'static) {
+    let left = APP.with(|a| match a.try_borrow_mut() {
+        Ok(mut a) => {
+            if let Some(app) = a.as_mut() {
+                f(app);
+            }
+            None
+        }
+        Err(_) => Some(f),
+    });
+    if let Some(f) = left {
+        Timer::single_shot(Duration::ZERO, move || with(f));
+    }
+}
+/// Like [`with`], for an answer that cannot wait.
+pub fn ask<R>(otherwise: R, f: impl FnOnce(&mut App) -> R) -> R {
+    APP.with(|a| match a.try_borrow_mut() {
+        Ok(mut a) => match a.as_mut() {
+            Some(app) => f(app),
+            None => otherwise,
+        },
+        Err(_) => otherwise,
+    })
+}
+
+/// Where the keys go.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Place {
+    Editor(usize),
+    Preview,
+    Tree,
+    Terminal,
+    /// A line of text: the find bar, the search view, a dialog, the palette.
+    Field(Field),
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Field {
+    Find { replace: bool },
+    Search,
+    Palette,
+    Dialog,
+}
+
+type Answer = Box<dyn FnOnce(&mut App, Option<usize>, String)>;
+type Picked = Box<dyn FnOnce(&mut App, Vec<PathBuf>)>;
+
+pub struct Dialog {
+    pub title: String,
+    pub text: String,
+    pub buttons: Vec<String>,
+    pub input: Option<String>,
+    pub warning: bool,
+    pub answer: Answer,
+}
+
+pub struct OpenMenu {
+    title: Option<usize>,
+    levels: Vec<Level>,
+}
+struct Level {
+    items: Vec<Item>,
+    x: f32,
+    y: f32,
+    current: i32,
+}
+
+#[derive(Default)]
+struct Clicks {
+    at: Option<Instant>,
+    place: (f32, f32),
+    count: u32,
+}
+
+pub struct App {
+    pub ui: MainWindow,
+    pub settings: Settings,
+    pub config: PathBuf,
+    pub theme: Theme,
+    pub editor_theme: Rc<EditorTheme>,
+    pub term_theme: Rc<TermTheme>,
+    pub keys: KeyMap,
+    pub raw: Raw,
+    chord: String,
+    pub place: Place,
+    pub groups: Vec<Group>,
+    pub group_model: Rc<VecModel<crate::GroupInfo>>,
+    pub active: usize,
+    pub history: History,
+    pub untitled: u32,
+    pub closed: Vec<PathBuf>,
+    pub terminals: Vec<TermTab>,
+    pub terminal: usize,
+    pub term_size: (f32, f32),
+    pub term_dirty: bool,
+    pub term_tabs: Rc<VecModel<crate::TabInfo>>,
+    pub explorer: Explorer,
+    pub menu: Option<OpenMenu>,
+    pub dialogs: Vec<Dialog>,
+    picks: Option<Picked>,
+    clipboard: Option<arboard::Clipboard>,
+    clicks: Clicks,
+    pub drag: Option<(Place, f32, f32)>,
+    drag_timer: Timer,
+    pub chrome_dirty: bool,
+    scheduled: bool,
+    blink: Timer,
+    idle: Timer,
+    message: Timer,
+    pub message_text: String,
+    save_later: Timer,
+    pub focus_serial: i32,
+    pub closing: bool,
+    pub icons: crate::icons::Icons,
+    pub palette: Option<crate::palette::Palette>,
+    pub found: Vec<std::ops::Range<usize>>,
+    /// Find in Selection.
+    pub find_range: Option<std::ops::Range<usize>>,
+}
+
+pub const MENU_ROW: f32 = 27.0;
+
+impl App {
+    pub fn new(ui: MainWindow, config: PathBuf) -> Self {
+        let (settings, problem) = Settings::load(&config.join("settings.json"));
+        let theme = Theme::load(&settings.theme_name);
+        let editor_theme = Rc::new(theme.editor());
+        let term_theme = Rc::new(theme.terminal(&settings.terminal_color_scheme));
+        let (keys, mut problems) = KeyMap::new(std::fs::read_to_string(config.join("keybindings.json")).ok().as_deref());
+        problems.extend(problem);
+        let term_tabs = Rc::new(VecModel::default());
+        ui.global::<Model>().set_terminal_tabs(term_tabs.clone().into());
+        let group_model = Rc::new(VecModel::default());
+        ui.global::<Model>().set_groups(group_model.clone().into());
+        let mut app = Self {
+            ui,
+            settings,
+            config,
+            theme,
+            editor_theme,
+            term_theme,
+            keys,
+            raw: Raw::default(),
+            chord: String::new(),
+            place: Place::Editor(0),
+            groups: vec![],
+            group_model,
+            active: 0,
+            history: History::new(10, 100),
+            untitled: 0,
+            closed: vec![],
+            terminals: vec![],
+            terminal: 0,
+            term_size: (0.0, 0.0),
+            term_dirty: false,
+            term_tabs,
+            explorer: Explorer::default(),
+            menu: None,
+            dialogs: vec![],
+            picks: None,
+            clipboard: None,
+            clicks: Clicks::default(),
+            drag: None,
+            drag_timer: Timer::default(),
+            chrome_dirty: true,
+            scheduled: false,
+            blink: Timer::default(),
+            idle: Timer::default(),
+            message: Timer::default(),
+            message_text: String::new(),
+            save_later: Timer::default(),
+            focus_serial: 0,
+            closing: false,
+            icons: Default::default(),
+            palette: None,
+            found: vec![],
+            find_range: None,
+        };
+        app.apply_theme();
+        app.apply_layout();
+        app.add_group();
+        if !problems.is_empty() {
+            app.say(problems.join(" "));
+        }
+        app
+    }
+
+    pub fn model(&self) -> Model<'_> {
+        self.ui.global::<Model>()
+    }
+    pub fn scale(&self) -> f32 {
+        self.ui.window().scale_factor()
+    }
+
+    // ---- Painting ----
+
+    /// Paints what changed, once, after the events that are waiting.
+    pub fn touch(&mut self) {
+        if !self.scheduled {
+            self.scheduled = true;
+            Timer::single_shot(Duration::ZERO, || with(|a| a.flush()));
+        }
+    }
+    pub fn touch_chrome(&mut self) {
+        self.chrome_dirty = true;
+        self.touch();
+    }
+    pub fn touch_all(&mut self) {
+        for g in &mut self.groups {
+            g.dirty = true;
+        }
+        self.term_dirty = true;
+        self.touch_chrome();
+    }
+
+    fn flush(&mut self) {
+        self.scheduled = false;
+        for g in 0..self.groups.len() {
+            if std::mem::take(&mut self.groups[g].dirty) {
+                self.paint_group(g);
+            }
+        }
+        if std::mem::take(&mut self.term_dirty) {
+            self.paint_terminal();
+        }
+        if std::mem::take(&mut self.chrome_dirty) {
+            self.refresh_chrome();
+        }
+        self.start_idle();
+    }
+
+    /// A picture of `w` × `h` pixels, painted by `f`.
+    pub fn picture(w: u32, h: u32, f: impl FnOnce(&mut euklid_paint::Canvas)) -> slint::Image {
+        let mut b = SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
+        f(&mut euklid_paint::Canvas::new(b.make_mut_bytes(), w, h));
+        slint::Image::from_rgba8_premultiplied(b)
+    }
+
+    /// Colours the rest of a long file while nothing else happens.
+    fn start_idle(&mut self) {
+        let waiting = self.groups.iter().any(|g| g.view().is_some_and(|v| !v.document().borrow().is_lexed()));
+        if waiting && !self.idle.running() {
+            self.idle.start(TimerMode::Repeated, Duration::from_millis(8), || {
+                with(|a| {
+                    let mut more = false;
+                    for g in &mut a.groups {
+                        if let Some(v) = g.view_mut() {
+                            let busy = !v.document().borrow().is_lexed();
+                            if busy {
+                                more |= v.document().borrow_mut().idle();
+                                g.dirty = true;
+                            }
+                        }
+                    }
+                    if !more {
+                        a.idle.stop();
+                    }
+                    a.touch();
+                });
+            });
+        }
+    }
+
+    /// The carets are shown and start to blink anew.
+    pub fn wake_caret(&mut self) {
+        self.ui.global::<Blink>().set_on(true);
+        if self.place == Place::Terminal {
+            if let Some(t) = self.terminals.get_mut(self.terminal) {
+                self.term_dirty |= t.term.set_blink(false);
+            }
+        }
+        self.blink.start(TimerMode::Repeated, Duration::from_millis(530), || {
+            with(|a| {
+                let b = a.ui.global::<Blink>();
+                let on = !b.get_on();
+                b.set_on(on);
+                if a.place == Place::Terminal {
+                    if let Some(t) = a.terminals.get_mut(a.terminal) {
+                        if t.term.set_blink(!on) {
+                            a.term_dirty = true;
+                            a.touch();
+                        }
+                    }
+                }
+            });
+        });
+    }
+
+    pub fn apply_theme(&mut self) {
+        self.theme = Theme::load(&self.settings.theme_name);
+        self.editor_theme = Rc::new(self.theme.editor());
+        self.term_theme = Rc::new(self.theme.terminal(&self.settings.terminal_color_scheme));
+        self.theme.apply(&self.ui, &self.term_theme);
+        for g in &mut self.groups {
+            for t in &mut g.tabs {
+                t.view.set_theme(self.editor_theme.clone());
+            }
+        }
+        for t in &mut self.terminals {
+            t.term.set_theme(self.term_theme.clone());
+        }
+        self.touch_all();
+    }
+
+    pub fn apply_layout(&mut self) {
+        let m = self.model();
+        let s = &self.settings;
+        m.set_show_side(s.explorer_visible);
+        m.set_side_width(s.explorer_width as f32);
+        m.set_show_terminal(s.terminal_visible);
+        m.set_terminal_right(s.terminal_placement == "right");
+        m.set_terminal_maximized(s.terminal_maximized && s.terminal_visible);
+        m.set_terminal_height(s.terminal_height as f32);
+        m.set_terminal_width(s.terminal_width as f32);
+        euklid_paint::with_text(|t| t.set_code_family(&s.editor_font_family));
+    }
+
+    /// The title, the tabs and the status bar.
+    fn refresh_chrome(&mut self) {
+        self.refresh_tabs();
+        self.refresh_terminal_tabs();
+        let folder = self.explorer.folder_name();
+        let (mut name, mut items) = (String::new(), vec![]);
+        let mut can_read = false;
+        let active = self.active;
+        if let Some(t) = self.groups[active].current_mut() {
+            let file = t.file.borrow();
+            name = file.name();
+            let language = file.doc.borrow().language();
+            can_read = PREVIEWABLE.contains(&language.id);
+            let format = file.format.label();
+            drop(file);
+            let (line, column) = t.view.caret_line_column();
+            let n = t.view.selections().len();
+            let chosen: usize = t.view.selected_texts().iter().map(|s| s.chars().count()).sum();
+            let mut place = if n > 1 { format!("{n} cursors") } else { format!("Ln {}, Col {}", line + 1, column + 1) };
+            if chosen > 0 {
+                place += &format!(" ({chosen} selected)");
+            }
+            let (width, spaces) = t.view.indentation();
+            let doc = t.view.document().borrow();
+            let mut add = |id: &str, text: String, tip: &str| items.push(StatusItem { id: id.into(), text: text.into(), tip: tip.into() });
+            add("edit.goToLine", place, "Go to Line");
+            add("edit.selectIndentation", if spaces { format!("Spaces: {width}") } else { format!("Tab Size: {width}") }, "Indentation");
+            add("encoding", format, "Encoding");
+            add("eol", doc.eol.label().into(), "Line Endings");
+            add("language.select", language.label.into(), "Language Mode");
+        }
+        let m = self.model();
+        m.set_can_read(can_read);
+        m.set_folder_name(folder.as_str().into());
+        let center = match (name.is_empty(), folder.is_empty()) {
+            (false, false) => format!("{name} — {folder}"),
+            (false, true) => name.clone(),
+            (true, false) => folder.clone(),
+            _ => "Euklid Editor".into(),
+        };
+        m.set_window_title(if center == "Euklid Editor" { center.as_str().into() } else { slint::format!("{center} — Euklid Editor") });
+        m.set_center_text(center.into());
+        m.set_status_items(ModelRc::new(VecModel::from(items)));
+        m.set_status_message(if self.message_text.is_empty() { folder.into() } else { self.message_text.as_str().into() });
+    }
+
+    /// A line in the status bar for a while.
+    pub fn say(&mut self, text: impl Into<String>) {
+        self.message_text = text.into();
+        self.message.start(TimerMode::SingleShot, Duration::from_secs(8), || {
+            with(|a| {
+                a.message_text.clear();
+                a.touch_chrome();
+            })
+        });
+        self.touch_chrome();
+    }
+
+    // ---- Settings ----
+
+    pub fn save_settings_soon(&mut self) {
+        self.save_later.start(TimerMode::SingleShot, Duration::from_millis(500), || with(|a| a.save_settings()));
+    }
+    pub fn save_settings(&mut self) {
+        self.save_later.stop();
+        let m = self.ui.global::<Model>();
+        let s = &mut self.settings;
+        s.explorer_width = m.get_side_width() as f64;
+        s.terminal_height = m.get_terminal_height() as f64;
+        s.terminal_width = m.get_terminal_width() as f64;
+        s.terminal_visible = m.get_show_terminal();
+        s.terminal_maximized = m.get_terminal_maximized();
+        s.explorer_visible = m.get_show_side();
+        s.workspace_path = self.explorer.root().map_or(String::new(), |p| p.to_string_lossy().into_owned());
+        let w = self.ui.window();
+        s.window_maximized = w.is_maximized();
+        if !w.is_maximized() && !w.is_fullscreen() && !w.is_minimized() {
+            let k = w.scale_factor();
+            let (p, z) = (w.position().to_logical(k), w.size().to_logical(k));
+            s.window_bounds = vec![p.x as f64, p.y as f64, z.width as f64, z.height as f64];
+        }
+        s.normalize();
+        let _ = std::fs::create_dir_all(&self.config);
+        if let Err(e) = s.save(&self.config.join("settings.json")) {
+            self.say(format!("The settings could not be saved: {e}"));
+        }
+    }
+
+    // ---- Clipboard ----
+
+    fn clipboard(&mut self) -> Option<&mut arboard::Clipboard> {
+        if self.clipboard.is_none() {
+            self.clipboard = arboard::Clipboard::new().ok();
+        }
+        self.clipboard.as_mut()
+    }
+    pub fn copy_text(&mut self, text: String) {
+        if let Some(c) = self.clipboard() {
+            if c.set_text(text).is_err() {
+                self.say("The clipboard is in use by another program.");
+            }
+        }
+    }
+    pub fn clipboard_text(&mut self) -> Option<String> {
+        self.clipboard()?.get_text().ok()
+    }
+
+    // ---- Focus ----
+
+    pub fn focus(&mut self, p: Place) {
+        let target = match p {
+            Place::Editor(g) => {
+                self.active = g.min(self.groups.len().saturating_sub(1));
+                self.active as i32
+            }
+            Place::Tree => 10,
+            Place::Preview => 11,
+            Place::Terminal => 12,
+            Place::Field(_) => return,
+        };
+        self.focus_serial += 1;
+        let m = self.model();
+        m.set_focus_target(target);
+        m.set_focus_serial(self.focus_serial);
+    }
+    pub fn focus_editor(&mut self) {
+        self.focus(Place::Editor(self.active));
+    }
+
+    pub fn focus_changed(&mut self, p: Place, on: bool) {
+        match p {
+            Place::Editor(g) if g < self.groups.len() => {
+                if on {
+                    self.active = g;
+                }
+                if let Some(v) = self.groups[g].view_mut() {
+                    v.set_focused(on);
+                }
+                self.groups[g].dirty = true;
+            }
+            Place::Terminal => {
+                if let Some(t) = self.terminals.get_mut(self.terminal) {
+                    t.term.set_focused(on);
+                }
+                self.term_dirty = true;
+            }
+            _ => {}
+        }
+        if on {
+            self.place = p;
+            self.chord.clear();
+            self.wake_caret();
+        }
+        self.touch_chrome();
+    }
+
+    // ---- Keys ----
+
+    /// Commands that a line of text does itself.
+    fn field_keeps(id: &str) -> bool {
+        matches!(id, "edit.undo" | "edit.redo" | "edit.cut" | "edit.copy" | "edit.paste" | "edit.selectAll")
+    }
+
+    /// Whether the key was used up.
+    pub fn key(&mut self, place: Place, e: &KeyEvent) -> bool {
+        if keys::is_modifier(&e.text) {
+            return false;
+        }
+        self.ui.global::<crate::Tips>().set_text("".into());
+        self.wake_caret();
+        if self.menu.is_some() {
+            self.menu_key(e);
+            return true;
+        }
+        let raw = self.raw.clone();
+        let Some(name) = keys::name(e, &raw) else { return false };
+        let asks = matches!(place, Place::Field(Field::Dialog | Field::Palette));
+        if !keys::is_alt_gr(e, &raw) && !(asks && self.chord.is_empty() && !name.contains("Ctrl+")) && !(place == Place::Terminal && self.terminal_keeps(&name)) {
+            let whole = if self.chord.is_empty() { name.clone() } else { format!("{} {name}", self.chord) };
+            match self.keys.look_up(&whole) {
+                Found::Command(id) if matches!(place, Place::Field(_)) && Self::field_keeps(&id) => return false,
+                Found::Command(id) => {
+                    self.chord.clear();
+                    if place == Place::Field(Field::Dialog) {
+                        return true;
+                    }
+                    self.run(&id);
+                    return true;
+                }
+                Found::Chord => {
+                    self.say(format!("{whole} was pressed. Waiting for the next key…"));
+                    self.chord = whole;
+                    return true;
+                }
+                Found::Nothing if !self.chord.is_empty() => {
+                    self.chord.clear();
+                    self.say(format!("{whole} is not a shortcut."));
+                    return true;
+                }
+                Found::Nothing => {}
+            }
+            // Alt and the first letter of a menu's title.
+            if let Some(letter) = name.strip_prefix("Alt+").filter(|l| l.len() == 1) {
+                if let Some(i) = commands::TITLES.iter().position(|t| t.starts_with(letter)) {
+                    self.open_title(i);
+                    self.menu_step(1);
+                    return true;
+                }
+            }
+            if name == "F10" {
+                self.open_title(0);
+                self.menu_step(1);
+                return true;
+            }
+        }
+        match place {
+            Place::Editor(g) => self.editor_key(g, &name, e),
+            Place::Terminal => self.terminal_key(e, &raw),
+            Place::Tree => self.tree_key(&name),
+            Place::Preview => false,
+            Place::Field(f) => self.field_key(f, &name, e),
+        }
+    }
+
+    fn field_key(&mut self, f: Field, name: &str, _e: &KeyEvent) -> bool {
+        match (f, name) {
+            (Field::Dialog, "Esc") => self.answer_dialog(None),
+            (Field::Dialog, "Enter") => {
+                let i = self.model().get_dialog_default();
+                self.answer_dialog(Some(i as usize));
+            }
+            (Field::Dialog, "Tab" | "Right" | "Shift+Tab" | "Left") => {
+                let m = self.model();
+                if m.get_dialog_has_input() && matches!(name, "Left" | "Right") {
+                    return false;
+                }
+                let n = self.dialogs.last().map_or(1, |d| d.buttons.len()) as i32;
+                let d = if matches!(name, "Tab" | "Right") { 1 } else { n - 1 };
+                m.set_dialog_default((m.get_dialog_default() + d) % n);
+            }
+            (Field::Palette, _) => return self.palette_key(name),
+            (Field::Find { replace }, _) => return self.find_key(replace, name),
+            _ => return false,
+        }
+        true
+    }
+
+    // ---- The mouse ----
+
+    /// 1 for a click, 2 for a double click and so on.
+    pub fn count_click(&mut self, x: f32, y: f32) -> u32 {
+        let now = Instant::now();
+        let c = &mut self.clicks;
+        let again = c.at.is_some_and(|t| now - t < Duration::from_millis(500)) && (x - c.place.0).abs() < 5.0 && (y - c.place.1).abs() < 5.0;
+        c.count = if again { c.count + 1 } else { 1 };
+        c.at = Some(now);
+        c.place = (x, y);
+        c.count
+    }
+
+    /// Keeps a drag going while the mouse is held outside the view.
+    pub fn drag_at(&mut self, p: Place, x: f32, y: f32) {
+        self.drag = Some((p, x, y));
+        if !self.drag_timer.running() {
+            self.drag_timer.start(TimerMode::Repeated, Duration::from_millis(40), || {
+                with(|a| match a.drag {
+                    Some((Place::Editor(g), x, y)) => a.editor_drag(g, x, y),
+                    Some((Place::Terminal, x, y)) => a.terminal_drag(x, y),
+                    _ => a.drag_timer.stop(),
+                })
+            });
+        }
+    }
+    pub fn drag_end(&mut self) {
+        self.drag = None;
+        self.drag_timer.stop();
+    }
+
+    // ---- Menus ----
+
+    fn title_box(&self, i: usize) -> (f32, f32) {
+        use slint::Model as _;
+        self.model().get_menu_titles().row_data(i).map_or((40.0, 40.0), |t| (t.x, t.width))
+    }
+    pub fn make_titles(&mut self) {
+        let mut x = 38.0;
+        let family = euklid_paint::SpanStyle::new(euklid_paint::FontKind::Ui, 13.0, euklid_paint::Color::BLACK);
+        let titles: Vec<_> = commands::TITLES
+            .iter()
+            .map(|t| {
+                let w = euklid_paint::with_text(|e| e.line(t, &[], family).width()).ceil() + 18.0;
+                let title = crate::MenuTitle { text: (*t).into(), x, width: w };
+                x += w;
+                title
+            })
+            .collect();
+        self.model().set_menu_titles(ModelRc::new(VecModel::from(titles)));
+    }
+
+    pub fn open_title(&mut self, i: usize) {
+        let (x, _) = self.title_box(i);
+        let items = commands::menu(i, self.recent_items());
+        self.menu = Some(OpenMenu { title: Some(i), levels: vec![Level { items, x, y: 33.0, current: -1 }] });
+        self.show_menu();
+    }
+    /// A menu at a place in the window.
+    pub fn open_menu(&mut self, items: Vec<Item>, x: f32, y: f32) {
+        self.menu = Some(OpenMenu { title: None, levels: vec![Level { items, x, y, current: -1 }] });
+        self.show_menu();
+    }
+    pub fn close_menu(&mut self) {
+        if self.menu.take().is_some() {
+            self.show_menu();
+        }
+    }
+    pub fn menu_title(&mut self, i: usize, pressed: bool) {
+        let open = self.menu.as_ref().and_then(|m| m.title);
+        match (pressed, open) {
+            (true, Some(o)) if o == i => self.close_menu(),
+            (true, _) => self.open_title(i),
+            (false, Some(o)) if o != i => self.open_title(i),
+            _ => {}
+        }
+    }
+
+    fn row(&self, item: &Item) -> MenuRow {
+        let mut r = MenuRow { enabled: true, ..Default::default() };
+        match item {
+            Item::Line => r.separator = true,
+            Item::Disabled(t) => {
+                r.text = t.as_str().into();
+                r.enabled = false;
+            }
+            Item::Text { text, checked, .. } => {
+                r.text = text.as_str().into();
+                r.checked = *checked;
+            }
+            Item::Sub(t, inner) => {
+                r.text = t.as_str().into();
+                r.submenu = true;
+                r.enabled = !inner.is_empty();
+            }
+            Item::Command(id) => {
+                r.text = commands::find(id).map_or(id.as_str(), |c| c.name).into();
+                r.keys = self.keys.first_key(id).into();
+                (r.enabled, r.checked) = self.state_of(id);
+            }
+        }
+        r
+    }
+
+    /// Hands the open menu to the window, each level inside its edges.
+    fn show_menu(&mut self) {
+        let m = self.ui.global::<Model>();
+        let k = self.scale();
+        let size = self.ui.window().size().to_logical(k);
+        let style = |s| euklid_paint::SpanStyle::new(euklid_paint::FontKind::Ui, s, euklid_paint::Color::BLACK);
+        let mut out: Vec<MenuLevel> = vec![];
+        let Some(menu) = &self.menu else {
+            m.set_open_menu(-1);
+            m.set_menu_levels(ModelRc::default());
+            return;
+        };
+        for (n, l) in menu.levels.iter().enumerate() {
+            let rows: Vec<MenuRow> = l.items.iter().map(|i| self.row(i)).collect();
+            let wide = |s: &str, size| euklid_paint::with_text(|e| e.line(s, &[], style(size)).width());
+            let w = rows.iter().map(|r| 28.0 + wide(&r.text, 13.0) + 28.0 + wide(&r.keys, 12.0) + if r.submenu { 28.0 } else { 14.0 }).fold(180.0, f32::max) + 14.0;
+            let h = 10.0 + rows.iter().map(|r| if r.separator { 9.0 } else { MENU_ROW }).sum::<f32>();
+            let (mut x, mut y) = (l.x, l.y);
+            if n > 0 {
+                // Beside the line it belongs to.
+                let up = &out[n - 1];
+                let above = &menu.levels[n - 1];
+                let before = above.items[..above.current.max(0) as usize].iter().map(|i| if *i == Item::Line { 9.0 } else { MENU_ROW }).sum::<f32>();
+                x = up.x + up.width - 3.0;
+                y = up.y + before;
+                if x + w > size.width {
+                    x = up.x - w + 3.0;
+                }
+            }
+            x = x.min(size.width - w - 4.0).max(4.0);
+            y = y.min(size.height - h - 4.0).max(4.0);
+            out.push(MenuLevel { x, y, width: w, height: h.min(size.height - 8.0), current: l.current, rows: ModelRc::new(VecModel::from(rows)) });
+        }
+        m.set_open_menu(menu.title.map_or(-1, |t| t as i32));
+        m.set_menu_levels(ModelRc::new(VecModel::from(out)));
+    }
+
+    pub fn menu_hover(&mut self, level: usize, row: usize) {
+        let Some(menu) = &mut self.menu else { return };
+        let open = menu.levels.len() > level + 1;
+        let Some(l) = menu.levels.get_mut(level) else { return };
+        if l.current == row as i32 && (open || !matches!(l.items.get(row), Some(Item::Sub(..)))) {
+            return;
+        }
+        l.current = row as i32;
+        let sub = match l.items.get(row) {
+            Some(Item::Sub(_, inner)) if !inner.is_empty() => Some(inner.clone()),
+            _ => None,
+        };
+        menu.levels.truncate(level + 1);
+        if let Some(items) = sub {
+            menu.levels.push(Level { items, x: 0.0, y: 0.0, current: -1 });
+        }
+        self.show_menu();
+    }
+    pub fn menu_pick(&mut self, level: usize, row: usize) {
+        let Some(item) = self.menu.as_ref().and_then(|m| m.levels.get(level)).and_then(|l| l.items.get(row)).cloned() else { return };
+        let id = match item {
+            Item::Command(id) if self.state_of(&id).0 => id,
+            Item::Text { id, .. } => id,
+            Item::Sub(..) => return self.menu_hover(level, row),
+            _ => return,
+        };
+        self.close_menu();
+        self.run(&id);
+    }
+    fn menu_step(&mut self, by: i32) {
+        let Some(l) = self.menu.as_mut().and_then(|m| m.levels.last_mut()) else { return };
+        let n = l.items.len() as i32;
+        let mut i = l.current;
+        for _ in 0..n {
+            i = if i < 0 && by < 0 { n - 1 } else { (i + by).rem_euclid(n) };
+            if !matches!(l.items[i as usize], Item::Line | Item::Disabled(_)) {
+                break;
+            }
+        }
+        l.current = i;
+        self.show_menu();
+    }
+    fn menu_key(&mut self, e: &KeyEvent) {
+        let Some(m) = &self.menu else { return };
+        let (depth, title) = (m.levels.len(), m.title);
+        let l = m.levels.last().unwrap();
+        let (current, is_sub) = (l.current, matches!(l.items.get(l.current.max(0) as usize), Some(Item::Sub(..))) && l.current >= 0);
+        let n = commands::TITLES.len();
+        match keys::special(&e.text).as_deref() {
+            Some("Down") => self.menu_step(1),
+            Some("Up") => self.menu_step(-1),
+            Some("Enter" | "Space") if current >= 0 && !is_sub => self.menu_pick(depth - 1, current as usize),
+            Some("Right" | "Enter" | "Space") if is_sub => {
+                self.menu_hover(depth - 1, current as usize);
+                self.menu_step(1);
+            }
+            Some("Right") => {
+                if let Some(t) = title {
+                    self.open_title((t + 1) % n);
+                    self.menu_step(1);
+                }
+            }
+            Some("Left") if depth > 1 => {
+                self.menu.as_mut().unwrap().levels.pop();
+                self.show_menu();
+            }
+            Some("Left") => {
+                if let Some(t) = title {
+                    self.open_title((t + n - 1) % n);
+                    self.menu_step(1);
+                }
+            }
+            Some("Esc") if depth > 1 => {
+                self.menu.as_mut().unwrap().levels.pop();
+                self.show_menu();
+            }
+            Some("Esc" | "F10" | "Tab") => self.close_menu(),
+            None => {
+                // The next line that starts with the letter.
+                let want = e.text.to_lowercase();
+                let texts: Vec<String> = self.menu.as_ref().unwrap().levels[depth - 1].items.iter().map(|i| self.row(i).text.to_lowercase()).collect();
+                let k = texts.len();
+                if let Some(i) = (1..=k).map(|d| (current.max(-1) + d as i32).rem_euclid(k as i32) as usize).find(|&i| texts[i].starts_with(want.as_str())) {
+                    self.menu.as_mut().unwrap().levels[depth - 1].current = i as i32;
+                    self.show_menu();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // ---- Questions ----
+
+    pub fn dialog(&mut self, d: Dialog) {
+        self.close_menu();
+        self.dialogs.push(d);
+        self.show_dialog();
+    }
+    /// A question whose first button does the thing and whose last one does nothing.
+    pub fn confirm(&mut self, title: &str, text: &str, buttons: &[&str], answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
+        self.dialog(Dialog {
+            title: title.into(),
+            text: text.into(),
+            buttons: buttons.iter().map(|b| b.to_string()).collect(),
+            input: None,
+            warning: true,
+            answer: Box::new(move |a, i, _| answer(a, i)),
+        });
+    }
+    pub fn tell(&mut self, title: &str, text: &str) {
+        self.confirm(title, text, &["OK"], |_, _| {});
+    }
+    fn show_dialog(&mut self) {
+        let m = self.ui.global::<Model>();
+        let Some(d) = self.dialogs.last() else {
+            m.set_dialog_open(false);
+            return;
+        };
+        m.set_dialog_title(d.title.as_str().into());
+        m.set_dialog_text(d.text.as_str().into());
+        m.set_dialog_warning(d.warning);
+        m.set_dialog_has_input(d.input.is_some());
+        m.set_dialog_input(d.input.as_deref().unwrap_or("").into());
+        m.set_dialog_default(0);
+        m.set_dialog_buttons(ModelRc::new(VecModel::from(d.buttons.iter().map(SharedString::from).collect::<Vec<_>>())));
+        // Built anew, so that it takes the keyboard.
+        m.set_dialog_open(true);
+        m.set_dialog_serial(m.get_dialog_serial() + 1);
+    }
+    pub fn answer_dialog(&mut self, i: Option<usize>) {
+        let Some(d) = self.dialogs.pop() else { return };
+        let text = self.model().get_dialog_input().to_string();
+        let back = self.place;
+        self.show_dialog();
+        if self.dialogs.is_empty() {
+            self.focus(if matches!(back, Place::Field(_)) { Place::Editor(self.active) } else { back });
+        }
+        (d.answer)(self, i, text);
+    }
+
+    // ---- File dialogs of the system ----
+
+    pub fn pick(&mut self, dialog: rfd::FileDialog, how: Pick, then: impl FnOnce(&mut App, Vec<PathBuf>) + 'static) {
+        if self.picks.is_some() {
+            return;
+        }
+        self.picks = Some(Box::new(then));
+        let window = self.ui.window().window_handle();
+        let dialog = dialog.set_parent(&window);
+        // In a thread of its own: the system's dialog runs a loop, and the window keeps painting.
+        std::thread::spawn(move || {
+            let got = match how {
+                Pick::Files => dialog.pick_files().unwrap_or_default(),
+                Pick::File => dialog.pick_file().into_iter().collect(),
+                Pick::Folder => dialog.pick_folder().into_iter().collect(),
+                Pick::Save => dialog.save_file().into_iter().collect(),
+            };
+            let _ = slint::invoke_from_event_loop(move || {
+                with(move |a| {
+                    let then = a.picks.take();
+                    a.focus(a.place);
+                    if let (Some(then), false) = (then, got.is_empty()) {
+                        then(a, got);
+                    }
+                })
+            });
+        });
+    }
+
+    // ---- The window ----
+
+    pub fn on_winit(&mut self, e: &winit::event::WindowEvent) {
+        use winit::event::WindowEvent as E;
+        match e {
+            E::KeyboardInput { event, .. } => self.raw = keys::raw(event),
+            E::Focused(on) => {
+                self.model().set_active(*on);
+                if *on {
+                    self.check_disk();
+                } else {
+                    self.close_menu();
+                }
+            }
+            E::Resized(_) | E::Moved(_) => {
+                let max = self.ui.window().is_maximized();
+                self.model().set_maximized(max);
+                self.close_menu();
+                self.save_settings_soon();
+            }
+            E::ScaleFactorChanged { .. } => self.touch_all(),
+            E::DroppedFile(p) => {
+                let p = p.clone();
+                if p.is_dir() { self.open_folder(p) } else { self.open_file(&p, None) }
+            }
+            _ => {}
+        }
+    }
+    pub fn drag_window(&mut self) {
+        if self.menu.is_some() {
+            return self.close_menu();
+        }
+        self.ui.window().with_winit_window(|w| w.drag_window().ok());
+    }
+    pub fn toggle_maximize(&mut self) {
+        let w = self.ui.window();
+        w.set_maximized(!w.is_maximized());
+        self.model().set_maximized(!self.model().get_maximized());
+    }
+
+    /// Every way to close the window ends here. False keeps it open.
+    pub fn request_close(&mut self) {
+        if self.closing {
+            return;
+        }
+        let unsaved = self.unsaved();
+        if unsaved.is_empty() {
+            return self.quit();
+        }
+        let text = match unsaved.len() {
+            1 => format!("{} has changes that are not saved.", unsaved[0].borrow().name()),
+            n => format!("{n} files have changes that are not saved:\n{}", unsaved.iter().take(10).map(|f| f.borrow().name()).collect::<Vec<_>>().join("\n")),
+        };
+        self.confirm("Save the changes before closing?", &text, &["Save", "Don't Save", "Cancel"], move |a, i| match i {
+            Some(0) => a.save_then(unsaved, |a| a.quit()),
+            Some(1) => a.quit(),
+            _ => {}
+        });
+    }
+    fn quit(&mut self) {
+        self.closing = true;
+        self.save_settings();
+        let _ = self.ui.hide();
+        let _ = slint::quit_event_loop();
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Pick {
+    Files,
+    File,
+    Folder,
+    Save,
+}
+
+#[allow(dead_code)]
+pub type Mods = KeyboardModifiers;

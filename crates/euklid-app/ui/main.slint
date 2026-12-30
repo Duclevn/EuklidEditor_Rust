@@ -1,0 +1,160 @@
+import { Palette, Shape } from "theme.slint";
+import { Model, GroupInfo, TabInfo, TreeRow, MenuRow, MenuLevel, MenuTitle, StatusItem, PaletteRow, Scroller, RecentRow, SearchRow } from "model.slint";
+import { Blink, SurfaceBox } from "surface.slint";
+import { Tips } from "widgets.slint";
+import { TitleBar } from "titlebar.slint";
+import { Menus } from "menus.slint";
+import { Rail, SideBar } from "sidebar.slint";
+import { EditorGroup, PreviewPane, TerminalPane } from "editors.slint";
+import { PaletteBox, DialogBox, TipBox } from "overlays.slint";
+
+export { Palette, Model, Blink, Tips }
+
+// Drags the edge between two panes. `at` is the edge's place when the drag began.
+component Edge inherits Rectangle {
+    in property <bool> across;
+    in property <length> size;
+    callback dragged(length);
+    private property <length> start;
+    Rectangle {
+        width: root.across ? root.width : 2px;
+        height: root.across ? 2px : root.height;
+        background: area.pressed || area.has-hover ? Palette.accent : transparent;
+        animate background { delay: 120ms; duration: 80ms; }
+    }
+    area := TouchArea {
+        mouse-cursor: root.across ? ns-resize : ew-resize;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.start = root.size; } }
+        // The area moves with the edge, so each step is measured from where it was pressed.
+        moved => { root.dragged(root.across ? self.mouse-y - self.pressed-y : self.mouse-x - self.pressed-x); }
+    }
+}
+
+component Splitter inherits Edge { width: 7px; }
+component FlatSplitter inherits Edge { across: true; height: 7px; }
+
+export component MainWindow inherits Window {
+    title: Model.window-title;
+    icon: @image-url("../assets/app/euklid-editor.svg");
+    no-frame: Model.custom-frame;
+    resize-border-width: 5px;
+    preferred-width: 1280px;
+    preferred-height: 860px;
+    min-width: 480px;
+    min-height: 320px;
+    background: Palette.title-background;
+    default-font-family: Palette.ui-font;
+    default-font-size: 13px;
+
+    bar := TitleBar { y: 0; }
+    status := Rectangle {
+        y: root.height - self.height;
+        height: Model.document-only ? 0px : Shape.status-height;
+        visible: !Model.document-only;
+        background: Palette.status-background;
+        Text {
+            x: 12px;
+            text: Model.status-message;
+            color: Palette.status-foreground;
+            font-size: 12px;
+            width: parent.width - items.preferred-width - 24px;
+            overflow: elide;
+        }
+        items := HorizontalLayout {
+            x: parent.width - self.width - 4px;
+            width: self.preferred-width;
+            for item in Model.status-items: Rectangle {
+                width: label.preferred-width + 20px;
+                background: area.has-hover ? Palette.hover : transparent;
+                accessible-role: button;
+                accessible-label: item.tip == "" ? item.text : item.tip + ": " + item.text;
+                label := Text { text: item.text; color: Palette.status-foreground; font-size: 12px; }
+                area := TouchArea { clicked => { Model.status-click(item.id, self.absolute-position.x, self.absolute-position.y); } }
+            }
+        }
+    }
+    body := Rectangle {
+        y: bar.height;
+        height: status.y - self.y;
+        x: 4px;
+        width: root.width - 8px;
+
+        rail := Rail { x: 0; visible: !Model.document-only; }
+        property <bool> side: Model.show-side && !Model.document-only;
+        property <length> side-room: side ? min(Model.side-width, max(120px, self.width - 400px)) : 0px;
+        property <length> work-x: Model.document-only ? 0px : 44px + (side ? side-room + 5px : 0px);
+        property <length> work-width: self.width - work-x;
+        if body.side: SideBar { x: 44px; width: body.side-room; height: 100%; }
+
+        // The terminal takes the bottom or the right of what is left.
+        property <bool> term: Model.show-terminal && !Model.document-only;
+        property <length> term-height: !term || Model.terminal-right ? 0px : Model.terminal-maximized ? self.height : min(Model.terminal-height, max(80px, self.height - 120px));
+        property <length> term-width: !term || !Model.terminal-right ? 0px : Model.terminal-maximized ? work-width : min(Model.terminal-width, max(160px, work-width - 260px));
+        property <length> area-width: term-width > 0px ? work-width - term-width - 5px : work-width;
+        property <length> area-height: term-height > 0px ? self.height - term-height - 5px : self.height;
+        property <bool> hidden: term && Model.terminal-maximized;
+
+        // Text and preview share the rest.
+        property <length> preview-width: !Model.show-preview ? 0px : !Model.show-editor ? area-width : min(Model.preview-width, max(180px, area-width - 220px));
+        property <length> text-width: !Model.show-editor ? 0px : preview-width > 0px ? area-width - preview-width - 5px : area-width;
+        property <length> first-width: Model.groups.length > 1 ? (text-width - 5px) * Model.split : text-width;
+
+        if !body.hidden && Model.show-editor: Rectangle {
+            x: body.work-x;
+            y: 0;
+            width: body.text-width;
+            height: body.area-height;
+            for group[i] in Model.groups: EditorGroup {
+                index: i;
+                group: group;
+                x: i == 0 ? 0px : body.first-width + 5px;
+                width: i == 0 ? body.first-width : parent.width - body.first-width - 5px;
+            }
+            if Model.groups.length > 1: Splitter {
+                x: body.first-width - 1px;
+                size: body.first-width;
+                dragged(d) => { Model.split = clamp((body.first-width + d) / (body.text-width - 5px), 0.15, 0.85); }
+            }
+        }
+        if !body.hidden && Model.show-preview: PreviewPane {
+            x: body.work-x + (body.text-width > 0px ? body.text-width + 5px : 0px);
+            y: 0;
+            width: body.preview-width;
+            height: body.area-height;
+        }
+        if body.term: TerminalPane {
+            x: body.work-x + body.work-width - self.width;
+            y: body.height - self.height;
+            width: Model.terminal-right ? body.term-width : body.work-width;
+            height: Model.terminal-right ? body.height : body.term-height;
+        }
+        if body.side: Splitter {
+            x: 44px + body.side-room - 1px;
+            size: body.side-room;
+            dragged(d) => { Model.side-width = clamp(body.side-room + d, 140px, 700px); }
+        }
+        if !body.hidden && Model.show-preview && Model.show-editor: Splitter {
+            x: body.work-x + body.text-width - 1px;
+            height: body.area-height;
+            y: 0;
+            size: body.preview-width;
+            dragged(d) => { Model.preview-width = clamp(body.preview-width - d, 180px, body.area-width - 220px); }
+        }
+        if body.term && !body.hidden && !Model.terminal-right: FlatSplitter {
+            x: body.work-x;
+            width: body.work-width;
+            y: body.area-height - 1px;
+            size: body.term-height;
+            dragged(d) => { Model.terminal-height = clamp(body.term-height - d, 80px, body.height - 120px); }
+        }
+        if body.term && !body.hidden && Model.terminal-right: Splitter {
+            x: body.work-x + body.area-width - 1px;
+            size: body.term-width;
+            dragged(d) => { Model.terminal-width = clamp(body.term-width - d, 160px, body.work-width - 260px); }
+        }
+    }
+    menus := Menus { }
+    if Model.palette-open: PaletteBox { }
+    if Model.dialog-open: DialogBox { }
+    TipBox { }
+}

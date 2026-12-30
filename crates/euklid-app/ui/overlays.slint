@@ -1,0 +1,168 @@
+import { Palette, Shape, Icons } from "theme.slint";
+import { Model } from "model.slint";
+import { ScrollBar, LineInput, PushButton, Tips } from "widgets.slint";
+
+export component PaletteBox inherits Rectangle {
+    TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down) { Model.palette-close(); } } }
+    box := Rectangle {
+        property <length> row-height: 30px;
+        width: min(620px, root.width - 40px);
+        y: Shape.title-height + 8px;
+        property <length> room: max(row-height, root.height - self.y - 90px);
+        height: 48px + (Model.palette-rows.length > 0 ? min(12 * row-height, min(room, Model.palette-rows.length * row-height)) + 6px : 0px) + (Model.palette-footer != "" ? 26px : 0px);
+        border-radius: Shape.surface;
+        border-width: 1px;
+        border-color: Palette.separator;
+        background: Palette.raised;
+        drop-shadow-color: Palette.shadow;
+        drop-shadow-blur: 16px;
+        drop-shadow-offset-y: 4px;
+        clip: true;
+        TouchArea { }
+        LineInput {
+            x: 10px;
+            y: 10px;
+            width: parent.width - 20px;
+            placeholder: Model.palette-hint;
+            text <=> Model.palette-text;
+            edited(t) => { Model.palette-edited(t); }
+            key(e) => { return Model.palette-key(e); }
+            property <int> serial: Model.palette-serial;
+            changed serial => { self.take-focus(); }
+            init => { self.take-focus(); }
+        }
+        list := Flickable {
+            y: 46px;
+            height: parent.height - self.y - 6px - (Model.palette-footer != "" ? 26px : 0px);
+            interactive: false;
+            content-height: Model.palette-rows.length * box.row-height;
+            property <int> current: Model.palette-current;
+            property <int> count: Model.palette-rows.length;
+            function bring() {
+                if (current * box.row-height + self.content-y < 0) { self.content-y = -current * box.row-height; }
+                else if ((current + 1) * box.row-height + self.content-y > self.height) { self.content-y = min(0px, self.height - (current + 1) * box.row-height); }
+            }
+            changed current => { self.bring(); }
+            changed count => { if (self.content-y < min(0px, self.height - self.content-height)) { self.content-y = min(0px, self.height - self.content-height); } self.bring(); }
+            property <int> first: max(0, floor(-self.content-y / box.row-height));
+            for n in min(max(0, Model.palette-rows.length - list.first), ceil(self.height / box.row-height) + 1): Rectangle {
+                property <int> i: list.first + n;
+                property <bool> current: Model.palette-current == i;
+                x: 6px;
+                y: i * box.row-height;
+                width: list.width - 12px;
+                height: box.row-height;
+                border-radius: Shape.control;
+                background: current ? Palette.selected : area.has-hover ? Palette.hover : transparent;
+                accessible-role: list-item;
+                accessible-label: Model.palette-rows[i].text;
+                accessible-item-selected: current;
+                area := TouchArea { clicked => { Model.palette-pick(i); } }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    if Model.palette-rows[i].has-icon: VerticalLayout { alignment: center; Image { width: 16px; height: 16px; source: Model.palette-rows[i].icon; } }
+                    if Model.palette-rows[i].checked: VerticalLayout { alignment: center; Image { width: 14px; height: 14px; source: Icons.check; colorize: Palette.accent; } }
+                    Text { text: Model.palette-rows[i].text; color: Model.palette-rows[i].enabled ? Palette.foreground : Palette.disabled; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                    Text { text: Model.palette-rows[i].detail; color: Palette.muted; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    Text { text: Model.palette-rows[i].section; color: Palette.subtle; font-size: 12px; vertical-alignment: center; }
+                    if Model.palette-rows[i].keys != "": VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 20px;
+                            width: key.preferred-width + 12px;
+                            border-radius: Shape.inner;
+                            background: Palette.hover;
+                            key := Text { text: Model.palette-rows[i].keys; color: Palette.muted; font-size: 11px; }
+                        }
+                    }
+                }
+            }
+        }
+        ScrollBar {
+            x: parent.width - 12px;
+            y: list.y;
+            height: list.height;
+            total: list.content-height / 1px;
+            page: list.height / 1px;
+            value: -list.content-y / 1px;
+            moved(v) => { list.content-y = -v * 1px; }
+        }
+        if Model.palette-footer != "": Text { x: 16px; y: parent.height - 26px; height: 20px; text: Model.palette-footer; color: Palette.muted; font-size: 12px; vertical-alignment: center; }
+    }
+}
+
+export component DialogBox inherits Rectangle {
+    background: #00000066;
+    TouchArea { }
+    box := Rectangle {
+        width: min(460px, root.width - 40px);
+        height: content.preferred-height;
+        border-radius: Shape.surface;
+        border-width: 1px;
+        border-color: Palette.separator;
+        background: Palette.raised;
+        drop-shadow-color: Palette.shadow;
+        drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 6px;
+        accessible-role: groupbox;
+        accessible-label: Model.dialog-title;
+        scope := FocusScope {
+            key-pressed(e) => { return Model.dialog-key(e); }
+            property <int> serial: Model.dialog-serial;
+            changed serial => { if (!Model.dialog-has-input) { self.focus(); } }
+            init => { if (!Model.dialog-has-input) { self.focus(); } }
+        }
+        content := VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 12px;
+                if Model.dialog-warning: VerticalLayout { alignment: start; Image { width: 20px; height: 20px; source: Icons.alert; colorize: Palette.warning; } }
+                VerticalLayout {
+                    spacing: 8px;
+                    Text { text: Model.dialog-title; color: Palette.foreground; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+                    if Model.dialog-text != "": Text { text: Model.dialog-text; color: Palette.muted; font-size: 13px; wrap: word-wrap; }
+                }
+            }
+            if Model.dialog-has-input: LineInput {
+                text <=> Model.dialog-input;
+                key(e) => { return Model.dialog-key(e); }
+                init => { self.take-focus(); }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                for b[i] in Model.dialog-buttons: PushButton {
+                    text: b;
+                    primary: i == 0;
+                    focused: i == Model.dialog-default;
+                    clicked => { Model.dialog-answer(i); }
+                }
+            }
+        }
+    }
+}
+
+export component TipBox inherits Rectangle {
+    property <string> shown;
+    property <string> asked: Tips.text;
+    changed asked => { shown = ""; timer.running = asked != ""; timer.restart(); }
+    timer := Timer {
+        interval: 600ms;
+        running: false;
+        triggered => { root.shown = Tips.text; self.running = false; }
+    }
+    if shown != "" && Model.menu-levels.length == 0: Rectangle {
+        width: label.preferred-width + 14px;
+        height: 24px;
+        x: max(4px, min(root.width - self.width - 4px, Tips.x - self.width / 2));
+        y: Tips.y + 30px > root.height ? Tips.y - 60px : Tips.y + 4px;
+        border-radius: Shape.control;
+        border-width: 1px;
+        border-color: Palette.separator;
+        background: Palette.raised;
+        label := Text { text: root.shown; color: Palette.foreground; font-size: 12px; }
+    }
+}

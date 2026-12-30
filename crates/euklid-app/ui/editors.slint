@@ -1,0 +1,444 @@
+import { Palette, Shape, Icons } from "theme.slint";
+import { Model, TabInfo, GroupInfo, RecentRow } from "model.slint";
+import { IconButton, ScrollBar, AcrossBar, LineInput, PushButton, Tips } from "widgets.slint";
+import { Surface } from "surface.slint";
+
+export component Tab inherits Rectangle {
+    in property <TabInfo> info;
+    in property <color> active-background: Palette.tabs-active;
+    in property <bool> underline: true;
+    callback pressed(int, length, length);
+    callback closed();
+    callback dragged(length);
+    callback dropped();
+    property <length> content: (info.has-icon ? 24px : 0px) + title.preferred-width + 12px + 26px;
+    preferred-width: min(240px, content);
+    width: min(240px, max(90px, content));
+    background: info.active ? active-background : area.has-hover || close-area.has-hover ? Palette.tabs-hover : transparent;
+    accessible-role: tab;
+    accessible-label: info.title;
+    accessible-item-selected: info.active;
+    accessible-action-default => { root.pressed(0, 0, 0); }
+    if info.active && underline: Rectangle { y: 0; height: 1px; background: Palette.accent; }
+    area := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.pressed(e.button == PointerEventButton.left ? 0 : e.button == PointerEventButton.middle ? 1 : 2,
+                    self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
+                root.dropped();
+            }
+        }
+        moved => { if (self.pressed && abs((self.mouse-x - self.pressed-x) / 1px) > 8) { root.dragged(self.mouse-x); } }
+        double-clicked => { root.pressed(3, 0, 0); }
+        changed has-hover => {
+            Tips.show(self.has-hover ? root.info.tip : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height);
+        }
+    }
+    if info.has-icon: Image { x: 10px; width: 16px; height: 16px; source: info.icon; }
+    title := Text {
+        x: info.has-icon ? 32px : 12px;
+        width: root.width - self.x - 28px;
+        height: 100%;
+        vertical-alignment: center;
+        text: info.title;
+        font-size: 13px;
+        font-italic: info.passing;
+        color: info.active ? Palette.tabs-active-foreground : Palette.tabs-foreground;
+        overflow: elide;
+    }
+    Rectangle {
+        x: root.width - 25px;
+        width: 20px;
+        height: 20px;
+        border-radius: Shape.inner;
+        background: close-area.has-hover ? Palette.pressed : transparent;
+        accessible-role: button;
+        accessible-label: "Close " + info.title;
+        accessible-action-default => { root.closed(); }
+        if info.modified && !close-area.has-hover: Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Palette.tabs-dot; }
+        if close-area.has-hover || (!info.modified && (info.active || area.has-hover)): Image {
+            width: 14px;
+            height: 14px;
+            source: Icons.x;
+            colorize: Palette.tabs-active-foreground;
+        }
+        close-area := TouchArea { clicked => { root.closed(); } }
+    }
+}
+
+component StartList inherits VerticalLayout {
+    in property <string> title;
+    in property <[RecentRow]> rows;
+    in property <bool> folders;
+    spacing: 2px;
+    Text { text: title; color: Palette.muted; font-size: 12px; font-weight: 600; }
+    Rectangle { height: 4px; }
+    for r[i] in rows: Rectangle {
+        height: 26px;
+        border-radius: Shape.control;
+        background: t.has-hover ? Palette.hover : transparent;
+        accessible-role: button;
+        accessible-label: r.name;
+        accessible-action-default => { Model.recent(folders, i); }
+        t := TouchArea { clicked => { Model.recent(folders, i); } }
+        Image { x: 6px; width: 16px; height: 16px; source: r.icon; }
+        HorizontalLayout {
+            x: 30px;
+            width: parent.width - 36px;
+            spacing: 10px;
+            Text { text: r.name; color: Palette.foreground; font-size: 13px; vertical-alignment: center; }
+            Text { text: r.place; color: Palette.subtle; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        }
+    }
+}
+
+component StartPage inherits Rectangle {
+    background: Palette.editor-background;
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                width: min(520px, root.width - 48px);
+                spacing: 16px;
+                Text { text: "Euklid Editor"; font-size: 26px; font-weight: 600; color: Palette.foreground; }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    PushButton { text: "New File"; primary: true; clicked => { Model.command("file.new"); } }
+                    PushButton { text: "Open File"; clicked => { Model.command("file.open"); } }
+                    PushButton { text: "Open Folder"; clicked => { Model.command("workspace.openFolder"); } }
+                }
+                if Model.recent-folders.length > 0: StartList { title: "Recent folders"; rows: Model.recent-folders; folders: true; }
+                if Model.recent-files.length > 0: StartList { title: "Recent files"; rows: Model.recent-files; }
+            }
+        }
+    }
+}
+
+component FindBar inherits Rectangle {
+    height: Model.find-replace ? 72px : 38px;
+    border-radius: Shape.surface;
+    background: Palette.raised;
+    drop-shadow-color: Palette.shadow;
+    drop-shadow-blur: 8px;
+    drop-shadow-offset-y: 2px;
+    TouchArea { }
+    IconButton {
+        x: 5px;
+        y: 6px;
+        width: 22px;
+        icon: Model.find-replace ? Icons.chevron-down : Icons.chevron-right;
+        tip: "Replace";
+        clicked => { Model.find-action("replace-row"); }
+    }
+    query := LineInput {
+        x: 30px;
+        y: 5px;
+        width: root.width - 30px - 210px;
+        placeholder: "Find";
+        text <=> Model.find-text;
+        error: Model.find-error;
+        edited => { Model.find-edited(); }
+        key(e) => { return Model.find-key(false, e); }
+        property <int> serial: Model.find-serial;
+        changed serial => { self.take-focus(); }
+        init => { self.take-focus(); }
+    }
+    HorizontalLayout {
+        x: query.x + query.width - self.width - 3px;
+        y: 6px;
+        height: 26px;
+        width: self.preferred-width;
+        IconButton { width: 24px; icon: Icons.case-sensitive; tip: "Match Case (Alt+C)"; checked: Model.find-case; clicked => { Model.find-toggle(0); } }
+        IconButton { width: 24px; icon: Icons.whole-word; tip: "Match Whole Word (Alt+W)"; checked: Model.find-word; clicked => { Model.find-toggle(1); } }
+        IconButton { width: 24px; icon: Icons.regex; tip: "Use Regular Expression (Alt+R)"; checked: Model.find-regex; clicked => { Model.find-toggle(2); } }
+    }
+    HorizontalLayout {
+        x: query.x + query.width + 4px;
+        y: 6px;
+        height: 26px;
+        width: root.width - self.x - 6px;
+        Text {
+            text: Model.find-result;
+            color: Model.find-error ? Palette.error : Palette.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        IconButton { width: 25px; icon: Icons.in-selection; tip: "Find in Selection (Alt+L)"; checked: Model.find-selection; clicked => { Model.find-toggle(3); } }
+        IconButton { width: 25px; icon: Icons.bookmark-plus; tip: "Bookmark Matching Lines"; clicked => { Model.find-action("bookmark"); } }
+        IconButton { width: 25px; icon: Icons.arrow-up; tip: "Previous Match (Shift+Enter)"; clicked => { Model.find-action("previous"); } }
+        IconButton { width: 25px; icon: Icons.arrow-down; tip: "Next Match (Enter)"; clicked => { Model.find-action("next"); } }
+        IconButton { width: 25px; icon: Icons.x; tip: "Close (Esc)"; clicked => { Model.find-action("close"); } }
+    }
+    if Model.find-replace: LineInput {
+        x: 30px;
+        y: 38px;
+        width: query.width;
+        placeholder: "Replace";
+        text <=> Model.replace-text;
+        key(e) => { return Model.find-key(true, e); }
+    }
+    if Model.find-replace: HorizontalLayout {
+        x: query.x + query.width + 4px;
+        y: 39px;
+        height: 26px;
+        width: self.preferred-width;
+        IconButton { icon: Icons.replace; tip: "Replace (Enter)"; clicked => { Model.find-action("replace"); } }
+        IconButton { icon: Icons.replace-all; tip: "Replace All (Ctrl+Alt+Enter)"; clicked => { Model.find-action("replace-all"); } }
+    }
+}
+
+export component EditorGroup inherits Rectangle {
+    in property <GroupInfo> group;
+    in property <int> index;
+    background: Palette.editor-background;
+    border-radius: Shape.surface;
+    clip: true;
+    strip := Rectangle {
+        y: 0;
+        height: Model.document-only ? 0px : Shape.header-height;
+        visible: !Model.document-only;
+        background: Palette.tabs-background;
+        property <int> dragging: -1;
+        TouchArea { double-clicked => { Model.command("file.new"); } }
+        tabs := Flickable {
+            width: max(0px, min(parent.width - 70px, tab-row.preferred-width + 34px));
+            x: 0;
+            interactive: false;
+            content-width: tab-row.preferred-width + 34px;
+            tab-row := HorizontalLayout {
+                alignment: start;
+                height: 100%;
+                for tab[i] in root.group.tabs: tab-item := Tab {
+                    info: tab;
+                    property <bool> shown: tab.active;
+                    property <length> left: self.x;
+                    changed shown => { bring(); }
+                    changed left => { bring(); }
+                    init => { bring(); }
+                    function bring() {
+                        if (tab.active) {
+                            if (self.x + tabs.content-x < 0px) { tabs.content-x = -self.x; }
+                            else if (self.x + self.width + tabs.content-x > tabs.width) { tabs.content-x = min(0px, tabs.width - self.x - self.width); }
+                        }
+                    }
+                    pressed(b, x, y) => { Model.tab-click(root.index, i, b, x, y); }
+                    closed => { Model.tab-close(root.index, i); }
+                    dragged(x) => {
+                        if (x < 0px && i > 0) { Model.tab-move(root.index, i, i - 1); }
+                        else if (x > self.width && i + 1 < root.group.tabs.length) { Model.tab-move(root.index, i, i + 1); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    padding-left: 4px;
+                    IconButton { icon: Icons.plus; tip: "New File"; clicked => { Model.command("file.new"); } }
+                }
+            }
+        }
+        IconButton {
+            x: parent.width - 32px;
+            icon: Model.groups.length > 1 ? Icons.square : Icons.columns;
+            tip: Model.groups.length > 1 ? "Single Column" : "Split Editor";
+            clicked => { Model.command(Model.groups.length > 1 ? "view.layoutSingle" : "view.splitEditor"); }
+        }
+    }
+    notice := Rectangle {
+        y: strip.height;
+        height: root.group.notice != "" ? 36px : 0px;
+        background: Palette.raised;
+        clip: true;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 8px;
+            spacing: 8px;
+            Text { text: root.group.notice; color: Palette.foreground; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            if root.group.notice-action != "": VerticalLayout { alignment: center; PushButton { height: 24px; text: root.group.notice-action; clicked => { Model.notice-action(root.index, 0); } } }
+            if root.group.notice-second != "": VerticalLayout { alignment: center; PushButton { height: 24px; text: root.group.notice-second; clicked => { Model.notice-action(root.index, 1); } } }
+        }
+    }
+    body := Rectangle {
+        y: strip.height + notice.height;
+        height: root.height - self.y;
+        clip: true;
+        surface := Surface {
+            visible: root.group.kind != 1;
+            picture: root.group.picture;
+            carets: root.group.carets;
+            spot: root.group.spot;
+            caret-color: Palette.accent;
+            pointer(k, b, x, y, m) => { Model.editor-pointer(root.index, k, b, x, y, m); if (k == 0) { self.take-focus(); } }
+            wheel(x, y, m) => { Model.editor-wheel(root.index, x, y, m); }
+            resized => { Model.editor-size(root.index, self.width, self.height); }
+            left => { Model.editor-left(root.index); }
+            key(e) => { return Model.editor-key(root.index, e); }
+            typed(t) => { Model.editor-typed(root.index, t); }
+            composing(t) => { Model.editor-composing(root.index, t); }
+            focus-changed(on) => { Model.editor-focus(root.index, on); }
+            property <int> serial: Model.focus-serial;
+            changed serial => { if (Model.focus-target == root.index) { self.take-focus(); } }
+            init => {
+                Model.editor-size(root.index, self.width, self.height);
+                if (Model.focus-target == root.index) { self.take-focus(); }
+            }
+        }
+        ScrollBar {
+            x: parent.width - 12px;
+            height: parent.height - (across.visible ? 12px : 0px);
+            y: 0;
+            visible: root.group.kind != 1 && self.total > self.page + 0.5;
+            total: root.group.vertical.total;
+            page: root.group.vertical.page;
+            value: root.group.vertical.value;
+            moved(v) => { Model.editor-scroll(root.index, false, v); }
+        }
+        across := AcrossBar {
+            y: parent.height - 12px;
+            width: parent.width - 12px;
+            x: 0;
+            visible: root.group.kind != 1 && self.total > self.page + 0.5;
+            total: root.group.horizontal.total;
+            page: root.group.horizontal.page;
+            value: root.group.horizontal.value;
+            moved(v) => { Model.editor-scroll(root.index, true, v); }
+        }
+        if root.group.kind == 1: StartPage { }
+        if Model.find-group == root.index && root.group.kind != 1: FindBar { y: 0; width: min(460px, body.width - 24px); x: body.width - self.width - 18px; }
+    }
+}
+
+export component PreviewPane inherits Rectangle {
+    background: Palette.preview-background;
+    border-radius: Shape.surface;
+    clip: true;
+    head := Rectangle {
+        y: 0;
+        height: Shape.header-height;
+        background: Palette.tabs-background;
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 6px;
+            spacing: 12px;
+            Text { text: "PREVIEW"; color: Palette.muted; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+            Text { text: Model.preview-title; color: Palette.foreground; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Close Preview"; clicked => { Model.command("view.togglePreview"); } } }
+        }
+    }
+    surface := Surface {
+        y: head.height;
+        height: root.height - self.y;
+        picture: Model.preview-picture;
+        cursor: Model.preview-cursor;
+        pointer(k, b, x, y, m) => { Model.preview-pointer(k, b, x, y, m); if (k == 0) { self.take-focus(); } }
+        wheel(x, y, m) => { Model.preview-wheel(x, y, m); }
+        resized => { Model.preview-size(self.width, self.height); }
+        key(e) => { return Model.preview-key(e); }
+        focus-changed(on) => { Model.preview-focus(on); }
+        property <int> serial: Model.focus-serial;
+        changed serial => { if (Model.focus-target == 11) { self.take-focus(); } }
+        init => { Model.preview-size(self.width, self.height); }
+    }
+    ScrollBar {
+        x: root.width - 12px;
+        y: head.height;
+        height: root.height - self.y;
+        total: Model.preview-vertical.total;
+        page: Model.preview-vertical.page;
+        value: Model.preview-vertical.value;
+        thumb: Palette.side-scrollbar;
+        thumb-hover: Palette.side-scrollbar-hover;
+        moved(v) => { Model.preview-scroll(false, v); }
+    }
+    AcrossBar {
+        y: root.height - 12px;
+        x: 0;
+        width: root.width - 12px;
+        total: Model.preview-horizontal.total;
+        page: Model.preview-horizontal.page;
+        value: Model.preview-horizontal.value;
+        thumb: Palette.side-scrollbar;
+        thumb-hover: Palette.side-scrollbar-hover;
+        moved(v) => { Model.preview-scroll(true, v); }
+    }
+}
+
+export component TerminalPane inherits Rectangle {
+    background: Palette.terminal-background;
+    border-radius: Shape.surface;
+    clip: true;
+    head := Rectangle {
+        y: 0;
+        height: Shape.header-height;
+        background: Palette.tabs-background;
+        Text { x: 14px; text: "TERMINAL"; color: Palette.muted; font-size: 11px; font-weight: 600; }
+        tabs := Flickable {
+            x: 84px;
+            width: max(0px, min(parent.width - 84px - 176px, row.preferred-width));
+            interactive: false;
+            content-width: row.preferred-width;
+            row := HorizontalLayout {
+                alignment: start;
+                height: 100%;
+                for tab[i] in Model.terminal-tabs: Tab {
+                    info: tab;
+                    active-background: Palette.terminal-background;
+                    pressed(b, x, y) => { Model.terminal-tab(i, b, x, y); }
+                    closed => { Model.terminal-tab-close(i); }
+                }
+            }
+        }
+        HorizontalLayout {
+            x: tabs.x + tabs.width + 4px;
+            width: self.preferred-width;
+            VerticalLayout { alignment: center; IconButton { icon: Icons.plus; tip: "New Terminal"; clicked => { Model.command("terminal.newTab"); } } }
+            VerticalLayout {
+                alignment: center;
+                more := IconButton { width: 20px; icon: Icons.chevron-down; icon-size: 14px; tip: "Choose a Shell"; clicked => { Model.terminal-profiles(self.absolute-position.x, self.absolute-position.y + self.height + 2px); } }
+            }
+        }
+        HorizontalLayout {
+            x: parent.width - self.width - 6px;
+            width: self.preferred-width;
+            VerticalLayout { alignment: center; IconButton { icon: Icons.restart; tip: "Restart"; clicked => { Model.command("terminal.restart"); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.list-x; tip: "Clear"; clicked => { Model.command("terminal.clear"); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Model.terminal-right ? Icons.panel-bottom : Icons.panel-right; tip: Model.terminal-right ? "Move Panel to the Bottom" : "Move Panel to the Right"; clicked => { Model.command("terminal.togglePlacement"); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Model.terminal-maximized ? Icons.minimize : Icons.maximize; tip: Model.terminal-maximized ? "Restore Panel Size" : "Maximize Panel"; clicked => { Model.command("terminal.toggleMaximized"); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Close Panel"; clicked => { Model.command("view.toggleTerminal"); } } }
+        }
+    }
+    surface := Surface {
+        x: 8px;
+        y: head.height + 4px;
+        width: root.width - 8px;
+        height: root.height - self.y;
+        picture: Model.terminal-picture;
+        spot: Model.terminal-spot;
+        cursor: Model.terminal-cursor;
+        pointer(k, b, x, y, m) => { Model.terminal-pointer(k, b, x, y, m); if (k == 0) { self.take-focus(); } }
+        wheel(x, y, m) => { Model.terminal-wheel(x, y, m); }
+        resized => { Model.terminal-size(self.width, self.height); }
+        key(e) => { return Model.terminal-key(e); }
+        typed(t) => { Model.terminal-typed(t); }
+        composing(t) => { Model.terminal-composing(t); }
+        focus-changed(on) => { Model.terminal-focus(on); }
+        property <int> serial: Model.focus-serial;
+        changed serial => { if (Model.focus-target == 12) { self.take-focus(); } }
+        init => {
+            Model.terminal-size(self.width, self.height);
+            if (Model.focus-target == 12) { self.take-focus(); }
+        }
+    }
+    ScrollBar {
+        x: root.width - 12px;
+        y: surface.y;
+        height: surface.height;
+        total: Model.terminal-scroll.total;
+        page: Model.terminal-scroll.page;
+        value: Model.terminal-scroll.value;
+        moved(v) => { Model.terminal-scrolled(v); }
+    }
+}

@@ -1,0 +1,81 @@
+import { Palette } from "theme.slint";
+
+export struct SurfaceBox { x: length, y: length, width: length, height: length }
+
+export global Blink {
+    // Every caret of the window blinks together; typing starts it anew.
+    in-out property <bool> on: true;
+}
+
+// A picture painted by Rust that takes the mouse, the keys and the input method.
+export component Surface inherits Rectangle {
+    in property <image> picture;
+    in property <[SurfaceBox]> carets;
+    in property <color> caret-color;
+    // Where the input method shows its window.
+    in property <SurfaceBox> spot;
+    in property <MouseCursor> cursor: text;
+    out property <bool> has-focus: input.has-focus;
+    // kind: 0 down, 1 up, 2 move; button: 0 left, 1 middle, 2 right, 3 none
+    callback pointer(int, int, length, length, KeyboardModifiers);
+    callback wheel(length, length, KeyboardModifiers);
+    callback resized();
+    callback left();
+    callback key(KeyEvent) -> EventResult;
+    callback typed(string);
+    callback composing(string);
+    callback focus-changed(bool);
+    public function take-focus() { input.focus(); }
+    clip: true;
+    changed width => { root.resized(); }
+    changed height => { root.resized(); }
+    Image {
+        x: 0;
+        y: 0;
+        source: root.picture;
+        width: self.source.width * 1phx;
+        height: self.source.height * 1phx;
+        image-rendering: pixelated;
+    }
+    for c in root.carets: Rectangle {
+        x: c.x;
+        y: c.y;
+        width: c.width;
+        height: c.height;
+        background: root.caret-color;
+        visible: input.has-focus && Blink.on;
+    }
+    touch := TouchArea {
+        mouse-cursor: root.cursor;
+        pointer-event(e) => {
+            root.pointer(e.kind == PointerEventKind.down ? 0 : e.kind == PointerEventKind.move ? 2 : 1,
+                e.button == PointerEventButton.left ? 0 : e.button == PointerEventButton.middle ? 1 : e.button == PointerEventButton.right ? 2 : 3,
+                self.mouse-x, self.mouse-y, e.modifiers);
+        }
+        scroll-event(e) => {
+            root.wheel(e.delta-x, e.delta-y, e.modifiers);
+            return EventResult.accept;
+        }
+        changed has-hover => { if (!self.has-hover) { root.left(); } }
+    }
+    input := TextInput {
+        x: root.spot.x;
+        y: root.spot.y;
+        width: 400px;
+        height: max(10px, root.spot.height);
+        font-size: 13px;
+        color: transparent;
+        selection-background-color: transparent;
+        selection-foreground-color: transparent;
+        text-cursor-width: 0px;
+        single-line: true;
+        // Clicks belong to the area below.
+        key-pressed(e) => { return root.key(e); }
+        edited => {
+            root.typed(self.text);
+            self.text = "";
+        }
+        changed preedit-text => { root.composing(self.preedit-text); }
+        changed has-focus => { root.focus-changed(self.has-focus); }
+    }
+}

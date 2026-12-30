@@ -1,0 +1,30 @@
+[package]
+name = "euklid-editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Euklid Editor, a fast code and document editor, in Rust"
+
+[[bin]]
+name = "euklid-editor"
+path = "src/main.rs"
+
+[dependencies]
+euklid-core.workspace = true
+euklid-paint.workspace = true
+euklid-edit.workspace = true
+euklid-term.workspace = true
+euklid-preview.workspace = true
+euklid-syntax = { path = "../euklid-syntax" }
+slint.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
+trash = "5"
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

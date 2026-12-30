@@ -1,0 +1,59 @@
+import { Palette, Shape, Icons } from "theme.slint";
+import { Model, MenuRow, MenuLevel } from "model.slint";
+
+export component Menus inherits Rectangle {
+    visible: Model.menu-levels.length > 0;
+    // A press outside closes the menu; the bar above still takes the mouse.
+    TouchArea {
+        enabled: root.visible;
+        y: Model.open-menu >= 0 ? Shape.title-height : 0px;
+        height: parent.height - self.y;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { Model.menu-close(); } }
+    }
+    for level[l] in Model.menu-levels: Rectangle {
+        x: level.x;
+        y: level.y;
+        width: level.width;
+        height: level.height;
+        border-radius: Shape.surface;
+        border-width: 1px;
+        border-color: Palette.separator;
+        background: Palette.raised;
+        drop-shadow-color: Palette.shadow;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 2px;
+        clip: true;
+        TouchArea { }
+        VerticalLayout {
+            padding: 5px;
+            for row[i] in level.rows: Rectangle {
+                height: row.separator ? 9px : 27px;
+                border-radius: Shape.inner;
+                background: level.current == i && !row.separator && row.enabled ? Palette.selected : transparent;
+                accessible-role: list-item;
+                accessible-label: row.text;
+                if row.separator: Rectangle { height: 1px; width: parent.width - 12px; background: Palette.separator; }
+                if row.checked: Image { x: 8px; width: 14px; height: 14px; source: Icons.check; colorize: Palette.accent; }
+                if !row.separator: Text {
+                    x: 28px;
+                    width: parent.width - 28px - keys.width - 20px;
+                    text: row.text;
+                    color: row.enabled ? Palette.foreground : Palette.disabled;
+                    font-size: 13px;
+                    overflow: elide;
+                }
+                keys := Text {
+                    x: parent.width - self.width - (row.submenu ? 28px : 12px);
+                    text: row.keys;
+                    color: row.enabled ? Palette.muted : Palette.disabled;
+                    font-size: 12px;
+                }
+                if row.submenu: Image { x: parent.width - 22px; width: 14px; height: 14px; source: Icons.chevron-right; colorize: Palette.muted; }
+                TouchArea {
+                    changed has-hover => { if (self.has-hover) { Model.menu-hover(l, i); } }
+                    clicked => { Model.menu-pick(l, i); }
+                }
+            }
+        }
+    }
+}

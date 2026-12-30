@@ -1,0 +1,736 @@
+//! What each command does.
+use crate::app::{App, Pick, Place};
+use crate::commands::Item;
+use crate::documents::tidy;
+use crate::keys;
+use euklid_core::line_commands::{CaseTransform, LineTool};
+use euklid_core::text_tools;
+use euklid_edit::{Eol, LineCommand, View};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+fn line_command(id: &str) -> Option<LineCommand> {
+    use LineCommand::*;
+    Some(match id {
+        "edit.toggleLineComment" => ToggleComment,
+        "edit.indentLines" => Indent,
+        "edit.outdentLines" => Outdent,
+        "edit.moveLinesUp" => MoveUp,
+        "edit.moveLinesDown" => MoveDown,
+        "edit.copyLinesUp" => CopyUp,
+        "edit.copyLinesDown" => CopyDown,
+        "edit.deleteLines" => Delete,
+        "edit.insertLineAfter" => InsertBelow,
+        "edit.insertLineBefore" => InsertAbove,
+        "edit.expandLineSelection" => ExpandSelection,
+        _ => return None,
+    })
+}
+fn line_tool(id: &str) -> Option<LineTool> {
+    use LineTool::*;
+    Some(match id {
+        "edit.sortLinesAscending" => SortAscending,
+        "edit.sortLinesDescending" => SortDescending,
+        "edit.sortLinesAscendingIgnoreCase" => SortAscendingIgnoreCase,
+        "edit.sortLinesDescendingIgnoreCase" => SortDescendingIgnoreCase,
+        "edit.sortLinesNumericAscending" => SortNumericAscending,
+        "edit.sortLinesNumericDescending" => SortNumericDescending,
+        "edit.sortLinesByLengthAscending" => SortByLengthAscending,
+        "edit.sortLinesByLengthDescending" => SortByLengthDescending,
+        "edit.reverseLines" => Reverse,
+        "edit.joinLines" => Join,
+        "edit.removeDuplicateLines" => RemoveDuplicates,
+        "edit.removeConsecutiveDuplicateLines" => RemoveConsecutiveDuplicates,
+        "edit.removeEmptyLines" => RemoveEmptyLines,
+        "edit.removeBlankLines" => RemoveBlankLines,
+        "edit.trimTrailingWhitespace" => TrimTrailing,
+        "edit.trimLeadingWhitespace" => TrimLeading,
+        "edit.trimWhitespace" => TrimBoth,
+        _ => return None,
+    })
+}
+fn case(id: &str) -> Option<CaseTransform> {
+    Some(match id {
+        "edit.transformToUppercase" => CaseTransform::Upper,
+        "edit.transformToLowercase" => CaseTransform::Lower,
+        "edit.transformToTitleCase" => CaseTransform::Title,
+        "edit.transformToSentenceCase" => CaseTransform::Sentence,
+        "edit.transformToInvertCase" => CaseTransform::Invert,
+        _ => return None,
+    })
+}
+fn text_tool(id: &str) -> Option<text_tools::Kind> {
+    Some(match id {
+        "tools.base64Encode" => text_tools::Kind::Base64Encode,
+        "tools.base64Decode" => text_tools::Kind::Base64Decode,
+        "tools.urlEncode" => text_tools::Kind::UrlEncode,
+        "tools.urlDecode" => text_tools::Kind::UrlDecode,
+        _ => return None,
+    })
+}
+
+/// Commands of the original that this version does not do yet. They are shown but cannot be chosen.
+pub const LATER: &[&str] = &[
+    "file.exportPdf",
+    "edit.formatDocument",
+    "view.toggleReading",
+    "view.togglePreview",
+    "view.focusPreview",
+    "terminal.nextProblem",
+    "terminal.previousProblem",
+    "terminal.runActiveFile",
+    "terminal.runSelection",
+    "terminal.openProfiles",
+    "terminal.openOutputInEditor",
+    "terminal.sendSelectionToClaude",
+    "terminal.insertFileReference",
+    "terminal.addNote",
+    "terminal.addToAgent",
+    "tools.compare",
+    "tools.compareBeforeReload",
+    "settings.open",
+    "help.documentation",
+    "help.keyboardShortcuts",
+    "search.findInFiles",
+    "search.replaceInFiles",
+    "edit.goToSymbol",
+];
+
+impl App {
+    /// Whether a command can run now, and whether it is on.
+    pub fn state_of(&self, id: &str) -> (bool, bool) {
+        if LATER.contains(&id) {
+            return (false, false);
+        }
+        let tab = self.active_tab();
+        let doc = tab.map(|t| t.view.document().borrow());
+        let s = &self.settings;
+        let m = self.model();
+        let checked = match id {
+            "view.toggleExplorer" => m.get_show_side(),
+            "view.toggleTerminal" => m.get_show_terminal(),
+            "view.toggleViewOnly" => m.get_document_only(),
+            "view.toggleWordWrap" => s.word_wrap,
+            "view.toggleWhitespace" => s.show_whitespace,
+            "view.toggleLineEndings" => s.show_line_endings,
+            "view.layoutSingle" => self.groups.len() == 1,
+            "view.layoutTwoColumns" => self.groups.len() == 2,
+            "terminal.toggleMaximized" => m.get_terminal_maximized(),
+            "terminal.togglePlacement" => m.get_terminal_right(),
+            "edit.convertLineEndingsToCrlf" => doc.as_ref().is_some_and(|d| d.eol == Eol::CrLf),
+            "edit.convertLineEndingsToLf" => doc.as_ref().is_some_and(|d| d.eol == Eol::Lf),
+            "edit.convertLineEndingsToCr" => doc.as_ref().is_some_and(|d| d.eol == Eol::Cr),
+            _ => false,
+        };
+        let has_path = tab.is_some_and(|t| t.file.borrow().path.is_some());
+        let markdown = doc.as_ref().is_some_and(|d| d.language().id == "markdown");
+        let enabled = match id {
+            "edit.undo" => doc.is_some_and(|d| d.can_undo()),
+            "edit.redo" => doc.is_some_and(|d| d.can_redo()),
+            "edit.cut" | "edit.copy" | "edit.paste" | "edit.selectAll" => true,
+            "file.save" | "file.saveAs" | "file.close" | "file.closeOthers" | "file.closeAll" => tab.is_some(),
+            "file.saveAll" => !self.unsaved().is_empty(),
+            "file.revert" | "file.reopenWithEncoding" | "file.copyPath" | "terminal.openActiveFileFolder" => has_path,
+            "file.saveWithEncoding" => tab.is_some(),
+            "file.reopenClosed" => !self.closed.is_empty(),
+            "workspace.closeFolder" | "workspace.newFile" | "workspace.newFolder" | "workspace.collapse" => self.explorer.root().is_some(),
+            "workspace.revealActiveFile" => has_path && self.explorer.root().is_some(),
+            "go.back" => self.history.can_go_back(),
+            "go.forward" => self.history.can_go_forward(),
+            "language.select" | "view.splitEditor" | "view.showAllEditors" => tab.is_some(),
+            "view.focusOtherEditorGroup" => self.groups.len() > 1,
+            _ if id.starts_with("markdown.") => markdown,
+            _ if id.starts_with("edit.") || id.starts_with("tools.") => tab.is_some(),
+            "terminal.newTab" | "terminal.selectColorScheme" | "terminal.togglePlacement" | "terminal.toggleMaximized" => true,
+            _ if id.starts_with("terminal.") => !self.terminals.is_empty(),
+            _ => true,
+        };
+        (enabled, checked)
+    }
+
+    pub fn recent_items(&self) -> Vec<Item> {
+        let s = &self.settings;
+        let line = |prefix: &str, p: &String| Item::Text { id: format!("{prefix}:{p}"), text: p.clone(), checked: false };
+        let mut v: Vec<Item> = s.recent_folders.iter().map(|p| line("folder", p)).collect();
+        if !v.is_empty() && !s.recent_files.is_empty() {
+            v.push(Item::Line);
+        }
+        v.extend(s.recent_files.iter().map(|p| line("open", p)));
+        if v.is_empty() {
+            return vec![Item::Disabled("Nothing yet".into())];
+        }
+        v.extend([Item::Line, Item::Command("file.openRecent".into()), Item::Command("file.clearRecent".into())]);
+        v
+    }
+    pub fn editor_menu(&mut self, _g: usize, x: f32, y: f32) {
+        // The surface tells places inside itself; the menu wants the window's.
+        let (dx, dy) = self.surface_origin();
+        let mut items: Vec<Item> = "edit.cut edit.copy edit.paste edit.selectAll - edit.toggleLineComment edit.formatDocument - edit.goToSymbol edit.toggleBookmark - file.copyPath workspace.revealActiveFile"
+            .split(' ')
+            .map(|w| if w == "-" { Item::Line } else { Item::Command(w.into()) })
+            .collect();
+        items.retain(|i| !matches!(i, Item::Command(c) if LATER.contains(&c.as_str())));
+        self.open_menu(items, x + dx, y + dy);
+    }
+    pub fn tab_menu(&mut self, x: f32, y: f32) {
+        let items = "file.close file.closeOthers file.closeAll file.reopenClosed - file.copyPath workspace.revealActiveFile terminal.openActiveFileFolder - view.splitEditor view.moveEditorToOtherGroup"
+            .split(' ')
+            .map(|w| if w == "-" { Item::Line } else { Item::Command(w.into()) })
+            .collect();
+        self.open_menu(items, x, y);
+    }
+    pub fn terminal_menu(&mut self, x: f32, y: f32) {
+        let items = "terminal.newTab terminal.duplicateTab terminal.renameTab terminal.restart - terminal.closeTab terminal.closeOtherTabs terminal.closeAllTabs"
+            .split(' ')
+            .map(|w| if w == "-" { Item::Line } else { Item::Command(w.into()) })
+            .collect();
+        self.open_menu(items, x, y);
+    }
+
+    /// The selected text, or the whole document when nothing is selected, goes through a conversion.
+    fn text_tool(&mut self, kind: text_tools::Kind) {
+        let g = self.active;
+        let Some(v) = self.active_view() else { return };
+        if !v.has_selection() {
+            v.select_all();
+        }
+        match text_tools::convert_all(kind, &v.selected_texts()) {
+            Ok(texts) => {
+                v.transform_selections(texts);
+                self.edited(g);
+            }
+            Err((_, e)) => self.say(e),
+        }
+    }
+
+    fn on_view(&mut self, f: impl FnOnce(&mut View)) {
+        let g = self.active;
+        if let Some(v) = self.active_view() {
+            f(v);
+            self.edited(g);
+        }
+    }
+
+    fn toggle_side(&mut self, view: i32) {
+        let m = self.model();
+        let on = !(m.get_show_side() && m.get_side_view() == view);
+        m.set_side_view(view);
+        m.set_show_side(on);
+        self.settings.explorer_visible = on;
+        if on {
+            self.show_tree();
+            self.focus(Place::Tree);
+        } else {
+            self.focus_editor();
+        }
+        self.save_settings_soon();
+    }
+
+    fn next_pane(&mut self, forward: bool) {
+        let m = self.model();
+        let mut panes = vec![];
+        if m.get_show_side() && !m.get_document_only() {
+            panes.push(Place::Tree);
+        }
+        panes.extend((0..self.groups.len()).map(Place::Editor));
+        if m.get_show_preview() {
+            panes.push(Place::Preview);
+        }
+        if m.get_show_terminal() && !m.get_document_only() {
+            panes.push(Place::Terminal);
+        }
+        let n = panes.len();
+        let i = panes.iter().position(|p| *p == self.place).unwrap_or(0);
+        self.focus(panes[if forward { (i + 1) % n } else { (i + n - 1) % n }]);
+    }
+
+    fn cycle_tab(&mut self, forward: bool) {
+        let g = self.active;
+        let n = self.groups[g].tabs.len();
+        if n > 1 {
+            let i = self.groups[g].current;
+            self.show_tab(g, if forward { (i + 1) % n } else { (i + n - 1) % n });
+        }
+    }
+
+    pub fn run(&mut self, id: &str) {
+        self.close_menu();
+        if !self.state_of(id).0 && crate::commands::find(id).is_some() {
+            if LATER.contains(&id) {
+                let name = crate::commands::find(id).map_or(id, |c| c.name);
+                self.say(format!("{name} is not in this version yet."));
+            }
+            return;
+        }
+        if let Some((kind, rest)) = id.split_once(':') {
+            match kind {
+                "open" => return self.open_file(Path::new(rest), None),
+                "folder" => return self.open_folder(PathBuf::from(rest)),
+                "shell" => {
+                    let s = crate::terminals::shells().into_iter().nth(rest.parse().unwrap_or(0));
+                    return self.new_terminal(s, None);
+                }
+                _ => {}
+            }
+        }
+        if let Some(c) = line_command(id) {
+            return self.on_view(|v| {
+                v.line_command(c);
+            });
+        }
+        if let Some(t) = line_tool(id) {
+            return self.on_view(|v| {
+                v.line_tool(t);
+            });
+        }
+        if let Some(c) = case(id) {
+            return self.on_view(|v| {
+                v.transform_case(c);
+            });
+        }
+        if let Some(k) = text_tool(id) {
+            return self.text_tool(k);
+        }
+        let in_terminal = self.place == Place::Terminal;
+        match id {
+            "file.new" => self.new_file(""),
+            "file.open" => {
+                let mut d = rfd::FileDialog::new().set_title("Open File");
+                let folder = self.active_tab().and_then(|t| t.file.borrow().path.as_ref()?.parent().map(Path::to_owned));
+                if let Some(p) = folder.or_else(|| self.explorer.root().map(Path::to_owned)) {
+                    d = d.set_directory(p);
+                }
+                self.pick(d, Pick::Files, |a, list| list.iter().for_each(|p| a.open_file(p, None)));
+            }
+            "workspace.openFolder" => self.pick_folder(),
+            "workspace.closeFolder" => self.close_folder(),
+            "file.clearRecent" => {
+                self.settings.recent_files.clear();
+                self.settings.recent_folders.clear();
+                self.recent_rows();
+                self.save_settings_soon();
+            }
+            "file.save" => {
+                if let Some(f) = self.active_tab().map(|t| t.file.clone()) {
+                    self.save_then(vec![f], |a| a.touch_chrome());
+                }
+            }
+            "file.saveAs" => {
+                if let Some(f) = self.active_tab().map(|t| t.file.clone()) {
+                    self.save_as(f, |a| a.touch_chrome());
+                }
+            }
+            "file.saveAll" => {
+                let list = self.unsaved();
+                self.save_then(list, |a| a.touch_chrome());
+            }
+            "file.revert" => {
+                if let Some(f) = self.active_tab().map(|t| t.file.clone()) {
+                    if !f.borrow().modified() {
+                        return self.revert(&f);
+                    }
+                    let name = f.borrow().name();
+                    self.confirm(&format!("Revert {name}?"), "Your changes since the last save are lost.", &["Revert", "Cancel"], move |a, i| {
+                        if i == Some(0) {
+                            a.revert(&f);
+                        }
+                    });
+                }
+            }
+            "file.close" => self.close_tab(self.active, self.groups[self.active].current),
+            "file.closeOthers" => {
+                let keep = self.active_tab().unwrap().file.clone();
+                let list = self.files().into_iter().filter(|f| !Rc::ptr_eq(f, &keep)).collect();
+                self.close_tabs(list);
+            }
+            "file.closeAll" => {
+                let list = self.files();
+                self.close_tabs(list);
+            }
+            "file.reopenClosed" => {
+                if let Some(p) = self.closed.pop() {
+                    self.open_file(&p, None);
+                }
+            }
+            "file.copyPath" => {
+                let p = self.active_tab().and_then(|t| t.file.borrow().path.clone());
+                if let Some(p) = p {
+                    self.copy_text(p.to_string_lossy().into_owned());
+                }
+            }
+            "file.exit" => self.request_close(),
+            "settings.openKeybindings" => {
+                let p = self.config.join("keybindings.json");
+                if !p.exists() {
+                    let list: Vec<_> = crate::commands::COMMANDS.iter().map(|c| (c.id, c.name)).collect();
+                    let text = euklid_core::keybindings::template(&list, &crate::commands::KeyMap::defaults());
+                    let _ = std::fs::create_dir_all(&self.config);
+                    if let Err(e) = std::fs::write(&p, text) {
+                        return self.tell("The file could not be made", &e.to_string());
+                    }
+                }
+                self.open_file(&p, None);
+            }
+            "settings.reset" => self.confirm(
+                "Reset all settings to their defaults?",
+                "The open folder, the recent files and folders and open tabs are kept.",
+                &["Reset", "Cancel"],
+                |a, i| {
+                    if i == Some(0) {
+                        a.settings = a.settings.reset();
+                        a.apply_theme();
+                        a.apply_layout();
+                        a.apply_options();
+                        a.apply_terminal_look();
+                    }
+                },
+            ),
+
+            "edit.undo" => self.on_view(|v| {
+                v.undo();
+            }),
+            "edit.redo" => self.on_view(|v| {
+                v.redo();
+            }),
+            "edit.cut" if !in_terminal => {
+                let g = self.active;
+                if let Some(t) = self.active_view().and_then(|v| v.cut()) {
+                    self.copy_text(t);
+                    self.edited(g);
+                }
+            }
+            "edit.copy" if in_terminal => {
+                if let Some(s) = self.terminals.get(self.terminal).and_then(|t| t.term.selection()) {
+                    self.copy_text(s);
+                }
+            }
+            "edit.copy" => {
+                if let Some(t) = self.active_view().and_then(|v| v.copy()) {
+                    self.copy_text(t);
+                }
+            }
+            "edit.paste" if in_terminal => self.terminal_paste(),
+            "edit.paste" => {
+                if let Some(t) = self.clipboard_text() {
+                    self.on_view(|v| v.paste(&t));
+                }
+            }
+            "edit.selectAll" if in_terminal => {
+                if let Some(t) = self.terminals.get_mut(self.terminal) {
+                    t.term.select_all();
+                    self.term_dirty = true;
+                    self.touch();
+                }
+            }
+            "edit.selectAll" => self.on_view(|v| v.select_all()),
+            "edit.find" => self.open_find(false),
+            "edit.replace" => self.open_find(true),
+            "edit.addSelectionToNextFindMatch" => self.on_view(|v| v.add_next_occurrence()),
+            "edit.selectAllOccurrences" => self.on_view(|v| v.select_all_occurrences()),
+            "edit.insertCursorAbove" => self.on_view(|v| v.add_cursor_vertically(false)),
+            "edit.insertCursorBelow" => self.on_view(|v| v.add_cursor_vertically(true)),
+            "edit.insertCursorAtEndOfEachLine" => self.on_view(|v| v.add_cursors_at_line_ends()),
+            "edit.cursorUndo" => self.on_view(|v| {
+                v.remove_last_cursor();
+            }),
+            "edit.fold" => self.on_view(|v| v.fold_at_caret(true)),
+            "edit.unfold" => self.on_view(|v| v.fold_at_caret(false)),
+            "edit.foldAll" => self.on_view(|v| v.fold_all(true)),
+            "edit.unfoldAll" => self.on_view(|v| v.fold_all(false)),
+            "edit.foldLevel1" => self.on_view(|v| v.fold_to_level(1)),
+            "edit.foldLevel2" => self.on_view(|v| v.fold_to_level(2)),
+            "edit.foldLevel3" => self.on_view(|v| v.fold_to_level(3)),
+            "edit.jumpToBracket" => self.on_view(|v| v.go_to_bracket(false)),
+            "markdown.toggleTaskItem" => self.on_view(|v| {
+                v.markdown_toggle_tasks();
+            }),
+            "markdown.promoteHeading" => self.on_view(|v| {
+                v.markdown_shift_headings(-1);
+            }),
+            "markdown.demoteHeading" => self.on_view(|v| {
+                v.markdown_shift_headings(1);
+            }),
+            "markdown.formatTable" => {
+                let g = self.active;
+                if let Some(Err(e)) = self.active_view().map(|v| v.markdown_format_table()) {
+                    self.say(e);
+                }
+                self.edited(g);
+            }
+            "edit.toggleBookmark" => self.on_view(|v| {
+                let line = v.caret_line_column().0;
+                v.document().borrow_mut().toggle_bookmark(line);
+            }),
+            "edit.nextBookmark" | "edit.previousBookmark" => {
+                let forward = id == "edit.nextBookmark";
+                self.on_view(|v| {
+                    v.go_to_bookmark(forward);
+                });
+            }
+            "edit.clearBookmarks" => self.on_view(|v| v.document().borrow_mut().clear_bookmarks()),
+            "edit.convertLineEndingsToCrlf" => self.set_eol(Eol::CrLf),
+            "edit.convertLineEndingsToLf" => self.set_eol(Eol::Lf),
+            "edit.convertLineEndingsToCr" => self.set_eol(Eol::Cr),
+
+            "commandPalette.open" => self.open_palette(crate::palette::Kind::Commands),
+            "workspace.quickOpen" => self.open_palette(crate::palette::Kind::Files),
+            "edit.goToLine" => self.open_palette(crate::palette::Kind::Line),
+            "language.select" => self.open_palette(crate::palette::Kind::Languages),
+            "theme.select" => self.open_palette(crate::palette::Kind::Themes),
+            "terminal.selectColorScheme" => self.open_palette(crate::palette::Kind::Schemes),
+            "edit.selectIndentation" => self.open_palette(crate::palette::Kind::Indentation),
+            "file.reopenWithEncoding" => self.open_palette(crate::palette::Kind::Encodings { save: false }),
+            "file.saveWithEncoding" => self.open_palette(crate::palette::Kind::Encodings { save: true }),
+            "file.openRecent" => self.open_palette(crate::palette::Kind::Recent),
+            "view.showAllEditors" => self.open_palette(crate::palette::Kind::Editors),
+
+            "view.toggleViewOnly" => {
+                let m = self.model();
+                m.set_document_only(!m.get_document_only());
+                self.focus_editor();
+            }
+            "rail.explorer" => self.toggle_side(0),
+            "view.toggleExplorer" => {
+                let on = !self.model().get_show_side();
+                self.model().set_show_side(on);
+                self.settings.explorer_visible = on;
+                if on { self.show_tree() } else { self.focus_editor() }
+                self.touch_chrome();
+                self.save_settings_soon();
+            }
+            "rail.search" => self.say("Search in files is not in this version yet."),
+            "view.toggleTerminal" => {
+                let on = !self.model().get_show_terminal();
+                self.show_terminal(on);
+            }
+            "view.focusEditor" => self.focus_editor(),
+            "view.focusExplorer" => {
+                self.model().set_show_side(true);
+                self.model().set_side_view(0);
+                self.focus(Place::Tree);
+            }
+            "view.focusTerminal" => self.show_terminal(true),
+            "view.focusNextPane" => self.next_pane(true),
+            "view.focusPreviousPane" => self.next_pane(false),
+            "view.splitEditor" | "view.layoutTwoColumns" => {
+                if self.groups.len() == 1 {
+                    self.split();
+                }
+            }
+            "view.layoutSingle" => self.single_group(),
+            "view.moveEditorToOtherGroup" => self.move_to_other_group(),
+            "view.focusOtherEditorGroup" => self.focus(Place::Editor(1 - self.active)),
+            "view.toggleWordWrap" => {
+                self.settings.word_wrap ^= true;
+                self.apply_options();
+            }
+            "view.toggleWhitespace" => {
+                self.settings.show_whitespace ^= true;
+                self.apply_options();
+            }
+            "view.toggleLineEndings" => {
+                self.settings.show_line_endings ^= true;
+                self.apply_options();
+            }
+            "view.zoomIn" => self.zoom(1),
+            "view.zoomOut" => self.zoom(-1),
+            "view.zoomReset" => self.zoom(0),
+
+            "go.back" => self.travel(true),
+            "go.forward" => self.travel(false),
+            "view.nextEditor" => self.cycle_tab(true),
+            "view.previousEditor" => self.cycle_tab(false),
+            "workspace.revealActiveFile" => {
+                let p = self.active_tab().and_then(|t| t.file.borrow().path.clone());
+                self.model().set_show_side(true);
+                self.model().set_side_view(0);
+                if let Some(p) = p {
+                    self.reveal_in_tree(&p);
+                }
+            }
+            "workspace.newFile" => self.tree_new(false),
+            "workspace.newFolder" => self.tree_new(true),
+            "workspace.collapse" => self.tree_collapse(),
+            "tree.rename" => self.tree_rename(),
+            "tree.delete" => self.tree_delete(),
+            "tree.reload" => {
+                self.explorer.reload();
+                self.show_tree();
+            }
+            "tree.copyPath" => {
+                if let Some(p) = self.tree_path() {
+                    self.copy_text(p.to_string_lossy().into_owned());
+                }
+            }
+            "tree.copyRelativePath" => {
+                if let (Some(p), Some(r)) = (self.tree_path(), self.explorer.root().map(Path::to_owned)) {
+                    self.copy_text(p.strip_prefix(&r).unwrap_or(&p).to_string_lossy().into_owned());
+                }
+            }
+            "tree.terminal" => {
+                if let Some(p) = self.tree_path() {
+                    let d = if p.is_dir() { p } else { p.parent().unwrap_or(&p).to_owned() };
+                    self.new_terminal(None, Some(d));
+                }
+            }
+            "tree.system" => {
+                if let Some(p) = self.tree_path() {
+                    show_in_system(&p);
+                }
+            }
+
+            "terminal.newTab" => self.new_terminal(None, None),
+            "terminal.closeTab" => self.close_terminal(self.terminal),
+            "terminal.nextTab" => self.select_terminal((self.terminal + 1) % self.terminals.len()),
+            "terminal.previousTab" => self.select_terminal((self.terminal + self.terminals.len() - 1) % self.terminals.len()),
+            "terminal.duplicateTab" => {
+                let t = &self.terminals[self.terminal];
+                let (s, f) = (t.shell.clone(), t.folder.clone());
+                self.new_terminal(Some(s), f);
+            }
+            "terminal.renameTab" => {
+                let t = &self.terminals[self.terminal];
+                let id = t.id;
+                let now = if t.custom_title.is_empty() { t.title.clone() } else { t.custom_title.clone() };
+                self.dialog(crate::app::Dialog {
+                    title: "Rename the terminal".into(),
+                    text: "Leave the name empty to show the shell's own title.".into(),
+                    buttons: vec!["Rename".into(), "Cancel".into()],
+                    input: Some(now),
+                    warning: false,
+                    answer: Box::new(move |a, i, text| {
+                        if let (Some(0), Some(t)) = (i, a.terminals.iter_mut().find(|t| t.id == id)) {
+                            t.custom_title = text.trim().chars().take(100).collect();
+                        }
+                        a.touch_chrome();
+                        a.focus(Place::Terminal);
+                    }),
+                });
+            }
+            "terminal.closeOtherTabs" => {
+                let keep = self.terminals[self.terminal].id;
+                while let Some(i) = self.terminals.iter().position(|t| t.id != keep) {
+                    self.drop_terminal(i);
+                }
+            }
+            "terminal.closeAllTabs" => {
+                while !self.terminals.is_empty() {
+                    self.drop_terminal(0);
+                }
+            }
+            "terminal.restart" => self.restart_terminal(),
+            "terminal.clear" => {
+                self.terminals[self.terminal].term.clear();
+                self.term_dirty = true;
+                self.touch();
+                self.focus(Place::Terminal);
+            }
+            "terminal.previousCommand" | "terminal.nextCommand" => {
+                self.terminals[self.terminal].term.scroll_to_mark(id == "terminal.nextCommand");
+                self.term_dirty = true;
+                self.touch();
+            }
+            "terminal.toggleMaximized" => {
+                let m = self.model();
+                let on = !m.get_terminal_maximized();
+                if on && !m.get_show_terminal() {
+                    self.show_terminal(true);
+                }
+                self.model().set_terminal_maximized(on);
+                self.focus(Place::Terminal);
+                self.save_settings_soon();
+            }
+            "terminal.togglePlacement" => {
+                let right = !self.model().get_terminal_right();
+                self.model().set_terminal_right(right);
+                self.settings.terminal_placement = if right { "right" } else { "bottom" }.into();
+                self.save_settings_soon();
+            }
+            "terminal.openActiveFileFolder" => {
+                let p = self.active_tab().and_then(|t| t.file.borrow().path.as_ref()?.parent().map(Path::to_owned));
+                self.new_terminal(None, p);
+            }
+            "help.about" => self.confirm(
+                "Euklid Editor",
+                &format!(
+                    "Version {} in Rust, a port of Euklid Editor 1.1.1.\nFree software under the GNU General Public License, version 3 or later.\nNo browser engine inside.",
+                    env!("CARGO_PKG_VERSION")
+                ),
+                &["OK"],
+                |_, _| {},
+            ),
+            _ => {}
+        }
+    }
+
+    pub fn set_eol(&mut self, eol: Eol) {
+        self.on_view(|v| {
+            v.convert_eol(eol);
+        });
+    }
+
+    /// The editor saved a file: its own settings files take effect.
+    pub fn file_saved(&mut self, path: &Path) {
+        let path = tidy(path);
+        if path == tidy(&self.config.join("keybindings.json")) {
+            let (keys, problems) = crate::commands::KeyMap::new(std::fs::read_to_string(&path).ok().as_deref());
+            self.keys = keys;
+            self.say(if problems.is_empty() { "The keyboard shortcuts are in use.".into() } else { problems.join(" ") });
+        }
+        let known = self.explorer.nodes.iter().any(|n| n.path == path);
+        if !known && self.explorer.root().is_some_and(|r| path.starts_with(r)) {
+            self.explorer.reload();
+            self.show_tree();
+        }
+    }
+
+    pub fn status_click(&mut self, id: &str, x: f32, y: f32) {
+        match id {
+            "eol" => {
+                let items = ["edit.convertLineEndingsToCrlf", "edit.convertLineEndingsToLf", "edit.convertLineEndingsToCr"].map(|c| Item::Command(c.into())).into();
+                self.open_menu(items, x, y);
+            }
+            "encoding" => self.open_menu(vec![Item::Command("file.reopenWithEncoding".into()), Item::Command("file.saveWithEncoding".into())], x, y),
+            _ => self.run(id),
+        }
+    }
+
+    pub fn surface_origin(&self) -> (f32, f32) {
+        let m = self.model();
+        let only = m.get_document_only();
+        let mut x = 4.0;
+        if !only {
+            x += 44.0;
+            if m.get_show_side() {
+                x += m.get_side_width() + 5.0;
+            }
+        }
+        if self.active == 1 {
+            x += self.groups[0].size.0 + 5.0;
+        }
+        (x, if only { 36.0 } else { 70.0 })
+    }
+    #[allow(dead_code)]
+    pub fn key_text(k: slint::platform::Key) -> slint::SharedString {
+        keys::text_of(k)
+    }
+}
+
+/// The system's own file manager, with the file chosen where it can do that.
+fn show_in_system(p: &Path) {
+    use std::process::Command;
+    let folder = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
+    let _ = if cfg!(windows) {
+        let mut c = Command::new("explorer.exe");
+        if p.is_dir() {
+            c.arg(p);
+        } else {
+            // One argument, quoted by hand: Explorer reads its command line itself.
+            #[cfg(windows)]
+            std::os::windows::process::CommandExt::raw_arg(&mut c, format!("/select,\"{}\"", p.display()));
+        }
+        c.spawn()
+    } else {
+        Command::new("xdg-open").arg(folder).spawn()
+    };
+}

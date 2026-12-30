@@ -1,0 +1,322 @@
+import { Palette, Shape, Icons } from "theme.slint";
+import { Model } from "model.slint";
+import { IconButton, ScrollBar, LineInput, PushButton } from "widgets.slint";
+
+component RailButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip;
+    in property <bool> current;
+    in property <string> command;
+    width: 44px;
+    height: 42px;
+    accessible-role: tab;
+    accessible-label: tip;
+    accessible-item-selected: current;
+    Rectangle { x: 0; width: 2px; background: Palette.rail-accent; visible: root.current; }
+    button := IconButton {
+        width: 40px;
+        height: 36px;
+        x: 3px;
+        icon: root.icon;
+        icon-size: 20px;
+        tip: root.tip;
+        ink: root.current ? Palette.rail-active : Palette.rail-icon;
+        hover-color: Palette.rail-active;
+        clicked => { Model.command(root.command); }
+    }
+}
+
+export component Rail inherits Rectangle {
+    width: 44px;
+    background: Palette.rail-background;
+    VerticalLayout {
+        padding-top: 4px;
+        RailButton { icon: Icons.files; tip: "Explorer"; command: "rail.explorer"; current: Model.show-side && Model.side-view == 0; }
+        RailButton { icon: Icons.search; tip: "Search"; command: "rail.search"; current: Model.show-side && Model.side-view == 1; }
+        RailButton { icon: Icons.terminal; tip: "Terminal"; command: "view.toggleTerminal"; current: Model.show-terminal; }
+        Rectangle { }
+        RailButton { icon: Icons.settings; tip: "Settings"; command: "settings.open"; }
+    }
+}
+
+component SideButton inherits IconButton {
+    ink: Palette.side-icon;
+    hover-color: Palette.side-icon-active;
+    hover-background: Palette.side-control-hover;
+    pressed-background: Palette.side-control-pressed;
+}
+
+component Explorer inherits Rectangle {
+    HorizontalLayout {
+        height: Shape.header-height;
+        y: 0;
+        padding-left: 14px;
+        padding-right: 8px;
+        Text {
+            text: Model.folder-name == "" ? "EXPLORER" : Model.folder-name.to-uppercase();
+            color: Palette.side-muted;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if Model.folder-name != "": VerticalLayout { alignment: center; SideButton { icon: Icons.file-plus; tip: "New File"; clicked => { Model.command("workspace.newFile"); } } }
+        if Model.folder-name != "": VerticalLayout { alignment: center; SideButton { icon: Icons.folder-plus; tip: "New Folder"; clicked => { Model.command("workspace.newFolder"); } } }
+        if Model.folder-name != "": VerticalLayout { alignment: center; SideButton { icon: Icons.list-collapse; tip: "Collapse Folders"; clicked => { Model.command("workspace.collapse"); } } }
+        VerticalLayout { alignment: center; SideButton { icon: Icons.folder-open; tip: "Open Folder"; clicked => { Model.command("workspace.openFolder"); } } }
+    }
+    if Model.folder-name == "": VerticalLayout {
+        y: Shape.header-height + 12px;
+        padding: 14px;
+        spacing: 12px;
+        height: self.preferred-height;
+        Text { text: "No folder is open."; color: Palette.side-muted; font-size: 13px; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: start;
+            PushButton { text: "Open Folder"; primary: true; clicked => { Model.command("workspace.openFolder"); } }
+        }
+    }
+    scope := FocusScope {
+        y: Shape.header-height;
+        height: root.height - self.y;
+        key-pressed(e) => { return Model.tree-key(e); }
+        property <int> serial: Model.focus-serial;
+        changed serial => { if (Model.focus-target == 10) { self.focus(); } }
+        TouchArea {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { Model.tree-menu(-1, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+                if (e.kind == PointerEventKind.down) { scope.focus(); }
+            }
+        }
+        list := Flickable {
+            interactive: false;
+            content-height: Model.tree.length * 22px + 12px;
+            property <int> current: Model.tree-current;
+            changed current => {
+                if (current >= 0) {
+                    if (current * 22px + self.content-y < 0) { self.content-y = -current * 22px; }
+                    else if ((current + 1) * 22px + self.content-y > self.height) { self.content-y = min(0px, self.height - (current + 1) * 22px - 4px); }
+                }
+            }
+            // Only the rows in sight exist.
+            property <int> first: max(0, floor(-self.content-y / 22px));
+            for n in min(max(0, Model.tree.length - list.first), ceil(self.height / 22px) + 1): Rectangle {
+                property <int> i: list.first + n;
+                property <bool> chosen: Model.tree[i].selected;
+                x: 8px;
+                y: i * 22px;
+                width: list.width - 16px;
+                height: 22px;
+                border-radius: Shape.inner;
+                border-width: chosen && scope.has-focus && Model.tree-current == i ? 1px : 0px;
+                border-color: Palette.side-accent;
+                background: chosen ? Palette.side-row-selected : row.has-hover ? Palette.side-row-hover : transparent;
+                accessible-role: list-item;
+                accessible-label: Model.tree[i].name;
+                accessible-item-selected: chosen;
+                accessible-action-default => { Model.tree-click(i, 0, { alt: false, control: false, shift: false, meta: false }); }
+                if Model.tree[i].folder: Image {
+                    x: 4px + Model.tree[i].depth * 14px;
+                    width: 12px;
+                    height: 12px;
+                    source: Model.tree[i].expanded ? Icons.chevron-down : Icons.chevron-right;
+                    colorize: Palette.side-muted;
+                }
+                Image { x: 19px + Model.tree[i].depth * 14px; width: 16px; height: 16px; source: Model.tree[i].icon; }
+                if Model.tree-editing != i: Text {
+                    x: 41px + Model.tree[i].depth * 14px;
+                    width: parent.width - self.x - 4px;
+                    height: 100%;
+                    vertical-alignment: center;
+                    text: Model.tree[i].name;
+                    color: chosen ? Palette.side-row-selected-foreground : Palette.side-foreground;
+                    font-size: 13px;
+                    overflow: elide;
+                }
+                row := TouchArea {
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) {
+                            scope.focus();
+                            if (e.button == PointerEventButton.right) { Model.tree-menu(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+                            else { Model.tree-click(i, e.button == PointerEventButton.middle ? 1 : 0, e.modifiers); }
+                        }
+                    }
+                    double-clicked => { Model.tree-click(i, 2, { alt: false, control: false, shift: false, meta: false }); }
+                }
+                if Model.tree-editing == i: name := LineInput {
+                    x: 37px + Model.tree[i].depth * 14px;
+                    width: parent.width - self.x;
+                    height: 22px;
+                    field: Palette.side-input;
+                    border: Palette.side-input-border;
+                    ink: Palette.side-foreground;
+                    init => { self.text = Model.tree-edit-text; self.take-focus(); }
+                    key(e) => {
+                        if (e.text == Key.Return) { Model.tree-commit(self.text, true); return accept; }
+                        if (e.text == Key.Escape) { Model.tree-commit("", false); return accept; }
+                        return reject;
+                    }
+                    focus-changed(on) => { if (!on) { Model.tree-commit(self.text, true); } }
+                }
+            }
+        }
+        ScrollBar {
+            x: parent.width - 12px;
+            total: list.content-height / 1px;
+            page: list.height / 1px;
+            value: -list.content-y / 1px;
+            thumb: Palette.side-scrollbar;
+            thumb-hover: Palette.side-scrollbar-hover;
+            moved(v) => { list.content-y = -v * 1px; }
+        }
+    }
+}
+
+component SearchPane inherits Rectangle {
+    head := HorizontalLayout {
+        height: Shape.header-height;
+        y: 0;
+        padding-left: 14px;
+        padding-right: 8px;
+        Text { text: "SEARCH"; color: Palette.side-muted; font-size: 11px; font-weight: 600; letter-spacing: 0.3px; vertical-alignment: center; horizontal-stretch: 1; }
+        VerticalLayout { alignment: center; SideButton { icon: Icons.replace; tip: "Replace in Files"; checked: Model.search-show-replace; clicked => { Model.search-toggle(3); } } }
+        VerticalLayout { alignment: center; SideButton { icon: Icons.ellipsis; tip: "Files to include and exclude"; checked: Model.search-show-files; clicked => { Model.search-toggle(4); } } }
+    }
+    form := VerticalLayout {
+        y: Shape.header-height;
+        height: self.preferred-height;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        Rectangle {
+            height: 28px;
+            query := LineInput {
+                width: 100%;
+                field: Palette.side-input;
+                border: Palette.side-input-border;
+                ink: Palette.side-foreground;
+                faint: Palette.side-muted;
+                placeholder: "Search";
+                text <=> Model.search-text;
+                edited => { Model.search-edited(); }
+                key(e) => { return Model.search-key(e); }
+                property <int> serial: Model.search-serial;
+                changed serial => { self.take-focus(); }
+            }
+            HorizontalLayout {
+                x: parent.width - self.width - 3px;
+                width: self.preferred-width;
+                VerticalLayout { alignment: center; SideButton { width: 22px; height: 22px; icon: Icons.case-sensitive; tip: "Match Case"; checked: Model.search-case; clicked => { Model.search-toggle(0); } } }
+                VerticalLayout { alignment: center; SideButton { width: 22px; height: 22px; icon: Icons.whole-word; tip: "Match Whole Word"; checked: Model.search-word; clicked => { Model.search-toggle(1); } } }
+                VerticalLayout { alignment: center; SideButton { width: 22px; height: 22px; icon: Icons.regex; tip: "Use Regular Expression"; checked: Model.search-regex; clicked => { Model.search-toggle(2); } } }
+            }
+        }
+        if Model.search-show-replace: HorizontalLayout {
+            spacing: 4px;
+            LineInput {
+                horizontal-stretch: 1;
+                field: Palette.side-input;
+                border: Palette.side-input-border;
+                ink: Palette.side-foreground;
+                faint: Palette.side-muted;
+                placeholder: "Replace";
+                text <=> Model.search-replace;
+                edited => { Model.search-edited(); }
+                key(e) => { return Model.search-key(e); }
+            }
+            VerticalLayout { alignment: center; SideButton { icon: Icons.replace-all; tip: "Replace All"; clicked => { Model.search-replace-all(); } } }
+        }
+        if Model.search-show-files: LineInput {
+            field: Palette.side-input;
+            border: Palette.side-input-border;
+            ink: Palette.side-foreground;
+            faint: Palette.side-muted;
+            placeholder: "Files to include, e.g. *.md, src/**";
+            text <=> Model.search-include;
+            edited => { Model.search-edited(); }
+            key(e) => { return Model.search-key(e); }
+        }
+        if Model.search-show-files: LineInput {
+            field: Palette.side-input;
+            border: Palette.side-input-border;
+            ink: Palette.side-foreground;
+            faint: Palette.side-muted;
+            placeholder: "Files to exclude";
+            text <=> Model.search-exclude;
+            edited => { Model.search-edited(); }
+            key(e) => { return Model.search-key(e); }
+        }
+        Text { text: Model.search-message; color: Palette.side-muted; font-size: 12px; wrap: word-wrap; visible: self.text != ""; }
+    }
+    results := Flickable {
+        y: form.y + form.height + 6px;
+        height: root.height - self.y;
+        interactive: false;
+        content-height: Model.search-rows.length * 22px + 12px;
+        property <int> first: max(0, floor(-self.content-y / 22px));
+        for n in min(max(0, Model.search-rows.length - results.first), ceil(self.height / 22px) + 1): Rectangle {
+            property <int> i: results.first + n;
+            x: 8px;
+            y: i * 22px;
+            width: results.width - 16px;
+            height: 22px;
+            border-radius: Shape.inner;
+            background: Model.search-rows[i].selected ? Palette.side-row-selected : hit.has-hover ? Palette.side-row-hover : transparent;
+            clip: true;
+            hit := TouchArea {
+                clicked => { Model.search-click(i, 0); }
+                double-clicked => { Model.search-click(i, 2); }
+            }
+            if Model.search-rows[i].file: Image { x: 4px; width: 12px; height: 12px; source: Model.search-rows[i].expanded ? Icons.chevron-down : Icons.chevron-right; colorize: Palette.side-muted; }
+            if Model.search-rows[i].file: Image { x: 19px; width: 16px; height: 16px; source: Model.search-rows[i].icon; }
+            if Model.search-rows[i].file: HorizontalLayout {
+                x: 41px;
+                width: parent.width - 45px;
+                spacing: 6px;
+                Text { text: Model.search-rows[i].name; color: Palette.side-foreground; font-size: 13px; vertical-alignment: center; }
+                Text { text: Model.search-rows[i].detail; color: Palette.side-muted; font-size: 11px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            }
+            if !Model.search-rows[i].file: HorizontalLayout {
+                x: 26px;
+                width: max(parent.width, self.preferred-width);
+                Text { text: Model.search-rows[i].before; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; }
+                Rectangle {
+                    background: Palette.side-accent.with-alpha(0.35);
+                    Text { text: Model.search-rows[i].hit; color: Palette.side-foreground; font-size: 12px; }
+                }
+                Text { text: Model.search-rows[i].replacement; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; font-weight: 600; }
+                Text { text: Model.search-rows[i].after; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; }
+                Rectangle { }
+            }
+            if Model.search-show-replace && hit.has-hover: SideButton {
+                x: parent.width - 26px;
+                width: 22px;
+                height: 20px;
+                icon: Model.search-rows[i].file ? Icons.replace-all : Icons.replace;
+                tip: Model.search-rows[i].file ? "Replace All in File" : "Replace";
+                clicked => { Model.search-replace-row(i); }
+            }
+        }
+    }
+    ScrollBar {
+        x: root.width - 12px;
+        y: results.y;
+        height: results.height;
+        total: results.content-height / 1px;
+        page: results.height / 1px;
+        value: -results.content-y / 1px;
+        thumb: Palette.side-scrollbar;
+        thumb-hover: Palette.side-scrollbar-hover;
+        moved(v) => { results.content-y = -v * 1px; }
+    }
+}
+
+export component SideBar inherits Rectangle {
+    background: Palette.side-background;
+    border-radius: Shape.surface;
+    clip: true;
+    if Model.side-view == 0: Explorer { }
+    if Model.side-view == 1: SearchPane { }
+}

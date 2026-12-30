@@ -1,0 +1,1444 @@
+//! A document laid out as one long page, and painted.
+use crate::draw::{self, DiagramColors, Drawing, Formula, Picture};
+use crate::flow::*;
+use euklid_paint::parley::{self, layout::Cursor, Affinity};
+use euklid_paint::tiny_skia::{PathBuilder, Stroke};
+use euklid_paint::{with_text, Align as TextAlign, Canvas, Color, FontKind, Inline, Rect, Span, SpanStyle};
+use euklid_syntax::Class;
+use std::collections::HashMap;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+type Layout = parley::Layout<Color>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Theme {
+    pub background: Color,
+    pub foreground: Color,
+    pub muted: Color,
+    pub link: Color,
+    pub accent: Color,
+    pub code_background: Color,
+    pub border: Color,
+    pub rule: Color,
+    pub quote: Color,
+    pub subtle: Color,
+    pub paper: Color,
+    pub paper_border: Color,
+    pub selection: Color,
+    pub error: Color,
+    pub alert_note: Color,
+    pub alert_tip: Color,
+    pub alert_important: Color,
+    pub alert_warning: Color,
+    pub alert_caution: Color,
+    pub syntax: [Color; Class::COUNT],
+    pub diagram: DiagramColors,
+}
+
+enum Shape {
+    Text { layout: Rc<Layout>, range: Range<usize> },
+    Fill { radius: f32, color: Color },
+    Edge { radius: f32, width: f32, color: Color },
+    Picture(Picture),
+    Diagram(Drawing),
+    Check(bool),
+    Triangle { open: bool, color: Color },
+}
+
+struct Item {
+    /// In the block.
+    rect: Rect,
+    shape: Shape,
+    /// The pane it scrolls sideways in.
+    pane: Option<usize>,
+}
+
+/// A part wider than the page.
+struct Pane {
+    rect: Rect,
+    content: f32,
+    offset: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    Link(String),
+    /// Opens or closes a `<details>`, by its place among them.
+    Fold(u64),
+    Copy(String),
+}
+
+#[derive(Default)]
+struct Laid {
+    height: f32,
+    items: Vec<Item>,
+    panes: Vec<Pane>,
+    text: String,
+    /// Where presses do something: a box, or a range of `text`.
+    hot: Vec<(Rect, Action)>,
+    links: Vec<(Range<usize>, String)>,
+    anchors: Vec<(f32, String)>,
+    lines: Vec<(f32, usize)>,
+    /// It shows something that is still being drawn.
+    waiting: bool,
+}
+
+struct Slot {
+    block: Block,
+    laid: Option<Laid>,
+    y: f32,
+    /// Known, or a guess from the length of the text.
+    height: f32,
+    top: f32,
+}
+
+enum Work {
+    Waiting,
+    Done(Drawing),
+    Failed(String),
+}
+
+type Key = (String, String);
+struct Job {
+    key: Key,
+    colors: DiagramColors,
+}
+
+/// What a page needs while it is laid out.
+struct Shop {
+    theme: Theme,
+    /// Pixels per CSS pixel.
+    k: f32,
+    folder: Option<PathBuf>,
+    formulas: HashMap<(String, bool, u32, Color), Result<Formula, String>>,
+    images: HashMap<String, Option<Drawn>>,
+    diagrams: HashMap<Key, Work>,
+    jobs: Option<mpsc::Sender<Job>>,
+    folds: HashMap<u64, bool>,
+}
+#[derive(Clone)]
+enum Drawn {
+    Pixels(Picture),
+    Vector(Drawing),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord)]
+pub struct Place {
+    block: usize,
+    at: usize,
+}
+
+pub struct Page {
+    slots: Vec<Slot>,
+    shop: Shop,
+    done: mpsc::Receiver<(Key, Result<Drawing, String>)>,
+    send_done: mpsc::Sender<(Key, Result<Drawing, String>)>,
+    wake: std::sync::Arc<dyn Fn() + Send + Sync>,
+    width: f32,
+    height: f32,
+    scroll: f64,
+    /// Blocks before this one are laid out.
+    next: usize,
+    selection: Option<(Place, Place)>,
+    selecting: Option<Place>,
+    found: Vec<(usize, Range<usize>)>,
+    found_at: usize,
+}
+
+const BASE: f32 = 16.0;
+/// Text is set no wider than this (45 rem), as in the original.
+const MEASURE: f32 = 720.0;
+
+struct Flow<'a> {
+    shop: &'a mut Shop,
+    out: Laid,
+    y: f32,
+    x: f32,
+    width: f32,
+    /// The room a table or a code block may take beyond the measure.
+    room: (f32, f32),
+    color: Color,
+    pane: Option<usize>,
+    /// Counts `<details>` in the block, to know them again.
+    folds: u64,
+    seed: u64,
+}
+
+fn hash(s: &str, seed: u64) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325 ^ seed, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+}
+
+impl Shop {
+    fn px(&self, v: f32) -> f32 {
+        v * self.k
+    }
+    fn formula(&mut self, source: &str, display: bool, size: f32, color: Color) -> Result<Formula, String> {
+        let key = (source.to_owned(), display, size.to_bits(), color);
+        self.formulas.entry(key).or_insert_with(|| draw::formula(source, display, size, color)).clone()
+    }
+    /// A local picture. Nothing is fetched from the network.
+    fn image(&mut self, source: &str) -> Option<Drawn> {
+        if let Some(i) = self.images.get(source) {
+            return i.clone();
+        }
+        let bytes = if let Some(data) = source.strip_prefix("data:") {
+            let (head, body) = data.split_once(',')?;
+            if head.ends_with(";base64") {
+                euklid_core::text_tools::base64_decode_bytes(body).ok()
+            } else {
+                Some(percent(body).into_bytes())
+            }
+        } else if source.contains("://") {
+            None
+        } else {
+            let clean = percent(source.split(['?', '#']).next().unwrap_or(""));
+            let p = Path::new(&clean);
+            let full = if p.is_absolute() { Some(p.to_owned()) } else { self.folder.as_ref().map(|f| f.join(p)) };
+            full.filter(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() < 32 << 20)).and_then(|p| std::fs::read(p).ok())
+        };
+        let drawn = bytes.and_then(|b| decode(&b));
+        self.images.insert(source.to_owned(), drawn.clone());
+        drawn
+    }
+    fn diagram(&mut self, language: &str, source: &str) -> &Work {
+        let key = (language.to_owned(), source.to_owned());
+        if !self.diagrams.contains_key(&key) {
+            if let Some(j) = &self.jobs {
+                let _ = j.send(Job { key: key.clone(), colors: self.theme.diagram.clone() });
+            }
+            self.diagrams.insert(key.clone(), Work::Waiting);
+        }
+        &self.diagrams[&key]
+    }
+}
+
+fn percent(s: &str) -> String {
+    let b = s.as_bytes();
+    let (mut out, mut i) = (vec![], 0);
+    while i < b.len() {
+        let v = (b[i] == b'%').then(|| b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok())).flatten();
+        out.push(v.unwrap_or(b[i]));
+        i += if v.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn decode(b: &[u8]) -> Option<Drawn> {
+    let head = String::from_utf8_lossy(&b[..b.len().min(1024)]);
+    if head.contains("<svg") {
+        return Drawing::new(std::str::from_utf8(b).ok()?).ok().map(Drawn::Vector);
+    }
+    crate::image::decode(b).ok().map(Drawn::Pixels)
+}
+
+impl Flow<'_> {
+    fn px(&self, v: f32) -> f32 {
+        v * self.shop.k
+    }
+    fn item(&mut self, rect: Rect, shape: Shape) {
+        let pane = self.pane;
+        self.out.items.push(Item { rect, shape, pane });
+    }
+    fn base(&self, size: f32) -> SpanStyle {
+        SpanStyle::new(FontKind::Ui, self.px(size), self.color)
+    }
+
+    /// The layout of a text with marks, at most `width` wide.
+    fn shape(&mut self, r: &Rich, base: SpanStyle, width: Option<f32>, align: Align, line_height: f32) -> Layout {
+        let mut spans: Vec<Span> = vec![];
+        // Marks overlap; each stretch between their edges has one style.
+        let mut edges: Vec<usize> = r.marks.iter().flat_map(|(g, _)| [g.start, g.end]).collect();
+        edges.sort_unstable();
+        edges.dedup();
+        let theme = &self.shop.theme;
+        for w in edges.windows(2) {
+            let mut s = base;
+            for (_, m) in r.marks.iter().filter(|(g, _)| g.start <= w[0] && g.end >= w[1]) {
+                match m {
+                    Mark::Bold => s.weight = s.weight.max(600),
+                    Mark::Italic => s.italic = true,
+                    Mark::Underline => s.underline = true,
+                    Mark::Strike => s.strike = true,
+                    Mark::Code => {
+                        s.font = FontKind::Code;
+                        s.size *= 0.85;
+                    }
+                    Mark::Keyboard => {
+                        s.font = FontKind::Code;
+                        s.size *= 0.75;
+                    }
+                    Mark::Highlight | Mark::Background(_) => {}
+                    Mark::Small => s.size *= 0.85,
+                    Mark::Super => {
+                        s.raise = base.size * 0.35;
+                        s.size *= 0.75;
+                    }
+                    Mark::Sub => {
+                        s.raise = -base.size * 0.2;
+                        s.size *= 0.75;
+                    }
+                    Mark::Color(c) => s.color = *c,
+                    Mark::Link(_) => s.color = theme.link,
+                    Mark::Scale(v) => s.size *= v,
+                    Mark::Muted => s.color = theme.muted,
+                }
+            }
+            if s != base {
+                spans.push(Span { range: w[0]..w[1], style: s });
+            }
+        }
+        let mut boxes = vec![];
+        for (n, (at, i)) in r.insets.iter().enumerate() {
+            let (w, h, b) = self.inset_size(i, base, width);
+            boxes.push(Inline { id: n as u64, index: *at, width: w, height: h, baseline: b });
+        }
+        let align = match align {
+            Align::Start => TextAlign::Start,
+            Align::Center => TextAlign::Center,
+            Align::End => TextAlign::End,
+        };
+        with_text(|t| t.paragraph(&r.text, base, &spans, &boxes, width, align, line_height))
+    }
+
+    fn picture_size(&self, d: &Drawn, w: Option<f32>, h: Option<f32>, room: Option<f32>) -> (f32, f32) {
+        let k = self.shop.k;
+        let (nw, nh) = match d {
+            Drawn::Pixels(p) => (p.width as f32 * k, p.height as f32 * k),
+            Drawn::Vector(d) => (d.width * k, d.height * k),
+        };
+        let (mut w, mut h) = match (w.map(|v| v * k), h.map(|v| v * k)) {
+            (Some(w), Some(h)) => (w, h),
+            (Some(w), None) => (w, nh * w / nw.max(1.0)),
+            (None, Some(h)) => (nw * h / nh.max(1.0), h),
+            _ => (nw, nh),
+        };
+        if let Some(room) = room.filter(|r| w > *r) {
+            h *= room / w;
+            w = room;
+        }
+        (w.max(1.0), h.max(1.0))
+    }
+    /// Width, height and the distance from the top to the baseline.
+    fn inset_size(&mut self, i: &Inset, base: SpanStyle, width: Option<f32>) -> (f32, f32, f32) {
+        match i {
+            Inset::Math(s) => match self.shop.formula(s, false, base.size, base.color) {
+                Ok(f) => (f.picture.width as f32, f.picture.height as f32, f.baseline),
+                Err(_) => {
+                    let l = with_text(|t| t.line(&format!("${s}$"), &[], SpanStyle { font: FontKind::Code, size: base.size * 0.85, ..base }));
+                    (l.width(), l.height(), l.height() * 0.8)
+                }
+            },
+            Inset::Image { source, alt, width: w, height: h, .. } => match self.shop.image(source) {
+                Some(d) => {
+                    let (w, h) = self.picture_size(&d, *w, *h, width);
+                    (w, h, h)
+                }
+                None => {
+                    let l = with_text(|t| t.line(&missing(source, alt), &[], SpanStyle { size: base.size * 0.85, ..base }));
+                    (l.width() + self.px(12.0), l.height() + self.px(6.0), l.height())
+                }
+            },
+            Inset::Check(_) => (self.px(16.0), self.px(14.0), self.px(12.0)),
+        }
+    }
+
+    /// Puts a text on the page and returns its height.
+    fn text(&mut self, r: &Rich, base: SpanStyle, x: f32, width: Option<f32>, align: Align, line_height: f32) -> (f32, f32) {
+        let l = Rc::new(self.shape(r, base, width, align, line_height));
+        let (w, h) = (l.width(), l.height());
+        let start = self.out.text.len();
+        let y = self.y;
+        // Behind the letters: code, keys, marked text.
+        for (g, m) in &r.marks {
+            let theme = &self.shop.theme;
+            let color = match m {
+                Mark::Code => theme.code_background,
+                Mark::Keyboard => theme.code_background,
+                Mark::Highlight => Color::rgb(255, 224, 120),
+                Mark::Background(c) => *c,
+                _ => continue,
+            };
+            let key = *m == Mark::Keyboard;
+            let (pad, k) = (if matches!(m, Mark::Code | Mark::Keyboard) { self.px(3.0) } else { 0.0 }, self.shop.k);
+            for b in boxes(&l, g.clone()) {
+                let rect = Rect::new(x + b.x - pad, y + b.y + self.px(1.0), b.w + 2.0 * pad, b.h - self.px(2.0));
+                self.item(rect, Shape::Fill { radius: 4.0 * k, color });
+                if key {
+                    let c = self.shop.theme.border;
+                    self.item(rect, Shape::Edge { radius: 4.0 * k, width: k, color: c });
+                }
+            }
+        }
+        self.item(Rect::new(x, y, w, h), Shape::Text { layout: l.clone(), range: start..start + r.text.len() });
+        for line in l.lines() {
+            for i in line.items() {
+                let parley::PositionedLayoutItem::InlineBox(b) = i else { continue };
+                let rect = Rect::new((x + b.x).round(), (y + b.y).round(), b.width, b.height);
+                self.inset(&r.insets[b.id as usize].1.clone(), rect, base);
+            }
+        }
+        for (g, m) in &r.marks {
+            if let Mark::Link(i) = m {
+                self.out.links.push((start + g.start..start + g.end, r.links[*i].clone()));
+            }
+        }
+        self.out.text.push_str(&r.text);
+        self.out.text.push('\n');
+        (w, h)
+    }
+    fn inset(&mut self, i: &Inset, rect: Rect, base: SpanStyle) {
+        match i {
+            Inset::Math(s) => match self.shop.formula(s, false, base.size, base.color) {
+                Ok(f) => self.item(rect, Shape::Picture(f.picture)),
+                Err(_) => {
+                    let color = self.shop.theme.error;
+                    let l = with_text(|t| t.line(&format!("${s}$"), &[], SpanStyle { font: FontKind::Code, size: base.size * 0.85, color, ..base }));
+                    self.item(rect, Shape::Text { layout: Rc::new(l), range: 0..0 });
+                }
+            },
+            Inset::Image { source, alt, link, .. } => {
+                match self.shop.image(source) {
+                    Some(Drawn::Pixels(p)) => self.item(rect, Shape::Picture(p)),
+                    Some(Drawn::Vector(d)) => self.item(rect, Shape::Diagram(d)),
+                    None => {
+                        let (border, muted) = (self.shop.theme.border, self.shop.theme.muted);
+                        let k = self.shop.k;
+                        self.item(rect, Shape::Edge { radius: 4.0 * k, width: k, color: border });
+                        let l = with_text(|t| t.line(&missing(source, alt), &[], SpanStyle { size: base.size * 0.85, color: muted, ..base }));
+                        self.item(Rect::new(rect.x + 6.0 * k, rect.y + 3.0 * k, rect.w, rect.h), Shape::Text { layout: Rc::new(l), range: 0..0 });
+                    }
+                }
+                if let Some(l) = link {
+                    self.out.hot.push((rect, Action::Link(l.clone())));
+                }
+            }
+            Inset::Check(on) => self.item(rect, Shape::Check(*on)),
+        }
+    }
+
+    fn blocks(&mut self, v: &[Block], gap: f32) {
+        for (i, b) in v.iter().enumerate() {
+            if i > 0 {
+                let g = if matches!(b.kind, Kind::Heading(..)) { gap.max(self.px(24.0)) } else { gap };
+                self.y += g;
+            }
+            self.block(b);
+        }
+    }
+
+    fn block(&mut self, b: &Block) {
+        if let Some(l) = b.line {
+            self.out.lines.push((self.y, l));
+        }
+        if !b.id.is_empty() {
+            self.out.anchors.push((self.y, b.id.clone()));
+        }
+        let (x, width) = (self.x, self.width);
+        let k = self.shop.k;
+        let theme = self.shop.theme.clone();
+        match &b.kind {
+            Kind::Paragraph(r, a) => {
+                let (_, h) = self.text(r, self.base(BASE), x, Some(width), *a, 1.5);
+                self.y += h;
+            }
+            Kind::Heading(n, r, a) => {
+                let size = [26.0, 21.0, 18.0, 16.0, 14.0, 14.0][*n as usize - 1];
+                let mut base = self.base(size).weight(600);
+                if *n == 6 {
+                    base.color = theme.muted;
+                }
+                let (_, h) = self.text(r, base, x, Some(width), *a, 1.25);
+                self.y += h;
+            }
+            Kind::Rule => {
+                self.item(Rect::new(x, self.y + self.px(8.0), width, self.px(3.0)), Shape::Fill { radius: 0.0, color: theme.rule });
+                self.y += self.px(19.0);
+            }
+            Kind::Quote(v, alert) => {
+                let color = match alert {
+                    None => theme.border,
+                    Some(Alert::Note) => theme.alert_note,
+                    Some(Alert::Tip) => theme.alert_tip,
+                    Some(Alert::Important) => theme.alert_important,
+                    Some(Alert::Warning) => theme.alert_warning,
+                    Some(Alert::Caution) => theme.alert_caution,
+                };
+                let top = self.y;
+                let old = (self.x, self.width, self.color);
+                self.x += self.px(20.0);
+                self.width -= self.px(20.0);
+                if alert.is_none() {
+                    self.color = theme.quote;
+                }
+                if let Some(a) = alert {
+                    self.y += self.px(8.0);
+                    let mut base = self.base(BASE).weight(600);
+                    base.color = color;
+                    let (_, h) = self.text(&Rich::plain(&format!("{a:?}")), base, self.x, Some(self.width), Align::Start, 1.5);
+                    self.y += h + self.px(4.0);
+                }
+                self.blocks(v, 16.0 * k);
+                if alert.is_some() {
+                    self.y += self.px(8.0);
+                }
+                (self.x, self.width, self.color) = old;
+                self.item(Rect::new(x, top, self.px(4.0), self.y - top), Shape::Fill { radius: 0.0, color });
+            }
+            Kind::List { start, loose, items } => {
+                let old = (self.x, self.width);
+                let indent = self.px(32.0);
+                self.x += indent;
+                self.width -= indent;
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        self.y += if *loose { self.px(16.0) } else { self.px(4.0) };
+                    }
+                    let line = self.px(BASE * 1.5);
+                    match (item.task, start) {
+                        (Some(on), _) => self.item(Rect::new(self.x - self.px(22.0), self.y + (line - self.px(14.0)) / 2.0, self.px(14.0), self.px(14.0)), Shape::Check(on)),
+                        (_, Some(s)) => {
+                            let base = self.base(BASE);
+                            let l = with_text(|t| t.paragraph(&format!("{}.", s + i as u64), base, &[], &[], None, TextAlign::Start, 1.5));
+                            let w = l.width();
+                            self.item(Rect::new(self.x - w - self.px(6.0), self.y, w, l.height()), Shape::Text { layout: Rc::new(l), range: 0..0 });
+                        }
+                        _ => {
+                            let d = self.px(5.0);
+                            let c = self.color;
+                            self.item(Rect::new(self.x - self.px(16.0), self.y + (line - d) / 2.0, d, d), Shape::Fill { radius: d / 2.0, color: c });
+                        }
+                    }
+                    if item.blocks.is_empty() {
+                        self.y += line;
+                    }
+                    let gap = if *loose { 16.0 * k } else { 4.0 * k };
+                    self.blocks(&item.blocks, gap);
+                }
+                (self.x, self.width) = old;
+            }
+            Kind::Code { language, text } => self.code(language, text),
+            Kind::Table(rows) => self.table(rows),
+            Kind::Math(s) => match self.shop.formula(s.trim(), true, self.px(BASE), self.color) {
+                Ok(f) => {
+                    let (w, h) = (f.picture.width as f32, f.picture.height as f32);
+                    let wide = w > width;
+                    if wide {
+                        self.pane = Some(self.out.panes.len());
+                        self.out.panes.push(Pane { rect: Rect::new(x, self.y, width, h), content: w, offset: 0.0 });
+                    }
+                    let left = if wide { x } else { x + (width - w) / 2.0 };
+                    self.item(Rect::new(left.round(), self.y.round(), w, h), Shape::Picture(f.picture));
+                    self.pane = None;
+                    self.y += h;
+                }
+                Err(e) => self.problem(&format!("The formula could not be read: {e}"), s),
+            },
+            Kind::Diagram { language, source } => {
+                let (rx, rw) = self.room;
+                match self.shop.diagram(language, source) {
+                    Work::Done(d) => {
+                        let d = d.clone();
+                        let (w, h) = (d.width * k, d.height * k);
+                        let fit = (rw / w).min(1.0);
+                        let (w, h) = (w * fit, h * fit);
+                        let pad = self.px(12.0);
+                        // Diagrams bring colours for a white sheet.
+                        let sheet = Rect::new((rx + (rw - w) / 2.0 - pad).max(rx).round(), self.y, (w + 2.0 * pad).min(rw).round(), h + 2.0 * pad);
+                        self.item(sheet, Shape::Fill { radius: 6.0 * k, color: theme.paper });
+                        self.item(sheet, Shape::Edge { radius: 6.0 * k, width: k, color: theme.paper_border });
+                        self.item(Rect::new((rx + (rw - w) / 2.0).round(), (self.y + pad).round(), w, h), Shape::Diagram(d));
+                        self.y += h + 2.0 * pad;
+                    }
+                    Work::Failed(e) => {
+                        let e = e.clone();
+                        self.problem(&e, source);
+                    }
+                    Work::Waiting => {
+                        self.out.waiting = true;
+                        let r = Rect::new(x, self.y, width, self.px(120.0));
+                        self.item(r, Shape::Edge { radius: 6.0 * k, width: k, color: theme.border });
+                        let mut base = self.base(13.0);
+                        base.color = theme.muted;
+                        self.y += self.px(50.0);
+                        self.text(&Rich::plain("Drawing the diagram…"), base, x, Some(width), Align::Center, 0.0);
+                        self.y = r.bottom();
+                    }
+                }
+            }
+            Kind::Details { open, summary, blocks } => {
+                self.folds += 1;
+                let id = hash(&summary.text, self.seed ^ self.folds);
+                let open = *self.shop.folds.get(&id).unwrap_or(open);
+                let d = self.px(8.0);
+                let h = self.px(BASE * 1.5);
+                let c = self.color;
+                self.item(Rect::new(x, self.y + (h - d) / 2.0, d, d), Shape::Triangle { open, color: c });
+                let top = self.y;
+                let (w, h) = self.text(summary, self.base(BASE), x + 2.0 * d, Some(width - 2.0 * d), Align::Start, 1.5);
+                self.out.hot.push((Rect::new(x, top, w + 2.0 * d, h), Action::Fold(id)));
+                self.y += h;
+                if open {
+                    self.y += self.px(8.0);
+                    self.blocks(blocks, 16.0 * k);
+                }
+            }
+            Kind::Definition(name, v) => {
+                if !name.is_blank() {
+                    let (_, h) = self.text(name, self.base(BASE).weight(600), x, Some(width), Align::Start, 1.5);
+                    self.y += h;
+                }
+                let d = self.px(24.0);
+                self.x += d;
+                self.width -= d;
+                self.blocks(v, 8.0 * k);
+                self.x -= d;
+                self.width += d;
+            }
+            Kind::Problem(t) => self.problem(t, ""),
+        }
+    }
+
+    fn problem(&mut self, text: &str, source: &str) {
+        let k = self.shop.k;
+        let (x, top) = (self.x, self.y);
+        self.y += self.px(10.0);
+        let mut base = self.base(13.0);
+        base.color = self.shop.theme.error;
+        let (_, h) = self.text(&Rich::plain(text), base, x + self.px(12.0), Some(self.width - self.px(24.0)), Align::Start, 1.4);
+        self.y += h + self.px(6.0);
+        if !source.is_empty() {
+            let base = SpanStyle { font: FontKind::Code, ..self.base(13.0) };
+            let (_, h) = self.text(&Rich::plain(source.trim_end()), base, x + self.px(12.0), Some(self.width - self.px(24.0)), Align::Start, 1.45);
+            self.y += h + self.px(6.0);
+        }
+        self.y += self.px(4.0);
+        let r = Rect::new(x, top, self.width, self.y - top);
+        let c = self.shop.theme.error;
+        self.item(r, Shape::Edge { radius: 6.0 * k, width: k, color: c });
+    }
+
+    fn code(&mut self, language: &str, text: &str) {
+        let k = self.shop.k;
+        let theme = self.shop.theme.clone();
+        let (rx, rw) = (self.x, self.width);
+        let size = BASE * 0.85;
+        let base = SpanStyle { font: FontKind::Code, ..self.base(size) };
+        let mut spans = vec![];
+        if let Some(lexer) = euklid_syntax::lexer_for_tag(language) {
+            let mut state = Default::default();
+            let mut tokens = vec![];
+            let mut at = 0;
+            for line in text.split_inclusive('\n') {
+                let body = line.trim_end_matches(['\n', '\r']);
+                tokens.clear();
+                state = lexer.line(state, body.as_bytes(), &mut tokens).next;
+                for t in &tokens {
+                    if t.class != Class::Text {
+                        let mut s = base;
+                        s.color = theme.syntax[t.class as usize];
+                        spans.push(Span { range: at + t.start as usize..at + t.end as usize, style: s });
+                    }
+                }
+                at += line.len();
+            }
+        }
+        let l = Rc::new(with_text(|t| t.paragraph(text, base, &spans, &[], None, TextAlign::Start, 1.45)));
+        let pad = self.px(16.0);
+        let head = if language.is_empty() { 0.0 } else { self.px(30.0) };
+        let (w, h) = (l.width(), l.height());
+        let sheet = Rect::new(rx, self.y, rw, head + h + 2.0 * pad);
+        self.item(sheet, Shape::Fill { radius: 6.0 * k, color: theme.code_background });
+        self.item(sheet, Shape::Edge { radius: 6.0 * k, width: k, color: theme.border });
+        if head > 0.0 {
+            let mut small = self.base(12.0);
+            small.color = theme.muted;
+            let name = with_text(|t| t.line(language, &[], small));
+            let copy = with_text(|t| t.line("Copy", &[], small));
+            let (y, cw) = (self.y + (head - name.height()) / 2.0, copy.width());
+            self.item(Rect::new(rx + self.px(12.0), y, name.width(), name.height()), Shape::Text { layout: Rc::new(name), range: 0..0 });
+            let place = Rect::new(rx + rw - cw - self.px(12.0), y, cw, copy.height());
+            self.item(place, Shape::Text { layout: Rc::new(copy), range: 0..0 });
+            self.out.hot.push((place.inset(-self.px(6.0)), Action::Copy(text.to_owned())));
+            self.item(Rect::new(rx, self.y + head, rw, k), Shape::Fill { radius: 0.0, color: theme.border });
+        }
+        let inner = Rect::new(rx + k, self.y + head, rw - 2.0 * k, h + 2.0 * pad);
+        if w + 2.0 * pad > inner.w {
+            self.pane = Some(self.out.panes.len());
+            self.out.panes.push(Pane { rect: inner, content: w + 2.0 * pad, offset: 0.0 });
+        }
+        let start = self.out.text.len();
+        self.item(Rect::new(rx + pad, self.y + head + pad, w, h), Shape::Text { layout: l, range: start..start + text.len() });
+        self.pane = None;
+        self.out.text.push_str(text);
+        self.out.text.push('\n');
+        self.y += sheet.h;
+    }
+
+    fn table(&mut self, rows: &[Vec<Cell>]) {
+        let k = self.shop.k;
+        let theme = self.shop.theme.clone();
+        let base = self.base(BASE);
+        let (px, py) = (self.px(13.0), self.px(6.0));
+        // The grid: where each cell starts when cells span rows and columns.
+        let mut taken: HashMap<(usize, usize), ()> = HashMap::new();
+        let mut places = vec![];
+        let mut columns = 0;
+        for (r, row) in rows.iter().enumerate() {
+            let mut c = 0;
+            for cell in row {
+                while taken.contains_key(&(r, c)) {
+                    c += 1;
+                }
+                for dr in 0..cell.rows {
+                    for dc in 0..cell.columns {
+                        taken.insert((r + dr, c + dc), ());
+                    }
+                }
+                places.push((r, c, cell));
+                c += cell.columns;
+                columns = columns.max(c);
+            }
+        }
+        let (mut least, mut most) = (vec![0f32; columns], vec![0f32; columns]);
+        for &(_, c, cell) in &places {
+            let l = self.shape(&cell.rich, base, None, Align::Start, 1.5);
+            let w = l.calculate_content_widths();
+            let n = cell.columns as f32;
+            for i in c..(c + cell.columns).min(columns) {
+                least[i] = least[i].max((w.min.min(self.shop.px(320.0)) + 2.0 * px) / n);
+                most[i] = most[i].max((w.max + 2.0 * px + 1.0) / n);
+            }
+        }
+        // As the web does: each column its text on one line if there is room; else shared by need.
+        let (total_least, total_most): (f32, f32) = (least.iter().sum(), most.iter().sum());
+        let (rx, rw) = self.room;
+        let room = if total_most > self.width { rw } else { self.width };
+        let widths: Vec<f32> = if total_most <= room {
+            most.clone()
+        } else if total_least >= room {
+            least.clone()
+        } else {
+            let spare = room - total_least;
+            let want: f32 = total_most - total_least;
+            least.iter().zip(&most).map(|(a, b)| a + spare * (b - a) / want).collect()
+        };
+        let table_width: f32 = widths.iter().sum();
+        let left = if table_width <= self.width { self.x } else { rx + ((rw - table_width) / 2.0).max(0.0).min(self.x - rx) };
+        let shown = table_width.min(rx + rw - left);
+        let xs: Vec<f32> = widths.iter().scan(left, |x, w| {
+            let old = *x;
+            *x += w;
+            Some(old)
+        }).chain([left + table_width]).collect();
+        // Heights, then paint.
+        let mut heights = vec![0f32; rows.len()];
+        let mut laid = vec![];
+        for &(r, c, cell) in &places {
+            let end = (c + cell.columns).min(columns);
+            let w = xs[end] - xs[c] - 2.0 * px;
+            let h = self.shape(&cell.rich, base, Some(w), cell.align, 1.5).height() + 2.0 * py;
+            if cell.rows == 1 {
+                heights[r] = heights[r].max(h);
+            }
+            laid.push((r, c, end, w, h));
+        }
+        for (&(_, _, cell), &(r, _, _, _, h)) in places.iter().zip(&laid) {
+            if cell.rows > 1 {
+                let last = (r + cell.rows).min(rows.len());
+                let have: f32 = heights[r..last].iter().sum();
+                if have < h {
+                    heights[last - 1] += h - have;
+                }
+            }
+        }
+        let top = self.y;
+        let ys: Vec<f32> = heights.iter().scan(top, |y, h| {
+            let old = *y;
+            *y += h;
+            Some(old)
+        }).chain([top + heights.iter().sum::<f32>()]).collect();
+        let bottom = *ys.last().unwrap();
+        if table_width > shown + 1.0 {
+            self.pane = Some(self.out.panes.len());
+            self.out.panes.push(Pane { rect: Rect::new(left, top, shown, bottom - top + k), content: table_width + k, offset: 0.0 });
+        }
+        for r in (0..rows.len()).filter(|r| r % 2 == 1 || rows[*r].iter().all(|c| c.head)) {
+            // The header and every second row under it.
+            let r2 = if rows[0].iter().all(|c| c.head) { r } else { r + 1 };
+            if r == 0 || r2 % 2 == 0 {
+                self.item(Rect::new(left, ys[r], table_width, heights[r]), Shape::Fill { radius: 0.0, color: theme.subtle });
+            }
+        }
+        for (&(_, _, cell), &(r, c, end, w, h)) in places.iter().zip(&laid) {
+            let last = (r + cell.rows).min(rows.len());
+            let rect = Rect::new(xs[c].round(), ys[r].round(), (xs[end] - xs[c]).round() + k, (ys[last] - ys[r]).round() + k);
+            self.item(rect, Shape::Edge { radius: 0.0, width: k, color: theme.border });
+            self.y = ys[r] + py + if cell.rows > 1 { ((ys[last] - ys[r]) - h).max(0.0) / 2.0 } else { 0.0 };
+            self.text(&cell.rich, base, xs[c] + px, Some(w), cell.align, 1.5);
+        }
+        self.pane = None;
+        self.y = bottom;
+    }
+}
+
+fn missing(source: &str, alt: &str) -> String {
+    let name = if alt.is_empty() { source.rsplit('/').next().unwrap_or("").chars().take(60).collect() } else { alt.to_owned() };
+    if source.contains("://") { format!("Picture on the web: {name}") } else { format!("Picture not found: {name}") }
+}
+
+/// The boxes around a range of a laid-out text, one per line.
+fn boxes(l: &Layout, g: Range<usize>) -> Vec<Rect> {
+    let a = Cursor::from_byte_index(l, g.start, Affinity::Downstream);
+    let b = Cursor::from_byte_index(l, g.end, Affinity::Upstream);
+    parley::Selection::new(a, b)
+        .geometry(l)
+        .iter()
+        .map(|(b, _)| Rect::new(b.x0 as f32, b.y0 as f32, (b.x1 - b.x0) as f32, (b.y1 - b.y0) as f32))
+        .filter(|r| r.w > 0.0)
+        .collect()
+}
+
+fn hit(l: &Layout, x: f32, y: f32) -> usize {
+    Cursor::from_point(l, x, y).index()
+}
+
+impl Page {
+    /// `wake` is called from another thread when a diagram is ready.
+    pub fn new(theme: Theme, wake: impl Fn() + Send + Sync + 'static) -> Self {
+        let (send_done, done) = mpsc::channel();
+        Self {
+            slots: vec![],
+            shop: Shop {
+                theme,
+                k: 1.0,
+                folder: None,
+                formulas: HashMap::new(),
+                images: HashMap::new(),
+                diagrams: HashMap::new(),
+                jobs: None,
+                folds: HashMap::new(),
+            },
+            done,
+            send_done,
+            wake: std::sync::Arc::new(wake),
+            width: 0.0,
+            height: 0.0,
+            scroll: 0.0,
+            next: 0,
+            selection: None,
+            selecting: None,
+            found: vec![],
+            found_at: 0,
+        }
+    }
+
+    pub fn set_theme(&mut self, t: Theme) {
+        if t != self.shop.theme {
+            self.shop.theme = t;
+            self.shop.formulas.clear();
+            self.shop.diagrams.clear();
+            self.relayout();
+        }
+    }
+    pub fn set_folder(&mut self, f: Option<PathBuf>) {
+        if f != self.shop.folder {
+            self.shop.folder = f;
+            self.shop.images.clear();
+        }
+    }
+    /// Pictures on disk may have changed.
+    pub fn forget_pictures(&mut self) {
+        self.shop.images.clear();
+        self.relayout();
+    }
+
+    fn start_worker(&mut self) {
+        if self.shop.jobs.is_some() {
+            return;
+        }
+        let (jobs, work) = mpsc::channel::<Job>();
+        let done = self.send_done.clone();
+        let wake = self.wake.clone();
+        let run = move || {
+            for j in work {
+                let r = draw::diagram(&j.key.0, &j.key.1, &j.colors);
+                if done.send((j.key, r)).is_err() {
+                    return;
+                }
+                wake();
+            }
+        };
+        // The diagram engines recurse deeply.
+        if std::thread::Builder::new().name("diagrams".into()).stack_size(64 << 20).spawn(run).is_ok() {
+            self.shop.jobs = Some(jobs);
+        }
+    }
+
+    /// Shows another state of the document. Blocks that did not change keep their layout.
+    pub fn set_blocks(&mut self, blocks: Vec<Block>) {
+        let mut old: HashMap<String, Vec<Laid>> = HashMap::new();
+        for s in self.slots.drain(..) {
+            if let Some(l) = s.laid {
+                old.entry(format!("{:?}", s.block.kind)).or_default().push(l);
+            }
+        }
+        self.slots = blocks
+            .into_iter()
+            .map(|block| {
+                let mut laid = old.get_mut(&format!("{:?}", block.kind)).and_then(Vec::pop);
+                if let (Some(l), Some(line)) = (&mut laid, block.line) {
+                    // The same block further down.
+                    if let Some(first) = l.lines.first().map(|f| f.1) {
+                        l.lines.iter_mut().for_each(|n| n.1 = n.1 + line - first);
+                    }
+                }
+                Slot { block, laid, y: 0.0, height: 0.0, top: 0.0 }
+            })
+            .collect();
+        self.selection = None;
+        self.found.clear();
+        self.next = 0;
+        self.place();
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32, scale: f32) {
+        self.height = height as f32;
+        if width as f32 != self.width || scale != self.shop.k {
+            let at = self.top_line();
+            self.width = width as f32;
+            self.shop.k = scale;
+            self.relayout();
+            if let Some(l) = at {
+                self.scroll_to_line(l);
+            }
+        }
+    }
+    fn relayout(&mut self) {
+        for s in &mut self.slots {
+            s.laid = None;
+        }
+        self.next = 0;
+        self.place();
+    }
+
+    fn margins(&self) -> (f32, f32) {
+        let side = (self.width * 0.04).clamp(self.shop.px(16.0), self.shop.px(48.0));
+        let room = (self.width - 2.0 * side).max(self.shop.px(80.0));
+        (side, room)
+    }
+
+    fn lay(&mut self, i: usize) {
+        self.start_worker();
+        let (side, room) = self.margins();
+        let width = room.min(self.shop.px(MEASURE));
+        let x = side + ((room - width) / 2.0).max(0.0);
+        let color = self.shop.theme.foreground;
+        let mut f = Flow {
+            shop: &mut self.shop,
+            out: Laid::default(),
+            y: 0.0,
+            x,
+            width,
+            room: (side, room),
+            color,
+            pane: None,
+            folds: 0,
+            seed: 0,
+        };
+        f.block(&self.slots[i].block);
+        let y = f.y;
+        let mut l = f.out;
+        l.height = y;
+        self.slots[i].laid = Some(l);
+    }
+
+    /// Where each block stands, by what is known so far.
+    fn place(&mut self) {
+        let k = self.shop.k;
+        let mut y = 16.0 * k;
+        let columns = (self.margins().1.min(MEASURE * k) / (8.0 * k)).max(10.0);
+        for (i, s) in self.slots.iter_mut().enumerate() {
+            s.top = if i == 0 { 0.0 } else if matches!(s.block.kind, Kind::Heading(..)) { 24.0 * k } else { 16.0 * k };
+            s.height = match &s.laid {
+                Some(l) => l.height,
+                None => guess(&s.block.kind, columns) * 24.0 * k,
+            };
+            y += s.top;
+            s.y = y;
+            y += s.height;
+        }
+    }
+    fn total(&self) -> f64 {
+        self.slots.last().map_or(0.0, |s| (s.y + s.height) as f64) + 64.0 * self.shop.k as f64
+    }
+    fn first_visible(&self) -> usize {
+        self.slots.partition_point(|s| ((s.y + s.height) as f64) < self.scroll)
+    }
+
+    /// Lays out what is in view, then the rest while `budget` lasts. True when there is more to do.
+    pub fn work(&mut self, budget: Duration) -> bool {
+        let start = Instant::now();
+        while let Ok((key, r)) = self.done.try_recv() {
+            self.shop.diagrams.insert(
+                key,
+                match r {
+                    Ok(d) => Work::Done(d),
+                    Err(e) => Work::Failed(e),
+                },
+            );
+            // What stands in the view keeps its place while things above grow.
+            let top = self.first_visible();
+            let offset = self.slots.get(top).map(|s| self.scroll - s.y as f64);
+            for i in 0..self.slots.len() {
+                if self.slots[i].laid.as_ref().is_some_and(|l| l.waiting) {
+                    self.lay(i);
+                }
+            }
+            self.place();
+            if let Some(o) = offset.filter(|_| top > 0) {
+                self.scroll = self.slots[top].y as f64 + o;
+            }
+        }
+        if self.width < 1.0 {
+            return false;
+        }
+        loop {
+            let first = self.first_visible();
+            let until = self.scroll + self.height as f64;
+            let missing = (first..self.slots.len()).take_while(|&i| (self.slots[i].y as f64) < until).find(|&i| self.slots[i].laid.is_none());
+            let Some(i) = missing else { break };
+            self.lay(i);
+            self.place();
+        }
+        let mut changed = false;
+        let top = self.first_visible();
+        let offset = self.slots.get(top).map(|s| self.scroll - s.y as f64);
+        while self.next < self.slots.len() && start.elapsed() < budget {
+            if self.slots[self.next].laid.is_none() {
+                self.lay(self.next);
+                changed = true;
+            }
+            self.next += 1;
+        }
+        if changed {
+            self.place();
+            if let Some(o) = offset.filter(|_| top > 0) {
+                self.scroll = self.slots[top].y as f64 + o;
+            }
+        }
+        self.clamp();
+        self.next < self.slots.len()
+    }
+    pub fn is_waiting(&self) -> bool {
+        self.slots.iter().any(|s| s.laid.as_ref().is_none_or(|l| l.waiting))
+    }
+
+    // ---- Scrolling ----
+
+    fn clamp(&mut self) {
+        self.scroll = self.scroll.min(self.total() - self.height as f64).max(0.0).round();
+    }
+    pub fn scroll(&self) -> f64 {
+        self.scroll
+    }
+    pub fn content_height(&self) -> f64 {
+        self.total()
+    }
+    pub fn scroll_to(&mut self, y: f64) {
+        self.scroll = y;
+        self.clamp();
+    }
+    /// Moves the page, or the wide block under the mouse sideways.
+    pub fn scroll_by(&mut self, x: f32, y: f32, dx: f32, dy: f32) {
+        if dx != 0.0 {
+            let y = y as f64 + self.scroll;
+            for s in &mut self.slots {
+                let top = s.y as f64;
+                if let Some(l) = s.laid.as_mut().filter(|l| y >= top && y < top + l.height as f64) {
+                    if let Some(p) = l.panes.iter_mut().find(|p| p.rect.contains(x, (y - top) as f32)) {
+                        p.offset = (p.offset + dx).clamp(0.0, p.content - p.rect.w);
+                    }
+                }
+            }
+        }
+        self.scroll_to(self.scroll + dy as f64);
+    }
+    /// The source line at the top of the view, with a fraction.
+    pub fn top_line(&self) -> Option<f64> {
+        let at = self.scroll + 1.0;
+        let mut before = None;
+        for s in &self.slots {
+            for (y, line) in s.laid.iter().flat_map(|l| l.lines.iter()).map(|(y, n)| ((s.y + y) as f64, *n as f64)) {
+                if y > at {
+                    let (y0, l0) = before.unwrap_or((0.0, 0.0));
+                    return Some(l0 + (line - l0) * ((at - y0) / (y - y0)).clamp(0.0, 1.0));
+                }
+                before = Some((y, line));
+            }
+        }
+        before.map(|b| b.1)
+    }
+    pub fn scroll_to_line(&mut self, line: f64) {
+        let i = self.slots.partition_point(|s| s.block.line.is_none_or(|l| l as f64 <= line)).saturating_sub(1);
+        // The blocks around it must be laid out to know where its lines are.
+        for i in i..(i + 2).min(self.slots.len()) {
+            if self.slots[i].laid.is_none() && self.width > 0.0 {
+                self.lay(i);
+            }
+        }
+        self.place();
+        let mut before = (0.0, 0.0);
+        let mut after = None;
+        for s in &self.slots[i.min(self.slots.len())..] {
+            let own = s.block.line.map(|l| (s.y as f64, l as f64));
+            for (y, l) in own.into_iter().chain(s.laid.iter().flat_map(|l| l.lines.iter()).map(|(y, n)| ((s.y + y) as f64, *n as f64))) {
+                if l > line {
+                    after = Some((y, l));
+                    break;
+                }
+                before = (y, l);
+            }
+            if after.is_some() {
+                break;
+            }
+        }
+        let y = match after {
+            Some((y, l)) if l > before.1 => before.0 + (y - before.0) * (line - before.1) / (l - before.1),
+            _ => before.0,
+        };
+        self.scroll_to(if line < 0.5 { 0.0 } else { y - 8.0 });
+    }
+    pub fn go_to_anchor(&mut self, id: &str) -> bool {
+        let id = percent(id.trim_start_matches('#'));
+        for i in 0..self.slots.len() {
+            if self.slots[i].laid.is_none() && self.width > 0.0 {
+                self.lay(i);
+            }
+            let found = self.slots[i].laid.as_ref().and_then(|l| l.anchors.iter().find(|a| a.1 == id || a.1.trim_start_matches("user-content-") == id).map(|a| a.0));
+            if let Some(y) = found {
+                self.place();
+                self.scroll_to((self.slots[i].y + y) as f64 - 8.0);
+                return true;
+            }
+        }
+        self.place();
+        false
+    }
+
+    // ---- The mouse ----
+
+    fn block_at(&self, y: f32) -> Option<(usize, f32)> {
+        let y = y as f64 + self.scroll;
+        let i = self.slots.partition_point(|s| ((s.y + s.height) as f64) < y).min(self.slots.len().checked_sub(1)?);
+        Some((i, (y - self.slots[i].y as f64) as f32))
+    }
+    pub fn action_at(&self, x: f32, y: f32) -> Option<Action> {
+        let (i, y) = self.block_at(y)?;
+        let l = self.slots[i].laid.as_ref()?;
+        if let Some((_, a)) = l.hot.iter().rev().find(|(r, _)| r.contains(x, y)) {
+            return Some(a.clone());
+        }
+        for it in &l.items {
+            let Shape::Text { layout, range } = &it.shape else { continue };
+            let (x, r) = (x + it.pane.map_or(0.0, |p| l.panes[p].offset), &it.rect);
+            if range.is_empty() || !r.contains(x, y) {
+                continue;
+            }
+            for (g, url) in l.links.iter().filter(|(g, _)| g.start >= range.start && g.end <= range.end) {
+                if boxes(layout, g.start - range.start..g.end - range.start).iter().any(|b| b.contains(x - r.x, y - r.y)) {
+                    return Some(Action::Link(url.clone()));
+                }
+            }
+        }
+        None
+    }
+    /// The source line under a point.
+    pub fn line_at(&self, y: f32) -> Option<usize> {
+        let (i, y) = self.block_at(y)?;
+        let s = &self.slots[i];
+        s.laid.as_ref().and_then(|l| l.lines.iter().rev().find(|p| p.0 <= y + 1.0).map(|p| p.1)).or(s.block.line)
+    }
+    pub fn fold(&mut self, id: u64) {
+        for i in 0..self.slots.len() {
+            let has = self.slots[i].laid.as_ref().is_some_and(|l| l.hot.iter().any(|h| h.1 == Action::Fold(id)));
+            if has {
+                let open = details_open(&self.slots[i].block, id, 0, &mut 0);
+                let now = *self.shop.folds.get(&id).unwrap_or(&open.unwrap_or(false));
+                self.shop.folds.insert(id, !now);
+                self.lay(i);
+                self.place();
+                return;
+            }
+        }
+    }
+
+    fn place_at(&self, x: f32, y: f32) -> Option<Place> {
+        let (block, y) = self.block_at(y)?;
+        let l = self.slots[block].laid.as_ref()?;
+        // The text on the same line, or the nearest one.
+        let score = |it: &Item| {
+            let r = &it.rect;
+            let dy = (r.y - y).max(y - r.bottom()).max(0.0);
+            let dx = (r.x - x).max(x - r.right()).max(0.0);
+            dy * 1000.0 + dx
+        };
+        let best = l.items.iter().filter(|i| matches!(&i.shape, Shape::Text { range, .. } if !range.is_empty())).min_by(|a, b| score(a).total_cmp(&score(b)))?;
+        let Shape::Text { layout, range } = &best.shape else { return None };
+        let x = x + best.pane.map_or(0.0, |p| l.panes[p].offset);
+        Some(Place { block, at: range.start + hit(layout, x - best.rect.x, y - best.rect.y) })
+    }
+    pub fn press(&mut self, x: f32, y: f32, clicks: u32) {
+        let p = self.place_at(x, y);
+        self.selecting = p;
+        self.selection = None;
+        if let (Some(p), true) = (p, clicks >= 2) {
+            let t = &self.slots[p.block].laid.as_ref().unwrap().text;
+            let (a, b) = if clicks == 2 {
+                let word = |c: char| c.is_alphanumeric() || c == '_';
+                let a = t[..p.at].char_indices().rev().take_while(|c| word(c.1)).last().map_or(p.at, |c| c.0);
+                let b = p.at + t[p.at..].chars().take_while(|c| word(*c)).map(char::len_utf8).sum::<usize>();
+                (a, b)
+            } else {
+                (t[..p.at].rfind('\n').map_or(0, |i| i + 1), t[p.at..].find('\n').map_or(t.len(), |i| p.at + i))
+            };
+            self.selection = (a < b).then_some((Place { at: a, ..p }, Place { at: b, ..p }));
+            self.selecting = None;
+        }
+    }
+    /// True when the picture changed.
+    pub fn drag(&mut self, x: f32, y: f32) -> bool {
+        let Some(from) = self.selecting else { return false };
+        if y < 0.0 {
+            self.scroll_to(self.scroll + y as f64 / 2.0);
+        } else if y > self.height {
+            self.scroll_to(self.scroll + (y - self.height) as f64 / 2.0);
+        }
+        let to = self.place_at(x, y);
+        self.selection = to.filter(|t| *t != from).map(|t| (from.min(t), from.max(t)));
+        true
+    }
+    pub fn release(&mut self) {
+        self.selecting = None;
+    }
+    pub fn has_selection(&self) -> bool {
+        self.selection.is_some()
+    }
+    pub fn clear_selection(&mut self) {
+        self.selection = None;
+    }
+    pub fn select_all(&mut self) {
+        while self.next < self.slots.len() {
+            self.work(Duration::from_secs(1));
+        }
+        let last = self.slots.len().saturating_sub(1);
+        let end = self.slots.last().and_then(|s| s.laid.as_ref()).map_or(0, |l| l.text.len());
+        self.selection = (!self.slots.is_empty()).then_some((Place { block: 0, at: 0 }, Place { block: last, at: end }));
+    }
+    fn chosen(&self, block: usize) -> Option<Range<usize>> {
+        let (a, b) = self.selection?;
+        if block < a.block || block > b.block {
+            return None;
+        }
+        let n = self.slots[block].laid.as_ref()?.text.len();
+        Some(if block == a.block { a.at } else { 0 }..if block == b.block { b.at } else { n })
+    }
+    pub fn selected_text(&self) -> Option<String> {
+        let (a, b) = self.selection?;
+        let parts: Vec<&str> = (a.block..=b.block).filter_map(|i| Some(self.slots[i].laid.as_ref()?.text[self.chosen(i)?].trim_end_matches('\n'))).collect();
+        Some(parts.join("\n\n"))
+    }
+
+    // ---- Finding ----
+
+    /// Marks every place with the text; returns how many.
+    pub fn find(&mut self, query: &str) -> usize {
+        self.found.clear();
+        self.found_at = 0;
+        if !query.is_empty() {
+            while self.next < self.slots.len() {
+                self.work(Duration::from_secs(1));
+            }
+            if let Ok(f) = euklid_core::find::Finder::new(query, Default::default()) {
+                for (i, s) in self.slots.iter().enumerate() {
+                    let Some(l) = &s.laid else { continue };
+                    let mut at = 0;
+                    for line in l.text.split_inclusive('\n') {
+                        self.found.extend(f.ranges(line.trim_end_matches('\n')).into_iter().map(|r| (i, at + r.start..at + r.end)));
+                        at += line.len();
+                    }
+                }
+            }
+        }
+        self.found.len()
+    }
+    /// Goes to the next (or previous) found place and returns its number.
+    pub fn find_step(&mut self, forward: bool) -> Option<usize> {
+        let n = self.found.len();
+        if n == 0 {
+            return None;
+        }
+        self.found_at = if forward { (self.found_at + 1) % n } else { (self.found_at + n - 1) % n };
+        self.show_found();
+        Some(self.found_at)
+    }
+    pub fn show_found(&mut self) {
+        let Some((i, g)) = self.found.get(self.found_at).cloned() else { return };
+        let s = &self.slots[i];
+        let Some(l) = &s.laid else { return };
+        let y = l.items.iter().find_map(|it| match &it.shape {
+            Shape::Text { layout, range } if range.start <= g.start && range.end >= g.end => {
+                boxes(layout, g.start - range.start..g.end - range.start).first().map(|b| it.rect.y + b.y)
+            }
+            _ => None,
+        });
+        let y = (s.y + y.unwrap_or(0.0)) as f64;
+        if y < self.scroll + 40.0 || y > self.scroll + self.height as f64 - 60.0 {
+            self.scroll_to(y - self.height as f64 / 3.0);
+        }
+    }
+
+    // ---- Painting ----
+
+    pub fn paint(&mut self, c: &mut Canvas) {
+        c.clear(self.shop.theme.background);
+        let k = self.shop.k;
+        let theme = self.shop.theme.clone();
+        for i in self.first_visible()..self.slots.len() {
+            let s = &self.slots[i];
+            let top = (s.y as f64 - self.scroll) as f32;
+            if top > self.height {
+                break;
+            }
+            let Some(l) = &s.laid else { continue };
+            let chosen = self.chosen(i);
+            for it in &l.items {
+                let pane = it.pane.map(|p| &l.panes[p]);
+                let r = Rect::new(it.rect.x - pane.map_or(0.0, |p| p.offset), it.rect.y + top, it.rect.w, it.rect.h);
+                if r.bottom() + 20.0 < 0.0 || r.y - 20.0 > self.height {
+                    continue;
+                }
+                if let Some(p) = pane {
+                    c.set_clip(Some(Rect::new(p.rect.x, p.rect.y + top, p.rect.w, p.rect.h)));
+                }
+                match &it.shape {
+                    Shape::Fill { radius, color } if *radius > 0.0 => c.fill_round_rect(r, *radius, *color),
+                    Shape::Fill { color, .. } => c.fill_rect(Rect::new(r.x, r.y.round(), r.w, r.h.max(1.0)), *color),
+                    Shape::Edge { radius, width, color } if *radius > 0.0 => c.stroke_round_rect(r, *radius, *width, *color),
+                    Shape::Edge { width, color, .. } => c.stroke_rect(r, width.round().max(1.0), *color),
+                    Shape::Text { layout, range } => {
+                        let cut = |g: &Range<usize>| (g.start.max(range.start) < g.end.min(range.end)).then(|| g.start.max(range.start) - range.start..g.end.min(range.end) - range.start);
+                        for (n, (_, g)) in self.found.iter().enumerate().filter(|(_, f)| f.0 == i) {
+                            for b in cut(g).into_iter().flat_map(|g| boxes(layout, g)) {
+                                let color = if n == self.found_at { theme.accent.mix(theme.background, 0.35) } else { theme.accent.mix(theme.background, 0.7) };
+                                c.fill_rect(Rect::new(r.x + b.x, r.y + b.y, b.w, b.h), color);
+                            }
+                        }
+                        if let Some(g) = chosen.as_ref().and_then(cut) {
+                            for b in boxes(layout, g) {
+                                c.fill_rect(Rect::new(r.x + b.x, r.y + b.y, b.w.max(3.0), b.h), theme.selection);
+                            }
+                        }
+                        euklid_paint::draw_layout(c, layout, r.x, r.y);
+                    }
+                    Shape::Picture(p) => {
+                        if (r.w - p.width as f32).abs() < 1.0 && (r.h - p.height as f32).abs() < 1.0 {
+                            c.draw_image(&p.data, p.width, p.height, r.x.round() as i32, r.y.round() as i32);
+                        } else {
+                            c.draw_image_scaled(&p.data, p.width, p.height, r, true);
+                        }
+                    }
+                    Shape::Diagram(d) => {
+                        PAINTED.with(|cache| {
+                            let mut cache = cache.borrow_mut();
+                            if cache.len() > 24 {
+                                cache.clear();
+                            }
+                            if let Some(p) = cache.entry((d.id(), r.w.to_bits())).or_insert_with(|| d.paint(r.w / d.width)) {
+                                c.draw_image(&p.data, p.width, p.height, r.x.round() as i32, r.y.round() as i32);
+                            }
+                        });
+                    }
+                    Shape::Check(on) => {
+                        let b = Rect::new(r.x.round() + 0.5, r.y.round() + 0.5, (14.0 * k).min(r.w), (14.0 * k).min(r.h));
+                        if *on {
+                            c.fill_round_rect(b, 3.0 * k, theme.accent);
+                            let mut p = PathBuilder::new();
+                            p.move_to(b.x + b.w * 0.24, b.y + b.h * 0.52);
+                            p.line_to(b.x + b.w * 0.43, b.y + b.h * 0.71);
+                            p.line_to(b.x + b.w * 0.77, b.y + b.h * 0.3);
+                            if let Some(p) = p.finish() {
+                                c.stroke_path(&p, theme.background, &Stroke { width: 1.8 * k, ..Default::default() });
+                            }
+                        } else {
+                            c.stroke_round_rect(b, 3.0 * k, k, theme.muted);
+                        }
+                    }
+                    Shape::Triangle { open, color } => {
+                        let mut p = PathBuilder::new();
+                        if *open {
+                            p.move_to(r.x, r.y + r.h * 0.2);
+                            p.line_to(r.right(), r.y + r.h * 0.2);
+                            p.line_to(r.x + r.w / 2.0, r.y + r.h * 0.85);
+                        } else {
+                            p.move_to(r.x + r.w * 0.2, r.y);
+                            p.line_to(r.x + r.w * 0.85, r.y + r.h / 2.0);
+                            p.line_to(r.x + r.w * 0.2, r.bottom());
+                        }
+                        p.close();
+                        if let Some(p) = p.finish() {
+                            c.fill_path(&p, *color);
+                        }
+                    }
+                }
+                if pane.is_some() {
+                    c.set_clip(None);
+                }
+            }
+            for p in l.panes.iter() {
+                // Shows how much there is to the side.
+                let w = (p.rect.w * p.rect.w / p.content).max(24.0 * k);
+                let x = p.rect.x + (p.rect.w - w) * p.offset / (p.content - p.rect.w).max(1.0);
+                c.fill_round_rect(Rect::new(x, top + p.rect.bottom() - 7.0 * k, w, 4.0 * k), 2.0 * k, theme.muted.mix(theme.code_background, 0.5));
+            }
+        }
+    }
+}
+
+thread_local!(static PAINTED: std::cell::RefCell<HashMap<(usize, u32), Option<Picture>>> = Default::default());
+
+fn details_open(b: &Block, id: u64, seed: u64, n: &mut u64) -> Option<bool> {
+    let walk = |v: &[Block], n: &mut u64| v.iter().find_map(|b| details_open(b, id, seed, n));
+    match &b.kind {
+        Kind::Details { open, summary, blocks } => {
+            *n += 1;
+            if hash(&summary.text, seed ^ *n) == id {
+                return Some(*open);
+            }
+            walk(blocks, n)
+        }
+        Kind::Quote(v, _) | Kind::Definition(_, v) => walk(v, n),
+        Kind::List { items, .. } => items.iter().find_map(|i| walk(&i.blocks, n)),
+        _ => None,
+    }
+}
+
+/// How many lines of text a block may take.
+fn guess(k: &Kind, columns: f32) -> f32 {
+    let text = |r: &Rich| (r.text.chars().count() as f32 / columns).ceil().max(1.0);
+    let all = |v: &[Block]| v.iter().map(|b| guess(&b.kind, columns) + 0.6).sum::<f32>();
+    match k {
+        Kind::Paragraph(r, _) => text(r),
+        Kind::Heading(_, r, _) => text(r) * 1.4,
+        Kind::Code { text, .. } => text.lines().count() as f32 * 0.8 + 2.5,
+        Kind::Quote(v, _) | Kind::Definition(_, v) => all(v),
+        Kind::List { items, .. } => items.iter().map(|i| all(&i.blocks)).sum(),
+        Kind::Table(rows) => rows.len() as f32 * 1.6,
+        Kind::Rule | Kind::Details { .. } => 1.0,
+        Kind::Diagram { .. } => 12.0,
+        Kind::Math(_) | Kind::Problem(_) => 3.0,
+    }
+}

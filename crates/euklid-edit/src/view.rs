@@ -1,4 +1,4 @@
-use crate::document::{map_selection, DocumentRef, EditKind};
+use crate::document::{map_selection, DocumentRef, EditKind, Eol};
 use crate::layout::{LineLayout, Rows};
 use crate::paint::EditorTheme;
 use crate::Buffer;
@@ -1675,6 +1675,25 @@ impl View {
         let sels: Vec<Selection> = self.sels.iter().map(|s| map_selection(*s, &edits)).collect();
         let m = self.main;
         self.commit(edits, sels, m, EditKind::Step)
+    }
+
+    /// Every line break becomes `eol`, as one step; new lines use it from now on.
+    pub fn convert_eol(&mut self, eol: Eol) -> bool {
+        let edits: Vec<Edit> = {
+            let d = self.doc.borrow();
+            let b = d.buffer();
+            (0..b.line_count())
+                .filter_map(|l| {
+                    let (end, next) = (b.line_end(l), b.line_next(l));
+                    (next > end && b.text(end, next) != eol.text()).then(|| Edit::new(end, next - end, eol.text()))
+                })
+                .collect()
+        };
+        if !self.editable() {
+            return false;
+        }
+        self.doc.borrow_mut().eol = eol;
+        !edits.is_empty() && self.replace_ranges(edits)
     }
 
     // ---- Several cursors ----

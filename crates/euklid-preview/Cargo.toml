@@ -13,3 +13,9 @@ ratex-types = "0.1.16"
 ratex-font-loader = { version = "0.1.16", features = ["embed-fonts"] }
 ratex-render = { version = "0.1.16", features = ["embed-fonts"] }
 resvg = "0.51"
+euklid-core.workspace = true
+euklid-paint.workspace = true
+euklid-syntax = { path = "../euklid-syntax" }
+comrak = { version = "1.5", default-features = false }
+scraper = { version = "0.29", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "tiff", "ico"] }

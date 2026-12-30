@@ -2,10 +2,16 @@
 //! Text is UTF-8 throughout; positions are byte offsets unless a name says otherwise.
 
 pub mod auto_close;
+pub mod encoding;
+pub mod files;
+pub mod find;
+pub mod fuzzy;
 pub mod indentation;
+pub mod keybindings;
 pub mod languages;
 pub mod line_commands;
 pub mod markdown_edit;
 pub mod navigation;
 pub mod outline;
+pub mod settings;
 pub mod text_tools;

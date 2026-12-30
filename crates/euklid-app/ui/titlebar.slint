@@ -1,0 +1,129 @@
+import { Palette, Shape, Icons } from "theme.slint";
+import { Model } from "model.slint";
+import { Switch, Tips } from "widgets.slint";
+
+component WindowButton inherits Rectangle {
+    in property <int> kind;
+    in property <string> label;
+    callback clicked;
+    width: 46px;
+    background: touch.has-hover ? (kind == 3 ? Palette.close-hover : touch.pressed ? Palette.pressed : Palette.hover) : transparent;
+    property <color> ink: touch.has-hover && kind == 3 ? Palette.close-hover-foreground : Palette.title-foreground;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
+    if kind == 0: Rectangle { width: 10px; height: 1px; background: ink; }
+    if kind == 1: Rectangle { width: 10px; height: 10px; border-width: 1px; border-color: ink; }
+    if kind == 2: Rectangle {
+        width: 10px;
+        height: 10px;
+        Rectangle { x: 2px; y: 0; width: 8px; height: 1px; background: ink; }
+        Rectangle { x: 9px; y: 0; width: 1px; height: 8px; background: ink; }
+        Rectangle { x: 0; y: 2px; width: 8px; height: 8px; border-width: 1px; border-color: ink; }
+    }
+    if kind == 3: Path {
+        width: 10px;
+        height: 10px;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        stroke: ink;
+        stroke-width: 1px;
+        commands: "M0.5 0.5L9.5 9.5M9.5 0.5L0.5 9.5";
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component TitleBar inherits Rectangle {
+    height: Shape.title-height;
+    background: Palette.title-background;
+    TouchArea {
+        // Presses on nothing else move the window.
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { Model.drag(); }
+        }
+        double-clicked => { Model.toggle-maximize(); }
+    }
+    Image {
+        x: 12px;
+        width: 18px;
+        height: 18px;
+        source: Icons.app;
+        TouchArea { double-clicked => { Model.close(); } }
+    }
+    for title[i] in Model.menu-titles: Rectangle {
+        x: title.x;
+        width: title.width;
+        height: 28px;
+        border-radius: Shape.control;
+        background: Model.open-menu == i ? Palette.pressed : area.has-hover ? Palette.hover : transparent;
+        accessible-role: button;
+        accessible-label: title.text;
+        Text { text: title.text; color: Palette.title-foreground; font-size: 13px; }
+        area := TouchArea {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { Model.menu-title(i, true); }
+            }
+            changed has-hover => { if (self.has-hover) { Model.menu-title(i, false); } }
+        }
+    }
+    middle := Rectangle {
+        property <length> left: Model.menu-titles.length > 0 ? Model.menu-titles[Model.menu-titles.length - 1].x + Model.menu-titles[Model.menu-titles.length - 1].width + 16px : 60px;
+        property <length> right: root.width - buttons.width - 16px;
+        width: max(0px, min(440px, right - left));
+        x: max(left, min((root.width - self.width) / 2, right - self.width));
+        height: 24px;
+        visible: self.width > 90px;
+        clip: true;
+        border-radius: Shape.control;
+        border-width: 1px;
+        border-color: find-area.has-hover ? Palette.muted : Palette.separator;
+        background: find-area.has-hover ? Palette.hover : Palette.background;
+        accessible-role: button;
+        accessible-label: "Search files and commands";
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            padding-left: 8px;
+            padding-right: 8px;
+            VerticalLayout {
+                alignment: center;
+                Image { source: Icons.search; width: 14px; height: 14px; colorize: Palette.muted; }
+            }
+            Text {
+                text: Model.center-text;
+                color: Palette.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        find-area := TouchArea { clicked => { Model.command("workspace.quickOpen"); } }
+    }
+    buttons := HorizontalLayout {
+        x: root.width - self.width;
+        width: self.preferred-width;
+        height: 100%;
+        reading := Rectangle {
+            width: reading-row.preferred-width + 20px;
+            reading-row := HorizontalLayout {
+                spacing: 7px;
+                padding-left: 10px;
+                padding-right: 10px;
+                opacity: Model.can-read ? 1 : 0.45;
+                VerticalLayout {
+                    alignment: center;
+                    Image { source: Icons.reader; width: 14px; height: 14px; colorize: Palette.title-foreground; }
+                }
+                Text { text: "Read mode"; color: Palette.title-foreground; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                VerticalLayout { alignment: center; Switch { on: Model.reading; } }
+            }
+            accessible-role: switch;
+            accessible-label: "Read mode";
+            accessible-checked: Model.reading;
+            TouchArea { enabled: Model.can-read; clicked => { Model.command("view.toggleReading"); } }
+        }
+        WindowButton { kind: 0; label: "Minimize"; clicked => { Model.minimize(); } }
+        WindowButton { kind: Model.maximized ? 2 : 1; label: Model.maximized ? "Restore" : "Maximize"; clicked => { Model.toggle-maximize(); } }
+        WindowButton { kind: 3; label: "Close"; clicked => { Model.close(); } }
+    }
+}
