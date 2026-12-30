@@ -88,8 +88,16 @@ jobs:
         shell: bash
         run: |
           mkdir tests
-          cargo test --workspace --no-fail-fast 2>&1 | grep -vE '^ *(Compiling|Downloaded|Downloading) ' | tee tests/tests.txt
-          exit ${PIPESTATUS[0]}
+          cargo test --workspace --no-run 2>&1 | grep -vE '^ *(Compiling|Downloaded|Downloading) ' | tee tests/tests.txt
+          failed=0
+          # One crate after the other, each with its own end: one test that hangs does not hide the rest.
+          for c in $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name' | tr -d '\r'); do
+            echo "== $c, $(date -u +%T)" | tee -a tests/tests.txt
+            timeout -k 10 600 cargo test -p "$c" --no-fail-fast -- --show-output 2>&1 | tee -a tests/tests.txt
+            code=${PIPESTATUS[0]}
+            [ "$code" = 0 ] || { failed=1; echo "== $c ended with $code (124: it did not finish)" | tee -a tests/tests.txt; }
+          done
+          exit $failed
       - uses: actions/upload-artifact@v4
         if: always()
         with:
