@@ -680,16 +680,27 @@ impl App {
     fn use_encoding(&mut self, f: Format, save: bool) {
         let Some(file) = self.active_tab().map(|t| t.file.clone()) else { return };
         if save {
-            let old = std::mem::replace(&mut file.borrow_mut().format, f);
-            let text = file.borrow().doc.borrow().text();
-            if let Err(e) = euklid_core::encoding::encode(&text, f) {
-                file.borrow_mut().format = old;
-                return self.tell("The file was not saved", &e);
+            if file.borrow().format.kind == euklid_core::encoding::Kind::Raw {
+                return self.say("A raw-byte document is not text: reopen it with an encoding first.");
             }
-            return self.save_then(vec![file], |a| a.touch_all());
+            let path = file.borrow().path.clone();
+            let done: crate::documents::Then = Box::new(move |a: &mut App| {
+                a.touch_all();
+                a.say(format!("Saved as {}", f.label()));
+            });
+            let how = crate::documents::Save { format: Some(f), ..Default::default() };
+            return match path {
+                Some(p) => self.save_to(&file, &p, how, done),
+                None => self.save_as_in(file, how, done),
+            };
         }
         let path = file.borrow().path.clone();
-        let Some(bytes) = path.and_then(|p| std::fs::read(p).ok()) else { return };
+        let Some(path) = path else { return self.say("Save the document first: there is no file on disk to read again.") };
+        let at = crate::documents::stamp(&path);
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) => return self.tell("The file was not reopened", &e.to_string()),
+        };
         let read = euklid_core::encoding::decode_as(&bytes, f.kind);
         match read {
             Err(e) => self.tell("The file was not reopened", &e),
@@ -698,7 +709,7 @@ impl App {
                     {
                         let mut o = file.borrow_mut();
                         o.format = format;
-                        o.conflict = None;
+                        (o.conflict, o.stamp) = (None, at);
                         o.disk = Some(euklid_core::files::hash(&bytes));
                         let mut d = o.doc.borrow_mut();
                         d.reset(&text);

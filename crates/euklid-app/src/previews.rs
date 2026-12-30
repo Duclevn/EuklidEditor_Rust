@@ -759,7 +759,7 @@ impl App {
     /// A page or a mail address opens in the program of the system for it, once the user agrees.
     pub fn ask_open_address(&mut self, url: &str) {
         let u = url.to_owned();
-        self.confirm("Open this link outside Euklid Editor?", url, &["Open", "Cancel"], move |a, i| {
+        self.confirm_first("Open this link outside Euklid Editor?", url, &["Open", "Cancel"], move |a, i| {
             if i == Some(0) {
                 if let Err(e) = open::that_detached(&u) {
                     a.tell("The link could not be opened", &e.to_string());

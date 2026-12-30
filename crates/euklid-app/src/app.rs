@@ -30,12 +30,29 @@ pub fn remove() -> Option<App> {
     APP.with(|a| a.borrow_mut().take())
 }
 
+fn a_fault() {
+    log("a fault was caught");
+    // Another turn of the loop, in case saying so is what fails.
+    Timer::single_shot(Duration::ZERO, || with(|a| a.say("Something went wrong inside the editor. Your text is kept; crash.log in the settings folder names the place.")));
+}
+
+/// Runs one piece of work. A fault in it ends that piece and not the program: the texts are still there, and can be saved.
+fn guarded<R>(app: &mut App, otherwise: R, f: impl FnOnce(&mut App) -> R) -> R {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(app))) {
+        Ok(r) => r,
+        Err(_) => {
+            a_fault();
+            otherwise
+        }
+    }
+}
+
 /// Runs `f` on the window's state; later, when the state is in use already (an event inside an event).
 pub fn with(f: impl FnOnce(&mut App) + 'static) {
     let left = APP.with(|a| match a.try_borrow_mut() {
         Ok(mut a) => {
             if let Some(app) = a.as_mut() {
-                f(app);
+                guarded(app, (), f);
             }
             None
         }
@@ -49,7 +66,7 @@ pub fn with(f: impl FnOnce(&mut App) + 'static) {
 pub fn ask<R>(otherwise: R, f: impl FnOnce(&mut App) -> R) -> R {
     APP.with(|a| match a.try_borrow_mut() {
         Ok(mut a) => match a.as_mut() {
-            Some(app) => f(app),
+            Some(app) => guarded(app, otherwise, f),
             None => otherwise,
         },
         Err(_) => otherwise,
@@ -89,6 +106,8 @@ pub struct Dialog {
     /// Names and addresses under the text. A box that has some tells about the app and shows its icon.
     pub links: Vec<(String, String)>,
     pub answer: Answer,
+    /// The button that Enter presses.
+    pub default: usize,
 }
 
 #[derive(Clone)]
@@ -192,6 +211,10 @@ pub struct App {
     pub listed: Option<(PathBuf, Vec<PathBuf>)>,
     pub listing: bool,
     pub keep_later: Timer,
+    /// A file that could not be read after a change is looked at once more.
+    pub look_again: Timer,
+    /// How often in a row unsaved work could not be kept.
+    pub not_kept: u32,
     /// Counts the sessions that were written.
     pub kept: u64,
     pub found: Vec<std::ops::Range<usize>>,
@@ -286,6 +309,8 @@ impl App {
             listed: None,
             listing: false,
             keep_later: Timer::default(),
+            look_again: Timer::default(),
+            not_kept: 0,
             kept: 0,
             found: vec![],
             find_range: None,
@@ -1095,6 +1120,13 @@ impl App {
     }
     /// A question whose first button does the thing and whose last one does nothing.
     pub fn confirm(&mut self, title: &str, text: &str, buttons: &[&str], answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
+        self.question(title, text, buttons, 0, answer);
+    }
+    /// The same for what cannot be taken back: Enter does nothing.
+    pub fn confirm_first(&mut self, title: &str, text: &str, buttons: &[&str], answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
+        self.question(title, text, buttons, buttons.len() - 1, answer);
+    }
+    fn question(&mut self, title: &str, text: &str, buttons: &[&str], default: usize, answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
         self.dialog(Dialog {
             title: title.into(),
             text: text.into(),
@@ -1102,6 +1134,7 @@ impl App {
             input: None,
             warning: true,
             links: vec![],
+            default,
             answer: Box::new(move |a, i, _| answer(a, i)),
         });
     }
@@ -1114,6 +1147,7 @@ impl App {
             links.push(("Third-party licenses".into(), n.to_string_lossy().into_owned()));
         }
         self.dialog(Dialog {
+            default: 0,
             title: format!("Euklid Editor {} — Edit. Preview. Run.", env!("CARGO_PKG_VERSION")),
             text: format!(
                 "A lightweight native editor built with Rust and Slint, without a browser inside.\n\nA port of Euklid Editor 1.1.1\n{}, {}\n\nCopyright © 2026 Duclevn.\nLicensed under the GNU General Public License v3.0 or later.",
@@ -1157,7 +1191,7 @@ impl App {
         m.set_dialog_links(ModelRc::new(VecModel::from(d.links.iter().map(|l| SharedString::from(&l.0)).collect::<Vec<_>>())));
         m.set_dialog_has_input(d.input.is_some());
         m.set_dialog_input(d.input.as_deref().unwrap_or("").into());
-        m.set_dialog_default(0);
+        m.set_dialog_default(d.default as i32);
         m.set_dialog_buttons(ModelRc::new(VecModel::from(d.buttons.iter().map(SharedString::from).collect::<Vec<_>>())));
         // Built anew, so that it takes the keyboard.
         m.set_dialog_open(true);
@@ -1340,6 +1374,7 @@ impl App {
     fn quit(&mut self) {
         log("quit");
         self.closing = true;
+        self.finish_replacing();
         self.stop_claude();
         self.keep_later.stop();
         if self.remembers() {

@@ -353,7 +353,7 @@ impl App {
             }
             "file.close" => self.close_tab(self.active, self.groups[self.active].current),
             "file.closeOthers" => {
-                let keep = self.active_tab().unwrap().file.clone();
+                let Some(keep) = self.active_tab().map(|t| t.file.clone()) else { return };
                 let list = self.files().into_iter().filter(|f| !Rc::ptr_eq(f, &keep)).collect();
                 self.close_tabs(list);
             }
@@ -363,7 +363,7 @@ impl App {
                 self.close_tabs(list);
             }
             "file.closeSaved" => {
-                let list = self.groups[self.active].tabs.iter().map(|t| t.file.clone()).filter(|f| !f.borrow().modified()).collect();
+                let list = self.groups[self.active].tabs.iter().map(|t| t.file.clone()).filter(|f| !f.borrow().unsaved()).collect();
                 self.close_tabs(list);
             }
             "status.folder" => {
@@ -531,6 +531,9 @@ impl App {
                 let on = !self.only();
                 self.close_find();
                 self.model().set_document_only(on);
+                if on {
+                    self.model().set_search_show_replace(false);
+                }
                 for f in self.files() {
                     f.borrow().doc.borrow_mut().read_only = on;
                 }
@@ -553,12 +556,11 @@ impl App {
                     self.focus_editor();
                     self.touch_chrome();
                 } else {
-                    let replace = m.get_search_show_replace();
-                    self.open_search(replace);
+                    self.open_search(None);
                 }
             }
-            "search.findInFiles" => self.open_search(false),
-            "search.replaceInFiles" => self.open_search(true),
+            "search.findInFiles" => self.open_search(None),
+            "search.replaceInFiles" => self.open_search(Some(true)),
             "view.toggleTerminal" => {
                 let on = !self.model().get_show_terminal();
                 self.show_terminal(on);
@@ -680,6 +682,7 @@ impl App {
                 let id = t.id;
                 let now = if t.custom_title.is_empty() { t.title.clone() } else { t.custom_title.clone() };
                 self.dialog(crate::app::Dialog {
+                    default: 0,
                     title: "Rename the terminal".into(),
                     text: "Leave the name empty to show the shell's own title.".into(),
                     buttons: vec!["Rename".into(), "Cancel".into()],

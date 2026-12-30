@@ -318,6 +318,11 @@ export global Model {
     in property <bool> search-show-files;
     in property <string> search-message;
     in property <bool> search-busy;
+    // Which field is wrong: 1 the text, 2 what to include, 3 what to exclude.
+    in property <int> search-bad;
+    in property <bool> search-can-replace;
+    in property <string> search-replace-tip;
+    in property <string> search-note;
     in property <bool> search-error;
     in property <[SearchRow]> search-rows;
     // The widest line number.
@@ -328,7 +333,6 @@ export global Model {
     callback search-toggle(int);
     callback search-click(int, int);
     pure callback search-before(string, string, string, float) -> string;
-    callback search-replace-row(int);
     callback search-replace-all();
     callback search-key(KeyEvent) -> EventResult;
 

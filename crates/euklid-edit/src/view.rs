@@ -163,6 +163,8 @@ pub struct View {
     pub(crate) folded: BTreeMap<usize, usize>,
     pub(crate) rows: Rows,
     wrap_cells: usize,
+    /// The width of a tab the rows were counted with.
+    wrap_tab: usize,
     lines: HashMap<usize, Rc<LineLayout>>,
     lines_key: u64,
     /// The widest line painted so far, in cells.
@@ -222,6 +224,7 @@ impl View {
             folded: BTreeMap::new(),
             rows: Rows::plain(lines),
             wrap_cells: 0,
+            wrap_tab: 0,
             lines: HashMap::new(),
             lines_key: 0,
             widest: 0.0,
@@ -348,6 +351,16 @@ impl View {
 
     /// Takes in what happened to the document since this view last looked.
     pub fn sync(&mut self) {
+        self.take_in();
+        // The first bookmark, a tenth line or another tab width leaves the rows another width.
+        if self.options.word_wrap && (self.wrap_cells, self.wrap_tab) != (self.cells_across(), self.indentation().0) {
+            let top = self.top_line();
+            self.lines.clear();
+            self.reflow();
+            self.scroll_to_line(top);
+        }
+    }
+    fn take_in(&mut self) {
         let doc = self.doc.clone();
         let d = doc.borrow();
         if d.revision() == self.seen {
@@ -365,6 +378,7 @@ impl View {
             }
             self.folded.clear();
             drop(d);
+            self.join_selections();
             self.reflow();
             return;
         };
@@ -391,6 +405,7 @@ impl View {
             s.anchor = s.anchor.min(len);
             s.caret = s.caret.min(len);
         }
+        self.join_selections();
         let plain = !self.options.word_wrap && self.folded.is_empty();
         if plain {
             self.rows.set_plain(count);
@@ -433,13 +448,19 @@ impl View {
         self.layout_of(b.text(a, e)).wraps(self.wrap_cells).len() as u32 + 1
     }
 
+    /// How many cells a wrapped row has, beside the gutter as it is now.
+    pub(crate) fn cells_across(&self) -> usize {
+        (((self.width as f32 - self.gutter().width() - self.px(6.0) - self.px(14.0)) / self.cell.width) as usize).max(8)
+    }
+
     /// Works out the rows of every line again.
     pub fn reflow(&mut self) {
         let doc = self.doc.clone();
         let d = doc.borrow();
         let b = d.buffer();
         let count = b.line_count();
-        self.wrap_cells = (((self.width as f32 - self.gutter().width() - self.px(6.0) - self.px(14.0)) / self.cell.width) as usize).max(8);
+        self.wrap_cells = self.cells_across();
+        self.wrap_tab = self.indentation().0;
         if !self.options.word_wrap && self.folded.is_empty() {
             self.rows.set_plain(count);
             return;
@@ -552,6 +573,13 @@ impl View {
         self.reveal();
     }
 
+    /// Carets that an edit elsewhere brought to one place are one: a letter is typed once there.
+    fn join_selections(&mut self) {
+        if self.sels.len() > 1 {
+            let sels = std::mem::take(&mut self.sels);
+            self.put(sels, self.main);
+        }
+    }
     /// Selections that overlap become one; the order they were added in stays.
     fn put(&mut self, sels: Vec<Selection>, main: usize) {
         let main = main.min(sels.len().saturating_sub(1));
@@ -1096,9 +1124,8 @@ impl View {
         }
         let main = if to.0 >= from.0 { sels.len() - 1 } else { 0 };
         self.goals.clear();
-        // Not merged: each row keeps its own caret, also where they are all empty.
-        self.main = main;
-        self.sels = sels;
+        // Each line keeps its own caret. The end of a wrapped row and the start of the next are one place.
+        self.put(sels, main);
         self.rectangle = Some((from, to));
         self.doc.borrow_mut().seal();
     }

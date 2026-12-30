@@ -1,7 +1,7 @@
 //! Find and Replace in Files.
 use crate::encoding::{self, Kind};
 use crate::files::{self, Hash};
-use crate::find::{Finder, Options, MAX_REPLACEMENT};
+use crate::find::{Finder, Options};
 use crate::globs::Globs;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -163,7 +163,7 @@ pub fn search_text(text: &str, f: &Finder, limit: usize, stop: &AtomicBool) -> V
 }
 
 fn looks_binary(b: &[u8]) -> bool {
-    let marked = b.starts_with(&[0xFF, 0xFE]) || b.starts_with(&[0xFE, 0xFF]) || b.starts_with(&[0, 0, 0xFE, 0xFF]);
+    let marked = b.starts_with(&[0xEF, 0xBB, 0xBF]) || b.starts_with(&[0xFF, 0xFE]) || b.starts_with(&[0xFE, 0xFF]) || b.starts_with(&[0, 0, 0xFE, 0xFF]);
     !marked && b[..b.len().min(8192)].contains(&0)
 }
 
@@ -249,10 +249,10 @@ pub struct Replacement<'a> {
 }
 
 /// The edits of one text: ranges of it in bytes, first to last, and what goes there.
-/// `None` when the result would grow too large.
-pub fn plan(text: &str, f: &Finder, r: &Replacement) -> Option<Vec<(Range<usize>, String)>> {
+/// `None` when it would insert more than `budget`, which it uses up otherwise.
+pub fn plan(text: &str, f: &Finder, r: &Replacement, budget: &mut usize) -> Option<Vec<(Range<usize>, String)>> {
     let mut out = vec![];
-    let (mut n, mut budget, mut large) = (0, MAX_REPLACEMENT, false);
+    let (mut n, mut left, mut large) = (0, *budget, false);
     for (at, line) in lines(text) {
         f.each(line, |g, c| {
             if g.is_empty() {
@@ -261,7 +261,7 @@ pub fn plan(text: &str, f: &Finder, r: &Replacement) -> Option<Vec<(Range<usize>
             let skipped = r.skip.contains(&n);
             n += 1;
             if !skipped {
-                match f.expand(r.text, c, r.keep_case, &mut budget) {
+                match f.expand(r.text, c, r.keep_case, &mut left) {
                     Some(t) => out.push((at + g.start..at + g.end, t)),
                     None => large = true,
                 }
@@ -272,6 +272,7 @@ pub fn plan(text: &str, f: &Finder, r: &Replacement) -> Option<Vec<(Range<usize>
             return None;
         }
     }
+    *budget = left;
     Some(out)
 }
 
@@ -298,7 +299,7 @@ pub enum Outcome {
 }
 
 /// Replaces in a file that is not open. It is written only while it still has the bytes that were searched.
-pub fn replace_in_file(root: &Path, path: &str, hash: &Hash, f: &Finder, r: &Replacement) -> Outcome {
+pub fn replace_in_file(root: &Path, path: &str, hash: &Hash, f: &Finder, r: &Replacement, budget: &mut usize) -> Outcome {
     let file: PathBuf = root.join(path);
     let (Ok(real), Ok(base)) = (file.canonicalize(), root.canonicalize()) else { return Outcome::Changed };
     if !real.starts_with(&base) || std::fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -313,7 +314,8 @@ pub fn replace_in_file(root: &Path, path: &str, hash: &Hash, f: &Finder, r: &Rep
     }
     let was_utf8 = std::str::from_utf8(&bytes).is_ok();
     let (text, format) = encoding::decode(bytes);
-    let Some(edits) = plan(&text, f, r) else { return Outcome::TooLarge };
+    let mut left = *budget;
+    let Some(edits) = plan(&text, f, r, &mut left) else { return Outcome::TooLarge };
     if edits.is_empty() {
         return Outcome::Nothing;
     }
@@ -323,7 +325,10 @@ pub fn replace_in_file(root: &Path, path: &str, hash: &Hash, f: &Finder, r: &Rep
     }
     let Ok(new) = encoding::encode(&apply(&text, &edits), format) else { return Outcome::CannotEncode };
     match files::write_checked(&file, &new, |p| std::fs::read(p).is_ok_and(|b| &files::hash(&b) == hash)) {
-        Ok(true) => Outcome::Replaced(edits.len()),
+        Ok(true) => {
+            *budget = left;
+            Outcome::Replaced(edits.len())
+        }
         Ok(false) => Outcome::Changed,
         Err(e) => Outcome::Failed(e.to_string()),
     }
@@ -385,11 +390,11 @@ mod tests {
         let f = Finder::new("two", Options::default()).unwrap();
         let skip = HashSet::from([1]);
         let r = Replacement { text: "ba", keep_case: true, skip: &skip };
-        assert_eq!(replace_in_file(d.path(), "a.md", &v[0].hash, &f, &r), Outcome::Replaced(2));
+        assert_eq!(replace_in_file(d.path(), "a.md", &v[0].hash, &f, &r, &mut 9999), Outcome::Replaced(2));
         assert_eq!(std::fs::read_to_string(d.path().join("a.md")).unwrap(), "one Ba\ntwo ba\n");
-        assert_eq!(replace_in_file(d.path(), "a.md", &v[0].hash, &f, &r), Outcome::Changed);
+        assert_eq!(replace_in_file(d.path(), "a.md", &v[0].hash, &f, &r, &mut 9999), Outcome::Changed);
         let r = Replacement { text: "ba", keep_case: false, skip: &HashSet::new() };
-        assert_eq!(replace_in_file(d.path(), "src/b.rs", &v[1].hash, &f, &r), Outcome::Replaced(2));
+        assert_eq!(replace_in_file(d.path(), "src/b.rs", &v[1].hash, &f, &r, &mut 9999), Outcome::Replaced(2));
         assert_eq!(std::fs::read(d.path().join("src/b.rs")).unwrap(), b"// ba\r\nfn ba() {}\r\n");
     }
 }

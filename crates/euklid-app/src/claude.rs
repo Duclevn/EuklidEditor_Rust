@@ -164,7 +164,7 @@ impl App {
                 let file = self.file_at(&p);
                 let saved = file.is_some_and(|f| {
                     if f.borrow().modified() {
-                        self.save_to(&f, &p, false, |_| {});
+                        self.save_to(&f, &p, Default::default(), Box::new(|_| {}));
                     }
                     let saved = !f.borrow().modified();
                     saved
@@ -187,8 +187,14 @@ impl App {
         self.claude_send(client, &reply);
     }
 
-    fn file_at(&self, p: &Path) -> Option<crate::documents::FileRef> {
-        self.files().into_iter().find(|f| f.borrow().path.as_deref() == Some(p))
+    /// The open file at a path, also when it was opened by another name of the same file.
+    pub fn file_at(&self, p: &Path) -> Option<crate::documents::FileRef> {
+        let files = self.files();
+        let same = files.iter().find(|f| f.borrow().path.as_deref() == Some(p)).cloned();
+        same.or_else(|| {
+            let id = files::identity(p);
+            files.into_iter().find(|f| f.borrow().path.as_ref().is_some_and(|o| files::identity(o) == id))
+        })
     }
 
     /// The selection of the text that is shown; lines and columns count from 0, columns in UTF-16.
@@ -375,7 +381,7 @@ impl App {
             doc.change(&crate::documents::edits_between(&before, &text));
         }
         // The normal save: when it asks or fails, the change stands in the editor and Claude hears a no.
-        self.save_to(&f, &r.path, false, |_| {});
+        self.save_to(&f, &r.path, Default::default(), Box::new(|_| {}));
         if r.disk.is_none() {
             // It was opened empty, as a file to write in.
             self.show_as_text(false);

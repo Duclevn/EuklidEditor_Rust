@@ -32,6 +32,8 @@ pub struct OpenFile {
     pub stamp: Option<(SystemTime, u64)>,
     /// A long file that changed is being read.
     pub reading: bool,
+    /// How often in a row the file could not be read after a change.
+    pub misses: u32,
     /// The file on disk changed, or is gone, while the text here has changes of its own.
     pub conflict: Option<Conflict>,
     /// A picture or a PDF: it is shown and has no text.
@@ -41,12 +43,24 @@ pub struct OpenFile {
     /// A page of the help: it is read, and never written or remembered.
     pub help: bool,
 }
+/// How a file is written.
+#[derive(Clone, Copy, Default)]
+pub struct Save {
+    /// The person has agreed that what is on disk is replaced.
+    pub force: bool,
+    /// The person has agreed that raw bytes are written.
+    pub raw_agreed: bool,
+    /// Another encoding than the document has now.
+    pub format: Option<Format>,
+}
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Conflict {
     Changed,
     Gone,
 }
 pub type FileRef = Rc<RefCell<OpenFile>>;
+/// What follows once a file is written.
+pub type Then = Box<dyn FnOnce(&mut App)>;
 
 impl OpenFile {
     pub fn name(&self) -> String {
@@ -57,6 +71,10 @@ impl OpenFile {
     }
     pub fn modified(&self) -> bool {
         self.doc.borrow().is_modified()
+    }
+    /// The text here is nowhere else: it has changes, or its file is gone.
+    pub fn unsaved(&self) -> bool {
+        self.modified() || (self.conflict == Some(Conflict::Gone) && self.binary.is_none())
     }
 }
 
@@ -104,7 +122,7 @@ fn floor(b: &euklid_edit::Buffer, at: usize) -> usize {
     b.floor(at.min(b.len()))
 }
 
-fn stamp(p: &Path) -> Option<(SystemTime, u64)> {
+pub fn stamp(p: &Path) -> Option<(SystemTime, u64)> {
     let m = std::fs::metadata(p).ok()?;
     Some((m.modified().ok()?, m.len()))
 }
@@ -112,11 +130,29 @@ fn stamp(p: &Path) -> Option<(SystemTime, u64)> {
 /// One spelling per file, without the `\\?\` that Windows puts before a resolved path.
 pub fn tidy(p: &Path) -> PathBuf {
     let full = std::path::absolute(p).unwrap_or_else(|_| p.to_owned());
-    let real = std::fs::canonicalize(&full).unwrap_or(full);
-    match real.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
-        Some(s) if !s.starts_with("UNC\\") => PathBuf::from(s),
-        _ => real,
+    let real = std::fs::canonicalize(&full).unwrap_or_else(|_| full.clone());
+    plain(real, full)
+}
+/// `full` is the same place as it was named. A letter for a network drive keeps its name.
+fn plain(real: PathBuf, full: PathBuf) -> PathBuf {
+    let Some(s) = real.to_str().and_then(|s| s.strip_prefix(r"\\?\")) else { return real };
+    match s.strip_prefix(r"UNC\") {
+        None => PathBuf::from(s),
+        Some(_) if full.to_str().is_some_and(|f| f.as_bytes().get(1) == Some(&b':')) => full,
+        Some(rest) => PathBuf::from(format!(r"\\{rest}")),
     }
+}
+/// The bytes of a file and the stamp that goes with them; `None` while another program writes it.
+fn read_steady(p: &Path) -> std::io::Result<Option<(Vec<u8>, (SystemTime, u64))>> {
+    let before = stamp(p);
+    let bytes = std::fs::read(p)?;
+    let after = stamp(p);
+    Ok(after.filter(|a| before == after && a.1 == bytes.len() as u64).map(|a| (bytes, a)))
+}
+/// The file has gone, not only out of reach for a moment.
+fn is_gone(p: &Path) -> bool {
+    use std::io::ErrorKind::*;
+    std::fs::metadata(p).is_err_and(|e| matches!(e.kind(), NotFound | NotADirectory))
 }
 
 /// Two lists of tabs are drawn the same.
@@ -373,7 +409,7 @@ impl App {
                         icon: if read { reader.clone() } else { self.icons.file(&name) },
                         has_icon: true,
                         active: i == self.groups[g].current,
-                        modified: f.modified(),
+                        modified: f.unsaved(),
                         passing: t.passing,
                         tip: f.path.as_ref().map_or_else(|| name.clone(), |p| p.to_string_lossy().into_owned()).into(),
                         title: self.tab_title(&f, root.as_deref()).into(),
@@ -406,7 +442,7 @@ impl App {
         v
     }
     pub fn unsaved(&self) -> Vec<FileRef> {
-        self.files().into_iter().filter(|f| f.borrow().modified()).collect()
+        self.files().into_iter().filter(|f| f.borrow().unsaved()).collect()
     }
     pub fn active_tab(&self) -> Option<&Tab> {
         self.groups[self.active].current()
@@ -431,6 +467,7 @@ impl App {
             disk: None,
             stamp: None,
             reading: false,
+            misses: 0,
             conflict: None,
             binary: None,
             before_reload: None,
@@ -462,6 +499,7 @@ impl App {
         if matches!(euklid_preview::format::detect(&name, "", ""), Some(euklid_preview::format::Format::Image | euklid_preview::format::Format::Pdf)) {
             return Ok(OpenFile {
                 reading: false,
+                misses: 0,
                 id: Self::next_id(),
                 doc: Document::new("").shared(),
                 path: Some(path.to_owned()),
@@ -482,6 +520,7 @@ impl App {
         }
         Ok(OpenFile {
                 reading: false,
+                misses: 0,
             id: Self::next_id(),
             doc: doc.shared(),
             path: Some(path.to_owned()),
@@ -516,7 +555,7 @@ impl App {
     pub fn open_file_as(&mut self, path: &Path, at: Option<(usize, usize)>, passing: bool) {
         let path = tidy(path);
         let from = self.location();
-        let open = self.files().into_iter().find(|f| f.borrow().path.as_deref() == Some(&path));
+        let open = self.file_at(&path);
         match open {
             Some(f) => {
                 let here = self.active;
@@ -679,7 +718,7 @@ impl App {
         let Some(t) = self.groups.get(g).and_then(|g| g.tabs.get(i)) else { return };
         let file = t.file.clone();
         let views = self.groups.iter().flat_map(|g| &g.tabs).filter(|t| Rc::ptr_eq(&t.file, &file)).count();
-        if views == 1 && file.borrow().modified() {
+        if views == 1 && file.borrow().unsaved() {
             let name = file.borrow().name();
             self.confirm(&format!("Save the changes to {name}?"), "They are lost if you don't save them.", &["Save", "Don't Save", "Cancel"], move |a, answer| match answer {
                 Some(0) => a.save_then(vec![file.clone()], move |a| a.drop_view(&file)),
@@ -718,7 +757,7 @@ impl App {
     }
     /// Closes the tabs one question at a time.
     pub fn close_tabs(&mut self, files: Vec<FileRef>) {
-        let (dirty, clean): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| f.borrow().modified());
+        let (dirty, clean): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| f.borrow().unsaved());
         for f in clean {
             self.drop_view(&f);
         }
@@ -742,15 +781,18 @@ impl App {
         self.save_list(files.drain(..).rev().collect(), Box::new(then));
     }
     /// Saves from the end of the list; stops at the first file that is not saved.
-    fn save_list(&mut self, mut files: Vec<FileRef>, then: Box<dyn FnOnce(&mut App)>) {
+    fn save_list(&mut self, mut files: Vec<FileRef>, then: Then) {
         let Some(f) = files.pop() else { return then(self) };
         let path = f.borrow().path.clone();
         match path {
-            Some(p) => self.save_to(&f, &p, false, move |a| a.save_list(files, then)),
+            Some(p) => self.save_to(&f, &p, Save::default(), Box::new(move |a| a.save_list(files, then))),
             None => self.save_as(f, move |a| a.save_list(files, then)),
         }
     }
     pub fn save_as(&mut self, f: FileRef, then: impl FnOnce(&mut App) + 'static) {
+        self.save_as_in(f, Save::default(), Box::new(then));
+    }
+    pub fn save_as_in(&mut self, f: FileRef, how: Save, then: Then) {
         let mut d = rfd::FileDialog::new().set_title("Save As").set_file_name(match &f.borrow().path {
             Some(_) => f.borrow().name(),
             None => format!("{}.txt", f.borrow().untitled),
@@ -762,35 +804,51 @@ impl App {
         self.pick(d, Pick::Save, move |a, got| {
             let Some(p) = got.first().cloned() else { return };
             // The system's dialog has asked about replacing a file.
-            f.borrow_mut().disk = None;
-            a.save_to(&f.clone(), &p, true, then);
+            a.save_to(&f, &p, Save { force: true, ..how }, then);
         });
     }
 
     /// Writes the text. A file that changed on disk since it was read is not overwritten without a question.
-    pub fn save_to(&mut self, f: &FileRef, path: &Path, force: bool, then: impl FnOnce(&mut App) + 'static) {
-        let (bytes, known) = {
-            let file = f.borrow();
-            let text = file.doc.borrow().text();
-            (encoding::encode(&text, file.format), file.disk)
-        };
+    /// Nothing about the document changes unless the file is written.
+    pub fn save_to(&mut self, f: &FileRef, path: &Path, how: Save, then: Then) {
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let bytes = match bytes {
+        let id = files::identity(path);
+        let own = f.borrow().path.as_ref().is_some_and(|p| files::identity(p) == id);
+        if self.files().iter().any(|o| !Rc::ptr_eq(o, f) && o.borrow().path.as_ref().is_some_and(|p| files::identity(p) == id)) {
+            return self.tell(&format!("{name} was not saved"), "That file is already open in another tab.");
+        }
+        let format = how.format.unwrap_or(f.borrow().format);
+        if format.kind == encoding::Kind::Raw && f.borrow().modified() && !how.raw_agreed {
+            let text = if encoding::raw_looks_like_text(&f.borrow().doc.borrow().text()) {
+                "This file is not valid UTF-8, so it is open as raw bytes. Saving writes exactly these bytes with your edit; nothing is encoded anew. To edit it in a known encoding such as Windows-1252, cancel and use Reopen with Encoding."
+            } else {
+                "This document is open as raw bytes. An edit can break a PDF, a picture, an archive or another binary file."
+            };
+            let (f, path) = (f.clone(), path.to_owned());
+            return self.confirm("Save these bytes?", text, &["Save", "Cancel"], move |a, i| {
+                if i == Some(0) {
+                    a.save_to(&f, &path, Save { raw_agreed: true, ..how }, then);
+                }
+            });
+        }
+        let encoded = encoding::encode(&f.borrow().doc.borrow().text(), format);
+        let bytes = match encoded {
             Ok(b) => b,
             Err(e) => return self.tell(&format!("{name} was not saved"), &e),
         };
-        let written = files::write_checked(path, &bytes, |p| {
-            force || known.is_none() || std::fs::read(p).map_or(true, |b| Some(files::hash(&b)) == known)
-        });
+        let known = f.borrow().disk.filter(|_| own && !how.force);
+        let written = files::write_checked(path, &bytes, |p| known.is_none_or(|k| std::fs::read(p).is_ok_and(|b| files::hash(&b) == k)));
         match written {
             Ok(true) => {
                 {
                     let mut file = f.borrow_mut();
                     let moved = file.path.as_deref() != Some(path);
                     file.path = Some(tidy(path));
+                    file.format = format;
                     file.disk = Some(files::hash(&bytes));
                     file.stamp = stamp(path);
                     file.conflict = None;
+                    file.misses = 0;
                     let mut doc = file.doc.borrow_mut();
                     doc.mark_saved();
                     if moved && !doc.language_overridden {
@@ -804,22 +862,25 @@ impl App {
                 then(self);
             }
             Ok(false) => {
+                let gone = is_gone(path);
+                let (title, text, buttons) = if gone {
+                    (format!("{name} is no longer on disk"), "It was deleted or moved. Save your text there again, or as another file?", &["Save", "Save As…", "Cancel"][..])
+                } else {
+                    (
+                        format!("{name} changed on disk"),
+                        "Another program wrote the file since it was opened here. Overwrite it with your text, read the file again (your changes are lost), or save your text as another file?",
+                        &["Overwrite", "Reload", "Save As…", "Cancel"][..],
+                    )
+                };
                 let (f, path) = (f.clone(), path.to_owned());
-                self.confirm(
-                    &format!("{name} changed on disk"),
-                    "Another program wrote the file since it was opened here. Overwrite it with your text?",
-                    &["Overwrite", "Cancel"],
-                    move |a, i| {
-                        if i == Some(0) {
-                            a.save_to(&f, &path, true, then);
-                        }
-                    },
-                );
+                self.confirm(&title, text, buttons, move |a, i| match (i, gone) {
+                    (Some(0), _) => a.save_to(&f, &path, Save { force: true, raw_agreed: true, ..how }, then),
+                    (Some(1), false) => a.revert(&f),
+                    (Some(1), true) | (Some(2), false) => a.save_as_in(f, how, then),
+                    _ => {}
+                });
             }
-            Err(e) => {
-                let why = if e.kind() == std::io::ErrorKind::PermissionDenied { "You may not write this file or its folder.".to_owned() } else { e.to_string() };
-                self.tell(&format!("{name} was not saved"), &why);
-            }
+            Err(e) => self.tell(&format!("{name} was not saved"), &e.to_string()),
         }
     }
 
@@ -832,50 +893,71 @@ impl App {
                 (p, file.stamp, file.format.is_chosen_only().then_some(file.format.kind))
             };
             let now = stamp(&path);
-            if now == old || f.borrow().reading {
+            if f.borrow().reading || (now == old && now.is_some()) {
                 continue;
             }
-            f.borrow_mut().stamp = now;
-            if now.is_none() {
-                f.borrow_mut().conflict = Some(Conflict::Gone);
-                f.borrow().doc.borrow_mut().mark_unsaved();
-                self.touch_all();
+            let Some(at) = now else {
+                if is_gone(&path) && f.borrow().conflict != Some(Conflict::Gone) {
+                    let mut file = f.borrow_mut();
+                    (file.stamp, file.conflict) = (None, Some(Conflict::Gone));
+                    drop(file);
+                    self.touch_all();
+                }
                 continue;
-            }
-            if now.is_some_and(|s| s.1 < 1 << 20) {
-                let Ok(bytes) = std::fs::read(&path) else { continue };
-                let hash = files::hash(&bytes);
-                self.disk_was_read(&f, bytes, hash, chosen);
+            };
+            if at.1 < 1 << 20 {
+                self.disk_was_read(&f, read_steady(&path).map(|r| r.map(|(b, s)| (files::hash(&b), b, s))), chosen);
                 continue;
             }
             // A long log that grows is read beside the window, one time after the other.
             f.borrow_mut().reading = true;
+            let id = f.borrow().id;
             std::thread::spawn(move || {
-                let read = std::fs::read(&path).map(|b| (files::hash(&b), b));
+                let read = read_steady(&path).map(|r| r.map(|(b, s)| (files::hash(&b), b, s)));
                 let _ = slint::invoke_from_event_loop(move || {
                     with(move |a| {
-                        let Some(f) = a.files().into_iter().find(|f| f.borrow().path.as_ref() == Some(&path)) else { return };
+                        let Some(f) = a.files().into_iter().find(|f| f.borrow().id == id) else { return };
                         f.borrow_mut().reading = false;
-                        // Another number: it was saved from here meanwhile.
-                        let current = f.borrow().stamp == now;
-                        if let (Ok((hash, bytes)), true) = (read, current) {
-                            a.disk_was_read(&f, bytes, hash, chosen);
+                        // Another stamp or path: it was saved from here meanwhile.
+                        let current = f.borrow().stamp == old && f.borrow().path.as_ref() == Some(&path);
+                        if current {
+                            a.disk_was_read(&f, read, chosen);
                         }
-                        a.check_disk();
+                        if !current || f.borrow().misses == 0 {
+                            a.check_disk();
+                        }
                     })
                 });
             });
         }
     }
-    fn disk_was_read(&mut self, f: &FileRef, bytes: Vec<u8>, hash: files::Hash, chosen: Option<encoding::Kind>) {
-        if f.borrow().disk == Some(hash) {
-            f.borrow_mut().conflict = None;
-            return;
+    fn disk_was_read(&mut self, f: &FileRef, read: std::io::Result<Option<(Hash, Vec<u8>, (SystemTime, u64))>>, chosen: Option<encoding::Kind>) {
+        let Ok(Some((hash, bytes, at))) = read else {
+            // Another program holds it or still writes it. The stamp stays the old one, so the next look tries again.
+            let misses = f.borrow().misses;
+            f.borrow_mut().misses = misses + 1;
+            let wait = std::time::Duration::from_millis(250 << misses.min(7));
+            return self.look_again.start(slint::TimerMode::SingleShot, wait, || with(|a| a.check_disk()));
+        };
+        {
+            let mut file = f.borrow_mut();
+            (file.misses, file.stamp) = (0, Some(at));
+            if file.disk == Some(hash) {
+                if file.conflict.take().is_some() {
+                    drop(file);
+                    self.touch_all();
+                }
+                return;
+            }
         }
         if f.borrow().modified() {
             f.borrow_mut().conflict = Some(Conflict::Changed);
         } else {
             self.take_bytes(f, bytes, hash, chosen);
+            let name = f.borrow().name();
+            if f.borrow().binary.is_none() {
+                self.say(format!("Reloaded {name}: it changed on disk. Tools > Compare with Version Before Reload shows what changed."));
+            }
         }
         self.touch_all();
     }
@@ -893,10 +975,9 @@ impl App {
             }
             return;
         }
-        let (text, format) = match chosen.and_then(|k| encoding::decode_as(&bytes, k).ok()) {
-            Some(d) => d,
-            None => encoding::decode(bytes),
-        };
+        let kept = chosen.and_then(|k| encoding::decode_as(&bytes, k).ok());
+        let lost = chosen.is_some() && kept.is_none();
+        let (text, format) = kept.unwrap_or_else(|| encoding::decode(bytes));
         {
             let doc = file.doc.borrow();
             let b = doc.buffer();
@@ -904,7 +985,7 @@ impl App {
             drop(doc);
             file.before_reload = old.map(std::rc::Rc::new);
         }
-        file.format = format;
+        let was = std::mem::replace(&mut file.format, format);
         file.conflict = None;
         let changes = file.before_reload.as_ref().and_then(|b| changes_of(&b.0, &text));
         let mut doc = file.doc.borrow_mut();
@@ -918,16 +999,23 @@ impl App {
                 None => doc.reset(&text),
             },
         }
+        drop(doc);
+        let name = file.name();
+        drop(file);
+        if lost {
+            self.say(format!("{name} no longer reads as {}; it was read again as {}.", was.label(), format.label()));
+        }
     }
     /// Reads the file again and drops the changes here.
     pub fn revert(&mut self, f: &FileRef) {
         let Some(p) = f.borrow().path.clone() else { return };
+        let at = stamp(&p);
         match std::fs::read(&p) {
             Ok(b) => {
                 let format = f.borrow().format;
                 let hash = files::hash(&b);
                 self.take_bytes(f, b, hash, format.is_chosen_only().then_some(format.kind));
-                f.borrow_mut().stamp = stamp(&p);
+                f.borrow_mut().stamp = at;
                 self.touch_all();
             }
             Err(e) => self.tell("The file could not be read", &e.to_string()),
@@ -939,17 +1027,13 @@ impl App {
         match (conflict, second) {
             (Some(Conflict::Changed), false) => self.revert(&f),
             (Some(Conflict::Changed), true) => {
-                // The next save replaces what is there now.
-                let bytes = f.borrow().path.as_ref().and_then(|p| std::fs::read(p).ok());
-                let mut file = f.borrow_mut();
-                file.disk = bytes.map(|b| files::hash(&b));
-                file.conflict = None;
-                drop(file);
+                // Saving asks once more, as the file still differs from the one that was read.
+                f.borrow_mut().conflict = None;
                 self.touch_all();
             }
             (Some(Conflict::Gone), false) => {
                 let p = f.borrow().path.clone().unwrap();
-                self.save_to(&f, &p, true, |_| {});
+                self.save_to(&f, &p, Save { force: true, ..Save::default() }, Box::new(|_| {}));
             }
             (Some(Conflict::Gone), true) => self.drop_view(&f),
             (None, _) if self.settings.read_mode && self.groups[g].current().is_some_and(|t| t.as_text) => {
