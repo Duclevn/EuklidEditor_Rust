@@ -20,6 +20,10 @@ impl Color {
         Self { a, ..self }
     }
 
+    pub(crate) fn bits(self) -> u64 {
+        u32::from_le_bytes([self.r, self.g, self.b, self.a]) as u64
+    }
+
     /// Parses `#RGB`, `#RRGGBB` and `#RRGGBBAA`.
     pub fn hex(s: &str) -> Option<Self> {
         let h = s.strip_prefix('#')?;

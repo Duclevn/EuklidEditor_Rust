@@ -113,6 +113,14 @@ impl View {
                 line += 1;
                 continue;
             }
+            // Letters can stand out into the rows around theirs.
+            let rows = self.rows.of(line) - sub;
+            if !c.wants(at - lh, at + (rows + 1) as f32 * lh) {
+                (0..rows).for_each(|_| at += lh);
+                line += 1;
+                sub = 0;
+                continue;
+            }
             let start = doc.borrow().buffer().line_start(line);
             let end = doc.borrow().buffer().line_end(line);
             let mut layout = self.line(line);

@@ -1,0 +1,4 @@
+@startuml
+Alice -> Bob : fine
+this is not a line of any diagram @@@
+@enduml

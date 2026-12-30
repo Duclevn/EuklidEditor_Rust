@@ -1732,7 +1732,7 @@ impl Page {
             for it in &l.items {
                 let pane = it.pane.map(|p| &l.panes[p]);
                 let r = Rect::new(it.rect.x - pane.map_or(0.0, |p| p.offset), it.rect.y + top, it.rect.w, it.rect.h);
-                if r.bottom() + 20.0 < 0.0 || r.y - 20.0 > self.height {
+                if r.bottom() + 20.0 < 0.0 || r.y - 20.0 > self.height || !c.wants(r.y - 20.0, r.bottom() + 20.0) {
                     continue;
                 }
                 if let Some(p) = pane {

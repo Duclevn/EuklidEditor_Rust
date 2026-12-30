@@ -1,0 +1,18 @@
+@startuml
+!$teas = ["Assam", "Mint", "Sencha"]
+!procedure $serve($who, $what)
+  $who -> Kitchen : one $what
+  Kitchen --> $who : here you are
+!endprocedure
+!function $double($n)
+  !return $n * 2
+!endfunction
+!foreach $tea in $teas
+  $serve("Guest", $tea)
+!endfor
+!if ($double(2) == 4)
+  note over Guest : four
+!else
+  note over Guest : not four
+!endif
+@enduml

@@ -1,0 +1,10 @@
+@startyaml
+name: Green tea
+price: 3.5
+origin:
+  country: Vietnam
+  region: Thái Nguyên
+grades:
+  - spring
+  - autumn
+@endyaml

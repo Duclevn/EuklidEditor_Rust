@@ -242,8 +242,21 @@ pub(super) fn draw_texture_line(
                 }
             }
             TexturePixelFormat::RgbaPremultiplied => {
-                for (pix, p) in line_buffer.iter_mut().zip(src.as_chunks::<4>().0) {
-                    blend_premultiplied(pix, p);
+                // Euklid Editor: most pictures here are without holes, and without a question for each pixel
+                // the compiler makes this several pixels at a time.
+                const RUN: usize = 32;
+                let src = src.as_chunks::<4>().0;
+                let len = line_buffer.len().min(src.len());
+                for (pix, src) in line_buffer[..len].chunks_mut(RUN).zip(src[..len].chunks(RUN)) {
+                    if src.iter().fold(0xff, |a, p| a & p[3]) == 0xff {
+                        for (pix, p) in pix.iter_mut().zip(src) {
+                            *pix = TargetPixel::from_rgb(p[0], p[1], p[2]);
+                        }
+                    } else {
+                        for (pix, p) in pix.iter_mut().zip(src) {
+                            blend_premultiplied(pix, p);
+                        }
+                    }
                 }
             }
             TexturePixelFormat::AlphaMap | TexturePixelFormat::SignedDistanceField => {

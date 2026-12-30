@@ -1,0 +1,18 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  .green { BackgroundColor lightgreen }
+  .rose { BackgroundColor #FFBBCC }
+}
+</style>
+* Trà <<green>>
+** Đen
+*** Assam
+*** Ceylon <<rose>>
+** Xanh
+***_ không khung
+left side
+** Herbs
+*** Mint
+*** Two\nlines
+@endmindmap

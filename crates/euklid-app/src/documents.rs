@@ -1,5 +1,6 @@
 //! Open files, their tabs and the editor's own events.
 use crate::app::{with, App, Pick, Place};
+use crate::board::Board;
 use crate::{keys, GroupInfo, Scroller, SurfaceBox, TabInfo};
 use euklid_core::diff;
 use euklid_core::encoding::{self, Format};
@@ -76,7 +77,12 @@ pub struct Group {
     pub size: (f32, f32),
     pub dirty: bool,
     tab_model: Rc<VecModel<TabInfo>>,
+    board: Board,
     carets: Rc<VecModel<SurfaceBox>>,
+    spot: Rc<VecModel<SurfaceBox>>,
+    /// Down and across.
+    bars: Rc<VecModel<Scroller>>,
+    line: Rc<VecModel<slint::SharedString>>,
 }
 
 impl Group {
@@ -115,9 +121,26 @@ pub fn tidy(p: &Path) -> PathBuf {
 
 /// Two lists of tabs are drawn the same.
 fn same(a: &TabInfo, b: &TabInfo) -> bool {
-    a.title == b.title && a.tip == b.tip && a.active == b.active && a.modified == b.modified && a.passing == b.passing && a.has_icon == b.has_icon
+    a.title == b.title && a.tip == b.tip && a.active == b.active && a.modified == b.modified && a.passing == b.passing && a.has_icon == b.has_icon && a.line_icon == b.line_icon
 }
 /// Changes only the rows that differ, so that a tab under the mouse stays the same element.
+/// Makes the rows of a model these, and tells only of those that differ.
+fn fill<T: Clone + PartialEq + 'static>(model: &VecModel<T>, new: Vec<T>) {
+    while model.row_count() > new.len() {
+        model.remove(model.row_count() - 1);
+    }
+    for (i, r) in new.into_iter().enumerate() {
+        put(model, i, r);
+    }
+}
+fn put<T: Clone + PartialEq + 'static>(model: &VecModel<T>, i: usize, r: T) {
+    match model.row_data(i) {
+        None => model.push(r),
+        Some(old) if old != r => model.set_row_data(i, r),
+        _ => {}
+    }
+}
+
 pub fn update_tabs(model: &VecModel<TabInfo>, new: Vec<TabInfo>) {
     while model.row_count() > new.len() {
         model.remove(model.row_count() - 1);
@@ -228,10 +251,13 @@ impl App {
     }
 
     pub fn add_group(&mut self) {
-        let g = Group { tabs: vec![], current: 0, size: (800.0, 600.0), dirty: true, tab_model: Rc::default(), carets: Rc::default() };
+        let g = Group { tabs: vec![], current: 0, size: (800.0, 600.0), dirty: true, tab_model: Rc::default(), board: Board::default(), carets: Rc::default(), spot: Rc::default(), bars: Rc::default(), line: Rc::default() };
         self.group_model.clone().push(GroupInfo {
             tabs: g.tab_model.clone().into(),
             carets: g.carets.clone().into(),
+            spot: g.spot.clone().into(),
+            bars: g.bars.clone().into(),
+            line: g.line.clone().into(),
             kind: 1,
             ..Default::default()
         });
@@ -260,7 +286,7 @@ impl App {
         let Some(t) = g.tabs.get_mut(g.current) else {
             if info.kind != 1 {
                 info.kind = 1;
-                info.picture = Default::default();
+                info.strips = Default::default();
                 info.notice = "".into();
                 g.carets.set_vec(vec![]);
                 model.set_row_data(i, info);
@@ -271,31 +297,30 @@ impl App {
             return;
         }
         if reads {
-            let (picture, bar, across) = self.draw_pane(i + 1, w, h);
+            let (strips, bar, across) = self.draw_pane(i + 1, w, h);
             info.stage = self.panes[i + 1].stage();
-            info.picture = picture;
-            info.vertical = bar;
-            info.horizontal = across;
+            info.strips = strips;
+            fill(&self.groups[i].bars, vec![bar, across]);
             info.kind = 2;
             info.badge = "".into();
             info.notice = "".into();
-            self.groups[i].carets.set_vec(vec![]);
-            model.set_row_data(i, info);
+            fill(&self.groups[i].carets, vec![]);
+            put(&model, i, info);
             return;
         }
         let v = &mut t.view;
         v.resize(w, h, k);
-        info.picture = App::picture(w, h, |c| v.paint(c));
+        let at = v.scroll().1;
+        info.strips = g.board.paint(w, h, at, |c| v.paint(c));
         let place = |r: euklid_paint::Rect| SurfaceBox { x: r.x / k, y: r.y / k, width: r.w / k, height: r.h / k };
         let new: Vec<_> = v.visible_carets().into_iter().map(place).collect();
-        if g.carets.row_count() != new.len() || new.iter().enumerate().any(|(i, b)| g.carets.row_data(i).as_ref() != Some(b)) {
-            g.carets.set_vec(new);
-        }
+        fill(&g.carets, new);
         let main = v.main_index();
-        info.spot = place(v.caret_rect(main));
+        fill(&g.spot, vec![place(v.caret_rect(main))]);
         let ((cw, ch), (sx, sy), room) = (v.content_size(), v.scroll(), v.room());
-        info.vertical = Scroller { total: (ch / k as f64) as f32, page: room.1 as f32 / k, value: (sy / k as f64) as f32 };
-        info.horizontal = Scroller { total: cw / k, page: room.0 / k, value: sx / k };
+        let down = Scroller { total: (ch / k as f64) as f32, page: room.1 as f32 / k, value: (sy / k as f64) as f32 };
+        let across = Scroller { total: cw / k, page: room.0 / k, value: sx / k };
+        fill(&g.bars, vec![down, across]);
         info.kind = 0;
         // Where no text stands under it.
         let offers = waits || drawn;
@@ -309,9 +334,7 @@ impl App {
             let (start, end) = (d.buffer().line_start(line), d.buffer().line_end(line));
             d.buffer().text(start, d.buffer().floor(end.min(start + 2000)))
         };
-        if info.line != spoken.as_str() {
-            info.line = spoken.as_str().into();
-        }
+        fill(&g.line, vec![spoken.as_str().into()]);
         let file = t.file.borrow();
         let (notice, first, second) = match (file.conflict, file.format.kind) {
             (Some(Conflict::Changed), _) => (format!("{} changed on disk. Your changes here are not saved.", file.name()), "Reload", "Keep Mine"),
@@ -330,7 +353,7 @@ impl App {
         info.notice_action = first.into();
         info.notice_second = second.into();
         drop(file);
-        model.set_row_data(i, info);
+        put(&model, i, info);
     }
 
     pub fn refresh_tabs(&mut self) {

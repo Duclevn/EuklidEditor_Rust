@@ -5,10 +5,12 @@
 mod canvas;
 pub mod cells;
 mod color;
+mod surface;
 mod text;
 
 pub use canvas::{Canvas, Rect};
 pub use color::Color;
+pub use surface::Surface;
 pub use euklid_glyph::{as_page, AsPage};
 pub use parley;
 pub use text::{

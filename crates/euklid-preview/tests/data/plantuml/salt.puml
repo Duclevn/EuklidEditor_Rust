@@ -1,0 +1,9 @@
+@startsalt
+{+
+  Name     | "An Example   "
+  Tea      | ^Green^
+  [X] Hot  | [ ] Sweet
+  (X) Cup  | ( ) Pot
+  [Cancel] | [  OK  ]
+}
+@endsalt

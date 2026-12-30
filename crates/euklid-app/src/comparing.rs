@@ -1,5 +1,6 @@
 //! Compare Files: two texts side by side over the editors, equal lines level with each other.
 use crate::app::{with, App, Place};
+use crate::board::Board;
 use crate::documents::FileRef;
 use crate::{CompareInfo, Model, Scroller};
 use euklid_core::diff::{self, Difference, Kind, Stopped};
@@ -46,6 +47,7 @@ pub struct Compare {
     texts: Option<[(String, Format); 2]>,
     pub views: [View; 2],
     size: [(f32, f32); 2],
+    boards: [Board; 2],
     starts: Vec<usize>,
     current: Option<usize>,
     ignore_spaces: bool,
@@ -188,6 +190,7 @@ impl App {
         let size = self.compare.as_ref().map_or([(0.0, 0.0); 2], |c| c.size);
         let ignore_spaces = self.compare.as_ref().is_some_and(|c| c.ignore_spaces);
         self.compare = Some(Compare {
+            boards: Default::default(),
             sources: [left, right],
             texts: None,
             views,
@@ -332,15 +335,16 @@ impl App {
         let k = self.scale();
         let review = self.reviews() as i32;
         let Some(c) = &mut self.compare else { return };
-        let mut pictures = vec![];
-        for (v, size) in c.views.iter_mut().zip(c.size) {
+        let mut pictures: Vec<slint::ModelRc<crate::Strip>> = vec![];
+        for ((v, board), size) in c.views.iter_mut().zip(&mut c.boards).zip(c.size) {
             let (w, h) = ((size.0 * k).round() as u32, (size.1 * k).round() as u32);
             if w < 2 || h < 2 {
-                pictures.push(slint::Image::default());
+                pictures.push(Default::default());
                 continue;
             }
             v.resize(w, h, k);
-            pictures.push(App::picture(w, h, |p| v.paint(p)));
+            let at = v.scroll().1;
+            pictures.push(board.paint(w, h, at, |p| v.paint(p)));
         }
         let name = |s: &Source| slint::SharedString::from(if s.unsaved { format!("{} (unsaved)", s.title) } else { s.title.clone() });
         let place = |s: &Source| s.path.as_ref().map_or(String::new(), |p| p.to_string_lossy().into_owned()).into();

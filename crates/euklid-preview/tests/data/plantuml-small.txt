@@ -1,0 +1,1993 @@
+A diagram each: a construct of PlantUML by itself, made up for these tests.
+=== act00
+@startuml
+start
+:x;
+stop
+@enduml
+=== act07
+@startuml
+start
+if (a) then
+:b;
+endif
+stop
+@enduml
+=== act08
+@startuml
+start
+if (a) then (y)
+:b;
+else (n)
+:c;
+endif
+stop
+@enduml
+=== act09
+@startuml
+start
+if (a?) equals (y) then
+:b;
+else
+:c;
+endif
+stop
+@enduml
+=== act10
+@startuml
+start
+while (x)
+:y;
+endwhile
+stop
+@enduml
+=== act11
+@startuml
+start
+while (x) is (y)
+:z;
+endwhile (n)
+stop
+@enduml
+=== act12
+@startuml
+start
+repeat
+:x;
+repeat while (y)
+stop
+@enduml
+=== act13
+@startuml
+start
+repeat :start;
+:x;
+repeat while (y) is (yes)
+stop
+@enduml
+=== act14
+@startuml
+start
+fork
+:a;
+fork again
+:b;
+end merge
+stop
+@enduml
+=== act15
+@startuml
+start
+fork
+:a;
+forkagain
+:b;
+endfork {or}
+stop
+@enduml
+=== act16
+@startuml
+start
+split
+-[hidden]->
+:a;
+split again
+:b;
+end split
+stop
+@enduml
+=== act17
+@startuml
+start
+switch (x)
+case (a)
+:b;
+case (c)
+:d;
+endswitch
+stop
+@enduml
+=== act18
+@startuml
+start
+-> label;
+:x;
+stop
+@enduml
+=== act19
+@startuml
+start
+-[#blue,dotted]->
+:x;
+stop
+@enduml
+=== act20
+@startuml
+start
+:x;
+detach
+stop
+@enduml
+=== act22
+@startuml
+start
+:x;
+note right: n
+:y;
+stop
+@enduml
+=== act23
+@startuml
+start
+floating note left: n
+:x;
+stop
+@enduml
+=== act24
+@startuml
+start
+partition P {
+:x;
+}
+stop
+@enduml
+=== act25
+@startuml
+start
+package P {
+:x;
+}
+stop
+@enduml
+=== act26
+@startuml
+start
+group G {
+:x;
+}
+stop
+@enduml
+=== act27
+@startuml
+start
+card C {
+:x;
+}
+stop
+@enduml
+=== act28
+@startuml
+start
+rectangle R {
+:x;
+}
+stop
+@enduml
+=== act29
+@startuml
+start
+#red:x;
+stop
+@enduml
+=== act30
+@startuml
+start
+(A)
+:x;
+stop
+@enduml
+=== act31
+@startuml
+start
+goto l
+label l
+stop
+@enduml
+=== act32
+@startuml
+start
+:long
+====
+text
+* list;
+stop
+@enduml
+=== act33
+@startuml
+start
+!pragma useVerticalIf on
+if (a) then
+:b;
+elseif (c) then
+:d;
+else
+:e;
+endif
+stop
+@enduml
+=== act34
+@startuml
+start
+skinparam ActivityBackgroundColor lightblue
+:x;
+stop
+@enduml
+=== act35
+@startuml
+start
+:x; <<input>>
+stop
+@enduml
+=== act36
+@startuml
+start
+:x; <<output>>
+stop
+@enduml
+=== act37
+@startuml
+start
+:x; <<task>>
+stop
+@enduml
+=== act39
+@startuml
+start
+break
+stop
+@enduml
+=== act40
+@startuml
+start
+if (x) then
+stop
+else
+:y;
+endif
+stop
+@enduml
+=== act41
+@startuml
+start
+title T
+stop
+@enduml
+=== act42
+@startuml
+start
+:a -> b;
+stop
+@enduml
+=== act45
+@startuml
+start
+split
+:a;
+detach
+split again
+:b;
+end split
+stop
+@enduml
+=== cls00
+@startuml
+class A
+class B
+A -- B
+@enduml
+=== cls01
+@startuml
+class A
+class B
+A ..|> B
+@enduml
+=== cls02
+@startuml
+class A
+class B
+A --+ B
+@enduml
+=== cls03
+@startuml
+class A
+class B
+A --# B
+@enduml
+=== cls04
+@startuml
+class A
+class B
+A --x B
+@enduml
+=== cls05
+@startuml
+class A
+class B
+A --{ B
+@enduml
+=== cls06
+@startuml
+class A
+class B
+A --^ B
+@enduml
+=== cls07
+@startuml
+class A
+class B
+A }-- B
+@enduml
+=== cls08
+@startuml
+class A
+class B
+A -[#red,thickness=3]-> B
+@enduml
+=== cls10
+@startuml
+class A
+class B
+A --> B #line:green;line.bold;text:red : lbl
+@enduml
+=== cls11
+@startuml
+class A
+class B
+A "1" -- "n" B : has >
+@enduml
+=== cls12
+@startuml
+class A
+class B
+A::x --> B::y
+@enduml
+=== cls13
+@startuml
+class A
+class B
+(A, B) .. C
+@enduml
+=== cls15
+@startuml
+class A
+class B
+A -left-> B
+@enduml
+=== cls16
+@startuml
+class A
+class B
+A -up-> B
+@enduml
+=== cls17
+@startuml
+class A
+class B
+A -down-> B
+@enduml
+=== cls18
+@startuml
+class A
+class B
+hide circle
+@enduml
+=== cls19
+@startuml
+class A
+class B
+hide A members
+@enduml
+=== cls20
+@startuml
+class A
+class B
+hide empty fields
+@enduml
+=== cls21
+@startuml
+class A
+class B
+skinparam classAttributeIconSize 0
+@enduml
+=== cls22
+@startuml
+class A
+class B
+class C {
+ +a
+ -b
+ #c
+ ~d
+}
+@enduml
+=== cls23
+@startuml
+class A
+class B
+class C {
+.. sep ..
+ a
+== s2 ==
+ b
+__ x __
+ c()
+}
+@enduml
+=== cls24
+@startuml
+class A
+class B
+class C<T> {
+ T x
+}
+@enduml
+=== cls25
+@startuml
+class A
+class B
+class C <<(S,#FF7700) Singleton>>
+@enduml
+=== cls26
+@startuml
+class A
+class B
+abstract A2
+interface I
+I ()-- A2
+@enduml
+=== cls27
+@startuml
+class A
+class B
+() "circ" as I2
+A -- I2
+@enduml
+=== cls28
+@startuml
+class A
+class B
+entity E
+exception X
+metaclass M
+stereotype S
+struct T
+protocol P
+@enduml
+=== cls29
+@startuml
+class A
+class B
+class C #palegreen
+@enduml
+=== cls30
+@startuml
+class A
+class B
+class D #back:lightgreen;line:green
+@enduml
+=== cls31
+@startuml
+class A
+class B
+class E #header:orange/lightblue;back:pink
+@enduml
+=== cls32
+@startuml
+class A
+class B
+package p {
+ class X
+}
+@enduml
+=== cls33
+@startuml
+class A
+class B
+package p <<Database>> {
+ class X
+}
+@enduml
+=== cls34
+@startuml
+class A
+class B
+package p <<Node>> {
+ class X
+}
+package q <<Frame>> {
+ class Y
+}
+package r <<Folder>> {
+class Z
+}
+package s <<Rectangle>> {
+class W
+}
+@enduml
+=== cls35
+@startuml
+class A
+class B
+namespace n {
+ class X
+ X --> .A
+}
+@enduml
+=== cls36
+@startuml
+class A
+class B
+together {
+ class X
+ class Y
+}
+@enduml
+=== cls37
+@startuml
+class A
+class B
+A --> B
+note on link #red: hi
+@enduml
+=== cls38
+@startuml
+class A
+class B
+note top of A : t
+note bottom of A : b
+note left of A : l
+@enduml
+=== cls40
+@startuml
+class A
+class B
+remove @unlinked
+@enduml
+=== cls41
+@startuml
+class A
+class B
+class C $tag1
+hide $tag1
+@enduml
+=== cls42
+@startuml
+class A
+class B
+skinparam groupInheritance 2
+A <|-- C
+A <|-- D
+A <|-- E
+@enduml
+=== cls43
+@startuml
+class A
+class B
+left to right direction
+A --> B
+@enduml
+=== cls44
+@startuml
+class A
+class B
+skinparam linetype ortho
+A --> B
+@enduml
+=== cls45
+@startuml
+class A
+class B
+skinparam linetype polyline
+A --> B
+@enduml
+=== cls46
+@startuml
+class A
+class B
+enum E {
+ A
+ B
+}
+E --> A
+@enduml
+=== cls47
+@startuml
+class A
+class B
+class "With <b>bold</b>\nlines" as W
+@enduml
+=== cls48
+@startuml
+class A
+class B
+skinparam class {
+BackgroundColor PaleGreen
+ArrowColor SeaGreen
+BorderColor SpringGreen
+}
+@enduml
+=== cls49
+@startuml
+class A
+class B
+!theme plain
+A->B
+@enduml
+=== cls50
+@startuml
+class A
+class B
+!theme blueprint
+A->B
+@enduml
+=== cls51
+@startuml
+class A
+class B
+!theme sketchy-outline
+A->B
+@enduml
+=== cls52
+@startuml
+class A
+class B
+A --> B : <<use>>
+@enduml
+=== cls53
+@startuml
+class A
+class B
+class C {
+ {field} a()
+ {method} b
+}
+@enduml
+=== cls54
+@startuml
+class A
+class B
+class L <<Serializable>> extends A implements I
+@enduml
+=== cls55
+@startuml
+class A
+class B
+allowmixing
+actor Z
+A --> Z
+@enduml
+=== cls56
+@startuml
+class A
+class B
+scale 1.5
+@enduml
+=== cls57
+@startuml
+class A
+class B
+scale 300 width
+@enduml
+=== cls58
+@startuml
+class A
+class B
+<style>
+classDiagram {
+ class {
+  BackgroundColor lightblue
+  FontColor red
+ }
+}
+</style>
+@enduml
+=== cls59
+@startuml
+class A
+class B
+skinparam handwritten true
+@enduml
+=== cls60
+@startuml
+class A
+class B
+A --> "B"
+@enduml
+=== cls61
+@startuml
+class A
+class B
+class C [[http://example.com]]
+@enduml
+=== cls62
+@startuml
+class A
+class B
+class C {
+ |_ x
+   |_ y
+}
+@enduml
+=== cls63
+@startuml
+class A
+class B
+diamond d
+A -- d
+@enduml
+=== cls64
+@startuml
+class A
+class B
+json J {
+ "a": 1,
+ "b": [1,2]
+}
+@enduml
+=== dsc00
+@startuml
+component A
+component B
+A --> B
+@enduml
+=== dsc01
+@startuml
+component A
+component B
+A ..> B : x
+@enduml
+=== dsc02
+@startuml
+component A
+component B
+A -0- B
+@enduml
+=== dsc04
+@startuml
+component A
+component B
+A -(0)- B
+@enduml
+=== dsc05
+@startuml
+component A
+component B
+A ~~> B
+@enduml
+=== dsc06
+@startuml
+component A
+component B
+A == B
+@enduml
+=== dsc07
+@startuml
+component A
+component B
+A -[dashed]-> B
+@enduml
+=== dsc08
+@startuml
+component A
+component B
+component C [
+multi
+line
+]
+@enduml
+=== dsc09
+@startuml
+component A
+component B
+component C as "x
+y"
+@enduml
+=== dsc10
+@startuml
+component A
+component B
+actor Ac
+actor/ Bu
+usecase U
+usecase/ V
+@enduml
+=== dsc11
+@startuml
+component A
+component B
+interface I
+A -() I
+@enduml
+=== dsc13
+@startuml
+component A
+component B
+component Z {
+ port p1
+ portin i
+ portout o
+ [in]
+}
+[in] --> p1
+@enduml
+=== dsc14
+@startuml
+component A
+component B
+node N {
+ [x]
+}
+cloud C {
+[y]
+}
+database D {
+[z]
+}
+frame F {
+[w]
+}
+folder G {
+[v]
+}
+rectangle R {
+[u]
+}
+storage S {
+[t]
+}
+stack K {
+[s]
+}
+queue Q {
+[r]
+}
+card W {
+[q]
+}
+artifact T {
+[p]
+}
+file L {
+[o]
+}
+hexagon H {
+[n]
+}
+agent M
+boundary bb
+control cc
+entity ee
+collections co
+label la
+process pr
+action ac
+@enduml
+=== dsc15
+@startuml
+component A
+component B
+skinparam componentStyle uml1
+@enduml
+=== dsc16
+@startuml
+component A
+component B
+skinparam actorStyle awesome
+actor X
+@enduml
+=== dsc17
+@startuml
+component A
+component B
+skinparam actorStyle hollow
+actor X
+@enduml
+=== dsc18
+@startuml
+component A
+component B
+skinparam packageStyle node
+package P {
+[x]
+}
+@enduml
+=== dsc19
+@startuml
+component A
+component B
+sprite $s [16x16/16] {
+FFFFFFFFFFFFFFFF
+F00000000000000F
+F00000000000000F
+FFFFFFFFFFFFFFFF
+}
+rectangle "<$s> with" as R
+@enduml
+=== dsc20
+@startuml
+component A
+component B
+note left of A
+x
+end note
+@enduml
+=== dsc21
+@startuml
+component A
+component B
+A --> B #red;line.dashed
+@enduml
+=== dsc22
+@startuml
+component A
+component B
+component C #yellow
+@enduml
+=== dsc23
+@startuml
+component A
+component B
+component C <<st>>
+@enduml
+=== dsc24
+@startuml
+component A
+component B
+left to right direction
+A --> B
+@enduml
+=== dsc25
+@startuml
+component A
+component B
+together {
+[x]
+[y]
+}
+@enduml
+=== dsc26
+@startuml
+component A
+component B
+rectangle R as "x
+==
+y"
+@enduml
+=== dsc27
+@startuml
+component A
+component B
+A -[hidden]- B
+@enduml
+=== dsc28
+@startuml
+component A
+component B
+A --> [C]
+@enduml
+=== dsc29
+@startuml
+component A
+component B
+() "I1" as I1
+@enduml
+=== dsc30
+@startuml
+component A
+component B
+person P
+@enduml
+=== dsc31
+@startuml
+component A
+component B
+component "<&cog>\n**Bold**" as C
+@enduml
+=== dsc32
+@startuml
+component A
+component B
+hide stereotype
+@enduml
+=== dsc33
+@startuml
+component A
+component B
+remove @unlinked
+@enduml
+=== dsc34
+@startuml
+component A
+component B
+component $x
+@enduml
+=== dsc35
+@startuml
+component A
+component B
+skinparam rectangle<<x>> {
+BackgroundColor red
+}
+rectangle Q <<x>>
+@enduml
+=== dsc36
+@startuml
+component A
+component B
+skinparam defaultTextAlignment center
+rectangle "a\nlong line" as Q
+@enduml
+=== dsc37
+@startuml
+component A
+component B
+rectangle "a\nlong line" as Q
+@enduml
+=== dsc38
+@startuml
+component A
+component B
+card "x\nyy yy" as Q
+node "x\nyy yy" as W
+file "x\nyy yy" as E
+cloud "x\nyy yy" as T
+@enduml
+=== gan00
+@startgantt
+[A] lasts 3 days
+[B] starts at [A]'s end
+[B] lasts 2 days
+@endgantt
+=== gan01
+@startgantt
+Project starts the 1st of april 2021
+[A] lasts 3 days
+[A] is 40% completed
+@endgantt
+=== gan02
+@startgantt
+printscale weekly
+[A] lasts 20 days
+@endgantt
+=== gan03
+@startgantt
+[A] on {Bob} lasts 4 days
+@endgantt
+=== gan04
+@startgantt
+[A] lasts 2 weeks
+note bottom
+x
+end note
+@endgantt
+=== gan06
+@startgantt
+[A] requires 5 days
+[A] -> [B]
+[B] requires 2 days
+@endgantt
+=== gan07
+@startgantt
+Project starts 2021-04-01
+hide footbox
+[A] starts 2021-04-02 and lasts 3 days
+[A] links to [[http://example.com]]
+@endgantt
+=== gan08
+@startgantt
+language de
+Project starts 2021-04-01
+[A] lasts 3 days
+@endgantt
+=== gan09
+@startgantt
+[A] lasts 3 days
+[A] is deleted
+@endgantt
+=== kind_board
+@startboard
+Epic 1
++ story
+@endboard
+=== kind_chart
+@startchart
+h-axis [a,b]
+v-axis 0 --> 10
+bar [1,5]
+@endchart
+=== kind_chronology
+@startchronology
+[a] happens on 2020-01-01
+@endchronology
+=== kind_creole
+@startcreole
+**x**
+* y
+@endcreole
+=== kind_dot
+@startdot
+digraph g { a -> b }
+@enddot
+=== kind_ebnf
+@startebnf
+(* c *)
+a = {b}, [c] | 'd';
+@endebnf
+=== kind_files
+@startfiles
+/a/b.txt
+/a/c.txt
+@endfiles
+=== kind_git
+@startgit
+* a
+** b
+@endgit
+=== kind_hcl
+@starthcl
+a = 1
+@endhcl
+=== kind_json
+@startjson
+#highlight "a"
+{"a":1,"b":{"c":null}}
+@endjson
+=== kind_mindmap
+@startmindmap
++ a
+++ b
+-- c
+@endmindmap
+=== kind_mindmap2
+@startmindmap
+# a
+## b
+@endmindmap
+=== kind_nwdiag
+@startnwdiag
+nwdiag {
+ network n {
+  a; b;
+ }
+}
+@endnwdiag
+=== kind_packetdiag
+@startpacketdiag
+packetdiag {
+ 0-15: Source
+ 16-31: Dest
+}
+@endpacketdiag
+=== kind_project
+@startproject
+[x] lasts 2 days
+@endproject
+=== kind_regex
+@startregex
+a|b
+@endregex
+=== kind_salt
+@startsalt
+{
+[OK]
+{T
++a
+++b
+}
+{#
+x|y
+}
+{S
+z
+}
+{* File|Edit}
+{/ A|B}
+}
+@endsalt
+=== kind_wbs
+@startwbs
+* a
+**[#red] b
+**_ c
+@endwbs
+=== kind_wire
+@startwire
+* A
+--> B
+@endwire
+=== kind_yaml
+@startyaml
+a: 1
+b:
+ - 1
+ - 2
+@endyaml
+=== old0
+@startuml
+(*) --> "First"
+"First" --> (*)
+@enduml
+=== old1
+@startuml
+(*) --> "A"
+if "ok" then
+-->[yes] "B"
+else
+-->[no] "C"
+endif
+@enduml
+=== pre00
+@startuml
+!define X(a) a -> B : a
+X(q)
+@enduml
+=== pre01
+@startuml
+!$x = 5
+A -> B : $x
+@enduml
+=== pre02
+@startuml
+!function f($a)
+!return $a+1
+!endfunction
+A -> B : f(3)
+@enduml
+=== pre03
+@startuml
+!if %true()
+A->B:t
+!endif
+@enduml
+=== pre04
+@startuml
+!while %false()
+!endwhile
+A->B:x
+@enduml
+=== pre06
+@startuml
+!$j = {"a":[1,2]}
+A -> B : $j.a[1]
+@enduml
+=== pre07
+@startuml
+!unquoted procedure p($x)
+A -> B : $x
+!endprocedure
+p(zz)
+@enduml
+=== pre08
+@startuml
+!include <C4/C4_Context>
+Person(a,"A")
+System(b,"B")
+Rel(a,b,"x")
+@enduml
+=== pre09
+@startuml
+!include <C4/C4_Component>
+Component(a,"A","T","d")
+@enduml
+=== pre10
+@startuml
+!include <C4/C4_Deployment>
+Deployment_Node(a,"A","T"){
+Container(b,"B","x","y")
+}
+@enduml
+=== pre11
+@startuml
+!include <C4/C4_Dynamic>
+Person(a,"A")
+System(b,"B")
+RelIndex(1,a,b,"x")
+@enduml
+=== pre12
+@startuml
+!include <C4/C4_Sequence>
+Person(a,"A")
+System(b,"B")
+Rel(a,b,"x")
+@enduml
+=== seq00
+@startuml
+participant A
+participant B
+A -> B : hi
+autoactivate on
+B --> A : bye
+@enduml
+=== seq01
+@startuml
+participant A
+participant B
+A -> B : hi
+hide unlinked
+B --> A : bye
+@enduml
+=== seq02
+@startuml
+participant A
+participant B
+A -> B : hi
+newpage second
+B --> A : bye
+@enduml
+=== seq03
+@startuml
+participant A
+participant B
+A -> B : hi
+||45||
+B --> A : bye
+@enduml
+=== seq04
+@startuml
+participant A
+participant B
+A -> B : hi
+url of A is [[http://example.com]]
+B --> A : bye
+@enduml
+=== seq05
+@startuml
+participant A
+participant B
+A -> B : hi
+[-> A : from left
+B --> A : bye
+@enduml
+=== seq06
+@startuml
+participant A
+participant B
+A -> B : hi
+A ->] : to right
+B --> A : bye
+@enduml
+=== seq07
+@startuml
+participant A
+participant B
+A -> B : hi
+?-> B : short
+B --> A : bye
+@enduml
+=== seq08
+@startuml
+participant A
+participant B
+A -> B : hi
+A ->? : short
+B --> A : bye
+@enduml
+=== seq09
+@startuml
+participant A
+participant B
+A -> B : hi
+skinparam responseMessageBelowArrow true
+B --> A : bye
+@enduml
+=== seq10
+@startuml
+participant A
+participant B
+A -> B : hi
+create control C
+A -> C : new
+B --> A : bye
+@enduml
+=== seq11
+@startuml
+participant A
+participant B
+A -> B : hi
+destroy B
+B --> A : bye
+@enduml
+=== seq12
+@startuml
+participant A
+participant B
+A -> B : hi
+A ->> B : async
+B --> A : bye
+@enduml
+=== seq13
+@startuml
+participant A
+participant B
+A -> B : hi
+A -/ B : half
+B --> A : bye
+@enduml
+=== seq14
+@startuml
+participant A
+participant B
+A -> B : hi
+A //-- B : half
+B --> A : bye
+@enduml
+=== seq15
+@startuml
+participant A
+participant B
+A -> B : hi
+A -[bold]> B : bold
+B --> A : bye
+@enduml
+=== seq16
+@startuml
+participant A
+participant B
+A -> B : hi
+A -> B : <&heart> icon
+B --> A : bye
+@enduml
+=== seq17
+@startuml
+participant A
+participant B
+A -> B : hi
+A -> B : line1\nline2
+B --> A : bye
+@enduml
+=== seq18
+@startuml
+participant A
+participant B
+A -> B : hi
+& B -> A : parallel
+B --> A : bye
+@enduml
+=== seq19
+@startuml
+participant A
+participant B
+A -> B : hi
+{start} A -> B : x
+{end} B -> A : y
+{start} <-> {end} : time
+B --> A : bye
+@enduml
+=== seq20
+@startuml
+participant A
+participant B
+A -> B : hi
+... wait ...
+B --> A : bye
+@enduml
+=== seq21
+@startuml
+participant A
+participant B
+A -> B : hi
+note across : all
+B --> A : bye
+@enduml
+=== seq22
+@startuml
+participant A
+participant B
+A -> B : hi
+note right : r
+
+B --> A : bye
+@enduml
+=== seq23
+@startuml
+participant A
+participant B
+A -> B : hi
+note left #aqua
+ml
+end note
+B --> A : bye
+@enduml
+=== seq24
+@startuml
+participant A
+participant B
+A -> B : hi
+/ note left of A : a
+/ note right of B : b
+B --> A : bye
+@enduml
+=== seq25
+@startuml
+participant A
+participant B
+A -> B : hi
+hide stereotype
+B --> A : bye
+@enduml
+=== seq26
+@startuml
+participant A
+participant B
+A -> B : hi
+skin rose
+B --> A : bye
+@enduml
+=== seq27
+@startuml
+participant A
+participant B
+A -> B : hi
+ref over A,B
+long
+ref
+end ref
+B --> A : bye
+@enduml
+=== seq28
+@startuml
+participant A
+participant B
+A -> B : hi
+group G
+A->B:x
+end
+B --> A : bye
+@enduml
+=== seq29
+@startuml
+participant A
+participant B
+A -> B : hi
+box Box
+participant Z
+end box
+B --> A : bye
+@enduml
+=== seq30
+@startuml
+participant A
+participant B
+A -> B : hi
+mainframe **M**
+B --> A : bye
+@enduml
+=== seq31
+@startuml
+participant A
+participant B
+A -> B : hi
+footer f %page%
+B --> A : bye
+@enduml
+=== seq32
+@startuml
+participant A
+participant B
+A -> B : hi
+title T\nU
+B --> A : bye
+@enduml
+=== seq33
+@startuml
+participant A
+participant B
+A -> B : hi
+legend
+L
+end legend
+B --> A : bye
+@enduml
+=== seq34
+@startuml
+participant A
+participant B
+A -> B : hi
+activate A #red
+deactivate A
+B --> A : bye
+@enduml
+=== seq35
+@startuml
+participant A
+participant B
+A -> B : hi
+return ok
+B --> A : bye
+@enduml
+=== seq36
+@startuml
+participant A
+participant B
+A -> B : hi
+A -> B ++ #gold : x
+return y
+B --> A : bye
+@enduml
+=== seq37
+@startuml
+participant A
+participant B
+A -> B : hi
+A <<-->> B : both
+B --> A : bye
+@enduml
+=== seq38
+@startuml
+participant A
+participant B
+A -> B : hi
+A \\- B : z
+B --> A : bye
+@enduml
+=== seq39
+@startuml
+participant A
+participant B
+A -> B : hi
+participant "Long\nName" as LN <<(C,#ADD1B2) Test>>
+A -> LN : x
+B --> A : bye
+@enduml
+=== seq40
+@startuml
+participant A
+participant B
+A -> B : hi
+participant P order 1
+A->P:x
+B --> A : bye
+@enduml
+=== seq41
+@startuml
+participant A
+participant B
+A -> B : hi
+participant Q [
+ =Title
+ ----
+ ""Sub""
+]
+A->Q:x
+B --> A : bye
+@enduml
+=== seq42
+@startuml
+participant A
+participant B
+A -> B : hi
+!pragma teoz true
+B --> A : bye
+@enduml
+=== seq43
+@startuml
+participant A
+participant B
+A -> B : hi
+skinparam maxMessageSize 50
+B --> A : bye
+@enduml
+=== seq44
+@startuml
+participant A
+participant B
+A -> B : hi
+skinparam style strictuml
+B --> A : bye
+@enduml
+=== seq46
+@startuml
+participant A
+participant B
+A -> B : hi
+!theme cerulean
+B --> A : bye
+@enduml
+=== seq47
+@startuml
+participant A
+participant B
+A -> B : hi
+A -> A : self\nself
+B --> A : bye
+@enduml
+=== seq48
+@startuml
+participant A
+participant B
+A -> B : hi
+autonumber 1.1.1
+A -> B : x
+autonumber inc A
+A -> B : y
+B --> A : bye
+@enduml
+=== sta00
+@startuml
+state A
+state B
+A --> B
+A : desc
+@enduml
+=== sta01
+@startuml
+state A
+state B
+A --> B
+[*] -> A
+@enduml
+=== sta02
+@startuml
+state A
+state B
+A --> B
+A --> [*]
+@enduml
+=== sta03
+@startuml
+state A
+state B
+A --> B
+state C {
+state D
+D --> D : self
+}
+@enduml
+=== sta04
+@startuml
+state A
+state B
+A --> B
+state c <<choice>>
+A --> c
+@enduml
+=== sta06
+@startuml
+state A
+state B
+A --> B
+state X {
+ state en <<entryPoint>>
+ state ex <<exitPoint>>
+ en --> Y
+ Y --> ex
+}
+@enduml
+=== sta07
+@startuml
+state A
+state B
+A --> B
+state h <<history>>
+@enduml
+=== sta09
+@startuml
+state A
+state B
+A --> B
+[H] --> A
+@enduml
+=== sta10
+@startuml
+state A
+state B
+A --> B
+state X {
+state P
+||
+state Q
+}
+@enduml
+=== sta11
+@startuml
+state A
+state B
+A --> B
+state "Long\nname" as L
+@enduml
+=== sta12
+@startuml
+state A
+state B
+A --> B
+note left of A : x
+@enduml
+=== sta14
+@startuml
+state A
+state B
+A --> B
+note on link
+x
+end note
+@enduml
+=== sta15
+@startuml
+state A
+state B
+A --> B
+A -[#red]-> B
+@enduml
+=== sta16
+@startuml
+state A
+state B
+A --> B
+A -left-> B : l
+@enduml
+=== sta17
+@startuml
+state A
+state B
+A --> B
+state Z #pink
+@enduml
+=== sta18
+@startuml
+state A
+state B
+A --> B
+state Z <<sdlreceive>>
+@enduml
+=== sta19
+@startuml
+state A
+state B
+A --> B
+state j <<join>>
+@enduml
+=== sta20
+@startuml
+state A
+state B
+A --> B
+state p <<start>>
+state q <<end>>
+@enduml
+=== sta21
+@startuml
+state A
+state B
+A --> B
+hide empty description
+@enduml
+=== sta22
+@startuml
+state A
+state B
+A --> B
+skinparam state {
+BackgroundColor yellow
+}
+@enduml
+=== sta23
+@startuml
+state A
+state B
+A --> B
+left to right direction
+@enduml
+=== sta24
+@startuml
+state A
+state B
+A --> B
+state X ##[dashed]blue
+@enduml
+=== sta25
+@startuml
+state A
+state B
+A --> B
+A --> B : a\nb
+@enduml
+=== sta27
+@startuml
+state A
+state B
+A --> B
+state Z : text
+state Z : more
+@enduml
+=== sta28
+@startuml
+state A
+state B
+A --> B
+scale 350 width
+@enduml
+=== sta29
+@startuml
+state A
+state B
+A --> B
+A --> Undefined
+@enduml
+=== sta30
+@startuml
+state A
+state B
+A --> B
+state X {
+}
+@enduml
+=== tim00
+@startuml
+clock clk with period 1
+binary "E" as E
+concise "D" as D
+@0
+E is low
+D is x
+@5
+E is high
+D is y
+@enduml
+=== tim01
+@startuml
+robust R
+@0
+R is a
+@10
+R is b
+R@0 <-> @10 : d
+@enduml
+=== tim02
+@startuml
+concise A
+concise B
+@0
+A is x
+B is y
+@10
+A is z
+A -> B : m
+@enduml
+=== tim03
+@startuml
+analog "V" as V
+@0
+V is 0
+@5
+V is 3
+@enduml
+=== tim04
+@startuml
+scale 5 as 50 pixels
+robust R
+@0
+R is a
+@10
+R is b
+@enduml
+=== tim05
+@startuml
+concise A
+@0
+A is {-}
+@5
+A is x #red
+@10
+A is {hidden}
+highlight 2 to 4 : h
+@enduml

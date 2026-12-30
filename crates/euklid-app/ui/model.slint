@@ -1,4 +1,4 @@
-import { SurfaceBox } from "surface.slint";
+import { SurfaceBox, Strip } from "surface.slint";
 
 export struct MenuTitle { text: string, x: length, width: length }
 export struct MenuRow {
@@ -21,6 +21,8 @@ export struct MenuLevel {
     current: int,
     // Where the shortcuts begin.
     keys: length,
+    // Where the mark of something that is on stands.
+    mark: length,
     // Where the names begin: further in where some lines carry a mark.
     text: length,
     rows: [MenuRow],
@@ -86,18 +88,18 @@ export struct StageInfo {
 export struct ContentsRow { text: string, level: int }
 export struct GroupInfo {
     tabs: [TabInfo],
-    picture: image,
+    strips: [Strip],
     carets: [SurfaceBox],
-    spot: SurfaceBox,
-    vertical: Scroller,
-    horizontal: Scroller,
+    // What a key or the wheel changes stands in models of one row: a change there redraws nothing but itself.
+    spot: [SurfaceBox],
+    bars: [Scroller],
     active: bool,
     // What the group shows: 0 text, 1 the start page, 2 a picture or a document without text
     kind: int,
     // 0 arrow, 1 hand, 2 text, 3 something to move about
     pointer: int,
     // The line with the caret, for screen readers.
-    line: string,
+    line: [string],
     stage: StageInfo,
     // Offers the preview over the text, where no text stands under it.
     badge: string,
@@ -107,8 +109,8 @@ export struct GroupInfo {
 }
 export struct CompareInfo {
     title: string,
-    left: image,
-    right: image,
+    left: [Strip],
+    right: [Strip],
     left-title: string,
     right-title: string,
     left-place: string,
@@ -227,7 +229,7 @@ export global Model {
     // Preview
     in property <string> preview-title;
     in property <bool> can-export;
-    in property <image> preview-picture;
+    in property <[Strip]> preview-strips;
     in property <Scroller> preview-vertical;
     in property <Scroller> preview-horizontal;
     in property <int> preview-pointer-kind;
@@ -248,7 +250,7 @@ export global Model {
 
     // Terminal
     in property <[TabInfo]> terminal-tabs;
-    in property <image> terminal-picture;
+    in property <[Strip]> terminal-strips;
     in property <SurfaceBox> terminal-spot;
     in property <Scroller> terminal-scroll;
     in property <bool> terminal-running;

@@ -1,0 +1,24 @@
+@startuml
+class Text {
+  **bold** //italic// __under__ --strike--
+  <size:18>large</size> <color:#C2410C>orange</color> ""mono""
+  * a list
+  ** deeper
+  # numbered
+  |= a |= b |
+  | 1 | 2 |
+}
+note left of Text
+  = Heading
+  Text with <&heart> a sign, [[https://example.com a link]]
+  and a <b>tag</b>.
+  ----
+  after a rule
+end note
+legend right
+  Tiếng Việt có dấu: Đường phố
+end legend
+caption A caption
+header Top
+footer Bottom
+@enduml

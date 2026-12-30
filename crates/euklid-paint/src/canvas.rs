@@ -1,3 +1,4 @@
+use crate::surface::{near, sum, Bands};
 use crate::Color;
 use euklid_glyph::Look;
 use tiny_skia::{FillRule, Paint, Path, PathBuilder, PixmapMut, Stroke, Transform};
@@ -38,12 +39,50 @@ pub struct Canvas<'a> {
     width: u32,
     height: u32,
     clip: (i32, i32, i32, i32),
+    /// The clip as it was asked for.
+    asked: (i32, i32, i32, i32),
+    /// No drawing goes beyond this, whatever the clip.
+    limit: (i32, i32, i32, i32),
+    /// A canvas that only takes down what would be drawn.
+    reads: Option<Bands>,
 }
 
 impl<'a> Canvas<'a> {
     pub fn new(data: &'a mut [u8], width: u32, height: u32) -> Self {
         assert_eq!(data.len(), width as usize * height as usize * 4);
-        Self { data, width, height, clip: (0, 0, width as i32, height as i32) }
+        let all = (0, 0, width as i32, height as i32);
+        Self { data, width, height, clip: all, asked: all, limit: all, reads: None }
+    }
+    /// The canvas for some rows alone.
+    pub(crate) fn part(data: &'a mut [u8], width: u32, height: u32, rows: std::ops::Range<u32>) -> Self {
+        let mut c = Self::new(data, width, height);
+        c.limit = (0, rows.start as i32, width as i32, rows.end as i32);
+        c.clip = c.limit;
+        c
+    }
+    pub(crate) fn reading(width: u32, height: u32, scrolled: i64) -> Self {
+        let all = (0, 0, width as i32, height as i32);
+        Self { data: &mut [], width, height, clip: all, asked: all, limit: all, reads: Some(Bands::new(height, scrolled)) }
+    }
+    pub(crate) fn into_bands(self) -> Bands {
+        self.reads.expect("a canvas that reads")
+    }
+    /// Whether anything between two heights can be seen: a painter may leave the rest out.
+    pub fn wants(&self, top: f32, bottom: f32) -> bool {
+        bottom > self.limit.1 as f32 && top < self.limit.3 as f32
+    }
+    /// The part of a box that is not cut off.
+    fn cut(&self, r: Rect) -> (i32, i32, i32, i32) {
+        let c = self.clip;
+        ((r.x.floor() as i32).max(c.0), (r.y.floor() as i32).max(c.1), (r.right().ceil() as i32).min(c.2), (r.bottom().ceil() as i32).min(c.3))
+    }
+    /// A glyph, known by a number of its own. True when that is all there is to do.
+    pub(crate) fn read_glyph(&mut self, id: u64, (w, h): (u32, u32), (x, y): (i32, i32), c: Color) -> bool {
+        let c4 = self.clip;
+        let Some(b) = &mut self.reads else { return false };
+        let clip = (x.max(c4.0), y.max(c4.1), (x + w as i32).min(c4.2), (y + h as i32).min(c4.3));
+        b.note(clip, sum(&[1, id, c.bits(), x as u64]), |top| (y as i64 - top) as u64);
+        true
     }
 
     pub fn width(&self) -> u32 {
@@ -55,15 +94,13 @@ impl<'a> Canvas<'a> {
 
     /// Restricts drawing to `r` until the next call; `None` lifts the restriction.
     pub fn set_clip(&mut self, r: Option<Rect>) {
-        self.clip = match r {
-            None => (0, 0, self.width as i32, self.height as i32),
-            Some(r) => (
-                (r.x.round() as i32).clamp(0, self.width as i32),
-                (r.y.round() as i32).clamp(0, self.height as i32),
-                (r.right().round() as i32).clamp(0, self.width as i32),
-                (r.bottom().round() as i32).clamp(0, self.height as i32),
-            ),
-        };
+        let (w, h) = (self.width as i32, self.height as i32);
+        let l = self.limit;
+        self.asked = r.map_or((0, 0, w, h), |r| {
+            ((r.x.round() as i32).clamp(0, w), (r.y.round() as i32).clamp(0, h), (r.right().round() as i32).clamp(0, w), (r.bottom().round() as i32).clamp(0, h))
+        });
+        let a = self.asked;
+        self.clip = (a.0, a.1.clamp(l.1, l.3), a.2, a.3.clamp(l.1, l.3));
     }
 
     pub fn clip_rect(&self) -> Rect {
@@ -73,8 +110,13 @@ impl<'a> Canvas<'a> {
 
     /// Replaces every pixel, ignoring the clip.
     pub fn clear(&mut self, c: Color) {
+        let l = self.limit;
+        if let Some(b) = &mut self.reads {
+            return b.note(l, sum(&[2, c.bits()]), |_| 0);
+        }
         let p = c.premul();
-        for px in self.data.as_chunks_mut::<4>().0 {
+        let stride = self.width as usize * 4;
+        for px in self.data[l.1 as usize * stride..l.3 as usize * stride].as_chunks_mut::<4>().0 {
             px.copy_from_slice(&p);
         }
     }
@@ -90,6 +132,9 @@ impl<'a> Canvas<'a> {
         let y1 = (r.bottom().round() as i32).min(self.clip.3);
         if x0 >= x1 || y0 >= y1 {
             return;
+        }
+        if let Some(b) = &mut self.reads {
+            return b.note((x0, y0, x1, y1), sum(&[3, c.bits()]), |_| 0);
         }
         let p = c.premul();
         for y in y0..y1 {
@@ -115,25 +160,80 @@ impl<'a> Canvas<'a> {
         self.fill_rect(Rect::new(r.right() - w, r.y, w, r.h), c);
     }
 
-    fn with_pixmap(&mut self, bounds: Rect, f: impl FnOnce(&mut PixmapMut, Option<&tiny_skia::Mask>)) {
-        let full = self.clip == (0, 0, self.width as i32, self.height as i32);
-        let clip = self.clip_rect();
-        if !bounds.intersects(&clip) {
+    /// Draws on the rows that the shape covers; the transform takes the canvas' heights to theirs.
+    fn with_pixmap(&mut self, bounds: Rect, f: impl FnOnce(&mut PixmapMut, Transform, Option<&tiny_skia::Mask>)) {
+        let seen = self.clip_rect();
+        if !bounds.intersects(&seen) || seen.w < 1.0 || seen.h < 1.0 {
             return;
         }
-        let inside = bounds.x >= clip.x && bounds.y >= clip.y && bounds.right() <= clip.right() && bounds.bottom() <= clip.bottom();
-        let mask = if full || inside {
-            None
+        // A shape cut at the edge of its pixmap comes out a little different there, and so does one under a mask. So
+        // where only some rows are painted, the shape is drawn whole and the rows around them are put back.
+        let limit = (self.limit.1 as usize, self.limit.3 as usize);
+        let (top, end) = if bounds.y >= limit.0 as f32 && bounds.bottom() <= limit.1 as f32 {
+            limit
         } else {
-            let mut m = tiny_skia::Mask::new(self.width, self.height).unwrap();
-            if let Some(r) = tiny_skia::Rect::from_xywh(clip.x, clip.y, clip.w.max(0.01), clip.h.max(0.01)) {
-                m.fill_path(&PathBuilder::from_rect(r), FillRule::Winding, false, Transform::identity());
-            }
-            Some(m)
+            let h = self.height as f32;
+            (((bounds.y.floor() - 2.0).clamp(0.0, h) as usize).min(limit.0), ((bounds.bottom().ceil() + 2.0).clamp(0.0, h) as usize).max(limit.1))
         };
-        if let Some(mut pm) = PixmapMut::from_bytes(self.data, self.width, self.height) {
-            f(&mut pm, mask.as_ref());
+        let shift = Transform::from_translate(0.0, -(top as f32));
+        let line = self.width as usize;
+        let rows = (end - top) as u32;
+        let c = self.asked;
+        let inside = bounds.x >= c.0 as f32 && bounds.y >= c.1 as f32 && bounds.right() <= c.2 as f32 && bounds.bottom() <= c.3 as f32;
+        let mask = (!inside && c != (0, 0, self.width as i32, self.height as i32)).then(|| {
+            let mut m = tiny_skia::Mask::new(self.width, rows).unwrap();
+            for y in (c.1 as usize).max(top)..(c.3 as usize).min(end) {
+                m.data_mut()[(y - top) * line + c.0 as usize..(y - top) * line + c.2 as usize].fill(255);
+            }
+            m
+        });
+        let stride = line * 4;
+        let around = [top..limit.0, limit.1..end].map(|r| (r.start, self.data[r.start * stride..r.end * stride].to_vec()));
+        if let Some(mut pm) = PixmapMut::from_bytes(&mut self.data[top * stride..end * stride], self.width, rows) {
+            f(&mut pm, shift, mask.as_ref());
         }
+        for (at, old) in around {
+            self.data[at * stride..at * stride + old.len()].copy_from_slice(&old);
+        }
+    }
+
+    /// Takes a path down. True when that is all there is to do.
+    fn read_path(&mut self, path: &Path, c: Color, how: u64, width: f32) -> bool {
+        if self.reads.is_none() {
+            return false;
+        }
+        let b = path.bounds();
+        let w = width + 1.0;
+        let clip = self.cut(Rect::new(b.x() - w, b.y() - w, b.width() + 2.0 * w, b.height() + 2.0 * w));
+        let mut h = sum(&[4, c.bits(), how, width.to_bits() as u64, path.verbs().len() as u64]);
+        for v in path.verbs() {
+            h = sum(&[h, *v as u64]);
+        }
+        for p in path.points() {
+            h = sum(&[h, p.x.to_bits() as u64, near(p.y - b.y(), 0)]);
+        }
+        if let Some(bands) = &mut self.reads {
+            bands.note(clip, h, |top| near(b.y(), top));
+        }
+        true
+    }
+    /// The same for a box with round corners: between them it is alike everywhere.
+    fn read_round(&mut self, r: Rect, radius: f32, width: f32, c: Color) -> bool {
+        if self.reads.is_none() {
+            return false;
+        }
+        let clip = self.cut(Rect::new(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0));
+        let what = sum(&[5, c.bits(), width.to_bits() as u64, radius.to_bits() as u64, r.x.to_bits() as u64, r.w.to_bits() as u64]);
+        let turn = radius + width + 2.0;
+        if let Some(bands) = &mut self.reads {
+            bands.note(clip, what, |top| {
+                let (a, b) = (top as f32, (top + crate::surface::BAND) as f32);
+                let upper = if a < r.y + turn { near(r.y, top) } else { u64::MAX };
+                let lower = if b > r.bottom() - turn { near(r.bottom(), top) } else { u64::MAX };
+                sum(&[upper, lower])
+            });
+        }
+        true
     }
 
     pub fn fill_path(&mut self, path: &Path, c: Color) {
@@ -141,23 +241,31 @@ impl<'a> Canvas<'a> {
     }
 
     pub fn fill_path_rule(&mut self, path: &Path, c: Color, rule: FillRule) {
+        if self.read_path(path, c, (rule == FillRule::EvenOdd) as u64, 0.0) {
+            return;
+        }
         let b = path.bounds();
         let mut paint = Paint::default();
         paint.set_color(c.skia());
         paint.anti_alias = true;
-        self.with_pixmap(Rect::new(b.x(), b.y(), b.width().max(0.1), b.height().max(0.1)), |pm, m| {
-            pm.fill_path(path, &paint, rule, Transform::identity(), m)
+        self.with_pixmap(Rect::new(b.x(), b.y(), b.width().max(0.1), b.height().max(0.1)), |pm, t, m| {
+            pm.fill_path(path, &paint, rule, t, m)
         });
     }
 
     pub fn stroke_path(&mut self, path: &Path, c: Color, stroke: &Stroke) {
+        let how = sum(&[9, stroke.line_cap as u64, stroke.line_join as u64, stroke.dash.is_some() as u64]);
+        // The corner of two lines can stand out by some widths.
+        if self.read_path(path, c, how, stroke.width * stroke.miter_limit.max(1.0) / 2.0) {
+            return;
+        }
         let b = path.bounds();
         let mut paint = Paint::default();
         paint.set_color(c.skia());
         paint.anti_alias = true;
         let w = stroke.width;
-        self.with_pixmap(Rect::new(b.x() - w, b.y() - w, b.width() + 2.0 * w, b.height() + 2.0 * w), |pm, m| {
-            pm.stroke_path(path, &paint, stroke, Transform::identity(), m)
+        self.with_pixmap(Rect::new(b.x() - w, b.y() - w, b.width() + 2.0 * w, b.height() + 2.0 * w), |pm, t, m| {
+            pm.stroke_path(path, &paint, stroke, t, m)
         });
     }
 
@@ -171,12 +279,18 @@ impl<'a> Canvas<'a> {
     }
 
     pub fn fill_round_rect(&mut self, r: Rect, radius: f32, c: Color) {
+        if self.read_round(r, radius, 0.0, c) {
+            return;
+        }
         if let Some(p) = round_rect(r, radius) {
             self.fill_path(&p, c);
         }
     }
 
     pub fn stroke_round_rect(&mut self, r: Rect, radius: f32, width: f32, c: Color) {
+        if self.read_round(r, radius, width, c) {
+            return;
+        }
         if let Some(p) = round_rect(r.inset(width / 2.0), radius) {
             self.stroke_path(&p, c, &Stroke { width, ..Default::default() });
         }
@@ -189,8 +303,11 @@ impl<'a> Canvas<'a> {
         let x1 = (x + w as i32).min(self.clip.2);
         let y0 = y.max(self.clip.1);
         let y1 = (y + h as i32).min(self.clip.3);
-        if x0 >= x1 {
+        if x0 >= x1 || y0 >= y1 {
             return;
+        }
+        if let Some(b) = &mut self.reads {
+            return b.note_image((x0, y0, x1, y1), img, w, (x, y));
         }
         for py in y0..y1 {
             let s = ((py - y) as usize * w as usize + (x0 - x) as usize) * 4;
@@ -211,13 +328,17 @@ impl<'a> Canvas<'a> {
         if (r.w - w as f32).abs() < 0.5 && (r.h - h as f32).abs() < 0.5 {
             return self.draw_image(img, w, h, r.x.round() as i32, r.y.round() as i32);
         }
+        let clip = self.cut(r);
+        if let Some(b) = &mut self.reads {
+            return b.note_scaled(clip, img, (w, h), r, smooth);
+        }
         let Some(src) = tiny_skia::PixmapRef::from_bytes(img, w, h) else { return };
         let paint = tiny_skia::PixmapPaint {
             quality: if smooth { tiny_skia::FilterQuality::Bilinear } else { tiny_skia::FilterQuality::Nearest },
             ..Default::default()
         };
         let t = Transform::from_row(r.w / w as f32, 0.0, 0.0, r.h / h as f32, r.x, r.y);
-        self.with_pixmap(r, |pm, m| pm.draw_pixmap(0, 0, src, &paint, t, m));
+        self.with_pixmap(r, |pm, shift, m| pm.draw_pixmap(0, 0, src, &paint, t.post_concat(shift), m));
     }
 
     /// Blends an 8-bit coverage mask in one color.

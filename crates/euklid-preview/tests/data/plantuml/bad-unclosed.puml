@@ -1,0 +1,6 @@
+@startuml
+alt never closed
+  A -> B : one
+  loop nor this
+    B -> A : two
+@enduml

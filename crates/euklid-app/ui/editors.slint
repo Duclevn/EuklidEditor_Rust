@@ -2,7 +2,7 @@ import { Palette, Shape, Icons } from "theme.slint";
 import { Model, TabInfo, GroupInfo, StageInfo, RecentRow } from "model.slint";
 import { IconButton, ScrollBar, AcrossBar, LineInput, PushButton, Check, Tips } from "widgets.slint";
 import { Frame } from "overlays.slint";
-import { Surface } from "surface.slint";
+import { Surface, Strip } from "surface.slint";
 
 // The foot of a tab: the corner between its side and the page under it.
 component TabJoin inherits Path {
@@ -545,10 +545,10 @@ export component EditorGroup inherits Rectangle {
             // Stays under the start page too, for the keys.
             cursor: root.group.kind == 1 ? MouseCursor.default : root.group.kind == 0 ? MouseCursor.text : Pointers.of(root.group.pointer);
             name: root.group.kind == 1 ? "Start page" : root.group.kind == 2 ? "Document" : "Editor";
-            spoken: root.group.line;
-            picture: root.group.picture;
+            spoken: root.group.line[0];
+            strips: root.group.strips;
             carets: root.group.carets;
-            spot: root.group.spot;
+            spot: root.group.spot[0];
             caret-color: Palette.accent;
             pointer(k, b, x, y, m) => { Model.editor-pointer(root.index, k, b, x, y, m); if (k == 0) { self.take-focus(); } }
             wheel(x, y, m) => { Model.editor-wheel(root.index, x, y, m); }
@@ -570,9 +570,9 @@ export component EditorGroup inherits Rectangle {
             height: parent.height - (across.visible ? 12px : 0px);
             y: 0;
             visible: root.group.kind != 1 && self.total > self.page + 0.5;
-            total: root.group.vertical.total;
-            page: root.group.vertical.page;
-            value: root.group.vertical.value;
+            total: root.group.bars[0].total;
+            page: root.group.bars[0].page;
+            value: root.group.bars[0].value;
             thumb: root.group.kind == 2 ? Palette.side-scrollbar : Palette.scrollbar;
             back: root.group.kind == 2 ? transparent : Palette.tabs-background;
             thumb-hover: root.group.kind == 2 ? Palette.side-scrollbar-hover : Palette.scrollbar-hover;
@@ -585,17 +585,17 @@ export component EditorGroup inherits Rectangle {
             width: parent.width - (down.visible ? 12px : 0px);
             x: 0;
             visible: root.group.kind != 1 && self.total > self.page + 0.5;
-            total: root.group.horizontal.total;
-            page: root.group.horizontal.page;
-            value: root.group.horizontal.value;
+            total: root.group.bars[1].total;
+            page: root.group.bars[1].page;
+            value: root.group.bars[1].value;
             thumb: root.group.kind == 2 ? Palette.side-scrollbar : Palette.scrollbar;
             back: root.group.kind == 2 ? transparent : Palette.tabs-background;
             thumb-hover: root.group.kind == 2 ? Palette.side-scrollbar-hover : Palette.scrollbar-hover;
             moved(v) => { Model.editor-scroll(root.index, true, v); }
         }
-        if root.group.kind == 2 && root.group.stage.contents: ContentsBar { room: body.width; pane: root.index + 1; scrolled: root.group.vertical.value * 1px; parent-height: body.height; }
+        if root.group.kind == 2 && root.group.stage.contents: ContentsBar { room: body.width; pane: root.index + 1; scrolled: root.group.bars[0].value * 1px; parent-height: body.height; }
         if root.group.kind == 1: StartPage { }
-        if root.group.badge != "" && Model.find-group != root.index: Badge { text: root.group.badge; x: parent.width - self.width - (root.group.vertical.total > root.group.vertical.page ? 21px : 10px); y: 8px; }
+        if root.group.badge != "" && Model.find-group != root.index: Badge { text: root.group.badge; x: parent.width - self.width - (root.group.bars[0].total > root.group.bars[0].page ? 21px : 10px); y: 8px; }
         if Model.find-group == root.index && root.group.kind != 1: FindBar { y: 0; width: min(460px, max(min(360px, body.width - 8px), body.width - 24px)); x: max(4px, body.width - self.width - 18px); }
     }
 }
@@ -623,7 +623,7 @@ export component PreviewPane inherits Rectangle {
         y: head.height + (Model.preview-stage.shown ? 36px : 0px);
         height: root.height - self.y;
         name: "Preview";
-        picture: Model.preview-picture;
+        strips: Model.preview-strips;
         cursor: Pointers.of(Model.preview-pointer-kind);
         pointer(k, b, x, y, m) => { Model.preview-pointer(k, b, x, y, m); if (k == 0) { self.take-focus(); } }
         wheel(x, y, m) => { Model.preview-wheel(x, y, m); }
@@ -746,7 +746,7 @@ export component TerminalPane inherits Rectangle {
         height: root.height - self.y;
         name: "Terminal";
         spoken: Model.terminal-line;
-        picture: Model.terminal-picture;
+        strips: Model.terminal-strips;
         spot: Model.terminal-spot;
         cursor: Model.terminal-link ? MouseCursor.pointer : MouseCursor.text;
         pointer(k, b, x, y, m) => { Model.terminal-pointer(k, b, x, y, m); if (k == 0) { self.take-focus(); } }
@@ -784,7 +784,7 @@ export component TerminalPane inherits Rectangle {
 
 component CompareSide inherits Rectangle {
     in property <int> side;
-    in property <image> picture;
+    in property <[Strip]> strips;
     in property <string> title;
     in property <string> place;
     Text {
@@ -801,7 +801,7 @@ component CompareSide inherits Rectangle {
     surface := Surface {
         y: 21px;
         height: root.height - self.y;
-        picture: root.picture;
+        strips: root.strips;
         accessible-role: text;
         accessible-label: root.title;
         pointer(k, b, x, y, m) => { Model.compare-pointer(root.side, k, b, x, y, m); if (k == 0) { self.take-focus(); } }
@@ -879,8 +879,8 @@ export component ComparePane inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 vertical-stretch: 1;
-                CompareSide { horizontal-stretch: 1; side: 0; picture: Model.compare.left; title: Model.compare.left-title; place: Model.compare.left-place; }
-                CompareSide { horizontal-stretch: 1; side: 1; picture: Model.compare.right; title: Model.compare.right-title; place: Model.compare.right-place; }
+                CompareSide { horizontal-stretch: 1; side: 0; strips: Model.compare.left; title: Model.compare.left-title; place: Model.compare.left-place; }
+                CompareSide { horizontal-stretch: 1; side: 1; strips: Model.compare.right; title: Model.compare.right-title; place: Model.compare.right-place; }
             }
             if Model.compare.notice != "" || Model.compare.review > 0: HorizontalLayout {
                 spacing: 8px;

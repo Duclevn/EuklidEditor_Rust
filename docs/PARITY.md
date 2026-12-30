@@ -103,7 +103,7 @@ closing, Markdown, PDF and handing files to the open window work there; the term
 | Feature | State | Notes |
 |---|---|---|
 | Markdown beside the text (Live preview), for each tab | Yes | own layout, see [proofs](proofs/README.md) |
-| Mermaid, PlantUML, formulas | Yes | files of their own can be zoomed and moved; PlantUML can place things differently from the Java program |
+| Mermaid, PlantUML, formulas | Yes | files of their own can be zoomed and moved; PlantUML is checked word by word against PlantUML 1.2026.9 on some 290 samples: sequence, activity, mind map, WBS, Gantt, timing, JSON, YAML, Salt and EBNF stand as there; class, component, use case and state diagrams hold the same boxes and links, arranged by another layout engine. Not drawn yet, and said so in the preview: nwdiag, regex, ditaa, chronology, wire, board, files, git, `dot`, formulas inside a diagram, the lollipop `()--` and `(A)` connectors |
 | Alerts, footnotes, front matter, tasks, raw HTML | Yes | front matter not tried |
 | OpenAPI and Swagger | Yes | drawn as Swagger UI draws it, without its engine; a member of a schema shows its type at once, not after a press |
 | YAML as a tree | Yes | copy of a value or its path; find opens what is folded; no filter |

@@ -1,6 +1,7 @@
 //! Documents drawn: beside the text (Live preview) or in its place (Read mode, pictures, PDF).
 //! Pane 0 stands beside the text; pane 1 and 2 are in the first and second editor group.
 use crate::app::{with, App, Place};
+use crate::board::Board;
 use crate::documents::{FileRef, OpenFile};
 use crate::commands::Item;
 use crate::theme::Theme;
@@ -52,6 +53,7 @@ pub struct Pane {
     /// The last ones shown, the newest last, so that going back to a tab takes no time and finds its place.
     kept: Vec<Sight>,
     size: (f32, f32),
+    board: Board,
     pub dirty: bool,
     /// What the status bar tells of a file that is no text.
     pub facts: String,
@@ -196,6 +198,7 @@ impl Pane {
             now: Sight::new(theme, index),
             kept: vec![],
             size: (0.0, 0.0),
+            board: Board::default(),
             dirty: true,
             facts: String::new(),
             refresh: Timer::default(),
@@ -464,7 +467,7 @@ impl App {
     }
 
     /// Paints a pane at a size in pixels: the picture and how it scrolls, down and across.
-    pub fn draw_pane(&mut self, p: usize, w: u32, h: u32) -> (slint::Image, Scroller, Scroller) {
+    pub fn draw_pane(&mut self, p: usize, w: u32, h: u32) -> (slint::ModelRc<crate::Strip>, Scroller, Scroller) {
         let k = self.scale();
         let zoom = self.settings.preview_zoom as f32;
         let pane = &mut self.panes[p];
@@ -473,7 +476,7 @@ impl App {
         let repaint = move || with(move |a| a.pane_changed(p));
         let result = if let Some(v) = pane.now.viewer() {
             v.resize(w, h, k, zoom);
-            let picture = App::picture(w, h, |c| v.paint(c));
+            let strips = pane.board.paint_all(w, h, |c| v.paint(c));
             let facts = v.facts();
             news = pane.facts != facts;
             pane.facts = facts;
@@ -482,16 +485,16 @@ impl App {
                 pane.work.start(TimerMode::SingleShot, d, repaint);
             }
             let bar = |total: f64, room: u32, at: f64| Scroller { total: (total / k as f64) as f32, page: room as f32 / k, value: (at / k as f64) as f32 };
-            (picture, bar(e.height, h, e.y), bar(e.width, w, e.x))
+            (strips, bar(e.height, h, e.y), bar(e.width, w, e.x))
         } else {
             let page = &mut pane.now.page;
             page.resize(w, h, k * zoom);
             let more = page.work(Duration::from_millis(12));
-            let picture = App::picture(w, h, |c| page.paint(c));
+            let strips = pane.board.paint(w, h, page.scroll(), |c| page.paint(c));
             if more && !pane.work.running() {
                 pane.work.start(TimerMode::SingleShot, Duration::from_millis(1), repaint);
             }
-            (picture, Scroller { total: (page.content_height() / k as f64) as f32, page: h as f32 / k, value: (page.scroll() / k as f64) as f32 }, Scroller::default())
+            (strips, Scroller { total: (page.content_height() / k as f64) as f32, page: h as f32 / k, value: (page.scroll() / k as f64) as f32 }, Scroller::default())
         };
         if news {
             self.touch_chrome();
@@ -509,12 +512,12 @@ impl App {
         if w < 20 || h < 20 || !self.model().get_show_preview() {
             return;
         }
-        let (picture, bar, across) = self.draw_pane(0, w, h);
+        let (strips, bar, across) = self.draw_pane(0, w, h);
         let stage = self.panes[0].stage();
         let m = self.model();
         m.set_preview_stage(stage);
         m.set_preview_horizontal(across);
-        m.set_preview_picture(picture);
+        m.set_preview_strips(strips);
         m.set_preview_vertical(bar);
     }
 

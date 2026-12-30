@@ -1,0 +1,4 @@
+@startebnf
+order = tea, {",", tea};
+tea = ["iced"], ("green" | "black");
+@endebnf

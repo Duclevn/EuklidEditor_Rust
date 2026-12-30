@@ -1,4 +1,5 @@
 //! The window's state and what its events do to it.
+use crate::board::Board;
 use crate::commands::{self, Found, Item, KeyMap};
 use crate::documents::Group;
 use crate::explorer::Explorer;
@@ -12,7 +13,7 @@ use euklid_edit::EditorTheme;
 use euklid_term::TermTheme;
 use slint::private_unstable_api::re_exports::KeyEvent;
 use slint::winit_030::{winit, WinitWindowAccessor};
-use slint::{Model as _, ComponentHandle, ModelRc, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
+use slint::{Model as _, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -186,6 +187,8 @@ pub struct App {
     pub picked: Vec<PathBuf>,
     /// The scale that the menus' titles were measured at.
     titled: f32,
+    /// Where the terminal is painted.
+    pub term_board: Board,
     pub listed: Option<(PathBuf, Vec<PathBuf>)>,
     pub listing: bool,
     pub keep_later: Timer,
@@ -197,6 +200,13 @@ pub struct App {
 }
 
 pub const MENU_ROW: f32 = 29.0;
+
+/// The commands whose place in a menu can carry a mark.
+const IS_ON_OR_OFF: [&str; 13] = [
+    "view.toggleExplorer", "view.toggleTerminal", "view.toggleViewOnly", "view.togglePreview", "view.toggleReading", "view.toggleWordWrap",
+    "view.toggleWhitespace", "view.toggleLineEndings", "view.layoutSingle", "view.layoutTwoColumns", "edit.convertLineEndingsToCrlf",
+    "edit.convertLineEndingsToLf", "edit.convertLineEndingsToCr",
+];
 
 impl App {
     pub fn new(ui: MainWindow, config: PathBuf) -> Self {
@@ -272,6 +282,7 @@ impl App {
             restored: false,
             picked: vec![],
             titled: 0.0,
+            term_board: Board::default(),
             listed: None,
             listing: false,
             keep_later: Timer::default(),
@@ -350,13 +361,6 @@ impl App {
             self.paint_preview();
         }
         self.start_idle();
-    }
-
-    /// A picture of `w` × `h` pixels, painted by `f`.
-    pub fn picture(w: u32, h: u32, f: impl FnOnce(&mut euklid_paint::Canvas)) -> slint::Image {
-        let mut b = SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
-        f(&mut euklid_paint::Canvas::new(b.make_mut_bytes(), w, h));
-        slint::Image::from_rgba8_premultiplied(b)
     }
 
     /// Colours the rest of a long file while nothing else happens.
@@ -955,10 +959,13 @@ impl App {
             let rows: Vec<MenuRow> = l.items.iter().map(|i| self.row(i)).collect();
             let wide = |s: &str, size| euklid_paint::with_text(|e| e.line(s, &[], style(size)).width());
             // As Qt lays a menu out: the names, then the keys in a column of their own.
-            let from = if rows.iter().any(|r| r.has_icon) { 32.0 } else if rows.iter().any(|r| r.checked) { 26.0 } else { 12.0 };
+            // Something that can be on or off has a column for its mark, whether it is on or not.
+            let marks = l.items.iter().any(|i| matches!(i, Item::Command(id) if IS_ON_OR_OFF.contains(&id.as_str())));
+            let extra = if marks { 5.0 } else { 0.0 };
+            let from = if rows.iter().any(|r| r.has_icon) { 32.0 } else if marks || rows.iter().any(|r| r.checked) { 26.0 } else { 12.0 };
             let names = rows.iter().map(|r| wide(&r.text, 13.0).ceil() + if r.keys.is_empty() { 0.0 } else { 12.0 }).fold(0.0, f32::max);
             let keys = rows.iter().map(|r| wide(&r.keys, 13.0).ceil()).fold(0.0, f32::max);
-            let w = from + names + keys + 38.0;
+            let w = from + names + keys + 38.0 + if marks { 4.0 } else { 0.0 };
             let h = 10.0 + rows.iter().map(|r| if r.separator { 9.0 } else { MENU_ROW }).sum::<f32>();
             let (mut x, mut y) = (l.x, l.y);
             if n > 0 {
@@ -974,8 +981,8 @@ impl App {
             }
             x = x.min(size.width - w - 4.0).max(4.0);
             // Under the bar, whatever the window's height: a longer menu is scrolled.
-            y = y.min(size.height - h - 4.0).max(36.0);
-            out.push(MenuLevel { x, y, width: w, height: h.min(size.height - y - 4.0), current: l.current, keys: from + names - 2.0, text: from, rows: ModelRc::new(VecModel::from(rows)) });
+            y = y.min(size.height - h - 4.0).max(if menu.title.is_some() { 30.0 } else { 36.0 });
+            out.push(MenuLevel { x, y, width: w, height: h.min(size.height - y - 4.0), current: l.current, keys: from + names - 2.0 + extra, mark: if marks { 10.0 } else { 7.0 }, text: from, rows: ModelRc::new(VecModel::from(rows)) });
         }
         m.set_open_menu(menu.title.map_or(-1, |t| t as i32));
         m.set_menu_levels(ModelRc::new(VecModel::from(out)));
@@ -1011,12 +1018,19 @@ impl App {
         self.run(&id);
     }
     fn menu_step(&mut self, by: i32) {
+        let Some(l) = self.menu.as_ref().and_then(|m| m.levels.last()) else { return };
+        // As Qt does, it passes over what can't be chosen.
+        let can: Vec<bool> = l.items.iter().map(|i| match i {
+            Item::Line | Item::Disabled(_) => false,
+            Item::Command(id) => self.state_of(id).0,
+            _ => true,
+        }).collect();
         let Some(l) = self.menu.as_mut().and_then(|m| m.levels.last_mut()) else { return };
         let n = l.items.len() as i32;
         let mut i = l.current;
         for _ in 0..n {
             i = if i < 0 && by < 0 { n - 1 } else { (i + by).rem_euclid(n) };
-            if !matches!(l.items[i as usize], Item::Line | Item::Disabled(_)) {
+            if can[i as usize] {
                 break;
             }
         }

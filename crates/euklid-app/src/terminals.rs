@@ -301,7 +301,7 @@ impl App {
         }
         let Some(t) = self.terminals.get_mut(self.terminal) else { return };
         t.term.resize(w, h, k);
-        let picture = App::picture(w, h, |c| t.term.paint(c));
+        let strips = self.term_board.paint(w, h, 0.0, |c| t.term.paint(c));
         let r = t.term.cursor_rect();
         let line = t.term.cursor_line();
         let (history, offset) = t.term.scroll_state();
@@ -309,7 +309,7 @@ impl App {
         let (background, foreground) = (crate::theme::slint_color(t.term.background()), crate::theme::slint_color(t.term.foreground()));
         let m = self.model();
         m.set_terminal_line(line.into());
-        m.set_terminal_picture(picture);
+        m.set_terminal_strips(strips);
         m.set_terminal_spot(SurfaceBox { x: r.x / k, y: r.y / k, width: r.w / k, height: r.h / k });
         m.set_terminal_scroll(Scroller { total: (history + rows) as f32, page: rows as f32, value: (history - offset) as f32 });
         let p = slint::ComponentHandle::global::<crate::Palette>(&self.ui);

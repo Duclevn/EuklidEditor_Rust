@@ -2,6 +2,7 @@
 //! Euklid Editor: a code and document editor drawn by Slint, with no browser engine inside.
 
 mod app;
+mod board;
 mod claude;
 mod commands;
 mod comparing;

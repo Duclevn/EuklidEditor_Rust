@@ -1,0 +1,23 @@
+@startuml
+title Order at a tea shop
+actor Customer
+boundary "Web shop" as Web
+control Checkout
+entity Order
+database "Stock\nstore" as Stock
+collections Couriers
+queue "Mail\nqueue" as Mail
+participant "A plain\nparticipant" as P #LightBlue
+
+Customer -> Web : opens the shop
+Web -> Checkout ++ : basket(3 items)
+Checkout -> Stock : reserve
+Stock --> Checkout : ok
+Checkout -> Checkout : works out\nthe total
+Checkout ->> Mail : confirm
+Checkout --> Web -- : receipt
+Web -->x Couriers : lost message
+P ->o Web : circle
+P <- Customer : backwards
+P <-> Web : both ways
+@enduml
