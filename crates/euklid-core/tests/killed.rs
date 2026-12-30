@@ -29,7 +29,7 @@ fn writer() {
     let place = Path::new(&place);
     let store = Store::new(place.join("Session"));
     let first = if role == "file" { number(&std::fs::read_to_string(place.join("a.txt")).unwrap()).unwrap() } else { 0 };
-    for n in first + 1.. {
+    for n in first + 1..usize::MAX {
         if role == "file" {
             files::write_atomically(&place.join("a.txt"), text(n).as_bytes()).unwrap();
         } else {
