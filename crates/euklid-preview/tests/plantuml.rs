@@ -201,6 +201,17 @@ fn hostile_sources_end_with_a_word_not_with_the_program() {
 }
 
 /// A picture that names a file or a share would fetch it, and on Windows tell the share who is asking.
+/// Its notes ask for places that contradict each other: PlantUML itself never comes to an end with it.
+#[test]
+fn notes_in_parts_beside_each_other() {
+    deep(|| {
+        let source = "@startuml\na -> b: một\nnote right\nn1\nend note\npar2\nb -> c: hai\nnote right\nn2\nend note\nend\n@enduml\n";
+        let svg = diagram_svg("plantuml", source, &colors()).unwrap();
+        let w = words(&svg);
+        assert!(!w.words.is_empty() && w.size.0 < 1000.0 && w.size.1 < 1000.0, "{:?}", w.size);
+    });
+}
+
 #[test]
 fn a_drawing_fetches_no_file_and_no_address() {
     let dir = std::env::temp_dir().join(format!("euklid-svg-{}", std::process::id()));

@@ -35,6 +35,7 @@ Changed here, each marked "Euklid Editor" in the source:
 - `src/activitydiagram3/`: a letter in a circle, `(A)`. `src/sequencediagram/`: the time between two messages,
   `{a} <-> {b} : text`. `src/descdiagram/`: arrows of several colours, the alias of a package in its tab.
 - The examples and the tests of Graphviz itself are left out.
+- `src/sequencediagram/`, `src/real.rs`: a `par2` whose notes leave no place for each other is laid out like `par`.
 
 The changes were checked against PlantUML 1.2026.9: `crates/euklid-preview/tests/plantuml.rs` compares the
 size, the place of every word and the number of shapes of 293 samples with what the preview of 1.1.1 draws.

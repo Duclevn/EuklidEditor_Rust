@@ -483,6 +483,19 @@ pub struct SequenceBlock {
 
 impl SequenceBlock {
     pub fn new(diagram: &SequenceDiagram, sb: Rc<dyn StringBounder>, skin: Rc<SkinParam>) -> Self {
+        // Euklid Editor: notes in a `par2` can ask for places that contradict each other.
+        use crate::sequencediagram::model::ONE_BY_ONE;
+        ONE_BY_ONE.set(false);
+        let (block, fits) = Self::laid(diagram, sb.clone(), skin.clone());
+        if fits {
+            return block;
+        }
+        ONE_BY_ONE.set(true);
+        let (block, _) = Self::laid(diagram, sb, skin);
+        block
+    }
+
+    fn laid(diagram: &SequenceDiagram, sb: Rc<dyn StringBounder>, skin: Rc<SkinParam>) -> (Self, bool) {
         let model = Rc::new(Model {
             participants: diagram
                 .participants()
@@ -523,22 +536,22 @@ impl SequenceBlock {
         let main = Rc::new(PlayingSpace::new(&args, &dolls));
         living_spaces.add_constraints(sb.as_ref());
         main.add_constraints();
-        xorigin.compile_now();
-        yorigin.compile_now();
+        let fits = xorigin.compile_now() & yorigin.compile_now();
         args.set_bordered(main.clone());
         main.on_gauge_resolved();
         let body = PlayingSpaceWithParticipants::new(main, sb.clone());
         let min1 = body.min_x();
         let height_englober1 = dolls.offset_for_englobers();
         let height_englober2 = if height_englober1 == 0.0 { 0.0 } else { 10.0 };
-        SequenceBlock {
+        let block = SequenceBlock {
             body,
             min1,
             dolls,
             height_englober1,
             height_englober2,
             string_bounder: sb,
-        }
+        };
+        (block, fits)
     }
 }
 

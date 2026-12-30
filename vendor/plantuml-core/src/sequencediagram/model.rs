@@ -725,7 +725,7 @@ pub struct Grouping {
 
 impl Grouping {
     pub fn is_par2(&self) -> bool {
-        self.title == "par2"
+        self.title == "par2" && !ONE_BY_ONE.get()
     }
 
     pub fn style_query(&self) -> StyleQuery {
@@ -883,7 +883,7 @@ impl Event {
                 if g.grouping_type.is_start() {
                     g.parallel || g.is_par2()
                 } else {
-                    g.start_is_par2
+                    g.start_is_par2 && !ONE_BY_ONE.get()
                 }
             }
             _ => false,
@@ -1127,4 +1127,9 @@ mod visibility_tests {
         v.add(Some("\"Alice\""), true);
         assert!(v.is_label_shown("<<b>>", "A", "Alice"));
     }
+}
+
+thread_local! {
+    /// Euklid Editor: `par2` is laid out like `par`, since the parts beside each other had no room for their notes.
+    pub(crate) static ONE_BY_ONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

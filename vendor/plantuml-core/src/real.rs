@@ -171,7 +171,8 @@ impl Line {
         true
     }
 
-    fn compile(&self) {
+    /// Euklid Editor: `false` when the constraints contradict each other.
+    fn compile(&self) -> bool {
         let mut count = 0;
         loop {
             let mut done = true;
@@ -197,12 +198,12 @@ impl Line {
                         self.min.set(v);
                     }
                 }
-                return;
+                return true;
             }
             count += 1;
             if count > 99999 {
                 log::error!("real constraints do not converge");
-                return;
+                return false;
             }
         }
     }
@@ -330,8 +331,8 @@ impl Real {
     }
 
     /// Solves all constraints of the axis (`RealOrigin.compileNow`).
-    pub fn compile_now(&self) {
-        self.line.compile();
+    pub fn compile_now(&self) -> bool {
+        self.line.compile()
     }
 
     /// Largest value of the axis after compilation.
