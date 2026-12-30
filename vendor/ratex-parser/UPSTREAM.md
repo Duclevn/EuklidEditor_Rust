@@ -1,0 +1,9 @@
+# ratex-parser, with changes for Euklid Editor
+
+Upstream: <https://github.com/erweixin/RaTeX>, version 0.1.16 from crates.io, licence MIT (`LICENSE`).
+
+Changed here:
+
+- `src/parser.rs`: a letter with a mark that KaTeX has no accent for (as in Vietnamese) is one sign and keeps its mark.
+- `src/macro_expander.rs`: `\providecommand` leaves a command that is there as it is.
+- The files of upstream's `tests` folder are left out.

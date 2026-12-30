@@ -405,7 +405,55 @@ pub struct Formula {
     pub baseline: f32,
 }
 
-pub fn formula(source: &str, display: bool, size: f32, color: Color) -> Result<Formula, String> {
+/// A browser's serif, which 1.1.1 falls back to for letters that the fonts of TeX lack: Vietnamese, Cyrillic, Chinese.
+const SERIF: &str = "'Times New Roman', 'Liberation Serif', 'Noto Serif', 'DejaVu Serif', serif";
+
+/// One letter in that font, 100 units to the em, its foot at (100, 200).
+fn letter(c: char, bold: bool, italic: bool, color: Color) -> Option<Drawing> {
+    let c = match c {
+        '<' => "&lt;".to_owned(),
+        '&' => "&amp;".to_owned(),
+        c => c.to_string(),
+    };
+    let weight = if bold { "bold" } else { "normal" };
+    let slant = if italic { "italic" } else { "normal" };
+    Drawing::new(&format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><text x="100" y="200" font-family="{SERIF}" font-size="100" font-weight="{weight}" font-style="{slant}" fill="{}">{c}</text></svg>"#,
+        color.to_hex()
+    ))
+    .ok()
+}
+
+/// Width, height and depth of such a letter, in em.
+fn letter_size(c: char, bold: bool, italic: bool) -> (f64, f64, f64) {
+    type Known = std::collections::HashMap<(char, bool, bool), (f64, f64, f64)>;
+    static KNOWN: LazyLock<Mutex<Known>> = LazyLock::new(Default::default);
+    if let Some(s) = KNOWN.lock().ok().and_then(|k| k.get(&(c, bold, italic)).copied()) {
+        return s;
+    }
+    let mut size = (0.5, 0.7, 0.0);
+    if let Some(d) = letter(c, bold, italic, Color::BLACK) {
+        fn text(g: &usvg::Group) -> Option<&usvg::Text> {
+            g.children().iter().find_map(|n| match n {
+                usvg::Node::Text(t) => Some(&**t),
+                usvg::Node::Group(g) => text(g),
+                _ => None,
+            })
+        }
+        if let Some(t) = text(d.tree().root()) {
+            // The box of the text is as wide as the letter moves on; that of its outline as high as its ink.
+            let (top, bottom) = t.flattened().abs_bounding_box().map_or((130.0, 200.0), |b| (b.top(), b.bottom()));
+            size = (f64::from(t.bounding_box().width()) / 100.0, f64::from(200.0 - top) / 100.0, f64::from((bottom - 200.0).max(0.0)) / 100.0);
+        }
+    }
+    if let Ok(mut k) = KNOWN.lock() {
+        k.insert((c, bold, italic), size);
+    }
+    size
+}
+
+/// The signs and lines of a formula, in em.
+pub fn formula_items(source: &str, display: bool, color: Color) -> Result<ratex_types::DisplayList, String> {
     use ratex_types::{Color as C, MathStyle};
     let ast = ratex_parser::parse(source).map_err(|e| e.to_string())?;
     let c = |v: u8| v as f32 / 255.0;
@@ -414,15 +462,42 @@ pub fn formula(source: &str, display: bool, size: f32, color: Color) -> Result<F
         color: C { r: c(color.r), g: c(color.g), b: c(color.b), a: 1.0 },
         ..Default::default()
     };
-    let list = ratex_layout::to_display_list(&ratex_layout::layout(&ast, &options));
+    Ok(ratex_layout::to_display_list(&ratex_layout::layout_measured(&ast, &options, letter_size)))
+}
+
+pub fn formula(source: &str, display: bool, size: f32, color: Color) -> Result<Formula, String> {
+    use ratex_types::{Color as C, DisplayItem};
+    let mut list = formula_items(source, display, color)?;
     // KaTeX sets formulas 1.21 times as large as the text.
     let size = size * 1.21;
     let pad = 1.0;
+    let mut others = vec![];
+    list.items.retain(|i| match i {
+        DisplayItem::GlyphPath { x, y, scale, font, char_code, color } => {
+            let (bold, italic) = match font.as_str() {
+                "CJK-Regular" => (false, false),
+                "CJK-Fallback" => (true, false),
+                "Emoji-Fallback" => (false, true),
+                _ => return true,
+            };
+            others.push((*x, *y, *scale, char::from_u32(*char_code).unwrap_or('?'), bold, italic, *color));
+            false
+        }
+        _ => true,
+    });
     let png = ratex_render::render_to_png(
         &list,
         &ratex_render::RenderOptions { font_size: size, padding: pad, background_color: C { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }, ..Default::default() },
     )?;
-    let p = Pixmap::decode_png(&png).map_err(|e| e.to_string())?;
+    let mut p = Pixmap::decode_png(&png).map_err(|e| e.to_string())?;
+    for (x, y, scale, c, bold, italic, color) in others {
+        let part = |v: f32| (v * 255.0).round() as u8;
+        if let Some(d) = letter(c, bold, italic, Color::rgb(part(color.r), part(color.g), part(color.b))) {
+            let k = size * scale as f32 / 100.0;
+            let at = Transform::from_row(k, 0.0, 0.0, k, x as f32 * size + pad - 100.0 * k, y as f32 * size + pad - 200.0 * k);
+            resvg::render(&d.tree, at, &mut p.as_mut());
+        }
+    }
     Ok(Formula {
         baseline: list.height as f32 * size + pad,
         picture: Picture { width: p.width(), height: p.height(), data: Arc::new(p.take()) },
