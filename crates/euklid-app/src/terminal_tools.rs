@@ -2,11 +2,10 @@
 //! references for the coding agents that run there.
 use crate::app::{with, App, Dialog, Place};
 use crate::commands::Item;
-use crate::terminals::on_path;
-use euklid_core::terminal::agents::{self, Agent, AGENTS};
+use euklid_core::terminal::agents::{self, Agent};
 use euklid_core::terminal::links::{self, Candidate, Folders, Target};
 use euklid_core::terminal::profiles::Shell;
-use euklid_core::terminal::typing::{self, shell_kind, ShellKind, Typed};
+use euklid_core::terminal::typing::{self, shell_kind, Typed};
 use euklid_core::line_commands::TextView;
 use euklid_term::{OutputLine, Point};
 use slint::Timer;
@@ -36,27 +35,6 @@ fn lines_of(b: &euklid_edit::Buffer, start: usize, end: usize) -> (usize, usize)
     let (first, last) = (b.line_at(start), b.line_at(end));
     let last = if last > first && b.line_start(last) == end { last - 1 } else { last };
     (first + 1, last + 1)
-}
-
-/// The agents installed here, each started in the first shell, so that the shell stays when the agent ends.
-pub fn agent_shells(found: &[Shell]) -> Vec<Shell> {
-    let host = found.iter().find(|s| matches!(shell_kind(&s.program), ShellKind::PowerShell | ShellKind::CommandPrompt));
-    AGENTS
-        .iter()
-        .filter_map(|a| {
-            let program = on_path(a.command)?.to_string_lossy().into_owned();
-            let icon = "square-terminal".to_owned();
-            let name = a.title.to_owned();
-            Some(match host.filter(|_| cfg!(windows)) {
-                Some(h) => {
-                    let start: &[&str] = if shell_kind(&h.program) == ShellKind::PowerShell { &["-NoExit", "-Command"] } else { &["/k"] };
-                    let arguments = start.iter().copied().chain([a.command]).map(str::to_owned).collect();
-                    Shell { name, program: h.program.clone(), arguments, icon, ..Default::default() }
-                }
-                None => Shell { name, program, icon, ..Default::default() },
-            })
-        })
-        .collect()
 }
 
 impl App {
@@ -202,6 +180,17 @@ impl App {
                 }
             }
         }
+        if let Some(t) = self.terminals.iter_mut().find(|t| t.id == id && !t.offer.is_empty()) {
+            t.offered = Some(Instant::now());
+            Timer::single_shot(crate::terminals::OFFERED, move || {
+                with(move |a| {
+                    if let Some(t) = a.terminals.iter_mut().find(|t| t.id == id && t.offered.is_some_and(|o| o.elapsed() >= crate::terminals::OFFERED)) {
+                        t.offer.clear();
+                        a.show_offer();
+                    }
+                })
+            });
+        }
         self.show_offer();
     }
     /// The strip that offers the written files of the shown tab.
@@ -246,22 +235,23 @@ impl App {
         }
         let Some(t) = self.terminals.get(self.terminal) else { return };
         let id = t.id;
-        if !t.term.is_running() {
-            self.start_shell(self.terminal);
+        if !t.term.is_running() && !t.waits_for_size {
+            self.restart_terminal();
         }
         self.wait_for_shell(id, Instant::now(), Box::new(then));
     }
     fn wait_for_shell(&mut self, id: u64, since: Instant, then: Box<dyn FnOnce(&mut App, u64)>) {
-        let Some(t) = self.terminals.iter_mut().find(|t| t.id == id) else { return };
-        // A new shell first writes its greeting and its prompt; one that was quiet once is ready.
-        if t.ready || t.wrote.is_some_and(|w| w.elapsed() > Duration::from_millis(150)) {
-            t.ready = true;
+        let Some(t) = self.terminals.iter().find(|t| t.id == id) else { return };
+        // A new shell first writes its greeting and its prompt. One that never rests is typed into after a while.
+        let rests = t.wrote.is_some_and(|w| w.elapsed() >= Duration::from_millis(300));
+        let started = t.started.map_or(Duration::ZERO, |s| s.elapsed());
+        if t.term.is_running() && (rests || started >= Duration::from_secs(6)) {
             return then(self, id);
         }
-        if since.elapsed() > Duration::from_secs(15) || !t.term.is_running() {
+        if since.elapsed() > Duration::from_secs(30) || t.ended {
             return self.say("The Terminal could not start a shell.");
         }
-        Timer::single_shot(Duration::from_millis(40), move || with(move |a| a.wait_for_shell(id, since, then)));
+        Timer::single_shot(Duration::from_millis(50), move || with(move |a| a.wait_for_shell(id, since, then)));
     }
     /// Types a command; a program that runs would read it, so that is asked first.
     fn type_command(&mut self, id: u64, text: String, keep_keys: bool) {
@@ -269,9 +259,14 @@ impl App {
         let write = move |a: &mut App| {
             if let Some(t) = a.terminals.iter_mut().find(|t| t.id == id) {
                 t.command_started();
-                t.term.scroll(euklid_term::Scroll::Bottom);
+                t.command_may_have_changed();
                 t.term.type_in(&text);
+                if t.term.take_refused() {
+                    return a.say("The Terminal did not accept the input.");
+                }
             }
+            a.watch_agents();
+            a.show_offer();
             a.term_dirty = true;
             a.touch();
             if keep_keys {
@@ -281,8 +276,8 @@ impl App {
             }
         };
         if t.term.has_running_command() {
-            self.confirm(
-                "A command is running",
+            self.confirm_first(
+                "Command Running",
                 "The Terminal is running a command. What you run now is typed into that command.",
                 &["Type Anyway", "Cancel"],
                 move |a, i| {
@@ -362,7 +357,7 @@ impl App {
         let away: Vec<u64> = self
             .terminals
             .iter()
-            .filter(|t| t.term.is_running() && !t.term.has_running_command() && t.folder.as_ref().is_some_and(|f| !f.starts_with(&root)))
+            .filter(|t| t.term.is_running() && !t.term.has_running_command() && t.here().is_some_and(|f| f != &root && euklid_core::files::below(&root, f).is_none()))
             .map(|t| t.id)
             .collect();
         if away.is_empty() {
@@ -372,10 +367,15 @@ impl App {
             "never" => {}
             "always" => self.change_folders(&away, &root),
             _ => {
-                let what = if away.len() == 1 { "The Terminal waits at a prompt in another folder.".into() } else { format!("{} Terminal tabs wait at a prompt in other folders.", away.len()) };
-                self.confirm("Change the Terminal to the new folder?", &format!("{what}\n\n{}", root.display()), &["Change Folder", "Every Time", "Not Now"], move |a, i| {
-                    if i == Some(1) {
-                        a.settings.terminal_follow_workspace = "always".into();
+                let what = if away.len() == 1 { "Change the Terminal to the new folder?".into() } else { format!("Change the {} Terminal tabs waiting at a prompt to the new folder?", away.len()) };
+                self.confirm("Change Terminal Folder", &format!("{what}\n{}", root.display()), &["Change Folder", "Every Time", "Never", "Not Now"], move |a, i| {
+                    let always = match i {
+                        Some(1) => "always",
+                        Some(2) => "never",
+                        _ => "",
+                    };
+                    if !always.is_empty() {
+                        a.settings.terminal_follow_workspace = always.into();
                         a.save_settings_soon();
                     }
                     if matches!(i, Some(0 | 1)) {
@@ -396,6 +396,8 @@ impl App {
             match typing::change_folder(&root.to_string_lossy(), shell_kind(&t.shell.program)).and_then(|c| typing::input(&c)) {
                 Ok(c) => {
                     t.term.type_in(&c);
+                    t.command_started();
+                    t.command_may_have_changed();
                     t.folder = Some(root.to_owned());
                     changed += 1;
                 }
@@ -425,11 +427,10 @@ impl App {
         let (a, b) = if (s.is_empty() && !caret_line) || reads { (0, 0) } else { lines_of(d.buffer(), s.start(), s.end()) };
         Some((path, root, a, b))
     }
-    /// Writes at the prompt without Enter; an agent that is busy takes it too.
     /// The names are typed where the program in the terminal reads, a shell or not, and nothing is run.
     pub fn drop_on_terminal(&mut self, files: &[PathBuf]) {
-        let Some(t) = self.terminals.get(self.terminal) else { return };
-        let names: Vec<String> = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+        let Some(t) = self.terminals.get(self.terminal).filter(|t| t.term.is_running()) else { return };
+        let names: Vec<String> = files.iter().filter(|f| f.as_os_str().len() <= 1024).take(16).map(|f| f.to_string_lossy().into_owned()).collect();
         let Some(text) = self.say_or(typing::dropped_paths(&names, shell_kind(&t.shell.program))) else { return };
         let now = self.terminal;
         self.terminals[now].term.type_in(&text);
@@ -437,12 +438,20 @@ impl App {
     }
     fn write_at_prompt(&mut self, text: Typed) {
         let Some(text) = self.say_or(text) else { return };
-        self.when_shell_ready(move |a, id| {
+        let write = move |a: &mut App, id: u64| {
             if let Some(t) = a.terminals.iter_mut().find(|t| t.id == id) {
                 t.term.type_in(&text);
+                if t.term.take_refused() {
+                    a.say("The Terminal did not accept the input.");
+                }
             }
             a.focus(Place::Terminal);
-        });
+        };
+        // A shell that runs takes it at once: an agent at work never rests.
+        match self.terminals.get(self.terminal).filter(|t| t.term.is_running()).map(|t| t.id) {
+            Some(id) if self.model().get_show_terminal() => write(self, id),
+            _ => self.when_shell_ready(write),
+        }
     }
     pub fn insert_file_reference(&mut self) {
         let Some((path, root, a, b)) = self.place_in_file(false) else { return self.say("Open a saved file to insert a reference to it.") };
@@ -470,27 +479,46 @@ impl App {
             }),
         });
     }
-    /// The selection of the terminal, else what the last command wrote, else everything, as a new document.
+    /// The selection of the terminal, else everything it holds, as a new document.
     pub fn output_to_editor(&mut self) {
-        let Some(t) = self.terminals.get(self.terminal) else { return };
-        let text = t.term.selection().or_else(|| t.term.last_output()).unwrap_or_else(|| t.term.all_text());
+        const MOST: usize = 1_300_000;
+        let Some(t) = self.terminals.get(self.terminal) else { return self.say("The Terminal has no output to open yet.") };
+        let selected = t.term.own_selection();
+        let chosen = selected.is_some();
+        let mut text = selected.unwrap_or_else(|| t.term.all_text());
         if text.trim().is_empty() {
             return self.say("The Terminal has no output to open.");
         }
-        self.new_file(&text);
+        let cut = text.len() > MOST;
+        if cut && chosen {
+            text.truncate(text.floor_char_boundary(MOST));
+        } else if cut {
+            // What came last matters most; it starts with a whole line.
+            let from = text.ceil_char_boundary(text.len() - MOST);
+            text = text[from..].split_once('\n').map_or("", |s| s.1).to_owned();
+        }
+        let name = format!("{} output", self.terminal_label(self.terminal));
+        self.new_file_named(&text, &name);
+        self.say(match (cut, chosen) {
+            (false, true) => "Opened the selection in a new document.",
+            (false, false) => "Opened the Terminal output in a new document.",
+            (true, true) => "Opened the beginning of the selection; the rest was too long (about 1 MB at most) and was left out.",
+            (true, false) => "Opened the last part of the output; the earlier part was too long (about 1 MB at most) and was left out.",
+        });
     }
 
     // ---- Agents ----
 
     /// The tabs in which an agent runs, the shown one first.
-    fn agent_tabs(&self) -> Vec<(u64, &'static Agent, String)> {
+    fn agent_tabs(&mut self) -> Vec<(u64, &'static Agent, String)> {
         let shown = self.terminals.get(self.terminal).map(|t| t.id);
-        let mut v: Vec<_> = self.terminals.iter().filter_map(|t| Some((t.id, agents::detect(&t.term.programs())?, t.label().to_owned()))).collect();
+        let names: Vec<String> = (0..self.terminals.len()).map(|i| self.terminal_label(i)).collect();
+        let mut v: Vec<_> = self.terminals.iter_mut().zip(names).filter_map(|(t, n)| Some((t.id, t.find_agent(false)?, n))).collect();
         v.sort_by_key(|t| Some(t.0) != shown);
         v
     }
     /// The lines of a menu that give something to a running agent: `what` is `editor`, `tab` or `tree`.
-    pub fn agent_items(&self, what: &str) -> Vec<Item> {
+    pub fn agent_items(&mut self, what: &str) -> Vec<Item> {
         let tabs = self.agent_tabs();
         let selected = what == "editor" && self.active_tab().is_some_and(|t| t.view.has_selection());
         let add = if selected { "Add Selection to" } else { "Add to" };
@@ -548,10 +576,10 @@ impl App {
     fn give_to_agent(&mut self, id: u64, g: Given) {
         let Some(i) = self.terminals.iter().position(|t| t.id == id) else { return };
         // The menu may have stood open for a while: the text must not go to the shell that the agent left.
-        let Some(agent) = agents::detect(&self.terminals[i].term.programs()) else {
+        let Some(agent) = self.terminals[i].find_agent(true) else {
             return self.say("The agent is no longer running in that Terminal tab; nothing was added.");
         };
-        let folder = self.terminals[i].folder.as_ref().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        let folder = self.terminals[i].here().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
         let (text, name) = match &g.text {
             Some((source, text, language)) => (agents::quoted(source, text, language), "the selection".to_owned()),
             None => {
@@ -576,7 +604,7 @@ impl App {
     pub fn open_profiles(&mut self) {
         let p = self.config.join("profiles.json");
         if !p.exists() {
-            let names: Vec<String> = crate::terminals::shells().into_iter().map(|s| s.name).collect();
+            let names: Vec<String> = self.found_shells().into_iter().map(|s| s.name).collect();
             let _ = std::fs::create_dir_all(&self.config);
             if let Err(e) = std::fs::write(&p, euklid_core::terminal::profiles::template(&names)) {
                 return self.tell("The file could not be made", &e.to_string());
@@ -584,8 +612,14 @@ impl App {
         }
         self.open_file(&p, None);
     }
+    fn found_shells(&mut self) -> Vec<Shell> {
+        if self.shells.found.is_empty() {
+            self.refresh_shells();
+        }
+        self.shells.found.iter().chain(self.shells.developer.iter().flatten()).cloned().collect()
+    }
     /// The shells of this computer and the user's own profiles, with what is wrong in their file.
-    pub fn profiles(&self) -> (Vec<Shell>, Vec<String>) {
+    pub fn profiles(&mut self) -> (Vec<Shell>, Vec<String>) {
         use euklid_core::terminal::profiles::{merge, parse, Parsed};
         let mut problems = vec![];
         let parsed = match std::fs::read_to_string(self.config.join("profiles.json")) {
@@ -594,6 +628,6 @@ impl App {
             Err(e) => Parsed { problems: vec![e.to_string()], ..Default::default() },
         };
         problems.extend(parsed.problems.iter().cloned());
-        (merge(crate::terminals::shells(), &parsed, &mut problems), problems)
+        (merge(self.found_shells(), &parsed, &mut problems), problems)
     }
 }

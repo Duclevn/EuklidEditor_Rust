@@ -184,6 +184,108 @@ def the_terminal(w):
     w.key("Return")
 
 
+def runs(command):
+    """Whether a command line runs, and is no zombie."""
+    for p in Path("/proc").glob("[0-9]*"):
+        try:
+            if (p / "cmdline").read_bytes().replace(b"\0", b" ").decode().strip() == command:
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def a_running_command_is_asked_about(w):
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(1.0)
+    w.type("sleep 9001 & nohup sleep 9002 & sleep 9003")
+    w.key("Return")
+    w.until(lambda: runs("sleep 9003"), "the command to start")
+    # Enter takes the answer that ends nothing.
+    w.click(1257, 18)
+    time.sleep(0.3)
+    w.key("Return")
+    time.sleep(0.3)
+    assert w.run.poll() is None and runs("sleep 9003"), "Enter closed the window"
+    # The same for the tab.
+    w.click(640, 700)
+    w.key("ctrl+shift+w")
+    time.sleep(0.3)
+    w.key("Escape")
+    time.sleep(0.2)
+    assert runs("sleep 9003"), "the tab was closed"
+    w.click(1257, 18)
+    time.sleep(0.3)
+    w.key("shift+Tab", "Return")
+    w.ends()
+    left = [n for n in (9001, 9002, 9003) if runs(f"sleep {n}")]
+    assert not left, f"left running: {left}"
+
+
+def a_shell_starts_again(w):
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(1.0)
+    w.type("cd /; X=1; exit 3")
+    w.key("Return")
+    time.sleep(0.6)
+    # Only Enter does it, and in the folder it was started in.
+    w.type("no")
+    w.key("Return")
+    time.sleep(0.8)
+    w.type('echo "[$X] $PWD" > out.txt')
+    w.key("Return")
+    w.holds("out.txt", f"[] {w.work}\n")
+
+
+def pasting_into_a_plain_shell(w):
+    # `sh` marks no pasted text: every line would run at once.
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(1.0)
+    w.type("exec sh")
+    w.key("Return")
+    time.sleep(0.4)
+    copy = lambda text: subprocess.run(["xclip", "-selection", "clipboard"], input=text, env={**os.environ, "DISPLAY": SCREEN}, text=True, check=True)
+    copy("echo một >> out.txt\necho hai >> out.txt\n")
+    w.key("ctrl+v")
+    time.sleep(0.3)
+    w.key("Return")
+    time.sleep(0.4)
+    assert not w.file("out.txt").exists(), "Enter pasted the lines"
+    w.key("ctrl+v")
+    time.sleep(0.3)
+    w.key("shift+Tab", "Return")
+    w.holds("out.txt", "một\nhai\n")
+    # One line waits at the prompt, whatever ends it.
+    copy("echo ba >> out.txt \n\n")
+    w.key("ctrl+v")
+    time.sleep(0.4)
+    w.holds("out.txt", "một\nhai\n")
+    w.key("Return")
+    w.holds("out.txt", "một\nhai\nba\n")
+
+
+def terminal_tabs(w):
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(1.0)
+    for n in range(12):
+        w.key("ctrl+shift+grave")
+        time.sleep(0.15)
+    time.sleep(0.8)
+    shells = lambda: int(subprocess.run(["pgrep", "-cP", str(w.run.pid), "bash"], capture_output=True, text=True).stdout)
+    assert shells() == 10, f"{shells()} shells"
+    for n in range(9):
+        w.key("ctrl+shift+w")
+        time.sleep(0.15)
+    w.until(lambda: shells() == 1, "one shell to be left")
+    w.type("echo last > out.txt")
+    w.key("Return")
+    w.holds("out.txt", "last\n")
+
+
 def text_of(w):
     """What the editor holds, by way of the clipboard."""
     w.key("ctrl+a", "ctrl+c")
@@ -316,7 +418,7 @@ def previews_of_every_kind(w):
     assert not (w.config / "crash.log").exists(), (w.config / "crash.log").read_text()
 
 
-TESTS = [f for f in list(globals().values()) if callable(f) and getattr(f, "__module__", "") == "__main__" and f.__name__ not in ("Window", "text_of")]
+TESTS = [f for f in list(globals().values()) if callable(f) and getattr(f, "__module__", "") == "__main__" and f.__name__ not in ("Window", "text_of", "runs")]
 
 
 def main():

@@ -225,7 +225,7 @@ pub fn encode_win32(e: &KeyEvent) -> Vec<u8> {
     let unit = match &e.key {
         Key::Named(NamedKey::Enter) => 13,
         Key::Named(NamedKey::Tab) => 9,
-        Key::Named(NamedKey::Backspace) => if m.ctrl { 127 } else { 8 },
+        Key::Named(NamedKey::Backspace) => 8,
         Key::Named(NamedKey::Escape) => 27,
         Key::Named(_) => 0,
         Key::Text(t) => {

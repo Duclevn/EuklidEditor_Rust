@@ -138,6 +138,10 @@ pub struct Terminal {
     exited: bool,
     /// Something was typed since the last Enter.
     half_typed: bool,
+    /// The program left too much unread to take what was typed or pasted last.
+    refused: std::cell::Cell<bool>,
+    /// The selection is a place that was shown, not one the user made.
+    shown_range: bool,
 }
 
 /// A line of the output, with the cell of each character.
@@ -156,6 +160,13 @@ impl OutputLine {
         self.cells.get(self.cells.partition_point(|c| c.1 <= p).saturating_sub(1)).map_or(0, |c| c.0)
     }
 }
+
+/// What Windows Terminal's reset without erasing undoes: the main screen, no mouse, paste or focus reports, usual cursor keys
+/// and keypad, a visible cursor in the user's shape, plain colors, and no whole key events (a new console asks for them again).
+const PROGRAM_LEFT: &str = "\x1b[?2026l\x1b[?1049l\x1b[?1047l\x1b[?47l\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1005l\x1b[?1006l\x1b[?1015l\x1b[?1016l\x1b[?2004l\x1b[?1004l\x1b[?1l\x1b>\x1b[?25h\x1b[0 q\x1b7\x1b[r\x1b8\x1b[<99u\x1b[0m\x1b[?9001l";
+/// More of a paste is asked about, or goes no further.
+const PASTE_ASKS: usize = 5 * 1024;
+pub const MOST_PASTED: usize = 1 << 20;
 
 const SLACK: usize = 4096;
 /// Fed at once: fewer line breaks than `SLACK`.
@@ -201,12 +212,14 @@ impl Terminal {
             selecting: false,
             exited: false,
             half_typed: false,
+            refused: Default::default(),
+            shown_range: false,
         };
         t.measure();
         t
     }
 
-    pub fn start(&mut self, command: &ShellCommand, wake: impl Fn() + Send + Clone + 'static) -> Result<(), String> {
+    pub fn start(&mut self, command: &ShellCommand, wake: impl Fn() + Send + Sync + 'static) -> Result<(), String> {
         self.pty = Some(Pty::start(command, self.size.columns as u16, self.size.rows as u16, wake)?);
         self.exited = false;
         Ok(())
@@ -214,6 +227,19 @@ impl Terminal {
     pub fn stop(&mut self) {
         self.pty = None;
         self.exited = true;
+        self.running = false;
+    }
+    /// Undoes what a program that ended left behind (its own screen, the mouse, the shape of the cursor) and writes a line
+    /// of the window: `[process stopped]`.
+    pub fn say_ended(&mut self, text: &str) {
+        self.feed(format!("{PROGRAM_LEFT}\r\n{text}\r\n").as_bytes(), &mut vec![]);
+    }
+    /// Pushes what is shown into the scrollback. A new console begins at the top left of an empty screen and counts its rows
+    /// from there.
+    pub fn fresh_screen(&mut self) {
+        let lines = "\r\n".repeat(self.size.rows);
+        self.feed(format!("{PROGRAM_LEFT}{lines}\x1b[H").as_bytes(), &mut vec![]);
+        self.half_typed = false;
     }
     pub fn is_running(&self) -> bool {
         self.pty.is_some() && !self.exited
@@ -223,11 +249,7 @@ impl Terminal {
     }
     /// Whether the shell runs a program now, as far as its marks or the system tell.
     pub fn has_running_command(&self) -> bool {
-        #[cfg(unix)]
-        if let Some(shell) = self.pty.as_ref().and_then(Pty::foreground_is_shell) {
-            return !shell;
-        }
-        !self.programs().is_empty()
+        self.is_running() && self.pty.as_ref().is_some_and(Pty::has_running_command)
     }
 
     // ---- Look and size ----
@@ -486,14 +508,14 @@ impl Terminal {
         loop {
             let Some(e) = self.events.0.borrow_mut().pop_front() else { break };
             match e {
-                Event::Title(t) => notices.push(Notice::Title(t.chars().filter(|c| !c.is_control()).take(256).collect())),
+                Event::Title(t) => notices.push(Notice::Title(clean_title(&t))),
                 Event::ResetTitle => notices.push(Notice::Title(String::new())),
                 Event::Bell => notices.push(Notice::Bell),
                 Event::ClipboardStore(_, t) => notices.push(Notice::Clipboard(t)),
-                Event::PtyWrite(t) => self.write(t),
+                Event::PtyWrite(t) => drop(self.write(t)),
                 Event::ColorRequest(i, f) => {
                     let c = self.theme.index(i);
-                    self.write(f(Rgb { r: c.r, g: c.g, b: c.b }));
+                    let _ = self.write(f(Rgb { r: c.r, g: c.g, b: c.b }));
                 }
                 Event::TextAreaSizeRequest(f) => {
                     let s = WindowSize {
@@ -513,15 +535,23 @@ impl Terminal {
     // ---- Input ----
 
     /// Bytes for the program, as they are.
-    pub fn write(&self, b: impl Into<Vec<u8>>) {
-        if let Some(p) = &self.pty {
-            p.write(b);
+    pub fn write(&self, b: impl Into<Vec<u8>>) -> bool {
+        self.pty.as_ref().is_some_and(|p| p.write(b))
+    }
+    /// The same for what the user typed.
+    fn send(&self, b: impl Into<Vec<u8>>) {
+        if !self.write(b) {
+            self.refused.set(true);
         }
+    }
+    /// Whether something typed since the last call was not taken.
+    pub fn take_refused(&self) -> bool {
+        self.refused.take()
     }
     fn typed(&mut self) {
         self.blink_off = false;
         self.term.scroll_display(Scroll::Bottom);
-        self.term.selection = None;
+        self.clear_selection();
     }
     fn windows_keys(&self) -> bool {
         self.win32 && self.look.win32_input
@@ -532,12 +562,34 @@ impl Terminal {
         if b.is_empty() {
             return;
         }
-        if e.key == Key::Named(crate::NamedKey::Enter) && !self.term.mode().contains(TermMode::ALT_SCREEN) {
+        let enter = e.key == Key::Named(crate::NamedKey::Enter);
+        if enter && e.mods == crate::Mods::default() {
+            self.command_typed();
+        }
+        // Ctrl+C ends a line too.
+        let ends = enter || e.mods == crate::Mods { ctrl: true, ..Default::default() } && matches!(&e.key, Key::Text(t) if t.eq_ignore_ascii_case("c"));
+        self.half_typed = !ends;
+        self.typed();
+        self.send(b);
+    }
+    /// Shift+Enter: the key itself for PowerShell's line editor, a new line for everything else. The console makes a plain Enter
+    /// of the key for programs that read text (an agent's prompt), which would send the message.
+    pub fn shift_enter(&mut self, at_powershell_prompt: bool) {
+        self.typed();
+        self.half_typed = true;
+        let key = KeyEvent::named(crate::NamedKey::Enter, crate::Mods { shift: true, ..Default::default() });
+        if !at_powershell_prompt {
+            self.send("\n");
+        } else if self.windows_keys() {
+            self.send(encode_win32(&key));
+        } else {
+            self.send("\r");
+        }
+    }
+    fn command_typed(&mut self) {
+        if !self.term.mode().contains(TermMode::ALT_SCREEN) {
             self.mark_command();
         }
-        self.half_typed = !matches!(b.as_slice(), [b'\r' | 3]) && e.key != Key::Named(crate::NamedKey::Enter);
-        self.typed();
-        self.write(b);
     }
     /// Text typed or committed by an input method.
     pub fn text(&mut self, t: &str) {
@@ -545,7 +597,7 @@ impl Terminal {
         self.half_typed = true;
         self.typed();
         let b = if self.windows_keys() { encode_win32_text(t) } else { t.as_bytes().to_vec() };
-        self.write(b);
+        self.send(b);
     }
     /// Notes that a command starts on the line of the cursor: its output comes after it.
     pub fn mark_command(&mut self) {
@@ -555,37 +607,42 @@ impl Terminal {
         self.preedit = t.into();
     }
 
+    /// What a paste from the clipboard gives: one line loses the white space and line breaks at its end, so that a copied
+    /// command waits at the prompt.
+    pub fn trimmed_paste(text: &str) -> &str {
+        if pasted_lines(text) == 1 { text.trim_end() } else { text }
+    }
     /// Whether a paste should be asked about first: lines and bytes. A shell that marks pasted
-    /// text takes anything.
+    /// text takes anything, and so does a full-screen program.
     pub fn guard(&self, text: &str) -> Option<(usize, usize)> {
-        if !self.look.paste_guard || self.term.mode().contains(TermMode::BRACKETED_PASTE) {
+        if !self.look.paste_guard || self.term.mode().intersects(TermMode::BRACKETED_PASTE | TermMode::ALT_SCREEN) {
             return None;
         }
-        let lines = text.trim_end_matches(['\n', '\r']).lines().count();
-        (lines > 1 || text.len() > 5 * 1024).then_some((lines.max(1), text.len()))
+        let lines = pasted_lines(text);
+        (lines > 1 || text.len() > PASTE_ASKS).then_some((lines.max(1), text.len()))
     }
     pub fn paste(&mut self, text: &str) {
         // No escape can end the marks early, and line breaks are what Enter sends.
         let t = text.replace('\x1b', "").replace("\r\n", "\r").replace('\n', "\r");
-        self.typed();
-        self.half_typed = true;
-        if self.term.mode().contains(TermMode::BRACKETED_PASTE) {
-            self.write(format!("\x1b[200~{t}\x1b[201~"));
-        } else if self.windows_keys() {
-            self.write(encode_win32_text(&t));
-        } else {
-            self.write(t);
+        if t.is_empty() {
+            return;
         }
+        if t.contains('\r') {
+            self.command_typed();
+        }
+        self.typed();
+        self.half_typed = !t.ends_with('\r');
+        self.send(if self.term.mode().contains(TermMode::BRACKETED_PASTE) { format!("\x1b[200~{t}\x1b[201~") } else { t });
     }
 
     /// Types a text of the window as it stands; a line break in it is Enter.
     pub fn type_in(&mut self, text: &str) {
         self.half_typed = !text.ends_with('\r');
-        if !self.half_typed && !self.term.mode().contains(TermMode::ALT_SCREEN) {
-            self.mark_command();
+        if text.contains('\r') {
+            self.command_typed();
         }
         self.typed();
-        self.write(if self.windows_keys() { encode_win32_text(text) } else { text.as_bytes().to_vec() });
+        self.send(text);
     }
 
     /// A full-screen program runs, or one that reads the mouse: it keeps its keys.
@@ -647,6 +704,7 @@ impl Terminal {
             self.term.selection = Some(Selection::new(ty, p, side));
         }
         self.selecting = true;
+        self.shown_range = false;
     }
     pub fn mouse_move(&mut self, x: f32, y: f32, mods: crate::Mods) {
         if self.selecting {
@@ -726,24 +784,46 @@ impl Terminal {
         let d = offset as i32 - self.term.grid().display_offset() as i32;
         self.term.scroll_display(Scroll::Delta(d));
     }
-    /// To the prompt before (or after) the top of the view.
-    pub fn scroll_to_mark(&mut self, forward: bool) -> bool {
-        let g = self.term.grid();
-        let top = self.absolute(Line(-(g.display_offset() as i32)));
+    /// To the prompt before (or after) the top of the view; after the last one, to the end. `false` when there is none that way.
+    pub fn walk_marks(&mut self, forward: bool) -> bool {
+        if self.marks.is_empty() || self.full_screen_program() {
+            return false;
+        }
+        let top = self.absolute(Line(-(self.term.grid().display_offset() as i32)));
         let m = if forward { self.marks.iter().find(|m| m.line > top) } else { self.marks.iter().rev().find(|m| m.line < top) };
-        let Some(m) = m else { return false };
-        let up = -(self.line_of(m.line).0);
-        self.scroll_to_offset(up.max(0) as usize);
+        match m.map(|m| m.line) {
+            Some(line) => {
+                let up = -(self.line_of(line).0);
+                self.scroll_to_offset(up.max(0) as usize);
+            }
+            None if forward => self.scroll(Scroll::Bottom),
+            None => return false,
+        }
         true
     }
+    /// Forgets everything but the line of the cursor, which becomes the first.
     pub fn clear(&mut self) {
-        // The line of the prompt stays, as with Ctrl+L.
-        self.term.grid_mut().clear_history();
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return;
+        }
+        self.clear_selection();
+        self.matches.clear();
+        let (at, rows) = (self.term.grid().cursor.point.line, self.size.rows as i32);
+        let g = self.term.grid_mut();
+        if at.0 > 0 {
+            g.scroll_up(&(Line(0)..Line(rows)), at.0 as usize);
+        }
+        g.cursor.point.line = Line(0);
+        if rows > 1 {
+            g.reset_region(Line(1)..Line(rows));
+        }
+        g.clear_history();
         self.trimmed = 0;
         self.marks.clear();
-        self.command = None;
-        if !self.term.mode().contains(TermMode::ALT_SCREEN) {
-            self.write(if cfg!(windows) && self.windows_keys() { "\x1b[76;38;12;1;8;1_\x1b[76;38;12;0;8;1_" } else { "\x0c" });
+        self.command = self.command.map(|_| 1);
+        self.term.scroll_display(Scroll::Bottom);
+        if let Some(p) = &self.pty {
+            p.clear();
         }
     }
 
@@ -754,6 +834,11 @@ impl Terminal {
     }
     pub fn clear_selection(&mut self) {
         self.term.selection = None;
+        self.shown_range = false;
+    }
+    /// A selection that the user made. A place that was shown is none: Ctrl+C still interrupts.
+    pub fn own_selection(&self) -> Option<String> {
+        self.selection().filter(|_| !self.shown_range)
     }
     pub fn select_all(&mut self) {
         let g = self.term.grid();
@@ -762,7 +847,7 @@ impl Terminal {
         s.update(b, Side::Right);
         self.term.selection = Some(s);
     }
-    fn text_between(&self, from: Line, to: Line) -> String {
+    pub(crate) fn text_between(&self, from: Line, to: Line) -> String {
         let g = self.term.grid();
         if from > to {
             return String::new();
@@ -844,6 +929,7 @@ impl Terminal {
         let mut s = Selection::new(SelectionType::Simple, from, Side::Left);
         s.update(to, Side::Right);
         self.term.selection = Some(s);
+        self.shown_range = true;
         let rows = self.term.screen_lines() as i32;
         self.scroll_to_offset((rows / 2 - from.line.0).max(0) as usize);
     }
@@ -929,6 +1015,17 @@ impl Terminal {
         let s = self.term.cursor_style();
         s.shape
     }
+}
+
+/// One line without control characters, or those that turn the reading direction.
+fn clean_title(t: &str) -> String {
+    t.chars().take(256).filter(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).collect::<String>().trim().to_owned()
+}
+
+/// The lines a paste would run: the line breaks inside it, not those at its end.
+pub fn pasted_lines(text: &str) -> usize {
+    let t = text.trim_end_matches(['\n', '\r']);
+    if t.is_empty() { 0 } else { 1 + t.replace("\r\n", "\n").matches(['\n', '\r']).count() }
 }
 
 fn config(a: &Appearance) -> Config {

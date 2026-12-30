@@ -151,6 +151,13 @@ pub struct App {
     pub closed: Vec<PathBuf>,
     pub terminals: Vec<TermTab>,
     pub terminal: usize,
+    pub shells: crate::terminals::Shells,
+    /// The menu beside the plus of the terminal, as it was opened.
+    pub term_menu: Vec<euklid_core::terminal::profiles::Shell>,
+    /// The size of the terminal's letters in this session, when it was changed with the keys or the wheel.
+    pub term_font: Option<i64>,
+    pub term_notice: Timer,
+    pub agent_watch: Timer,
     pub term_size: (f32, f32),
     /// Another window has this profile: the tabs of this one are not remembered.
     pub beside: bool,
@@ -270,6 +277,11 @@ impl App {
             closed: vec![],
             terminals: vec![],
             terminal: 0,
+            shells: Default::default(),
+            term_menu: vec![],
+            term_font: None,
+            term_notice: Default::default(),
+            agent_watch: Default::default(),
             term_size: (0.0, 0.0),
             beside: false,
             profile: String::new(),
@@ -1364,11 +1376,22 @@ impl App {
         self.model().set_maximized(!self.model().get_maximized());
     }
 
-    /// Every way to close the window ends here. False keeps it open.
+    /// Every way to close the window ends here; it stays open while a question is.
     pub fn request_close(&mut self) {
         if self.closing {
             return;
         }
+        // A shell at its prompt ends without a question, a command that runs does not.
+        if self.terminals.iter().any(|t| t.term.has_running_command()) {
+            return self.confirm_first("Command Running", "A command is still running in the Terminal. Close Euklid Editor and end it?", &["Close", "Cancel"], |a, i| {
+                if i == Some(0) {
+                    a.close_with_changes();
+                }
+            });
+        }
+        self.close_with_changes();
+    }
+    fn close_with_changes(&mut self) {
         let unsaved = self.unsaved();
         if unsaved.is_empty() || (self.remembers() && self.keep_session().is_ok()) {
             return self.quit();

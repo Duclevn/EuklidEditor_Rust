@@ -4,7 +4,10 @@ use crate::commands::Item;
 use crate::documents::update_tabs;
 use crate::keys::{self, Raw};
 use crate::{Scroller, SurfaceBox, TabInfo};
+use crate::shells::on_path;
+use euklid_core::terminal::agents::{self, Agent, Program};
 use euklid_core::terminal::links::reported_folder;
+use euklid_core::terminal::typing::{shell_kind, ShellKind};
 use euklid_core::terminal::profiles::Shell;
 use euklid_term::{Appearance, CursorStyle, NamedKey, Notice, Scroll, ShellCommand, Terminal};
 use slint::private_unstable_api::re_exports::{KeyEvent, KeyboardModifiers};
@@ -12,26 +15,51 @@ use slint::Timer;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+/// Tabs at once.
+const MOST_TABS: usize = 10;
+/// Characters of a tab's name.
+const LABEL: usize = 28;
+/// How long an answer about the programs of a tab holds, and how long after Enter an agent may still be starting.
+const AGENT_KNOWN: Duration = Duration::from_millis(1500);
+const COMMAND_KNOWN: Duration = Duration::from_millis(500);
+const AGENT_STARTS: Duration = Duration::from_secs(15);
+/// How long written files are offered.
+pub const OFFERED: Duration = Duration::from_secs(60);
+
 pub struct TermTab {
     pub id: u64,
     pub term: Terminal,
     pub shell: Shell,
+    /// What the program calls itself.
     pub title: String,
+    /// What the user calls it.
     pub custom_title: String,
+    /// Where the shell says it is, and where it was started.
     pub folder: Option<PathBuf>,
-    /// Where the shell was started; `folder` is where it is now.
     pub started_in: Option<PathBuf>,
     pub bell: bool,
+    /// How far a program is: state (0 none, 1 usual, 2 error, 3 working, 4 paused) and per cent.
+    pub progress: (u8, u8),
+    /// The shell ended; Enter starts it again.
+    pub ended: bool,
+    /// The coding agent that runs here, and when that was looked up.
+    pub agent: Option<&'static Agent>,
+    agent_at: Option<Instant>,
+    agent_until: Option<Instant>,
+    command: Option<(Instant, bool)>,
+    /// Waits for the size of the panel before it starts.
+    pub waits_for_size: bool,
     /// The place of the problem that was shown last.
     pub problem: Option<(i64, usize)>,
-    /// When the shell wrote last, and whether it was quiet after its start.
+    /// When the shell was started, and when it wrote last since then.
+    pub started: Option<Instant>,
     pub wrote: Option<Instant>,
-    pub ready: bool,
     /// When the last command was started, and the names in its output that were looked at.
     pub command_at: std::time::SystemTime,
     pub seen: std::collections::HashSet<String>,
     /// Files that it wrote and that a preview can show.
     pub offer: Vec<PathBuf>,
+    pub offered: Option<Instant>,
     looking: bool,
     /// Wheel movement that did not make a whole line yet.
     wheel: f32,
@@ -54,76 +82,137 @@ fn look_when_quiet(id: u64) {
 }
 
 impl TermTab {
+    fn new(id: u64, term: Terminal, shell: Shell) -> Self {
+        Self {
+            id,
+            term,
+            shell,
+            title: String::new(),
+            custom_title: String::new(),
+            folder: None,
+            started_in: None,
+            bell: false,
+            progress: (0, 0),
+            ended: false,
+            agent: None,
+            agent_at: None,
+            agent_until: None,
+            command: None,
+            waits_for_size: false,
+            problem: None,
+            started: None,
+            wrote: None,
+            command_at: std::time::SystemTime::now(),
+            seen: Default::default(),
+            offer: vec![],
+            offered: None,
+            looking: false,
+            wheel: 0.0,
+            scheduled: false,
+        }
+    }
     pub fn command_started(&mut self) {
         self.problem = None;
         self.command_at = std::time::SystemTime::now();
         self.seen.clear();
         self.offer.clear();
     }
-    /// What the tab is called: the user's own name for it, else the title that the program set.
-    pub fn label(&self) -> &str {
-        if self.custom_title.is_empty() {
-            &self.title
-        } else {
-            &self.custom_title
-        }
+    /// Enter, Ctrl+C or Ctrl+D: what is known of the programs in the tab may be old, and an agent may be starting.
+    pub fn command_may_have_changed(&mut self) {
+        self.command = None;
+        self.agent_at = None;
+        self.agent_until = Some(Instant::now() + AGENT_STARTS);
     }
-}
-
-pub fn on_path(program: &str) -> Option<PathBuf> {
-    let p = Path::new(program);
-    if p.is_absolute() {
-        return p.is_file().then(|| p.to_owned());
+    /// Where the shell is, as far as is known.
+    pub fn here(&self) -> Option<&PathBuf> {
+        self.folder.as_ref().or(self.started_in.as_ref())
     }
-    // Windows finds `claude` as `claude.exe` or `claude.cmd`.
-    let ends: &[&str] = if cfg!(windows) && p.extension().is_none() { &[".exe", ".cmd", ".bat"] } else { &[""] };
-    std::env::split_paths(&std::env::var_os("PATH")?).find_map(|d| ends.iter().map(|e| d.join(format!("{program}{e}"))).find(|f| f.is_file()))
-}
-
-/// The shells on this computer, the best one first.
-pub fn shells() -> Vec<Shell> {
-    let mut v: Vec<Shell> = vec![];
-    let mut add = |name: &str, program: &str, arguments: &[&str]| {
-        let icon = match name {
-            "Git Bash" => "git-branch",
-            "WSL" => "container",
-            "PowerShell" | "Windows PowerShell" => "square-terminal",
-            _ => "terminal",
+    /// The user's name for the tab, else the program's title, else the profile and the folder the shell is in.
+    fn base_label(&self) -> String {
+        let mut s = match (self.custom_title.as_str(), self.title.as_str()) {
+            ("", "") => match self.folder.as_ref().and_then(|f| f.file_name()) {
+                Some(f) => format!("{} · {}", self.shell.name, f.to_string_lossy()),
+                None => self.shell.name.clone(),
+            },
+            ("", t) => t.to_owned(),
+            (own, _) => own.to_owned(),
         };
-        if let Some(p) = on_path(program) {
-            if !v.iter().any(|s| s.name == name) {
-                v.push(Shell { name: name.into(), program: p.to_string_lossy().into_owned(), arguments: arguments.iter().map(|a| a.to_string()).collect(), icon: icon.into(), ..Default::default() });
+        if s.chars().count() > LABEL {
+            s = s.chars().take(LABEL - 1).chain(['…']).collect();
+        }
+        s
+    }
+    fn is_automatic(&self) -> bool {
+        self.custom_title.is_empty() && self.title.is_empty()
+    }
+    /// Whether a command runs; asking the system takes a few milliseconds, so the answer is kept for a moment.
+    fn runs_command(&mut self) -> bool {
+        match self.command {
+            Some((at, running)) if at.elapsed() < COMMAND_KNOWN => running,
+            _ => {
+                let running = self.term.has_running_command();
+                self.command = Some((Instant::now(), running));
+                running
             }
-        }
-    };
-    if cfg!(windows) {
-        add("PowerShell", "pwsh.exe", &["-NoLogo"]);
-        add("Windows PowerShell", "powershell.exe", &["-NoLogo"]);
-        add("Command Prompt", "cmd.exe", &[]);
-        for root in ["ProgramFiles", "LocalAppData"] {
-            if let Ok(r) = std::env::var(root) {
-                add("Git Bash", &format!("{r}\\Git\\bin\\bash.exe"), &["--login", "-i"]);
-                add("Git Bash", &format!("{r}\\Programs\\Git\\bin\\bash.exe"), &["--login", "-i"]);
-            }
-        }
-        add("WSL", "wsl.exe", &[]);
-    } else {
-        if let Ok(s) = std::env::var("SHELL") {
-            let name = Path::new(&s).file_name().unwrap_or_default().to_string_lossy().into_owned();
-            add(&name, &s, &[]);
-        }
-        for s in ["bash", "zsh", "fish", "pwsh", "sh"] {
-            add(s, s, &[]);
         }
     }
-    v
+    /// The coding agent at the prompt of this tab.
+    pub fn find_agent(&mut self, fresh: bool) -> Option<&'static Agent> {
+        if !self.term.is_running() {
+            self.agent = None;
+        } else if fresh || self.agent_at.is_none_or(|t| t.elapsed() >= AGENT_KNOWN) {
+            // The shell may be the agent itself, when a profile starts it directly.
+            let own = Path::new(&self.shell.program).file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let started = self.term.programs();
+            let unknown = started.is_empty();
+            let mut all = vec![Program { image: own, command_line: self.shell.arguments.join(" ") }];
+            all.extend(started);
+            self.agent = agents::detect(&all);
+            // Where the system does not list what runs, a tab started for an agent that runs something runs that agent.
+            if self.agent.is_none() && unknown && self.term.has_running_command() {
+                self.agent = agents::AGENTS.iter().find(|a| a.title == self.shell.name);
+            }
+            self.agent_at = Some(Instant::now());
+        }
+        self.agent
+    }
+}
+
+/// The names of the tabs, in which those with an automatic name are told apart by a number.
+fn labels(tabs: &[TermTab]) -> Vec<String> {
+    let mut seen: Vec<String> = vec![];
+    tabs.iter()
+        .map(|t| {
+            let label = t.base_label();
+            if !t.is_automatic() {
+                return label;
+            }
+            let n = 1 + seen.iter().filter(|s| **s == label).count();
+            seen.push(label.clone());
+            if n > 1 { format!("{label} ({n})") } else { label }
+        })
+        .collect()
+}
+
+/// The most telling of all the tabs: an error, then a usual one, a paused one, one at work; the furthest of those.
+fn overall(all: impl Iterator<Item = (u8, u8)>) -> (u8, u8) {
+    let rank = |s: u8| [0, 3, 4, 1, 2].get(s as usize).copied().unwrap_or(0);
+    all.max_by_key(|&(s, v)| (rank(s), v)).unwrap_or_default()
+}
+
+fn size_of_text(bytes: usize) -> String {
+    match bytes {
+        0..1024 => format!("{bytes} bytes"),
+        1024..10240 => format!("{:.1} KiB", bytes as f64 / 1024.0),
+        _ => format!("{:.0} KiB", bytes as f64 / 1024.0),
+    }
 }
 
 impl App {
     pub fn appearance(&self) -> Appearance {
         let s = &self.settings;
         Appearance {
-            font_size: s.terminal_font_size as f32,
+            font_size: self.term_font.unwrap_or(s.terminal_font_size) as f32,
             line_height: s.terminal_line_height as f32,
             cursor: match s.terminal_cursor_style.as_str() {
                 "bar" => CursorStyle::Bar,
@@ -142,7 +231,7 @@ impl App {
         let file = self.active_tab().and_then(|t| t.file.borrow().path.as_ref()?.parent().map(Path::to_owned));
         let chosen = Some(PathBuf::from(&self.settings.terminal_default_directory)).filter(|p| !p.as_os_str().is_empty());
         let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
-        [self.explorer.root().map(Path::to_owned), file, chosen, home].into_iter().flatten().find(|p| p.is_dir())
+        [file, self.explorer.root().map(Path::to_owned), chosen, home].into_iter().flatten().find(|p| p.is_dir())
     }
 
     pub fn show_terminal(&mut self, on: bool) {
@@ -163,82 +252,148 @@ impl App {
     }
 
     pub fn new_terminal(&mut self, shell: Option<Shell>, folder: Option<PathBuf>) {
+        if self.terminals.len() >= MOST_TABS {
+            return self.say("The Terminal already has 10 tabs, the most it can hold.");
+        }
         let list = self.profiles().0;
-        let wanted = self.settings.terminal_default_profile.to_lowercase();
-        let shell = shell.or_else(|| list.iter().find(|s| s.name.to_lowercase() == wanted).cloned()).or_else(|| list.first().cloned());
-        let Some(shell) = shell else { return self.say("No shell was found on this computer.") };
-        let own = Some(PathBuf::from(&shell.folder)).filter(|p| !shell.folder.is_empty() && p.is_dir());
-        let folder = folder.or(own).or_else(|| self.terminal_folder());
+        let wanted = self.settings.terminal_default_profile.trim().to_lowercase();
+        let chosen = shell.or_else(|| list.iter().find(|s| s.name.to_lowercase() == wanted).cloned());
+        if chosen.is_none() && !wanted.is_empty() && self.shells_wanted(folder.clone()) {
+            // The profile may be one of the developer prompts, which are still looked for.
+            return;
+        }
+        let Some(shell) = chosen.or_else(|| list.first().cloned()) else { return self.say("No supported shell was found on this system.") };
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut term = Terminal::new(self.appearance(), self.term_theme.clone());
         let k = self.scale();
-        if self.term_size.0 > 10.0 {
+        let sized = self.term_size.0 > 10.0 && self.model().get_show_terminal();
+        if sized {
             term.resize((self.term_size.0 * k) as u32, (self.term_size.1 * k) as u32, k);
         }
-        let tab = TermTab { id, term, title: shell.name.clone(), custom_title: String::new(), started_in: folder.clone(), folder, shell, bell: false, problem: None, wrote: None, ready: false, command_at: std::time::SystemTime::now(), seen: Default::default(), offer: vec![], looking: false, wheel: 0.0, scheduled: false };
-        self.terminals.push(tab);
+        self.terminals.push(TermTab::new(id, term, shell));
         self.terminal = self.terminals.len() - 1;
-        self.start_shell(self.terminal);
+        self.prepare_shell(self.terminal, folder);
+        if sized {
+            self.start_shell(self.terminal);
+        } else {
+            // A program draws its first screen for the size it is started at: that of the panel, once it is known.
+            self.terminals[self.terminal].waits_for_size = true;
+            Timer::single_shot(Duration::from_millis(500), move || with(move |a| a.start_waiting_shell(id)));
+        }
         if !self.model().get_show_terminal() {
             self.model().set_show_terminal(true);
         }
+        self.show_offer();
         self.focus(Place::Terminal);
         self.term_dirty = true;
         self.touch_chrome();
     }
+    fn start_waiting_shell(&mut self, id: u64) {
+        if let Some(i) = self.terminals.iter().position(|t| t.id == id && t.waits_for_size) {
+            self.start_shell(i);
+        }
+    }
+    /// Where the shell of a tab starts: the folder asked for, the profile's own, the window's.
+    fn prepare_shell(&mut self, i: usize, folder: Option<PathBuf>) {
+        let own = Some(PathBuf::from(&self.terminals[i].shell.folder)).filter(|p| !p.as_os_str().is_empty() && p.is_dir());
+        let folder = folder.filter(|p| p.is_dir()).or(own).or_else(|| self.terminal_folder());
+        let t = &mut self.terminals[i];
+        t.started_in = folder;
+        t.folder = None;
+        t.title.clear();
+        t.progress = (0, 0);
+        t.ended = false;
+    }
 
     pub fn start_shell(&mut self, i: usize) {
+        crate::shells::refresh_path();
         let marks = self.settings.terminal_shell_integration;
-        let commands = crate::single::write_commands(&self.config);
+        let commands = crate::single::write_commands(&self.config).map(|p| p.to_string_lossy().into_owned());
         let profile = self.profile.clone();
         let claude = self.claude_environment();
         let t = &mut self.terminals[i];
-        (t.problem, t.wrote, t.ready) = (None, None, false);
+        (t.problem, t.wrote, t.started, t.waits_for_size) = (None, None, Some(Instant::now()), false);
         let id = t.id;
-        let version = env!("CARGO_PKG_VERSION");
-        let mut environment: Vec<(String, String)> =
-            [("TERM_PROGRAM", "EuklidEditor"), ("TERM_PROGRAM_VERSION", version), ("COLORTERM", "truecolor")].map(|(a, b)| (a.into(), b.into())).into();
-        if !cfg!(windows) {
-            environment.push(("TERM".into(), "xterm-256color".into()));
-        }
-        // `euklid file` opens in this window, and programs that ask for an editor get a tab of it.
-        if let Some(bin) = commands {
-            for name in ["EDITOR", "VISUAL"] {
-                if std::env::var_os(name).is_none_or(|v| v.is_empty()) {
-                    environment.push((name.into(), "euklid-wait".into()));
-                }
-            }
-            let path = std::env::var_os("PATH").unwrap_or_default();
-            let all = std::iter::once(bin.clone()).chain(std::env::split_paths(&path).filter(|p| *p != bin));
-            if let Ok(p) = std::env::join_paths(all) {
-                environment.push(("PATH".into(), p.to_string_lossy().into_owned()));
-            }
-        }
-        if !profile.is_empty() {
-            environment.push(("EUKLID_PROFILE".into(), profile));
-        }
+        let mut environment = t.shell.environment.clone();
         environment.extend(claude);
-        environment.extend(t.shell.environment.iter().cloned());
+        let inherited: Vec<(String, String)> = std::env::vars_os().map(|(n, v)| (n.to_string_lossy().into_owned(), v.to_string_lossy().into_owned())).collect();
+        environment.extend(euklid_core::terminal::environment::entries(&euklid_core::terminal::environment::Input {
+            commands: commands.as_deref(),
+            profile: &profile,
+            version: env!("CARGO_PKG_VERSION"),
+            own: &environment,
+            inherited: &inherited,
+            windows: cfg!(windows),
+        }));
+        if let Ok(p) = std::env::current_exe() {
+            environment.push(("EUKLID_PROGRAM".into(), p.to_string_lossy().into_owned()));
+        }
         let mut arguments = t.shell.arguments.clone();
         if marks {
             arguments.extend(euklid_core::terminal::profiles::powershell_marks(&t.shell));
         }
-        let program = on_path(&t.shell.program).map_or_else(|| t.shell.program.clone(), |p| p.to_string_lossy().into_owned());
-        let command = ShellCommand {
-            program,
-            arguments,
-            directory: t.folder.clone(),
-            environment,
-            removed: vec![],
-        };
+        let program = on_path(&t.shell.program).unwrap_or_else(|| t.shell.program.clone());
+        let command = ShellCommand { program, arguments, directory: t.started_in.clone(), environment };
         let wake = move || {
             let _ = slint::invoke_from_event_loop(move || with(move |a| a.terminal_output(id)));
         };
-        if let Err(e) = t.term.start(&command, wake) {
-            let text = format!("\r\n\x1b[31m{} could not be started: {e}\x1b[0m\r\n", t.shell.name);
-            t.term.feed(text.as_bytes(), &mut vec![]);
+        match t.term.start(&command, wake) {
+            // An agent's profile starts it with no Enter typed.
+            Ok(()) => t.command_may_have_changed(),
+            Err(e) => {
+                t.ended = true;
+                self.terminal_notice(format!("The selected shell could not be started. {e}"));
+            }
         }
+        self.watch_agents();
+        self.term_dirty = true;
+        self.touch_chrome();
+    }
+
+    /// While an agent runs in a tab, or may be starting, the tabs are looked at every two seconds: it keeps its keys.
+    pub fn watch_agents(&mut self) {
+        let now = Instant::now();
+        let watched = |t: &TermTab| t.agent.is_some() || t.agent_until.is_some_and(|u| u > now);
+        if !self.terminals.iter().any(watched) {
+            return self.agent_watch.stop();
+        }
+        if !self.agent_watch.running() {
+            self.agent_watch.start(slint::TimerMode::Repeated, Duration::from_secs(2), || {
+                with(|a| {
+                    let now = Instant::now();
+                    for t in &mut a.terminals {
+                        if t.agent.is_some() || t.agent_until.is_some_and(|u| u > now) {
+                            t.find_agent(false);
+                        }
+                    }
+                    a.watch_agents();
+                })
+            });
+        }
+    }
+
+    /// A line over the terminal for five seconds.
+    pub fn terminal_notice(&mut self, text: impl Into<String>) {
+        let text: String = text.into().chars().take(512).collect();
+        self.model().set_terminal_notice(text.into());
+        self.term_notice.start(slint::TimerMode::SingleShot, Duration::from_secs(5), || with(|a| a.model().set_terminal_notice("".into())));
+    }
+    /// Says so when a program did not take what was typed.
+    fn tell_refused(&mut self) {
+        if self.terminals.get(self.terminal).is_some_and(|t| t.term.is_running() && t.term.take_refused()) {
+            self.terminal_notice("Input was not accepted: start the terminal or wait for its input queue to drain.");
+        }
+    }
+    /// Copies a text of the terminal; one that is too large stays selected, so that it can be made smaller.
+    fn copy_from_terminal(&mut self, text: String) -> bool {
+        const MOST: usize = 1_300_000;
+        if text.len() > MOST {
+            self.terminal_notice("The selection is too large to copy (about 1 MB at most).");
+            return false;
+        }
+        self.copy_text(text);
+        true
     }
 
     /// The shell wrote something.
@@ -274,23 +429,53 @@ impl App {
             self.term_dirty = true;
             self.touch();
         }
+        let in_sight = self.model().get_show_terminal() && self.model().get_active();
         for n in notices {
             let t = &mut self.terminals[i];
             match n {
-                Notice::Title(s) => t.title = if s.trim().is_empty() { t.shell.name.clone() } else { s },
-                Notice::Bell => t.bell = !shown,
-                Notice::Directory(d) | Notice::DirectoryUrl(d) => t.folder = reported_folder(&d).filter(|p| p.is_dir()).or(t.folder.take()),
-                Notice::Clipboard(s) => self.copy_text(s),
+                Notice::Title(s) => t.title = s,
+                Notice::Bell => {
+                    if !(shown && in_sight) {
+                        t.bell = true;
+                        if !self.model().get_active() {
+                            crate::taskbar::blink(slint::ComponentHandle::window(&self.ui));
+                        }
+                    }
+                }
+                Notice::Directory(d) | Notice::DirectoryUrl(d) => t.folder = reported_folder(&d).or(t.folder.take()),
+                Notice::Clipboard(s) if s.is_empty() => {}
+                Notice::Clipboard(s) => {
+                    // A program may write to the clipboard, never read it, and that is said.
+                    let n = s.chars().count();
+                    if s.len() > 1_300_000 {
+                        self.terminal_notice("A program tried to copy more than the clipboard limit (about 1 MB); it was ignored.");
+                    } else {
+                        self.copy_text(s);
+                        self.terminal_notice(format!("A program copied {} characters to the clipboard.", crate::searching::thousands(n)));
+                    }
+                }
                 Notice::Exit(code) => {
-                    let text = format!("\r\n\x1b[2m[The shell ended with code {code}. Press Enter to start it again.]\x1b[0m\r\n");
-                    t.term.feed(text.as_bytes(), &mut vec![]);
+                    // The number as a program returns it, and as Windows writes its errors.
+                    let shown_code = if cfg!(windows) { (code as i32).to_string() } else { code.to_string() };
+                    t.term.say_ended(&format!("[process exited with code {shown_code} (0x{code:08X})] Press Enter to restart"));
+                    (t.ended, t.progress) = (true, (0, 0));
                     self.term_dirty |= shown;
                     self.claude_may_rest();
+                    self.show_progress();
                 }
-                Notice::Progress(..) | Notice::CommandEnded(_) => {}
+                Notice::Progress(state, percent) => {
+                    t.progress = (state, percent.min(100));
+                    self.show_progress();
+                }
+                Notice::CommandEnded(_) => {}
             }
             self.touch_chrome();
         }
+    }
+
+    fn show_progress(&mut self) {
+        let (state, percent) = overall(self.terminals.iter().map(|t| t.progress));
+        crate::taskbar::show_progress(slint::ComponentHandle::window(&self.ui), state, percent);
     }
 
     pub fn paint_terminal(&mut self) {
@@ -334,24 +519,29 @@ impl App {
     }
     /// The icon of a line of the menu beside the plus.
     pub fn shell_menu_icon(&self, n: usize) -> slint::Image {
-        let (list, _) = self.profiles();
-        let agents = crate::terminal_tools::agent_shells(&list);
-        self.shell_icon(list.iter().chain(&agents).nth(n).map_or("", |s| &s.icon))
+        self.shell_icon(self.term_menu.get(n).map_or("", |s| &s.icon))
+    }
+    pub fn terminal_label(&self, i: usize) -> String {
+        labels(&self.terminals).swap_remove(i)
     }
     pub fn refresh_terminal_tabs(&mut self) {
         let infos = self
             .terminals
             .iter()
+            .zip(labels(&self.terminals))
             .enumerate()
-            .map(|(i, t)| {
-                let title = t.label();
-                // A path as a title says most at its end.
-                let short = title.rsplit(['\\', '/']).next().filter(|s| !s.is_empty() && title.len() > 28).unwrap_or(title);
+            .map(|(i, (t, label))| {
+                let bell = if t.bell { "● " } else { "" };
+                let progress = match t.progress {
+                    (1 | 4, n) => format!(" {n}%"),
+                    (2, n) => format!(" ⚠ {n}%"),
+                    (3, _) => " …".into(),
+                    _ => String::new(),
+                };
                 TabInfo {
-                    title: short.into(),
-                    tip: t.folder.as_ref().map_or_else(|| title.to_owned(), |f| format!("{title}\n{}", f.display())).into(),
+                    title: slint::format!("{bell}{label}{progress}"),
+                    tip: t.folder.as_ref().map_or_else(|| t.shell.name.clone(), |f| format!("{}\n{}", t.shell.name, f.display())).into(),
                     active: i == self.terminal,
-                    modified: t.bell,
                     icon: self.shell_icon(&t.shell.icon),
                     has_icon: true,
                     line_icon: true,
@@ -360,7 +550,10 @@ impl App {
             })
             .collect();
         update_tabs(&self.term_tabs, infos);
-        self.model().set_terminal_running(self.terminals.get(self.terminal).is_some_and(|t| t.term.is_running()));
+        let m = self.model();
+        m.set_terminal_named(self.terminals.iter().any(|t| !t.custom_title.is_empty()));
+        m.set_terminal_full(self.terminals.len() >= MOST_TABS);
+        m.set_terminal_running(self.terminals.get(self.terminal).is_some_and(|t| t.term.is_running()));
     }
 
     pub fn select_terminal(&mut self, i: usize) {
@@ -375,9 +568,10 @@ impl App {
     }
     pub fn close_terminal(&mut self, i: usize) {
         let Some(t) = self.terminals.get(i) else { return };
-        if t.term.is_running() && t.term.has_running_command() {
+        if t.term.has_running_command() {
             let id = t.id;
-            self.confirm("Close the terminal?", "A program is still running in it. Closing the terminal ends it.", &["Close", "Cancel"], move |a, r| {
+            let what = format!("A command is still running in \"{}\". Close the tab and end it?", self.terminal_label(i));
+            self.confirm_first("Command Running", &what, &["Close", "Cancel"], move |a, r| {
                 if let (Some(0), Some(i)) = (r, a.terminals.iter().position(|t| t.id == id)) {
                     a.drop_terminal(i);
                 }
@@ -393,12 +587,16 @@ impl App {
                 a.drop_terminal(i);
             }
         };
-        let busy = self.terminals.iter().filter(|t| Some(t.id) != keep && t.term.is_running() && t.term.has_running_command()).count();
+        let busy = self.terminals.iter().filter(|t| Some(t.id) != keep && t.term.has_running_command()).count();
         if busy == 0 {
             return close(self);
         }
-        let what = if busy == 1 { "A program is still running in one of them. Closing ends it.".into() } else { format!("Programs are still running in {busy} of them. Closing ends them.") };
-        self.confirm("Close the terminals?", &what, &["Close", "Cancel"], move |a, i| {
+        let what = if busy == 1 {
+            "A command is still running in one of the tabs. Close the tabs and end it?".into()
+        } else {
+            format!("Commands are still running in {busy} of the tabs. Close the tabs and end them?")
+        };
+        self.confirm_first("Commands Running", &what, &["Close", "Cancel"], move |a, i| {
             if i == Some(0) {
                 close(a);
             }
@@ -411,6 +609,8 @@ impl App {
             self.terminal = self.terminal.saturating_sub(1);
         }
         self.claude_may_rest();
+        self.show_progress();
+        self.show_offer();
         self.term_dirty = true;
         if self.terminals.is_empty() {
             self.show_terminal(false);
@@ -419,31 +619,33 @@ impl App {
     }
     /// Ends the shell and keeps the tab with what it wrote.
     pub fn stop_terminal(&mut self) {
-        if let Some(t) = self.terminals.get_mut(self.terminal) {
-            t.term.stop();
-            self.term_dirty = true;
-            self.touch_chrome();
-        }
+        let Some(t) = self.terminals.get_mut(self.terminal).filter(|t| t.term.is_running()) else { return };
+        t.term.stop();
+        t.term.say_ended("[process stopped] Press Enter to restart");
+        (t.ended, t.progress) = (true, (0, 0));
+        self.claude_may_rest();
+        self.show_progress();
+        self.term_dirty = true;
+        self.touch_chrome();
     }
     pub fn terminal_more(&mut self, x: f32, y: f32) {
         let on = self.terminals.get(self.terminal).is_some_and(|t| t.term.is_running());
         let short = |id: &str, text: &str| Item::Short(id.into(), text.into());
-        let first = if on { short("terminal.stop", "Stop") } else { short("terminal.restart", "Start") };
-        self.open_menu(vec![first, short("terminal.restart", "Restart"), short("terminal.clear", "Clear")], x, y);
+        let first = if on { short("terminal.stop", "Stop Terminal") } else { short("terminal.restart", "Start Terminal") };
+        self.open_menu(vec![first, short("terminal.restart", "Restart Terminal"), short("terminal.clear", "Clear Terminal Output")], x, y);
     }
+    /// The same shell anew in its tab. What was written stays in the scrollback.
     pub fn restart_terminal(&mut self) {
         let i = self.terminal;
-        if let Some(t) = self.terminals.get_mut(i) {
-            t.term.stop();
-            let mut fresh = Terminal::new(t.term.appearance().clone(), self.term_theme.clone());
-            let k = self.scale();
-            fresh.resize((self.term_size.0 * k) as u32, (self.term_size.1 * k) as u32, k);
-            self.terminals[i].term = fresh;
-            self.start_shell(i);
-            self.term_dirty = true;
-            self.touch_chrome();
-            self.focus(Place::Terminal);
+        let Some(t) = self.terminals.get_mut(i) else { return self.new_terminal(None, None) };
+        // Windows' console counts rows from the top of an empty screen; the shells of other systems go on where the cursor is.
+        if t.term.is_running() || cfg!(windows) {
+            t.term.fresh_screen();
         }
+        t.term.stop();
+        self.prepare_shell(i, None);
+        self.start_shell(i);
+        self.focus(Place::Terminal);
     }
 
     // ---- Keys and the mouse ----
@@ -455,7 +657,11 @@ impl App {
         if LEAVE.iter().any(|id| self.keys.keys.get(*id).is_some_and(|k| k.iter().any(|k| k == name))) {
             return false;
         }
-        let full = self.terminals.get(self.terminal).is_some_and(|t| t.term.full_screen_program());
+        // The size of the letters is the terminal's own.
+        if ZOOM.iter().any(|z| z.contains(&name)) {
+            return true;
+        }
+        let full = self.terminals.get(self.terminal).is_some_and(|t| t.term.full_screen_program() || t.agent.is_some());
         if self.settings.terminal_send_keys_to_shell || full {
             return true;
         }
@@ -469,43 +675,52 @@ impl App {
 
     pub fn terminal_key(&mut self, e: &KeyEvent, raw: &Raw) -> bool {
         let Some(name) = keys::name(e, raw) else { return false };
+        if let Some(step) = ZOOM.iter().position(|z| z.contains(&name.as_str())) {
+            self.zoom_terminal([1, -1, 0][step]);
+            return true;
+        }
         let i = self.terminal;
         let Some(t) = self.terminals.get_mut(i) else { return false };
+        if let (Some(text), "Ctrl+C" | "Ctrl+Shift+C" | "Ctrl+Insert") = (t.term.own_selection(), name.as_str()) {
+            if self.copy_from_terminal(text) {
+                self.terminals[i].term.clear_selection();
+            }
+            self.term_dirty = true;
+            self.touch();
+            return true;
+        }
         if !t.term.is_running() {
-            if name == "Enter" {
-                self.start_shell(i);
+            if name == "Enter" && t.ended {
+                self.restart_terminal();
             }
             return true;
         }
         match name.as_str() {
-            "Ctrl+C" if t.term.selection().is_some() => {
-                let s = t.term.selection().unwrap();
-                t.term.clear_selection();
-                self.copy_text(s);
-            }
-            "Ctrl+Shift+C" | "Ctrl+Insert" => {
-                if let Some(s) = t.term.selection() {
-                    self.copy_text(s);
-                }
-            }
+            "Ctrl+Shift+C" | "Ctrl+Insert" => {}
             "Ctrl+V" | "Ctrl+Shift+V" | "Shift+Insert" => self.terminal_paste(),
-            "Ctrl+Shift+A" => t.term.select_all(),
             "Shift+PageUp" => t.term.scroll(Scroll::PageUp),
             "Shift+PageDown" => t.term.scroll(Scroll::PageDown),
-            "Shift+Home" => t.term.scroll(Scroll::Top),
-            "Shift+End" => t.term.scroll(Scroll::Bottom),
-            "Esc" if t.term.selection().is_some() => t.term.clear_selection(),
+            // From prompt to prompt, where a shell marks them; without marks the keys are the shell's.
+            "Ctrl+Up" | "Ctrl+Down" if !t.term.full_screen_program() && t.term.walk_marks(name == "Ctrl+Down") => {}
+            "Shift+Enter" => {
+                let prompt = shell_kind(&t.shell.program) == ShellKind::PowerShell && !t.runs_command();
+                t.term.shift_enter(prompt);
+            }
             _ => {
                 let Some(k) = keys::terminal(e, raw) else { return false };
-                if matches!(k.key, euklid_term::Key::Named(NamedKey::Enter)) {
+                if matches!(k.key, euklid_term::Key::Named(NamedKey::Enter)) && k.mods == Default::default() && !t.term.full_screen_program() {
                     t.command_started();
                     self.model().set_terminal_offer("".into());
                 }
-                let Some(t) = self.terminals.get_mut(i) else { return false };
-                t.term.scroll(Scroll::Bottom);
+                let t = &mut self.terminals[i];
                 t.term.key(&k);
+                if matches!(name.as_str(), "Enter" | "Ctrl+C" | "Ctrl+D") {
+                    t.command_may_have_changed();
+                    self.watch_agents();
+                }
             }
         }
+        self.tell_refused();
         self.term_dirty = true;
         self.touch();
         true
@@ -513,8 +728,10 @@ impl App {
     pub fn terminal_typed(&mut self, text: &str) {
         if let Some(t) = self.terminals.get_mut(self.terminal) {
             t.term.set_preedit("");
-            t.term.scroll(Scroll::Bottom);
-            t.term.text(text);
+            if t.term.is_running() {
+                t.term.text(text);
+            }
+            self.tell_refused();
             self.term_dirty = true;
             self.touch();
         }
@@ -528,25 +745,51 @@ impl App {
     }
     pub fn terminal_paste(&mut self) {
         let Some(text) = self.clipboard_text().filter(|t| !t.is_empty()) else { return };
-        let Some(t) = self.terminals.get_mut(self.terminal) else { return };
+        if text.len() > euklid_term::MOST_PASTED {
+            return self.terminal_notice("The clipboard text exceeds the 1 MiB terminal input limit and was not pasted.");
+        }
+        let Some(t) = self.terminals.get_mut(self.terminal).filter(|t| t.term.is_running()) else { return };
+        let text = Terminal::trimmed_paste(&text).to_owned();
+        let id = t.id;
         match t.term.guard(&text) {
-            None => t.term.paste(&text),
+            None => self.paste_into(id, &text),
             Some((lines, bytes)) => {
-                let id = t.id;
-                let start: String = text.lines().take(6).map(|l| l.chars().take(80).collect::<String>()).collect::<Vec<_>>().join("\n");
-                let what = if lines > 1 { format!("Each of the {lines} lines runs as soon as it is pasted.") } else { format!("The text has {bytes} bytes.") };
-                self.confirm("Paste into the terminal?", &format!("{what}\n\n{start}"), &["Paste", "Cancel"], move |a, i| {
-                    if let (Some(0), Some(t)) = (i, a.terminals.iter_mut().find(|t| t.id == id)) {
-                        t.term.paste(&text);
+                let what = if lines > 1 { format!("{lines} lines") } else { "a large text".into() };
+                let what = format!("Paste {what} ({})? This shell does not mark pasted text, so each line runs as soon as it arrives.", size_of_text(bytes));
+                self.confirm_first("Paste Into Terminal", &what, &["Paste", "Cancel"], move |a, i| {
+                    if i == Some(0) {
+                        a.paste_into(id, &text);
                     }
                     a.focus(Place::Terminal);
                 });
             }
         }
     }
+    fn paste_into(&mut self, id: u64, text: &str) {
+        let Some(t) = self.terminals.iter_mut().find(|t| t.id == id && t.term.is_running()) else { return };
+        if text.contains(['\r', '\n']) && !t.term.full_screen_program() {
+            t.command_started();
+        }
+        t.command_may_have_changed();
+        t.term.paste(text);
+        self.watch_agents();
+        self.show_offer();
+        self.tell_refused();
+        self.term_dirty = true;
+        self.touch();
+    }
 
     pub fn terminal_resized(&mut self, w: f32, h: f32) {
         self.term_size = (w, h);
+        if w > 10.0 && h > 10.0 {
+            let k = self.scale();
+            for i in 0..self.terminals.len() {
+                if self.terminals[i].waits_for_size {
+                    self.terminals[i].term.resize((w * k) as u32, (h * k) as u32, k);
+                    self.start_shell(i);
+                }
+            }
+        }
         self.term_dirty = true;
         self.touch();
     }
@@ -568,8 +811,9 @@ impl App {
                 // As in Windows Terminal: copies the selection, or pastes.
                 match t.term.selection() {
                     Some(s) => {
-                        t.term.clear_selection();
-                        self.copy_text(s);
+                        if self.copy_from_terminal(s) {
+                            self.terminals[self.terminal].term.clear_selection();
+                        }
                     }
                     None => self.terminal_paste(),
                 }
@@ -615,9 +859,7 @@ impl App {
     }
     pub fn terminal_wheel(&mut self, dy: f32, x: f32, y: f32, m: KeyboardModifiers) {
         if m.control {
-            let s = self.settings.terminal_font_size + if dy > 0.0 { 1 } else { -1 };
-            self.settings.terminal_font_size = s.clamp(8, 32);
-            return self.apply_terminal_look();
+            return self.zoom_terminal(if dy > 0.0 { 1 } else { -1 });
         }
         let k = self.scale();
         let Some(t) = self.terminals.get_mut(self.terminal) else { return };
@@ -636,25 +878,123 @@ impl App {
             self.touch();
         }
     }
-    pub fn apply_terminal_look(&mut self) {
+    /// The size of the letters for this session; 0 goes back to the one of the settings.
+    pub fn zoom_terminal(&mut self, step: i64) {
+        let now = self.term_font.unwrap_or(self.settings.terminal_font_size);
+        self.term_font = (step != 0).then(|| (now + step).clamp(8, 32));
+        self.look_of_terminals();
+    }
+    fn look_of_terminals(&mut self) {
         let a = self.appearance();
         for t in &mut self.terminals {
             t.term.set_appearance(a.clone());
         }
         self.term_dirty = true;
         self.touch();
+    }
+    pub fn apply_terminal_look(&mut self) {
+        self.term_font = None;
+        self.look_of_terminals();
         self.save_settings_soon();
     }
+    /// The menu beside the plus. What was installed since the last time is in it.
     pub fn terminal_profiles(&mut self, x: f32, y: f32) {
-        let (list, _) = self.profiles();
-        let agents = crate::terminal_tools::agent_shells(&list);
-        let first_agent = list.len();
-        let mut items: Vec<Item> = list.iter().chain(&agents).enumerate().map(|(i, s)| Item::Text { id: format!("shell:{i}"), text: s.name.clone(), checked: false }).collect();
-        if !agents.is_empty() {
-            items.insert(first_agent, Item::Line);
-        }
+        self.refresh_shells();
+        self.term_menu = self.profiles().0;
+        let mut items: Vec<Item> = self.term_menu.iter().enumerate().map(|(i, s)| Item::Text { id: format!("shell:{i}"), text: s.name.clone(), checked: false }).collect();
         items.push(Item::Line);
         items.push(Item::Command("terminal.openProfiles".into()));
         self.open_menu(items, x, y);
+    }
+    pub fn profile_chosen(&mut self, n: usize) {
+        if let Some(s) = self.term_menu.get(n).cloned() {
+            self.new_terminal(Some(s), None);
+        }
+    }
+
+    // ---- The shells of this computer ----
+
+    /// Looks for shells and agents anew. The developer prompts of Visual Studio are asked for once, in a thread.
+    pub fn refresh_shells(&mut self) {
+        crate::shells::refresh_path();
+        let quick = crate::shells::detect();
+        if self.shells.developer.is_none() && !self.shells.looking {
+            self.shells.looking = true;
+            let found = quick.clone();
+            std::thread::spawn(move || {
+                let more = crate::shells::developer_prompts(&found);
+                let _ = slint::invoke_from_event_loop(move || with(move |a| a.shells_found(more)));
+            });
+        }
+        self.shells.found = quick;
+    }
+    fn shells_found(&mut self, more: Vec<Shell>) {
+        self.shells.looking = false;
+        self.shells.developer = Some(more);
+        for folder in std::mem::take(&mut self.shells.waiting) {
+            self.new_terminal(None, folder);
+        }
+    }
+    /// Whether a new tab has to wait for the developer prompts; it is opened when they are known.
+    fn shells_wanted(&mut self, folder: Option<PathBuf>) -> bool {
+        if self.shells.looking {
+            self.shells.waiting.push(folder);
+        }
+        self.shells.looking
+    }
+}
+
+/// What was found on this computer.
+#[derive(Default)]
+pub struct Shells {
+    pub found: Vec<Shell>,
+    pub developer: Option<Vec<Shell>>,
+    looking: bool,
+    waiting: Vec<Option<PathBuf>>,
+}
+
+/// Larger, smaller, as in the settings.
+const ZOOM: [&[&str]; 3] = [&["Ctrl+=", "Ctrl++", "Ctrl+Shift+=", "Ctrl+Shift++"], &["Ctrl+-", "Ctrl+Shift+-", "Ctrl+_"], &["Ctrl+0"]];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::rc::Rc;
+
+    fn tab(name: &str, title: &str, custom: &str, folder: &str) -> TermTab {
+        let term = Terminal::new(Appearance::default(), Rc::new(Default::default()));
+        let mut t = TermTab::new(1, term, Shell { name: name.into(), ..Default::default() });
+        (t.title, t.custom_title) = (title.into(), custom.into());
+        t.folder = (!folder.is_empty()).then(|| PathBuf::from(folder));
+        t
+    }
+
+    #[test]
+    fn names_of_tabs() {
+        let tabs = [
+            tab("PowerShell 7", "", "", ""),
+            tab("PowerShell 7", "", "", "/home/x/dự án"),
+            tab("PowerShell 7", "", "", ""),
+            tab("PowerShell 7", "vim", "", "/x"),
+            tab("PowerShell 7", "vim", "", "/x"),
+            tab("PowerShell 7", "vim", "máy chủ", "/x"),
+            tab("PowerShell 7", "", "", ""),
+            tab("bash", "a title that is longer than fits here", "", ""),
+        ];
+        let want = ["PowerShell 7", "PowerShell 7 · dự án", "PowerShell 7 (2)", "vim", "vim", "máy chủ", "PowerShell 7 (3)", "a title that is longer than…"];
+        assert_eq!(labels(&tabs), want);
+        assert_eq!(want[7].chars().count(), LABEL);
+    }
+
+    #[test]
+    fn the_most_telling_progress() {
+        for (all, one) in [(vec![], (0, 0)), (vec![(1, 20), (1, 60), (3, 0)], (1, 60)), (vec![(1, 90), (2, 5)], (2, 5)), (vec![(3, 0), (4, 10)], (4, 10)), (vec![(0, 0), (3, 0)], (3, 0))] {
+            assert_eq!(overall(all.into_iter()), one);
+        }
+    }
+
+    #[test]
+    fn sizes_in_words() {
+        assert_eq!([40, 1024, 1536, 10239, 10240, 1 << 20].map(size_of_text), ["40 bytes", "1.0 KiB", "1.5 KiB", "10.0 KiB", "10 KiB", "1024 KiB"]);
     }
 }

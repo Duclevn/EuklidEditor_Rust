@@ -239,7 +239,7 @@ export component DialogBox inherits Rectangle {
                 for b[i] in Model.dialog-buttons: PushButton {
                     text: b;
                     min-width: 75px;
-                    primary: i == 0;
+                    primary: i == Model.dialog-default;
                     focused: i == Model.dialog-default;
                     clicked => { Model.dialog-answer(i); }
                 }

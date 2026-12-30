@@ -46,6 +46,25 @@ pub fn started_by(shell: u32) -> Vec<Program> {
     found
 }
 
+/// Whether a process of the shell's job is work of the user.
+#[cfg(windows)]
+pub fn is_work(id: u32, shell: u32) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    let image = |id| unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id);
+        if h.is_null() {
+            return String::new();
+        }
+        let mut path = [0u16; 1024];
+        let mut n = path.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, 0, path.as_mut_ptr(), &mut n) != 0;
+        CloseHandle(h);
+        if ok { String::from_utf16_lossy(&path[..n as usize]) } else { String::new() }
+    };
+    is_command(&image(id), &image(shell))
+}
+
 #[cfg(windows)]
 pub fn started_by(shell: u32) -> Vec<Program> {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, INVALID_HANDLE_VALUE};

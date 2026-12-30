@@ -259,9 +259,9 @@ pub fn resolve(text: &str, folders: &Folders) -> Option<PathBuf> {
         return None;
     }
     if let Some(root) = &folders.workspace {
-        if let Ok(inside) = full.strip_prefix(clean(root)) {
+        if let Some(inside) = crate::files::strip(&clean(root), &full) {
             let mut at = clean(root);
-            for part in inside.components() {
+            for part in inside {
                 at.push(part);
                 if is_link(&at) {
                     return None;

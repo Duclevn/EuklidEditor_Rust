@@ -451,7 +451,7 @@ pub fn identity(p: &Path) -> PathBuf {
 }
 
 /// The names of `p` after those of `root`. Case counts only where the system says so.
-fn strip(root: &Path, p: &Path) -> Option<Vec<String>> {
+pub(crate) fn strip(root: &Path, p: &Path) -> Option<Vec<String>> {
     let mut rest = p.components();
     for r in root.components() {
         let (a, b) = (r.as_os_str().to_string_lossy(), rest.next()?.as_os_str().to_string_lossy().into_owned());
