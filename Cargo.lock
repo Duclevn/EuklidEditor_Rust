@@ -3929,8 +3929,6 @@ dependencies = [
 [[package]]
 name = "merman-core-flow"
 version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef5757199754a97613c01431b9230636bfa27c8cebf8c63901f91c1c889c76a5"
 dependencies = [
  "indexmap",
  "merman-core-preprocess",
