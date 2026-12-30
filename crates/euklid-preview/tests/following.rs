@@ -1,5 +1,5 @@
 //! The page goes along with the text: what test_markdown_sync.cpp and test_markdown_blocks.cpp of the original check.
-use euklid_preview::page::{Page, Theme};
+use euklid_preview::page::{Look, Page, Theme};
 use std::time::{Duration, Instant};
 
 /// Sections with a heading, paragraphs, a list, a quote, a table and two pieces of code, and the lines of the headings.
@@ -102,19 +102,23 @@ fn a_long_document_is_followed_fast() {
     assert!(took < Duration::from_millis(500), "200 steps took {took:?}");
 }
 
-/// 1 MiB of the same small thing. 1.1.1 shows a text of more than 20,000 lines without a layout, since that took minutes.
+/// Much of the same small thing. 1.1.1 shows a text of more than 20,000 lines without a layout, since that took minutes.
 #[test]
-fn a_mebibyte_of_small_things() {
+fn many_small_things() {
     let kinds = [
         "# a\n", "a\n\n", "- a\n", "> a\n", "|a|b|\n|-|-|\n|1|2|\n\n", "```\na\n```\n", "    a\n", "[a](b) ", "`a` ", "**a** ", "![a](b)\n", "a\\\n", "$a$ ", "$$a$$\n\n",
         "[^1]\n\n[^1]: a\n\n", "---\n", "<b>a</b> ", "<div>\n\na\n\n</div>\n\n", "~~a~~ ", "> > > a\n\n", "- a\n  - b\n    - c\n", "&amp; ", "https://a.b/c ", "\u{1F600}**a**", "| a ", "*a_ ",
+        // One block with many lines.
+        "|a|b|\n|-|-|\n+|1|2|\n", "```rust\n+let a = 1;\n", "```\n+a\n", "1. a\n\n", "<ul>\n+<li>a</li>\n",
     ];
+    let size = std::env::var("EUKLID_BYTES").map_or(1 << 18, |n| n.parse().unwrap());
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|s| {
-        for _ in 0..3 {
+        for _ in 0..2 {
             s.spawn(|| {
                 while let Some(k) = kinds.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
-                    let text = k.repeat((1 << 20) / k.len());
+                    let (first, more) = k.split_once('+').unwrap_or(("", k));
+                    let text = first.to_owned() + &more.repeat(size / more.len());
                     let began = Instant::now();
                     let blocks = euklid_preview::markdown::parse(&text);
                     let read = began.elapsed();
@@ -125,9 +129,36 @@ fn a_mebibyte_of_small_things() {
                     p.work(Duration::from_millis(100));
                     let seen = began.elapsed();
                     println!("{k:28?} read {read:9.2?} seen {seen:9.2?}");
-                    assert!(seen < Duration::from_secs(20), "{k:?} took {seen:?}");
+                    assert!(seen < Duration::from_secs(5), "{k:?} took {seen:?}");
                 }
             });
         }
     });
+}
+
+/// A long list stands in pieces; nothing shows where one ends.
+#[test]
+fn a_long_list_is_one_list() {
+    for (loose, end) in [(false, "\n"), (true, "\n\n")] {
+        for look in [Look::Page, Look::Plain, Look::Reader] {
+            let make = |n: usize| (0..n).map(|i| format!("{}. item {i}{end}", i + 1)).collect::<String>();
+            let height = |n: usize| {
+                let mut p = Page::new(Theme::plain(), || {});
+                p.set_look(look);
+                p.set_blocks(euklid_preview::markdown::parse(&make(n)));
+                p.resize(700, 500, 1.0);
+                while p.work(Duration::from_secs(1)) {}
+                p
+            };
+            // 200 stand in one piece, 1000 in ten.
+            let (one, many) = (height(200), height(1000));
+            let each = (one.content_height() - height(100).content_height()) / 100.0;
+            assert!((many.content_height() - one.content_height() - each * 800.0).abs() < 1.0, "{loose}: {} {} {each}", one.content_height(), many.content_height());
+            let mut p = many;
+            p.select_all();
+            let text = p.selected_text().unwrap();
+            assert_eq!(text.lines().filter(|l| !l.is_empty()).count(), 1000);
+            assert!(!text.contains("\n\n") , "a line between the items");
+        }
+    }
 }

@@ -137,6 +137,8 @@ struct Slot {
     /// Tells `<details>` of the same name apart.
     seed: u64,
     laid: Option<Laid>,
+    /// The guess, and the letters in a line that it was made for.
+    guessed: Option<(f32, f32)>,
     y: f32,
     /// Known, or a guess from the length of the text.
     height: f32,
@@ -707,7 +709,7 @@ impl Flow<'_> {
                 self.out.items.insert(at, Item { rect: Rect::new(x + self.px(4.8), top, width - self.px(4.8), r.h), shape: Shape::Fill { radius, color: theme.background.mix(color, 0.08) }, pane });
                 self.out.items.insert(at, Item { rect: Rect::new(x, top, 3.0 * radius, r.h), shape: Shape::Fill { radius, color }, pane });
             }
-            Kind::List { start, loose, items } => {
+            Kind::List { start, loose, items, .. } => {
                 let old = (self.x, self.width);
                 let plain = self.plain();
                 let indent = self.px(if plain { 22.0 } else { 32.0 });
@@ -1163,6 +1165,25 @@ pub(crate) fn boxes(l: &Layout, g: Range<usize>) -> Vec<Rect> {
         .collect()
 }
 
+/// A long list as several that go on with each other.
+fn in_pieces(b: Block) -> Vec<Block> {
+    const PIECE: usize = 100;
+    match b.kind {
+        Kind::List { start, loose, items, .. } if items.len() > 2 * PIECE => {
+            let (mut out, mut left) = (vec![], items.into_iter());
+            while left.len() > 0 {
+                let items: Vec<_> = left.by_ref().take(PIECE).collect();
+                let line = if out.is_empty() { b.line } else { items[0].blocks.first().and_then(|b| b.line) };
+                let start = start.map(|s| s + (out.len() * PIECE) as u64);
+                let id = if out.is_empty() { b.id.clone() } else { String::new() };
+                out.push(Block { kind: Kind::List { start, loose, items, more: !out.is_empty() }, line, id });
+            }
+            out
+        }
+        _ => vec![b],
+    }
+}
+
 /// Which of many ranges hold a place, for places in order: a text with a hundred thousand marks is read once.
 struct Open {
     /// Where a range starts and ends, and its number, by the start.
@@ -1397,6 +1418,7 @@ impl Page {
             }
         }
         let mut names: HashMap<String, u64> = HashMap::new();
+        let blocks: Vec<Block> = blocks.into_iter().flat_map(in_pieces).collect();
         self.slots = blocks
             .into_iter()
             .map(|block| {
@@ -1412,7 +1434,7 @@ impl Page {
                     *n += 1;
                     *n << 32
                 });
-                Slot { block, seed, laid, y: 0.0, height: 0.0, top: 0.0 }
+                Slot { block, seed, laid, guessed: None, y: 0.0, height: 0.0, top: 0.0 }
             })
             .collect();
         self.selection = None;
@@ -1520,7 +1542,8 @@ impl Page {
             let after = std::mem::replace(&mut listed, matches!(s.block.kind, Kind::List { .. }));
             s.top = match &s.block.kind {
                 _ if i == 0 => 0.0,
-                Kind::List { .. } if plain && after => 4.0 * k,
+                Kind::List { more: true, loose: true, .. } if !plain => 16.0 * k,
+                Kind::List { more, .. } if *more || plain && after => 4.0 * k,
                 Kind::Heading(..) => 24.0 * k,
                 Kind::Group { gap, .. } => *gap * k,
                 // They bring their own.
@@ -1529,8 +1552,12 @@ impl Page {
             };
             s.height = match &s.laid {
                 Some(l) => l.height,
-                None => guess(&s.block.kind, columns) * 24.0 * k,
+                None => s.guessed.filter(|g| g.0 == columns).map_or_else(|| guess(&s.block.kind, columns), |g| g.1),
             };
+            if s.laid.is_none() {
+                s.guessed = Some((columns, s.height));
+                s.height *= 24.0 * k;
+            }
             y += s.top;
             s.y = y;
             y += s.height;
@@ -1936,8 +1963,15 @@ impl Page {
     }
     pub fn selected_text(&self) -> Option<String> {
         let (a, b) = self.selection?;
-        let parts: Vec<&str> = (a.block..=b.block).filter_map(|i| Some(self.slots[i].laid.as_ref()?.text[self.chosen(i)?].trim_end_matches('\n'))).collect();
-        Some(parts.join("\n\n"))
+        let mut text = String::new();
+        for i in a.block..=b.block {
+            let Some(part) = self.slots[i].laid.as_ref().and_then(|l| Some(l.text[self.chosen(i)?].trim_end_matches('\n'))) else { continue };
+            if !text.is_empty() {
+                text.push_str(if matches!(self.slots[i].block.kind, Kind::List { more: true, .. }) { "\n" } else { "\n\n" });
+            }
+            text.push_str(part);
+        }
+        Some(text)
     }
 
     // ---- Finding ----

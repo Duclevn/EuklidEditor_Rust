@@ -206,8 +206,8 @@ pub fn with_text<R>(f: impl FnOnce(&mut TextEngine) -> R) -> R {
     ENGINE.with(|e| f(e.borrow_mut().get_or_insert_with(TextEngine::new)))
 }
 
-/// Parley counts the styles of a text in 16 bits; each stretch may need one of its own and one after it.
-const MOST_STYLES: usize = 15_000;
+/// Parley counts the styles of a text in 16 bits; an emoji takes two of its own from the stretch around it.
+const MOST_STYLES: usize = 30_000;
 
 impl TextEngine {
     fn new() -> Self {
@@ -338,7 +338,7 @@ impl TextEngine {
         };
         let pictures: Vec<_> = emoji(text)
             .into_iter()
-            .take(MOST_STYLES)
+            .take(MOST_STYLES / 2)
             .filter_map(|r| {
                 let around = around(r.start).map_or(base.font, |s| s.style.font);
                 let FontFamily::Source(list) = self.family(around) else { return None };

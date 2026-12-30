@@ -113,7 +113,8 @@ pub enum Kind {
     Heading(u8, Rich, Align),
     Code { language: String, text: String },
     Quote(Vec<Block>, Option<Alert>),
-    List { start: Option<u64>, loose: bool, items: Vec<ListItem> },
+    /// `more` goes on with the list before it: a long one stands in pieces, so that it is laid out as it is read.
+    List { start: Option<u64>, loose: bool, items: Vec<ListItem>, more: bool },
     Table(Vec<Vec<Cell>>),
     Rule,
     /// Mermaid, PlantUML.

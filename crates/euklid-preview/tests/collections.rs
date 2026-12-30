@@ -157,7 +157,7 @@ fn seen(v: &[Block], depth: usize, out: &mut String) {
             Kind::Heading(n, r, _) => format!("h{n} {}", rich(r)),
             Kind::Code { language, text } => format!("code {language:?} {text:?}"),
             Kind::Quote(_, a) => format!("quote {a:?}"),
-            Kind::List { start, loose, items } => format!("list {start:?} {loose} {:?}", items.iter().map(|i| i.task).collect::<Vec<_>>()),
+            Kind::List { start, loose, items, .. } => format!("list {start:?} {loose} {:?}", items.iter().map(|i| i.task).collect::<Vec<_>>()),
             Kind::Table(rows) => format!("table {:?}", rows.iter().map(|r| r.iter().map(|c| (rich(&c.rich), if c.head && c.align == Align::Center { Align::Start } else { c.align }, c.head)).collect::<Vec<_>>()).collect::<Vec<_>>()),
             Kind::Details { summary, .. } => format!("details {}", rich(summary)),
             Kind::Definition(r, _) => format!("definition {}", rich(r)),
