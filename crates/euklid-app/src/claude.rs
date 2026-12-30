@@ -53,9 +53,7 @@ pub struct Claude {
 
 /// An absolute path on a disk of this computer: a network path would make Windows sign in to another one.
 fn local(p: &str) -> Option<PathBuf> {
-    let path = Path::new(p);
-    let plain = path.is_absolute() && !p.starts_with("\\\\") && !p.starts_with("//") && !p.contains('\0');
-    plain.then(|| crate::documents::tidy(path))
+    euklid_core::local_path::is_local(p).then(|| crate::documents::tidy(Path::new(p)))
 }
 fn failure(why: &str) -> Value {
     json!({"success": false, "message": why})

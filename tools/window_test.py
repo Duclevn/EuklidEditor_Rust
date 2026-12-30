@@ -55,6 +55,11 @@ class Window:
         out = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Euklid Editor"], env={**os.environ, "DISPLAY": SCREEN}, capture_output=True, text=True).stdout.split()
         return out[-1]
 
+    def place_of(self, process):
+        """The visible window of a process."""
+        ask = lambda *a: subprocess.run(["xdotool", *a], env={**os.environ, "DISPLAY": SCREEN}, capture_output=True, text=True).stdout.split()
+        return [w for w in ask("search", "--onlyvisible", "--name", "Euklid Editor") if ask("getwindowpid", w) == [str(process)]]
+
     def key(self, *k):
         self.tool("key", "--delay", 30, *k)
 
@@ -622,6 +627,56 @@ def a_page_with_its_styles(w):
     w.click(700, 400)
     w.key("ctrl+a", "ctrl+c")
     assert w.clipboard().startswith("Đi tiếp"), w.clipboard()
+
+def another_start(w):
+    """Files of a later start go to the window that is open; one that is closing or hangs loses none of them."""
+    w.file("a.txt", "một\nhai\nba\n")
+    w.file("b.txt", "khác\n")
+    environment = {**os.environ, "DISPLAY": SCREEN, "EUKLID_CONFIG": str(w.config), "EUKLID_LOG": "frames", "LC_ALL": "C.UTF-8", "SHELL": "/bin/bash"}
+
+    def second(*a):
+        return subprocess.Popen([BINARY, *a], env=environment, cwd=w.work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    w.start()
+    assert second("a.txt:2:3").wait(5) == 0
+    time.sleep(0.4)
+    w.type("X")
+    w.key("ctrl+s")
+    w.holds("a.txt", "một\nhaXi\nba\n")
+    waits = second("--wait", "b.txt")
+    time.sleep(1)
+    assert waits.poll() is None, "it returned while its tab was open"
+    w.key("ctrl+w")
+    assert waits.wait(5) == 0
+    # A program in the terminal that takes its time to end keeps the old window's program alive for a moment.
+    w.key("ctrl+grave")
+    time.sleep(1.2)
+    w.type("trap '' HUP TERM; exec 3>slow; sleep 1000 &")
+    w.key("Return")
+    time.sleep(0.5)
+    w.click(1257, 18)
+    late = second("b.txt")
+    try:
+        w.ends()
+        end = time.time() + 12
+        while time.time() < end and not w.place_of(late.pid):
+            assert late.poll() is None, f"the later start ended with {late.returncode} and nothing shows its file"
+            time.sleep(0.1)
+        assert w.place_of(late.pid), "no window for the later start"
+        time.sleep(0.6)
+        # The window hangs: the file is shown in a window of its own.
+        os.kill(late.pid, 19)
+        began = time.time()
+        third = second("a.txt")
+        try:
+            while time.time() < began + 25 and not w.place_of(third.pid):
+                assert third.poll() is None, f"it ended with {third.returncode}"
+                time.sleep(0.2)
+            assert w.place_of(third.pid), "no window beside the one that hangs"
+        finally:
+            third.kill()
+    finally:
+        late.kill()
 
 
 TESTS = [f for f in list(globals().values()) if callable(f) and getattr(f, "__module__", "") == "__main__" and f.__name__ not in ("Window", "text_of", "runs")]

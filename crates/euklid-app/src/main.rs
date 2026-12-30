@@ -145,6 +145,7 @@ fn main() {
         Ok(single::Start::Handed) => return,
         Ok(single::Start::First(lock)) => Some(lock),
         Ok(single::Start::Beside) => None,
+        Ok(single::Start::Refused) => std::process::exit(4),
         Err(e) => {
             eprintln!("{e}");
             std::process::exit(3)

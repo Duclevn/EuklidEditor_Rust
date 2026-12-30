@@ -6,9 +6,14 @@ use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const LARGEST: u64 = 1024 * 1024;
+const LARGEST: usize = 1024 * 1024;
+const MOST: usize = 4096;
+/// How long a start tries to reach the open window, and how long that one takes to answer when it is busy.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Target {
@@ -35,8 +40,10 @@ pub enum Start {
     First(File),
     /// The open window took the files.
     Handed,
-    /// The window of the profile is open and this one goes beside it.
+    /// The window of the profile is open, or does not answer, and this one goes beside it.
     Beside,
+    /// The window is open, and none of the names is one that a start may hand over.
+    Refused,
 }
 
 fn name(config: &Path) -> std::io::Result<Name<'static>> {
@@ -77,15 +84,25 @@ pub fn targets(arguments: &[String], folder: &Path) -> Vec<Target> {
     }
     found
 }
-/// `name:3` and `name:3:2`, counted from 1.
+/// `name:3` and `name:3:2`, counted from 1; the column 0 is the first one too.
 fn place(a: &str) -> Option<(&str, (usize, usize))> {
-    let number = |s: &str| s.parse::<usize>().ok().filter(|n| s.len() <= 9 && *n > 0 && s.bytes().all(|b| b.is_ascii_digit()));
+    let number = |s: &str| s.parse::<usize>().ok().filter(|_| s.len() <= 9 && s.bytes().all(|b| b.is_ascii_digit()));
     let (rest, last) = a.rsplit_once(':')?;
     let last = number(last)?;
-    match rest.rsplit_once(':').and_then(|(name, line)| Some((name, number(line)?))) {
-        Some((name, line)) => Some((name, (line - 1, last - 1))),
-        None => Some((rest, (last - 1, 0))),
+    let (name, line, column) = match rest.rsplit_once(':').and_then(|(name, line)| Some((name, number(line)?))) {
+        Some((name, line)) => (name, line, last.max(1)),
+        None => (rest, last, 1),
+    };
+    (line > 0).then(|| (name, (line - 1, column - 1)))
+}
+
+/// The files that a start may hand to the open window; the others are named on the console.
+fn openable(targets: &[Target]) -> Vec<Target> {
+    let (good, bad): (Vec<_>, Vec<_>) = targets.iter().cloned().partition(|t| euklid_core::local_path::is_openable(&t.path.to_string_lossy()));
+    for t in bad {
+        eprintln!("Cannot open: {}", t.path.display());
     }
+    good
 }
 
 /// Becomes the window of the profile, or hands the files to the one that is.
@@ -93,6 +110,7 @@ pub fn start(config: &Path, targets: &[Target], wait: bool, beside: bool) -> Res
     std::fs::create_dir_all(config).map_err(|e| format!("{}: {e}", config.display()))?;
     let lock = File::options().create(true).truncate(false).write(true).open(config.join("window.lock")).map_err(|e| e.to_string())?;
     let since = Instant::now();
+    let mut request: Option<String> = None;
     loop {
         match lock.try_lock() {
             Ok(()) => return Ok(Start::First(lock)),
@@ -101,38 +119,69 @@ pub fn start(config: &Path, targets: &[Target], wait: bool, beside: bool) -> Res
             Err(std::fs::TryLockError::WouldBlock) if beside => return Ok(Start::Beside),
             Err(std::fs::TryLockError::WouldBlock) => {}
         }
+        if request.is_none() {
+            let good = openable(targets);
+            if good.is_empty() && !targets.is_empty() {
+                return Ok(Start::Refused);
+            }
+            let text = serde_json::to_string(&Request { targets: good, wait }).map_err(|e| e.to_string())?;
+            // More than the open window takes: these files get a window of their own.
+            if targets.len() > MOST || text.len() >= LARGEST {
+                return Ok(Start::Beside);
+            }
+            request = Some(text + "\n");
+        }
         // The other one may have just started, or may be ending.
         if let Ok(line) = name(config).and_then(Stream::connect) {
-            if hand_over(line, targets, wait).is_ok() {
-                return Ok(Start::Handed);
+            // On a thread of its own: a program that hangs takes the connection and never says a word.
+            let (done, taken) = std::sync::mpsc::channel();
+            let given_up = Arc::new(AtomicBool::new(false));
+            let (text, too_late) = (request.clone().unwrap_or_default(), given_up.clone());
+            let other = std::thread::spawn(move || {
+                let left = hand_over(line, &text, &too_late);
+                let _ = done.send(left.is_ok());
+                // Nothing more is written: the end comes with the last of the tabs, or with the window.
+                if let (Ok(mut line), true) = (left, wait) {
+                    let _ = line.read(&mut [0; 1]);
+                }
+            });
+            match taken.recv_timeout(PATIENCE + Duration::from_secs(2)) {
+                Ok(true) => {
+                    let _ = other.join();
+                    return Ok(Start::Handed);
+                }
+                Ok(false) => {}
+                Err(_) => {
+                    given_up.store(true, Ordering::Release);
+                    return Ok(Start::Beside);
+                }
             }
         }
-        if since.elapsed() > Duration::from_secs(10) {
-            return Err("The open window does not answer.".into());
+        // The files are shown all the same.
+        if since.elapsed() > PATIENCE {
+            return Ok(Start::Beside);
         }
         std::thread::sleep(Duration::from_millis(50));
     }
 }
 
-fn hand_over(line: Stream, targets: &[Target], wait: bool) -> std::io::Result<()> {
+/// The line stays open for as long as this start waits.
+fn hand_over(line: Stream, request: &str, too_late: &AtomicBool) -> std::io::Result<BufReader<Stream>> {
     let mut line = BufReader::new(line);
     let mut hello = String::new();
     line.by_ref().take(100).read_line(&mut hello)?;
     let process: u32 = hello.trim().parse().map_err(|_| std::io::ErrorKind::InvalidData)?;
+    if too_late.load(Ordering::Acquire) {
+        return Err(std::io::ErrorKind::TimedOut.into());
+    }
     let_come_forward(process);
-    let mut text = serde_json::to_string(&Request { targets: targets.to_vec(), wait })?;
-    text.push('\n');
-    line.get_mut().write_all(text.as_bytes())?;
+    line.get_mut().write_all(request.as_bytes())?;
     let mut answer = String::new();
     line.by_ref().take(100).read_line(&mut answer)?;
     if answer.trim() != "ok" {
         return Err(std::io::ErrorKind::InvalidData.into());
     }
-    if wait {
-        // Nothing more is written: the end comes with the last of the tabs, or with the window.
-        let _ = line.read(&mut [0; 1]);
-    }
-    Ok(())
+    Ok(line)
 }
 
 /// Windows lets a window come to the front only when the program in front allows it.
@@ -160,27 +209,48 @@ fn take(mut line: Stream) {
     let Ok(()) = line.write_all(format!("{}\n", std::process::id()).as_bytes()) else { return };
     let mut line = BufReader::new(line);
     let mut text = String::new();
-    if line.by_ref().take(LARGEST).read_line(&mut text).is_err() {
+    if line.by_ref().take(LARGEST as u64).read_line(&mut text).is_err() {
         return;
     }
-    let Ok(r) = serde_json::from_str::<Request>(&text) else { return };
-    if line.get_mut().write_all(b"ok\n").is_err() {
-        return;
+    let Ok(mut r) = serde_json::from_str::<Request>(&text) else { return };
+    r.targets.truncate(MOST);
+    r.targets.retain(|t| euklid_core::local_path::is_openable(&t.path.to_string_lossy()));
+    let files: Vec<_> = r.targets.iter().map(|t| t.path.clone()).collect();
+    // The files count as taken once they are in their tabs: a window that is just ending takes nothing, and the start
+    // that asked becomes the next window.
+    let given_up = Arc::new(AtomicBool::new(false));
+    let (done, taken) = std::sync::mpsc::channel();
+    let too_late = given_up.clone();
+    let asked = slint::invoke_from_event_loop(move || {
+        with(move |a| {
+            if !too_late.load(Ordering::Acquire) && a.take_targets(r.targets) {
+                let _ = done.send(());
+            }
+        })
+    });
+    if asked.is_err() || taken.recv_timeout(PATIENCE).is_err() {
+        return given_up.store(true, Ordering::Release);
     }
-    let waiting = r.wait.then(|| Waiting { files: r.targets.iter().map(|t| t.path.clone()).collect(), _line: line });
-    let _ = slint::invoke_from_event_loop(move || with(move |a| a.take_targets(r.targets, waiting)));
+    if line.get_mut().write_all(b"ok\n").is_ok() && r.wait {
+        let w = Waiting { files, _line: line };
+        let _ = slint::invoke_from_event_loop(move || with(move |a| a.let_wait(w)));
+    }
 }
 
 impl App {
-    fn take_targets(&mut self, targets: Vec<Target>, waiting: Option<Waiting>) {
-        self.open_targets(targets);
-        if let Some(mut w) = waiting {
-            w.files.iter_mut().for_each(|p| *p = crate::documents::tidy(p));
-            self.waiting.push(w);
-            self.say("The command that opened this file waits until its tab is closed.");
-            self.end_waits();
+    fn take_targets(&mut self, targets: Vec<Target>) -> bool {
+        if self.closing {
+            return false;
         }
+        self.open_targets(targets);
         self.come_forward();
+        true
+    }
+    fn let_wait(&mut self, mut w: Waiting) {
+        w.files.iter_mut().for_each(|p| *p = crate::documents::tidy(p));
+        self.waiting.push(w);
+        self.say("The command that opened this file waits until its tab is closed.");
+        self.end_waits();
     }
     pub fn open_targets(&mut self, targets: Vec<Target>) {
         let list: Vec<_> = targets.into_iter().map(|t| (t.path, t.at)).collect();
@@ -256,6 +326,18 @@ mod tests {
         assert_eq!(t(&["a.md:42", "./x/../a.md:42:5"]), [("a.md".into(), Some((41, 0))), ("a.md".into(), Some((41, 4)))]);
         assert_eq!(t(&["my note.txt", ":3:2", "new.md"]), [("my note.txt".into(), Some((2, 1))), ("new.md".into(), None)]);
         assert_eq!(t(&["gone.md:3", "a.md:0"]), [("gone.md:3".into(), None), ("a.md:0".into(), None)]);
+        std::fs::create_dir(d.path().join("folder")).unwrap();
+        // From test_open_files.cpp of the original: what is no place stays a name, and gives none to the file before it.
+        assert_eq!(t(&["a.md:3:0"]), [("a.md".into(), Some((2, 0)))]);
+        for a in ["a.md:x", "a.md:1:2:3", "a.md:-4", "a.md:+4", "a.md:1234567890", "a.md:0:5", "folder:3"] {
+            assert_eq!(t(&[a]), [(a.into(), None)], "{a}");
+        }
+        let places = |a: &[&str]| t(a).into_iter().map(|t| t.1).collect::<Vec<_>>();
+        assert_eq!(places(&["a.md", ":3:2", "my note.txt", ":9"]), [Some((2, 1)), Some((8, 0))]);
+        assert_eq!(places(&["a.md:5", ":3:2"]), [Some((4, 0)), None]);
+        for a in [&[":3:2"][..], &["missing.md", ":3"], &["folder", ":3"], &["a.md", ":0"], &["a.md", ":x", ":1:2:3", "3:2"]] {
+            assert!(places(a).iter().all(Option::is_none) && places(a).len() == a.len(), "{a:?}");
+        }
         if cfg!(unix) {
             assert_eq!(t(&["b.md:7"]), [("b.md:7".into(), None)]);
         }

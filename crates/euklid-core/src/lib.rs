@@ -16,6 +16,7 @@ pub mod indentation;
 pub mod keybindings;
 pub mod languages;
 pub mod line_commands;
+pub mod local_path;
 pub mod markdown_edit;
 pub mod navigation;
 pub mod outline;
