@@ -157,7 +157,7 @@ impl View {
             }
             if active && self.focused && self.diff.is_none() {
                 let top = y - sub as f32 * lh;
-                c.fill_rect(Rect::new(gw, top.max(0.0), self.width as f32 - gw, lh * starts.len() as f32 - (top.max(0.0) - top)), theme.current_line);
+                c.fill_rect(Rect::new(tx.round(), top.max(0.0), self.width as f32 - tx.round(), lh * starts.len() as f32 - (top.max(0.0) - top)), theme.current_line);
                 for &r in &self.options.rulers {
                     let x = (tx + r as f32 * cw - self.scroll_x).round();
                     if x > gw {
@@ -180,6 +180,7 @@ impl View {
                     self.paint_guides(c, &row, &theme);
                 }
                 self.paint_text(c, &row, &toks, brackets, style, &theme);
+                self.paint_current_match(c, &row, &theme);
                 if let Some((p, q)) = compose {
                     let (p, q) = (p.clamp(a, b), q.clamp(a, b));
                     if q > p {
@@ -286,10 +287,10 @@ impl View {
     fn paint_row_back(&self, c: &mut Canvas, r: &Row, brackets: Option<(usize, Option<usize>)>, word: Option<&str>, theme: &EditorTheme) {
         let (cw, lh) = (self.cell.width, self.line_height);
         let x = |at: usize| r.x0 + r.layout.x_of(at) * cw;
-        let mark = |c: &mut Canvas, a: usize, b: usize, color: Color| {
+        let mark = |c: &mut Canvas, a: usize, b: usize, (inside, edge): (u8, u8)| {
             let rect = Rect::new(x(a), r.y + self.px(1.0), x(b) - x(a), lh - self.px(2.0));
-            c.fill_round_rect(rect, self.px(2.0), Color { a: 28, ..color });
-            c.stroke_round_rect(rect, self.px(2.0), 1.0, Color { a: 90, ..color });
+            c.fill_round_rect(rect, self.px(2.0), Color { a: inside, ..theme.accent });
+            c.stroke_round_rect(rect, self.px(2.0), 1.0, Color { a: edge, ..theme.accent });
         };
         if let Some(w) = word {
             let text = &r.layout.text;
@@ -297,7 +298,7 @@ impl View {
             for (i, m) in text.match_indices(w) {
                 let ok = |ch: Option<char>| !ch.is_some_and(|c| c.is_alphanumeric() || c == '_');
                 if i >= r.a && i < r.b && r.start + i != own && ok(text[..i].chars().next_back()) && ok(text[i + m.len()..].chars().next()) {
-                    mark(c, i, i + m.len(), theme.accent);
+                    mark(c, i, i + m.len(), (28, 90));
                 }
             }
         }
@@ -309,7 +310,7 @@ impl View {
                 }
                 let (a, b) = (h.start.saturating_sub(r.start).clamp(r.a, r.b), h.end.saturating_sub(r.start).clamp(r.a, r.b));
                 if b > a {
-                    mark(c, a, b, theme.accent);
+                    mark(c, a, b, (60, 150));
                 }
             }
         }
@@ -434,6 +435,21 @@ impl View {
     }
 
     /// Spaces as dots, tabs as arrows, and the kind of line break, when they are to be seen.
+    /// The found place that is also the selection: over the text, because the selection would cover it.
+    fn paint_current_match(&self, c: &mut Canvas, r: &Row, theme: &EditorTheme) {
+        let s = self.main_selection();
+        let (from, to) = (s.start(), s.end());
+        if from == to || from > r.start + r.b || to < r.start + r.a || self.highlights.binary_search_by_key(&(from, to), |h| (h.start, h.end)).is_err() {
+            return;
+        }
+        let x = |at: usize| (r.x0 + r.layout.x_of(at.saturating_sub(r.start).clamp(r.a, r.b)) * self.cell.width).round();
+        let rect = Rect::new(x(from), r.y + self.px(1.0), x(to) - x(from), self.line_height - self.px(1.0));
+        if rect.w > 0.0 {
+            c.fill_rect(rect, Color { a: 60, ..theme.accent });
+            c.stroke_rect(rect, self.px(1.0).round().max(1.0), theme.accent);
+        }
+    }
+
     fn paint_marks(&self, c: &mut Canvas, r: &Row, a: usize, b: usize, theme: &EditorTheme) {
         let cw = self.cell.width;
         let mid = (r.y + self.line_height * 0.55).round();

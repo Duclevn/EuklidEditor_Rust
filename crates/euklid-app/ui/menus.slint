@@ -15,13 +15,11 @@ export component Menus inherits Rectangle {
         y: level.y;
         width: level.width;
         height: level.height;
-        border-radius: 8px;
-        border-width: 1px;
-        border-color: Palette.separator;
         background: Palette.raised;
-        drop-shadow-color: Palette.shadow.with-alpha(0.5);
-        drop-shadow-blur: 16px;
-        drop-shadow-offset-y: 6px;
+        drop-shadow-color: Palette.shadow.with-alpha(0.4);
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-x: 2px;
+        drop-shadow-offset-y: 3px;
         clip: true;
         TouchArea { }
         list := Flickable {

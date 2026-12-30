@@ -38,6 +38,7 @@ pub fn parse_sequence_diagram_with_original(
     let mut in_note_block = false;
     let mut note_kind: Option<&str> = None; // "right", "left", "over"
     let mut note_participant: Option<String> = None;
+    let mut note_apart = false;
     let mut note_participants: Vec<String> = Vec::new();
     let mut note_lines: Vec<String> = Vec::new();
     let mut note_is_parallel = false;
@@ -157,12 +158,14 @@ pub fn parse_sequence_diagram_with_original(
                         text,
                         parallel: note_is_parallel,
                         color: note_color.take(),
+                        apart: note_apart,
                     },
                     Some("left") => SeqEvent::NoteLeft {
                         participant: note_participant.take().unwrap_or_default(),
                         text,
                         parallel: note_is_parallel,
                         color: note_color.take(),
+                        apart: note_apart,
                     },
                     _ => SeqEvent::NoteOver {
                         participants: std::mem::take(&mut note_participants),
@@ -377,6 +380,7 @@ pub fn parse_sequence_diagram_with_original(
                             let (after, nc) = extract_note_color(after);
                             note_color = nc;
                             let (_remainder, explicit_p) = strip_of_participant(after);
+                            note_apart = explicit_p.is_some();
                             note_participant = explicit_p.or_else(|| last_to_participant.clone());
                             note_lines.clear();
                             debug!("starting multiline note right");
@@ -389,6 +393,7 @@ pub fn parse_sequence_diagram_with_original(
                             let (after, nc) = extract_note_color(after);
                             note_color = nc;
                             let (_remainder, explicit_p) = strip_of_participant(after);
+                            note_apart = explicit_p.is_some();
                             note_participant = explicit_p.or_else(|| last_from_participant.clone());
                             note_lines.clear();
                             debug!("starting multiline note left");
@@ -1377,6 +1382,7 @@ fn parse_note(
         let (after, explicit_participant) = strip_of_participant(after);
         if let Some(text) = after.strip_prefix(':') {
             let text = text.trim().to_string();
+            let apart = explicit_participant.is_some();
             let participant = explicit_participant
                 .or_else(|| last_to.clone())
                 .unwrap_or_default();
@@ -1385,6 +1391,7 @@ fn parse_note(
                 text,
                 parallel: false,
                 color: note_color,
+                apart,
             })
         } else {
             // No inline text — will be handled as multiline note
@@ -1396,6 +1403,7 @@ fn parse_note(
         let (after, explicit_participant) = strip_of_participant(after);
         if let Some(text) = after.strip_prefix(':') {
             let text = text.trim().to_string();
+            let apart = explicit_participant.is_some();
             let participant = explicit_participant
                 .or_else(|| last_from.clone())
                 .unwrap_or_default();
@@ -1404,6 +1412,7 @@ fn parse_note(
                 text,
                 parallel: false,
                 color: note_color,
+                apart,
             })
         } else {
             None

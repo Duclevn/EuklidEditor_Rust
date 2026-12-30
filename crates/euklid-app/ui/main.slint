@@ -81,9 +81,9 @@ export component MainWindow inherits Window {
             clicked => { Model.command("status.folder"); }
         }
         items := HorizontalLayout {
-            x: parent.width - self.width - 4px;
+            x: parent.width - self.width - 3px;
             width: self.preferred-width;
-            spacing: 12px;
+            spacing: 11px;
             for item in Model.status-items: StatusLabel {
                 text: item.text;
                 on: item.id != "";
@@ -114,7 +114,7 @@ export component MainWindow inherits Window {
         property <bool> hidden: term && Model.terminal-maximized;
 
         // Text and preview share the rest.
-        property <length> preview-width: !Model.show-preview ? 0px : !Model.show-editor ? area-width : min(Model.preview-width, max(180px, area-width - 220px));
+        property <length> preview-width: !Model.show-preview ? 0px : !Model.show-editor ? area-width : min(max(280px, floor((area-width - 5px) * Model.preview-ratio / 1px) * 1px), max(180px, area-width - 325px));
         property <length> text-width: !Model.show-editor ? 0px : preview-width > 0px ? area-width - preview-width - 5px : area-width;
         property <length> first-width: Model.groups.length > 1 ? (text-width - 5px) * Model.split : text-width;
 
@@ -165,7 +165,7 @@ export component MainWindow inherits Window {
             height: body.area-height;
             y: 0;
             size: body.preview-width;
-            dragged(d) => { Model.preview-width = clamp(body.preview-width - d, 180px, body.area-width - 220px); }
+            dragged(d) => { Model.preview-ratio = clamp(body.preview-width - d, 280px, max(280px, body.area-width - 325px)) / (body.area-width - 5px); }
         }
         if body.term && !body.hidden && !Model.terminal-right: FlatSplitter {
             x: body.work-x;
@@ -186,4 +186,6 @@ export component MainWindow inherits Window {
     if Model.palette-open: PaletteBox { }
     if Model.dialog-open: DialogBox { }
     TipBox { }
+    // The edge of a window that does not fill the screen.
+    if Model.custom-frame && !Model.maximized: Rectangle { border-width: 1px; border-color: Palette.separator; }
 }

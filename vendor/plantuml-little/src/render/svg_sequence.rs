@@ -1297,7 +1297,8 @@ fn draw_participant_rect_with_font(
             "<polygon {fill_attrs}{shadow_attr} points=\"{pts_str}\" style=\"stroke:{border};stroke-width:{sw_str};\"/>"
         ));
     } else {
-        let round_attrs = if rounded { r#" rx="2.5" ry="2.5""# } else { "" };
+        let corner = match MANNER.get().corner { c if c > 0.0 => c, _ => 2.5 };
+        let round_attrs = if rounded { format!(r#" rx="{corner}" ry="{corner}""#) } else { String::new() };
         let mut tmp = String::new();
         write!(
             tmp,
@@ -2229,6 +2230,16 @@ fn render_word_by_word(
 
 // ── Messages ────────────────────────────────────────────────────────
 
+/// Euklid Editor: what the skin says of messages and frames, for the drawing at hand.
+#[derive(Clone, Copy, Default)]
+struct Manner {
+    /// `skinparam sequenceMessageAlign center`.
+    centered: bool,
+    /// The radius of a frame's corners, by `skinparam roundcorner`.
+    corner: f64,
+}
+thread_local!(static MANNER: std::cell::Cell<Manner> = const { std::cell::Cell::new(Manner { centered: false, corner: 0.0 }) });
+
 fn draw_message(
     sg: &mut SvgGraphic,
     msg: &MessageLayout,
@@ -2678,6 +2689,15 @@ fn draw_message(
             // shifts text to remain at the participant-relative position
             // rather than the border edge position.
             msg.from_x + 7.0 + from_decoration_text_offset + msg.text_delta_x.max(0.0)
+        };
+
+        // Euklid Editor: in the middle between the two lifelines.
+        let base_text_x = if MANNER.get().centered {
+            let number = msg.autonumber.as_ref().map_or(0.0, |n| font_metrics::text_width(n, msg_font_family, msg_font_size, true, false) + 4.0);
+            let widest = msg.text_lines.iter().map(|l| crate::render::svg_richtext::creole_text_width(l, msg_font_family, msg_font_size, false, false)).fold(0.0_f64, f64::max);
+            (msg.from_x + msg.to_x - number - widest) / 2.0
+        } else {
+            base_text_x
         };
 
         // If autonumber, compute the offset for message text (number is bold)
@@ -3291,7 +3311,7 @@ fn draw_self_message(
     sg.push_raw(&tmp);
 
     // Label text above the first horizontal line — each line as separate <text>
-    if !msg.text.is_empty() {
+    if !msg.text.is_empty() || msg.autonumber.is_some() {
         let text_x = if msg.is_left {
             // Left self-message: text starts at from_x - preferredWidth + marginX1(7).
             // For activated participants, from_x is the activation bar left edge.
@@ -3317,7 +3337,7 @@ fn draw_self_message(
         };
         let msg_line_spacing =
             font_metrics::line_height(msg_font_family, msg_font_size, false, false);
-        let num_lines = msg.text_lines.len();
+        let num_lines = msg.text_lines.len().max(1);
         let sub_extra = msg
             .text_lines
             .first()
@@ -3333,6 +3353,15 @@ fn draw_self_message(
             - (font_metrics::descent(msg_font_family, msg_font_size, false, false) + 2.0)
             - (num_lines as f64 - 1.0) * msg_line_spacing
             - sub_extra;
+        // Euklid Editor: the number of a message to oneself.
+        let text_x = if let Some(ref number) = msg.autonumber {
+            let wide = font_metrics::text_width(number, msg_font_family, msg_font_size, true, false);
+            sg.set_fill_color(TEXT_COLOR);
+            sg.svg_text(number, text_x, first_text_y, Some(svg_font_family_attr(msg_font_family)), msg_font_size, Some("bold"), None, None, wide, LengthAdjust::Spacing, None, 0, None);
+            text_x + wide + 4.0
+        } else {
+            text_x
+        };
         for (i, line) in msg.text_lines.iter().enumerate() {
             if line.is_empty() {
                 continue;
@@ -3465,8 +3494,15 @@ fn draw_note(sg: &mut SvgGraphic, note: &NoteLayout, shadow_attr: &str, skin: &S
         let y1 = fmt_coord(y + h);
         let xf = fmt_coord(x + w - fold);
         let yf = fmt_coord(y + fold);
+        let r = MANNER.get().corner;
+        let outline = if r > 0.0 {
+            let (xr, yr, xe, ye) = (fmt_coord(x + r), fmt_coord(y + r), fmt_coord(x + w - r), fmt_coord(y + h - r));
+            format!("M{x0},{yr} L{x0},{ye} A{r},{r} 0 0 0 {xr},{y1} L{xe},{y1} A{r},{r} 0 0 0 {x1},{ye} L{x1},{yf} L{xf},{y0} L{xr},{y0} A{r},{r} 0 0 0 {x0},{yr}")
+        } else {
+            format!("M{x0},{y0} L{x0},{y1} L{x1},{y1} L{x1},{yf} L{xf},{y0} L{x0},{y0}")
+        };
         sg.push_raw(&format!(
-            "<path d=\"M{x0},{y0} L{x0},{y1} L{x1},{y1} L{x1},{yf} L{xf},{y0} L{x0},{y0}\" fill=\"{bg}\"{shadow} style=\"stroke:{border};stroke-width:{stroke_w};\"/>",
+            "<path d=\"{outline}\" fill=\"{bg}\"{shadow} style=\"stroke:{border};stroke-width:{stroke_w};\"/>",
             bg = bg,
             border = border,
             shadow = shadow_attr,
@@ -3568,6 +3604,7 @@ fn draw_fragment_details(sg: &mut SvgGraphic, frag: &FragmentLayout) {
     let fy = fmt_coord(frag.y);
     let fw = fmt_coord(frag.width);
     let fh = fmt_coord(frag.height);
+    let corner = MANNER.get().corner;
 
     // Background color rects are drawn early (before lifelines) in
     // the render_sequence_inner step 3 to match Java's element order.
@@ -3585,16 +3622,19 @@ fn draw_fragment_details(sg: &mut SvgGraphic, frag: &FragmentLayout) {
 
     // Pentagon path
     sg.push_raw(&format!(
-        "<path d=\"M{fx},{fy} L{},{fy} L{},{} L{},{} L{fx},{} L{fx},{fy}\" fill=\"#EEEEEE\" style=\"stroke:#000000;stroke-width:1.5;\"/>",
+        "<path d=\"{} L{},{fy} L{},{} L{},{} L{fx},{} {}\" fill=\"#EEEEEE\" style=\"stroke:#000000;stroke-width:1.5;\"/>",
+        if corner > 0.0 { format!("M{},{fy}", fmt_coord(frag.x + corner)) } else { format!("M{fx},{fy}") },
         fmt_coord(tab_right),
         fmt_coord(tab_right), fmt_coord(frag.y + frag_tab_height() - FRAG_TAB_NOTCH),
         fmt_coord(tab_right - FRAG_TAB_NOTCH), fmt_coord(frag.y + frag_tab_height()),
         fmt_coord(frag.y + frag_tab_height()),
+        if corner > 0.0 { format!("L{fx},{} A{corner},{corner} 0 0 1 {},{fy}", fmt_coord(frag.y + corner), fmt_coord(frag.x + corner)) } else { format!("L{fx},{fy}") },
     ));
 
     // Second frame rect (Java emits two)
     sg.push_raw(&format!(
-        "<rect fill=\"none\" height=\"{fh}\" style=\"stroke:#000000;stroke-width:1.5;\" width=\"{fw}\" x=\"{fx}\" y=\"{fy}\"/>"
+        "<rect fill=\"none\" height=\"{fh}\"{} style=\"stroke:#000000;stroke-width:1.5;\" width=\"{fw}\" x=\"{fx}\" y=\"{fy}\"/>",
+        if corner > 0.0 { format!(" rx=\"{corner}\" ry=\"{corner}\"") } else { String::new() },
     ));
 
     // Tab label text (font-size 13, bold)
@@ -4034,6 +4074,10 @@ fn render_sequence_inner(
     skin: &SkinParams,
 ) -> Result<String> {
     let bg = skin.get_or("backgroundcolor", "#FFFFFF");
+    MANNER.set(Manner {
+        centered: skin.get_or("sequencemessagealign", "left").eq_ignore_ascii_case("center"),
+        corner: skin.get_or("roundcorner", "0").trim().parse::<f64>().unwrap_or(0.0) / 2.0,
+    });
 
     // Build the sequence body first, then measure the emitted geometry using
     // Java-like visible-bounds semantics to derive the final SVG viewport.
@@ -4104,7 +4148,8 @@ fn render_sequence_inner(
                 let fw = fmt_coord(frag.width);
                 let fh = fmt_coord(frag.height);
                 sg.push_raw(&format!(
-                    "<rect fill=\"none\" height=\"{fh}\" style=\"stroke:#000000;stroke-width:1.5;\" width=\"{fw}\" x=\"{fx}\" y=\"{fy}\"/>"
+                    "<rect fill=\"none\" height=\"{fh}\"{} style=\"stroke:#000000;stroke-width:1.5;\" width=\"{fw}\" x=\"{fx}\" y=\"{fy}\"/>",
+                    match MANNER.get().corner { c if c > 0.0 => format!(" rx=\"{c}\" ry=\"{c}\""), _ => String::new() }
                 ));
             }
         }

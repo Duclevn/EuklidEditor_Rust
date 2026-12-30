@@ -24,6 +24,8 @@ pub enum FontKind {
     Code,
     Serif,
     Terminal,
+    /// What a browser takes where a page asks for no more than `sans-serif`.
+    Sans,
 }
 
 /// The families behind [`FontKind`]; CSS lists, first installed wins.
@@ -47,6 +49,8 @@ impl Default for FontSettings {
     }
 }
 
+const PAGE_CODE_FONTS: &str = "'Cascadia Code', 'JetBrains Mono', Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace";
+const SANS_FONTS: &str = "Arial, 'Liberation Sans', 'Noto Sans', 'DejaVu Sans', sans-serif";
 const CODE_FONTS: &str = "Consolas, Menlo, 'JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -255,7 +259,10 @@ impl TextEngine {
     fn family(&self, k: FontKind) -> FontFamily<'static> {
         FontFamily::Source(Cow::Owned(match k {
             FontKind::Ui => self.settings.ui.clone(),
+            // A page's own list, not the editor's font.
+            FontKind::Code if euklid_glyph::look() == Look::Page => PAGE_CODE_FONTS.into(),
             FontKind::Code => self.settings.code.clone(),
+            FontKind::Sans => SANS_FONTS.into(),
             FontKind::Serif => self.settings.serif.clone(),
             FontKind::Terminal => self.settings.terminal.clone(),
         }))
@@ -280,7 +287,7 @@ impl TextEngine {
         b.push_default(StyleProperty::FontFamily(base_family));
         // Code reads letter by letter: `->` stays two of them.
         let no_ligatures = || StyleProperty::FontFeatures(parley::FontFeatures::Source("\"liga\" 0, \"calt\" 0".into()));
-        if matches!(base.font, FontKind::Code | FontKind::Terminal) {
+        if base.font == FontKind::Code && euklid_glyph::look() != Look::Page || base.font == FontKind::Terminal {
             b.push_default(no_ligatures());
         }
         b.push_default(StyleProperty::FontSize(base.size));
@@ -313,7 +320,7 @@ impl TextEngine {
             let st = &s.style;
             if let Some(f) = fam {
                 b.push(StyleProperty::FontFamily(f), r.clone());
-                if st.font == FontKind::Code {
+                if st.font == FontKind::Code && euklid_glyph::look() != Look::Page {
                     b.push(no_ligatures(), r.clone());
                 }
             }

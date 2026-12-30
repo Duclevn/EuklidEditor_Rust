@@ -1733,8 +1733,14 @@ pub fn layout_sequence(sd: &SequenceDiagram, skin: &crate::style::SkinParams) ->
             }
 
             SeqEvent::NoteRight {
-                participant, text, ..
+                participant, text, apart, ..
             } => {
+                // Euklid Editor: a note of a participant is a row of its own, under the message.
+                let row = (*apart).then_some(y_cursor);
+                if let (Some(_), Some(y)) = (row, last_message_y.take_if(|_| *apart)) {
+                    y_cursor = y + rose::ARROW_DELTA_Y + rose::ARROW_PADDING_Y + NOTE_COMPONENT_PADDING_Y;
+                    last_message_was_self = false;
+                }
                 let px = find_participant_x(&participants, participant);
                 let note_height = estimate_note_height(text);
                 let note_preferred_h = estimate_note_preferred_height(text);
@@ -1988,12 +1994,21 @@ pub fn layout_sequence(sd: &SequenceDiagram, skin: &crate::style::SkinParams) ->
                 if last_message_y.is_some() {
                     pending_note_activate_y = last_message_y;
                 }
+                if let Some(y) = row {
+                    y_cursor = y + estimate_note_preferred_height(text);
+                }
                 last_message_y = None;
             }
 
             SeqEvent::NoteLeft {
-                participant, text, ..
+                participant, text, apart, ..
             } => {
+                // Euklid Editor: a note of a participant is a row of its own, under the message.
+                let row = (*apart).then_some(y_cursor);
+                if let (Some(_), Some(y)) = (row, last_message_y.take_if(|_| *apart)) {
+                    y_cursor = y + rose::ARROW_DELTA_Y + rose::ARROW_PADDING_Y + NOTE_COMPONENT_PADDING_Y;
+                    last_message_was_self = false;
+                }
                 let px = find_participant_x(&participants, participant);
                 let part_idx_for_note = part_name_to_idx.get(participant.as_str()).copied();
                 let note_height = estimate_note_height(text);
@@ -2152,6 +2167,9 @@ pub fn layout_sequence(sd: &SequenceDiagram, skin: &crate::style::SkinParams) ->
                 }
                 if last_message_y.is_some() {
                     pending_note_activate_y = last_message_y;
+                }
+                if let Some(y) = row {
+                    y_cursor = y + estimate_note_preferred_height(text);
                 }
                 last_message_y = None;
             }
@@ -2336,6 +2354,8 @@ pub fn layout_sequence(sd: &SequenceDiagram, skin: &crate::style::SkinParams) ->
                         color,
                     } = fse;
                     let frag_end_y = y_cursor - lp.frag_end_backoff;
+                    // Euklid Editor: what is deactivated after the frame ends under it, not at the last message.
+                    last_event_msg_y = Some(frag_end_y + 13.5);
                     let frag_height = frag_end_y - y_start;
 
                     // Compute fragment x and width based on involved participants

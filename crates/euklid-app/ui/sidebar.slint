@@ -113,6 +113,7 @@ component Explorer inherits Rectangle {
         }
         Text {
             x: 20px;
+            y: 1px;
             width: parent.width - 26px;
             height: 100%;
             vertical-alignment: center;
@@ -196,6 +197,7 @@ component Explorer inherits Rectangle {
                 Image { x: 19px + Model.tree[i].depth * 14px; width: 16px; height: 16px; source: Model.tree[i].icon; }
                 if Model.tree-editing != i: Text {
                     x: 41px + Model.tree[i].depth * 14px;
+                    y: 1px;
                     width: parent.width - self.x - 4px;
                     height: 100%;
                     vertical-alignment: center;
@@ -400,11 +402,12 @@ component SearchPane inherits Rectangle {
                 x: 40px + digits.preferred-width;
                 width: parent.width - self.x - 6px;
                 clip: true;
+                // The match stays in view: what stands before it is cut from its left.
+                property <string> before: Model.search-before(entry.before, entry.hit, entry.replacement, (self.width - (crossed ? 40px : 0px)) / 1px);
                 HorizontalLayout {
                     x: 0;
-                    width: self.preferred-width;
                     // An empty text would still take some room.
-                    if entry.before != "": Text { text: entry.before; color: ink; font-size: 13px; vertical-alignment: center; }
+                    if before != "": Text { text: before; horizontal-stretch: 0; color: ink; font-size: 13px; vertical-alignment: center; }
                     VerticalLayout {
                         alignment: center;
                         Rectangle {
@@ -427,7 +430,7 @@ component SearchPane inherits Rectangle {
                             new-text := Text { text: entry.replacement; color: ink; font-size: 13px; }
                         }
                     }
-                    if entry.after != "": Text { text: entry.after; color: ink; font-size: 13px; vertical-alignment: center; }
+                    Text { text: entry.after; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; overflow: elide; color: ink; font-size: 13px; vertical-alignment: center; }
                 }
             }
             if crossed: SideButton { x: parent.width - 48px; width: 20px; height: 20px; icon-size: 14px; icon: entry.file ? Icons.replace-all : Icons.replace; tip: entry.file ? "Replace All in File" : "Replace"; clicked => { Model.search-replace-row(i); } }

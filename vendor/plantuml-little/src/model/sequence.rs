@@ -137,6 +137,8 @@ pub enum SeqEvent {
         parallel: bool,
         /// Optional background color (e.g. "#FF0000" from `note right #red`)
         color: Option<String>,
+        /// Euklid Editor: named its participant, so it stands under the message and not beside it.
+        apart: bool,
     },
     NoteLeft {
         participant: String,
@@ -145,6 +147,7 @@ pub enum SeqEvent {
         parallel: bool,
         /// Optional background color
         color: Option<String>,
+        apart: bool,
     },
     NoteOver {
         participants: Vec<String>,
