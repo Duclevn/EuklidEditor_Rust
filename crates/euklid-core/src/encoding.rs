@@ -102,7 +102,7 @@ impl Format {
             "utf32le" => Kind::Utf32Le,
             "utf32be" => Kind::Utf32Be,
             "raw" if !bom => Kind::Raw,
-            _ => Kind::CodePage(word.strip_prefix("cp").filter(|_| !bom)?.parse().ok()?),
+            _ => Kind::CodePage(word.strip_prefix("cp").filter(|_| !bom)?.parse().ok().filter(|&n| n > 0)?),
         };
         Some(Self { kind, bom })
     }
@@ -222,10 +222,14 @@ pub fn encode(text: &str, f: Format) -> Result<Vec<u8>, String> {
         Kind::CodePage(id) => {
             let e = code_page(id).ok_or_else(|| format!("{} is not available.", page_name(id)))?;
             let (bytes, _, bad) = e.encode(text);
-            if bad {
-                // The first character without a place, for the message.
-                let one = |c: char| e.encode(c.encode_utf8(&mut [0; 4])).2;
-                let (at, c) = text.char_indices().find(|&(_, c)| one(c)).unwrap_or((0, '?'));
+            // The tables of the web write some letters as one that looks alike, ¥ as \ in Shift-JIS: that is no place either.
+            if bad || e.decode_without_bom_handling(&bytes).0 != text {
+                let fits = |c: char| {
+                    let mut b = [0; 4];
+                    let (bytes, _, bad) = e.encode(c.encode_utf8(&mut b));
+                    !bad && e.decode_without_bom_handling(&bytes).0.chars().eq([c])
+                };
+                let (at, c) = text.char_indices().find(|&(_, c)| !fits(c)).unwrap_or((0, '?'));
                 let line = text[..at].matches('\n').count() + 1;
                 return Err(format!("{} cannot represent U+{:04X} (line {line}). No bytes were written.", page_name(id), c as u32));
             }

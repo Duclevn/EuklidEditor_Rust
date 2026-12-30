@@ -184,6 +184,120 @@ def the_terminal(w):
     w.key("Return")
 
 
+def text_of(w):
+    """What the editor holds, by way of the clipboard."""
+    w.key("ctrl+a", "ctrl+c")
+    time.sleep(0.2)
+    return w.clipboard()
+
+
+def a_conflict_is_asked_about(w):
+    p = w.file("a.txt", "one\n")
+    w.start()
+    w.open("a.txt")
+    w.type("mine ")
+    p.write_text("theirs\n")
+    time.sleep(1.2)
+    # Escape: nothing is written and nothing is lost.
+    w.key("ctrl+s")
+    time.sleep(0.4)
+    w.key("Escape")
+    time.sleep(0.2)
+    assert p.read_text() == "theirs\n"
+    assert text_of(w) == "mine one\n"
+    # Overwrite is what Enter does.
+    w.key("ctrl+s")
+    time.sleep(0.4)
+    w.key("Return")
+    w.holds("a.txt", "mine one\n")
+    # Reload takes the text of the file.
+    w.key("ctrl+Home")
+    w.type("more ")
+    p.write_text("theirs again\n")
+    time.sleep(1.2)
+    w.key("ctrl+s")
+    time.sleep(0.4)
+    w.key("Right", "Return")
+    time.sleep(0.4)
+    assert p.read_text() == "theirs again\n"
+    assert text_of(w) == "theirs again\n"
+
+
+def a_file_that_is_gone(w):
+    p = w.file("a.txt", "one\n")
+    w.start()
+    w.open("a.txt")
+    time.sleep(0.3)
+    p.unlink()
+    time.sleep(1.5)
+    w.key("ctrl+s")
+    time.sleep(0.4)
+    w.key("Return")
+    w.holds("a.txt", "one\n")
+
+
+def bytes_that_are_no_text(w):
+    p = w.work / "old.txt"
+    p.write_bytes(b"caf\xe9 \xff\r\nb\r\n")
+    w.start()
+    w.open("old.txt")
+    w.type("x")
+    w.key("ctrl+s")
+    time.sleep(0.4)
+    assert p.read_bytes() == b"caf\xe9 \xff\r\nb\r\n", "it asks before raw bytes are written"
+    w.key("Return")
+    w.until(lambda: p.read_bytes() == b"xcaf\xe9 \xff\r\nb\r\n", "the same bytes and one more")
+
+
+def a_crash_loses_nothing(w):
+    w.file("a.txt", "saved\n")
+    w.start()
+    w.open("a.txt")
+    w.type("chưa lưu ")
+    w.key("ctrl+n")
+    w.type("untitled text")
+    time.sleep(3)
+    w.run.kill()
+    w.run.wait()
+    assert w.file("a.txt").read_text() == "saved\n"
+    w.start()
+    assert text_of(w) == "untitled text"
+    w.key("ctrl+shift+Tab")
+    time.sleep(0.3)
+    assert text_of(w) == "chưa lưu saved\n"
+
+
+def replacing_in_files(w):
+    w.file("a.txt", "foo Foo FOO food\n")
+    b = w.work / "sub" / "b.txt"
+    b.parent.mkdir()
+    b.write_bytes("\ufefffoo một\r\nfoo\r\n".encode())
+    w.start()
+    w.open("a.txt")
+    w.key("ctrl+shift+h")
+    time.sleep(0.4)
+    w.type("foo")
+    time.sleep(1)
+    w.click(200, 114)
+    w.type("bar")
+    w.key("ctrl+alt+Return")
+    time.sleep(0.5)
+    # Enter is Cancel: files that are not open cannot be undone.
+    w.key("Return")
+    time.sleep(0.4)
+    assert b.read_bytes().count(b"foo") == 2
+    w.click(200, 114)
+    w.key("ctrl+alt+Return")
+    time.sleep(0.5)
+    w.key("Left", "Return")
+    w.until(lambda: b.read_bytes() == "\ufeffbar một\r\nbar\r\n".encode(), "the file that is not open")
+    assert w.file("a.txt").read_text() == "foo Foo FOO food\n", "an open file stays unsaved"
+    w.click(800, 400)
+    assert text_of(w) == "bar bar bar bard\n"
+    w.key("ctrl+z")
+    assert text_of(w) == "foo Foo FOO food\n", "one step takes it back"
+
+
 def previews_of_every_kind(w):
     """Nothing falls over; what they look like is for the eye."""
     w.file("a.md", "# Tiêu đề\n\n- [x] a\n\n```mermaid\nflowchart LR\n A --> B\n```\n\n$x^2$\n")
@@ -202,7 +316,7 @@ def previews_of_every_kind(w):
     assert not (w.config / "crash.log").exists(), (w.config / "crash.log").read_text()
 
 
-TESTS = [f for f in list(globals().values()) if callable(f) and getattr(f, "__module__", "") == "__main__" and f.__name__ != "Window"]
+TESTS = [f for f in list(globals().values()) if callable(f) and getattr(f, "__module__", "") == "__main__" and f.__name__ not in ("Window", "text_of")]
 
 
 def main():
