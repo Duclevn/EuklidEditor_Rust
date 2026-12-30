@@ -10,4 +10,6 @@ Changed here, so that a formula stands as KaTeX 0.19.1 sets it (compared by `too
   accents, limits, fractions and `\big` as in KaTeX's sources; big signs beside each other.
 - `src/surd.rs` and `src/stacked_delim.rs`: roots of any height, arrows and moustaches as brackets.
 - `src/to_display.rs`: the sign of a root.
+- Tall brackets consist of whole pieces, spaces around `\underbrace`, no dashes of `--` in typewriter (`src/stacked_delim.rs`,
+  `src/engine.rs`).
 - Upstream's tests are left out: they hold figures that the changes are there to alter.

@@ -323,6 +323,15 @@ fn colours_of_a_gradient_stand_where_they_are_told() {
 }
 
 #[test]
+fn it_says_what_is_not_drawn_as_in_a_browser() {
+    let facts = |html: &str| Room::new(html).v.facts();
+    assert_eq!(facts("<p>chữ</p><img src=none.png>"), "1 picture not shown: from the web, or not found");
+    assert_eq!(facts("<p style='writing-mode:vertical-rl'>dọc</p><p>chữ <b style='filter:blur(2px)'>mờ</b></p>"), "Not drawn as in a browser: filters, vertical writing");
+    assert_eq!(facts("<math><mi>x</mi></math><img src=a.png><img src=b.png>"), "Not drawn as in a browser: formulas in MathML; 2 pictures not shown: from the web, or not found");
+    assert_eq!(facts("<style>p{border:1px solid;columns:auto;filter:none}</style><p>chữ"), "");
+}
+
+#[test]
 fn a_part_opens_and_shuts() {
     let html = "<style>body{margin:0;font:16px/20px Arial}p{margin:0}</style><details><summary>một</summary>chữ trần <p>hai</p></details><p id=x>ba</p><p style='height:3000px'>bốn";
     let mut r = Room::new(html);

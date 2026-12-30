@@ -18,7 +18,7 @@ pub(crate) fn init_stylo_prefs() {
         style_config::set_pref!("layout.css.font-variations.enabled", true);
         style_config::set_pref!("layout.css.text-indent-keywords.enabled", true);
         style_config::set_pref!("layout.css.word-break.break-word.enabled", true);
-        #[cfg(feature = "writing-mode")]
+        // Euklid Editor: read also where it is not laid out, so that the app can say so.
         {
             style_config::set_pref!("layout.css.writing-mode.enabled", true);
             style_config::set_pref!("layout.css.writing-mode.sideways.enabled", true);

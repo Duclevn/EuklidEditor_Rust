@@ -348,15 +348,29 @@ fn look(d: &BaseDocument, want: Want) -> Laid {
     let mut most = (wide.size.width.max(wide.scroll_width() + wide.size.width), wide.size.height.max(wide.scroll_height() + wide.size.height));
     let mut found = Found::default();
     walk(d, root.id, &mut l, &mut found);
+    let mut open = vec![root.id];
+    while let Some(n) = open.pop().and_then(|id| d.get_node(id)) {
+        open.extend(n.children.iter());
+        let Some(e) = n.element_data() else { continue };
+        if &*e.name.local == "math" {
+            found.unlike.insert("formulas in MathML");
+        }
+        found.unlike.extend(blitz_dom::util::not_drawn(n));
+    }
     let lost = found.lost;
     if let Some(right) = l.words.letters.iter().map(|l| l.place[2]).max_by(f32::total_cmp) {
         // A word that reaches out of its box to the right can be scrolled to, as in a browser.
         most.0 = most.0.max(right.min(most.0 + 4000.0));
     }
     l.size = most;
-    if lost > 0 && l.note.is_empty() {
-        l.note = format!("{lost} picture{} not shown: from the web, or not found", if lost == 1 { "" } else { "s" });
+    let mut said = vec![];
+    if !found.unlike.is_empty() {
+        said.push(format!("Not drawn as in a browser: {}", found.unlike.iter().copied().collect::<Vec<_>>().join(", ")));
     }
+    if lost > 0 {
+        said.push(format!("{lost} picture{} not shown: from the web, or not found", if lost == 1 { "" } else { "s" }));
+    }
+    l.note = said.join("; ");
     l
 }
 
@@ -366,6 +380,8 @@ struct Found {
     /// Boxes in a line whose text was read where they stand in it.
     read: std::collections::HashSet<NodeId>,
     lost: usize,
+    /// What the page asks for and is not drawn as a browser draws it.
+    unlike: std::collections::BTreeSet<&'static str>,
 }
 
 fn walk(d: &BaseDocument, from: NodeId, l: &mut Laid, found: &mut Found) {
@@ -392,9 +408,6 @@ fn walk(d: &BaseDocument, from: NodeId, l: &mut Laid, found: &mut Found) {
             }
             let position = n.primary_styles().map(|s| format!("{:?}", s.get_box().position));
             l.fixed |= position.is_some_and(|p| p == "Fixed" || p == "Sticky");
-            if &*e.name.local == "math" {
-                l.note = "Formulas in MathML are shown as plain text".into();
-            }
             letters(d, n, (at.x, at.y), l, found);
         }
         let first = open.len();
