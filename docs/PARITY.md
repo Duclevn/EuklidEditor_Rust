@@ -93,6 +93,8 @@ their licence does not allow it.
 | Formulas, from real books | 3,000 | 2,696, and 250 a hair apart | 54: 28 that neither draws, 14 moved, 9 other signs, 3 drawn by one of the two |
 | Mermaid | 1,009 | 998 drawn, against 891 in 1.1.1 | 11 are not drawn and say so |
 | PlantUML | 293 | about 240 | 16 are not drawn and say so; about 37 have the same boxes, links and words in another arrangement |
+| OpenAPI and Swagger, real APIs, the words of all operations opened | 198 | 174 to the last word, 18 more within 1 % | 6: in 3 1.1.1 shows less (a reference it refuses, `allOf` under a member named `properties`, errors of its own); two texts made for a pattern; one was the same in a second measurement |
+| The same, 148 other APIs that no correction was made for | 129 that 1.1.1 shows whole | 102 to the last word, 17 more within 1 % | 10: one mistake here, corrected since (a list of objects as the value of a field); 1.1.1 shows less or gives up on the others |
 | Regular expressions, random | 40,000 | 34,141 | 5,850 are refused with a message; 9 others |
 | Terminal recordings of xterm.js | 65 | 65 | |
 
@@ -160,7 +162,16 @@ their licence does not allow it.
   lollipop `()--` and `(A)` connectors. Class, component, use case and state diagrams are arranged by another engine.
 - Formulas: `\tag` and numbers stand beside the formula; `\href` and `\html…` show their words; numbers begin anew with
   each formula; `\reflectbox`, `\mapsfrom` and some macro programming are not known.
-- OpenAPI: a member of a schema shows its type at once, not after a press.
+- OpenAPI: addresses are shown as words. 1.1.1 puts "[external reference removed]" in their place and leaves out the
+  lines on the terms of service, the contact and further reading of OpenAPI 3 with them.
+- OpenAPI: a member of a schema shows its type at once, not after a press, and so do its values up to 24 of them. Two
+  names for the same schema stand once. Values of `default` are JSON, where 1.1.1 has the likes of `List [ 1 ]`.
+- OpenAPI: a reference that leads nowhere is said over the document from the start, not once its operation is open. The
+  API stays readable beyond the 150 operations or 100 models from which 1.1.1 shows a part, and beyond its limit on
+  the size of a document.
+- OpenAPI: "Authorize" opens a list of the ways to sign in, without fields, since nothing is sent. A text that has to
+  match a pattern is the shortest one, always the same. An example of more than 20,000 values is cut and says so.
+- OpenAPI 3.1: members that can only be read are shown in answers; 1.1.1 leaves them out.
 - Scripts of India are not shaped in diagrams.
 
 ## What cannot be the same

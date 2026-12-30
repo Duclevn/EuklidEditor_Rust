@@ -41,6 +41,17 @@ pub fn parse(source: &str) -> Vec<Block> {
     out
 }
 
+/// The short texts of another format, like the descriptions of an API: plain CommonMark with tables. With `loose` a
+/// line ends where it ends in the source, and `~~this~~` is struck out.
+pub fn notes(source: &str, loose: bool) -> Vec<Block> {
+    let mut o = Options::default();
+    o.extension.table = true;
+    o.extension.strikethrough = loose;
+    o.render.hardbreaks = loose;
+    o.render.r#unsafe = true;
+    crate::html::parse(&html(source, &o))
+}
+
 fn html(text: &str, o: &Options) -> String {
     use comrak::nodes::NodeValue;
     let arena = comrak::Arena::new();

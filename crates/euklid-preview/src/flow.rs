@@ -26,6 +26,8 @@ pub enum Mark {
     Mono,
 }
 
+pub use crate::openapi::Api;
+
 /// Something in the line of the text that is not text.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Inset {
@@ -127,65 +129,6 @@ pub enum Kind {
     Api(Api),
 }
 
-/// The parts of an API's documentation, in the places where Swagger UI has them.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Api {
-    Title { name: String, version: String, kind: String, about: Vec<Block>, facts: Vec<String> },
-    Servers(Vec<String>),
-    Tag { name: String, about: String },
-    Operation { tag: String, method: String, path: String, about: String, gone: bool, parts: Vec<ApiPart> },
-    /// It names no operation.
-    Nothing,
-    Models(Vec<(String, Model)>),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum ApiPart {
-    Words(Vec<Block>),
-    Gone,
-    /// A band with a title; `choice` is the media type at its right.
-    Head { title: String, required: bool, choice: String },
-    Params(Vec<Param>),
-    Body(Vec<Block>, Sample),
-    Answers(Vec<Answer>),
-}
-
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct Param {
-    pub name: String,
-    pub required: bool,
-    pub gone: bool,
-    pub kind: String,
-    pub place: String,
-    pub about: Vec<Block>,
-    pub facts: Vec<(String, String)>,
-}
-
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct Answer {
-    pub code: String,
-    pub about: Vec<Block>,
-    pub media: String,
-    pub sample: Sample,
-}
-
-/// What a body can look like, and what it is made of.
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct Sample {
-    pub example: Option<String>,
-    pub language: String,
-    pub model: Option<Model>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Model {
-    Object { name: String, about: String, members: Vec<(String, bool, Model)> },
-    List { name: String, about: String, of: Box<Model>, facts: Vec<(String, String)> },
-    /// One of several, all of several.
-    Choice { name: String, word: String, of: Vec<Model> },
-    Simple { name: String, about: String, kind: String, format: String, facts: Vec<(String, String)> },
-}
-
 /// Whether something in the blocks is a diagram or a formula.
 pub fn draws(v: &[Block]) -> bool {
     let math = |r: &Rich| r.insets.iter().any(|i| matches!(i.1, Inset::Math(_)));
@@ -201,6 +144,33 @@ pub struct Block {
     pub line: Option<usize>,
     /// Where a `#link` can go.
     pub id: String,
+}
+
+impl Rich {
+    /// Links and pictures as their words.
+    pub fn without_links(&mut self) {
+        self.links.clear();
+        self.marks.retain(|m| !matches!(m.1, Mark::Link(_)));
+        let mut at = 0;
+        while at < self.insets.len() {
+            let words = match &self.insets[at].1 {
+                Inset::Image { alt, .. } => alt.clone(),
+                Inset::Math(t) => t.clone(),
+                Inset::Check(_) => {
+                    at += 1;
+                    continue;
+                }
+            };
+            let (place, _) = self.insets.remove(at);
+            self.text.insert_str(place, &words);
+            let n = words.len();
+            self.insets[at..].iter_mut().for_each(|i| i.0 += n);
+            for (g, _) in &mut self.marks {
+                g.start += if g.start > place { n } else { 0 };
+                g.end += if g.end >= place && g.start < g.end { n } else { 0 };
+            }
+        }
+    }
 }
 
 impl Block {
@@ -224,16 +194,30 @@ impl Block {
             _ => vec![],
         }
     }
+    /// Links and pictures as their words, and a diagram as its source.
+    pub fn without_links(&mut self) {
+        if let Kind::Diagram { language, source } = &mut self.kind {
+            self.kind = Kind::Code { language: std::mem::take(language), text: std::mem::take(source) };
+        }
+        match &mut self.kind {
+            Kind::Paragraph(r, _) | Kind::Heading(_, r, _) | Kind::Definition(r, _) | Kind::Details { summary: r, .. } => r.without_links(),
+            Kind::Table(rows) => rows.iter_mut().flatten().for_each(|c| c.rich.without_links()),
+            _ => {}
+        }
+        self.within_mut().into_iter().flatten().for_each(Block::without_links);
+    }
     /// Goes to every line of the source, also of the blocks inside.
     pub fn set_lines(&mut self, to: &dyn Fn(usize) -> Option<usize>) {
         self.line = self.line.and_then(to);
-        let all: Vec<&mut Vec<Block>> = match &mut self.kind {
+        self.within_mut().into_iter().flatten().for_each(|b| b.set_lines(to));
+    }
+    fn within_mut(&mut self) -> Vec<&mut Vec<Block>> {
+        match &mut self.kind {
             Kind::Quote(v, _) | Kind::Definition(_, v) | Kind::Details { blocks: v, .. } | Kind::Group { blocks: v, .. } => vec![v],
             Kind::List { items, .. } => items.iter_mut().map(|i| &mut i.blocks).collect(),
             Kind::Table(rows) => rows.iter_mut().flatten().map(|c| &mut c.blocks).collect(),
             _ => vec![],
-        };
-        all.into_iter().flatten().for_each(|b| b.set_lines(to));
+        }
     }
 }
 

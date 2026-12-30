@@ -1524,6 +1524,7 @@ dependencies = [
  "ratex-render",
  "ratex-types",
  "regex",
+ "regex-syntax",
  "resvg 0.51.0",
  "saphyr-parser",
  "scraper",

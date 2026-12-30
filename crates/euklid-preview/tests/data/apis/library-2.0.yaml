@@ -1,0 +1,105 @@
+# Made up for these tests. A library that lends books, in Swagger 2.0.
+swagger: "2.0"
+info:
+  title: Thư viện phường / Library
+  version: 1.4.0
+  description: |
+    Mượn và trả sách. See the *house rules*.
+
+    | Loại | Ngày |
+    |---|---|
+    | Sách | 14 |
+  termsOfService: https://library.example/terms
+  contact: {name: Front desk, url: https://library.example/, email: desk@library.example}
+  license: {name: CC0, url: https://library.example/licence}
+host: library.example
+basePath: /v1
+schemes: [https, http]
+consumes: [application/json]
+produces: [application/json, application/xml]
+securityDefinitions:
+  card: {type: apiKey, in: header, name: X-Card, description: The number on the card}
+  staff: {type: oauth2, flow: accessCode, authorizationUrl: https://library.example/a, tokenUrl: https://library.example/t, scopes: {"read:books": Look, "write:books": Change}}
+  door: {type: basic}
+security: [{card: []}]
+tags:
+  - {name: sách, description: Everything about **books**, externalDocs: {description: The catalogue, url: https://library.example/cat}}
+  - {name: empty, description: Nobody uses this}
+externalDocs: {description: More about the library, url: https://library.example/more}
+parameters:
+  page: {name: page, in: query, type: integer, format: int32, default: 1, minimum: 1, description: Which page}
+responses:
+  NotThere: {description: No such book, schema: {$ref: '#/definitions/Problem'}}
+paths:
+  /books:
+    parameters:
+      - {$ref: '#/parameters/page'}
+    get:
+      tags: [sách]
+      summary: List the books
+      description: Newest first.
+      operationId: listBooks
+      parameters:
+        - {name: shelf, in: query, type: string, enum: [kids, novels, "vật lý"], description: Which shelf}
+        - {name: ids, in: query, type: array, items: {type: integer}, collectionFormat: csv}
+        - {name: colours, in: query, type: array, items: {type: string, enum: [red, blue]}, default: [blue]}
+        - {name: large, in: query, type: boolean, default: false}
+        - {name: X-Trace, in: header, type: string, x-example: abc-123}
+      responses:
+        "200":
+          description: The books
+          schema: {type: array, items: {$ref: '#/definitions/Book'}}
+          headers:
+            X-Total: {type: integer, description: How many there are}
+        default: {$ref: '#/responses/NotThere'}
+    post:
+      tags: [sách]
+      summary: Add a book
+      security: [{staff: ["write:books"]}]
+      parameters:
+        - {name: book, in: body, required: true, description: What to add, schema: {$ref: '#/definitions/Book'}}
+      responses:
+        "201": {description: Added, examples: {application/json: {id: 7, title: Dế Mèn}}}
+        "405": {description: Not like this}
+  /books/{id}/cover:
+    put:
+      tags: [sách, pictures]
+      deprecated: true
+      consumes: [multipart/form-data]
+      parameters:
+        - {name: id, in: path, required: true, type: integer, format: int64}
+        - {name: picture, in: formData, type: file, description: A picture}
+        - {name: note, in: formData, type: string, maxLength: 20}
+      responses:
+        "204": {description: Done}
+  /ping:
+    head: {responses: {"200": {description: Alive}}}
+    options: {responses: {"200": {description: Alive}}}
+    delete: {security: [], responses: {"200": {description: Gone}}}
+    patch: {externalDocs: {description: How, url: https://library.example/how}, responses: {"200": {description: Changed}}}
+definitions:
+  Problem:
+    type: object
+    required: [code]
+    properties:
+      code: {type: integer, enum: [404, 410]}
+      text: {type: string, example: Không tìm thấy}
+  Thing:
+    type: object
+    properties: {id: {type: integer, format: int64, readOnly: true}}
+  Book:
+    description: A thing to read
+    allOf:
+      - {$ref: '#/definitions/Thing'}
+      - type: object
+        required: [title]
+        properties:
+          title: {type: string, description: What it says on the cover}
+          price: {type: number, format: double, minimum: 0.5}
+          since: {type: string, format: date, example: "2020-02-29"}
+          tags: {type: array, xml: {name: tag, wrapped: true}, items: {type: string}, minItems: 2}
+          like: {$ref: '#/definitions/Book'}
+          more: {type: object, additionalProperties: {type: string}}
+    xml: {name: book}
+  Shelf: {type: array, items: {$ref: '#/definitions/Book'}}
+  Colour: {type: string, enum: [red, blue], default: red}

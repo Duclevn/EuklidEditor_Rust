@@ -4,7 +4,7 @@ use euklid_paint::{Canvas, Color};
 use euklid_preview::draw::{self, DiagramColors, Drawing};
 use euklid_preview::flow::Block;
 use euklid_preview::viewer::Viewer;
-use euklid_preview::{grid::Grid, html, image, markdown, pdf, structured, tree::Tree, Page, Theme};
+use euklid_preview::{grid::Grid, html, image, markdown, openapi, pdf, tree::Tree, Action, Page, Theme};
 use std::path::Path;
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
@@ -227,7 +227,40 @@ fn json_documents() {
 }
 #[test]
 fn apis() {
-    survive("openapi", SMALL, |s| show(structured::openapi(s)));
+    survive("openapi", SMALL, |s| show(openapi::blocks(s)));
+}
+/// With everything open that a reader can open: each operation, and what each body is made of.
+#[test]
+fn open_apis() {
+    survive("apis", SMALL, |s| {
+        let blocks = openapi::blocks(s);
+        show(blocks.clone());
+        let mut p = Page::new(theme(), || {});
+        p.resize(500, 400, 1.0);
+        p.set_blocks(blocks);
+        let until = Instant::now() + Duration::from_millis(900);
+        for deep in [0, 1, 3] {
+            if deep == 0 {
+                p.open_operations();
+            } else {
+                p.show_schemas(deep);
+            }
+            while p.work(Duration::from_millis(50)) && Instant::now() < until {}
+            let mut px = vec![0; 500 * 400 * 4];
+            let tall = p.content_height();
+            for y in (0..12).map(|i| i as f64 * tall / 12.0) {
+                p.scroll_to(y);
+                p.paint(&mut Canvas::new(&mut px, 500, 400));
+                for (x, y) in [(60.0, 90.0), (250.0, 200.0), (430.0, 330.0)] {
+                    match p.action_at(x, y) {
+                        Some(Action::Fold(id)) => p.fold(id),
+                        Some(Action::Pick(id, n)) => p.pick(id, n),
+                        _ => p.scroll_by(x, y, 40.0, 60.0),
+                    }
+                }
+            }
+        }
+    });
 }
 #[test]
 fn tables() {

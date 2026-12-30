@@ -1,0 +1,346 @@
+##### As it comes
+Garden API
+ 2.0 
+OAS 3.1
+Plants and their beds
+MIT
+
+Servers
+https://example.org/{base} - Main
+Computed URL:
+https://example.org/v2
+Server variables
+base
+v2
+
+default
+
+POST
+/plants
+Add a plant
+
+Webhooks
+
+POST
+watered
+Someone watered
+
+Schemas
+A plant
+Expand all
+object
+Bed
+Expand all
+object
+##### With every operation open
+Garden API
+ 2.0 
+OAS 3.1
+Plants and their beds
+MIT
+
+Servers
+https://example.org/{base} - Main
+Computed URL:
+https://example.org/v2
+Server variables
+base
+v2
+
+default
+
+POST
+/plants
+Add a plant
+Parameters
+Name
+Description
+size
+integer
+(query)
+Default value : 3
+3
+
+Request body
+application/json
+Example Value
+Schema
+{
+  "name": "rose",
+  "kind": "bush"
+}
+Responses
+Code
+Description
+Links
+200
+Done
+Media type
+application/json
+Controls Accept header.
+Example Value
+Schema
+{
+  "name": "rose",
+  "kind": "bush"
+}
+No links
+
+Webhooks
+
+POST
+watered
+Someone watered
+Parameters
+No parameters
+Responses
+Code
+Description
+Links
+200
+ok
+No links
+
+Schemas
+A plant
+Expand all
+object
+Bed
+Expand all
+object
+##### With the schemas in place of the examples
+Garden API
+ 2.0 
+OAS 3.1
+Plants and their beds
+MIT
+
+Servers
+https://example.org/{base} - Main
+Computed URL:
+https://example.org/v2
+Server variables
+base
+v2
+
+default
+
+POST
+/plants
+Add a plant
+Parameters
+Name
+Description
+size
+integer
+(query)
+Default value : 3
+3
+
+Request body
+application/json
+Example Value
+Schema
+Plant
+Collapse all
+object
+A thing that grows.
+name*
+Collapse all
+string
+[2, 20] characters
+matches ^[a-z]+$
+Required when defined
+bed
+Examples
+Expand all
+array
+kind
+Collapse all
+deprecated
+any
+Enum
+Expand all
+array
+Default="tree"
+parent
+Collapse all
+any
+$ref="#/components/schemas/Plant"
+tags
+Collapse all
+array<string>
+≤ 4 unique items
+Items
+string
+bed
+Collapse all
+(object | null)
+One of
+Expand all
+(object | null)
+Additional properties
+boolean
+External documentation
+Collapse all
+object
+More
+url=https://example.org/docs
+Example
+Collapse all
+object
+name="rose"
+kind="bush"
+Responses
+Code
+Description
+Links
+200
+Done
+Media type
+application/json
+Controls Accept header.
+Example Value
+Schema
+Plant
+Collapse all
+object
+A thing that grows.
+name*
+Collapse all
+string
+[2, 20] characters
+matches ^[a-z]+$
+Required when defined
+bed
+Examples
+Expand all
+array
+kind
+Collapse all
+deprecated
+any
+Enum
+Expand all
+array
+Default="tree"
+height
+read-only
+number | null
+multiple of 5/10
+> 0
+parent
+Collapse all
+any
+$ref="#/components/schemas/Plant"
+tags
+Collapse all
+array<string>
+≤ 4 unique items
+Items
+string
+bed
+Collapse all
+(object | null)
+One of
+Expand all
+(object | null)
+Additional properties
+boolean
+External documentation
+Collapse all
+object
+More
+url=https://example.org/docs
+Example
+Collapse all
+object
+name="rose"
+kind="bush"
+No links
+
+Webhooks
+
+POST
+watered
+Someone watered
+Parameters
+No parameters
+Responses
+Code
+Description
+Links
+200
+ok
+No links
+
+Schemas
+A plant
+Collapse all
+object
+A thing that grows.
+name*
+Collapse all
+string
+[2, 20] characters
+matches ^[a-z]+$
+Required when defined
+bed
+Examples
+Expand all
+array
+kind
+Collapse all
+deprecated
+any
+Enum
+Expand all
+array
+Default="tree"
+height
+read-only
+number | null
+multiple of 5/10
+> 0
+parent
+Collapse all
+any
+$ref="#/components/schemas/Plant"
+tags
+Collapse all
+array<string>
+≤ 4 unique items
+Items
+string
+bed
+Collapse all
+(object | null)
+One of
+Expand all
+(object | null)
+Additional properties
+boolean
+External documentation
+Collapse all
+object
+More
+url=https://example.org/docs
+Example
+Collapse all
+object
+name="rose"
+kind="bush"
+Bed
+Collapse all
+object
+id
+Collapse all
+integer
+int64
+Const=7
+at
+Collapse all
+array<[number, number], any>
+Prefix items
+Expand all
+array<[number, number], any>

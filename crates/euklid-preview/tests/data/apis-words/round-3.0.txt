@@ -1,0 +1,260 @@
+##### As it comes
+Errors
+Hide
+Resolver error
+at paths./lost.post.requestBody.$ref
+Could not resolve reference: Could not resolve pointer: /components/requestBodies/Nowhere does not exist in document
+Resolver error
+at paths./lost.post.responses.200.$ref
+Could not resolve reference: Could not resolve pointer: /components/responses/Nowhere does not exist in document
+
+Round in circles
+ 1 
+OAS 3.0
+
+default
+
+GET
+/a
+
+GET
+/b
+
+POST
+/lost
+
+Schemas
+Person
+Team
+Self
+Loop
+##### With every operation open
+Errors
+Hide
+Resolver error
+at paths./lost.post.requestBody.$ref
+Could not resolve reference: Could not resolve pointer: /components/requestBodies/Nowhere does not exist in document
+Resolver error
+at paths./lost.post.responses.200.$ref
+Could not resolve reference: Could not resolve pointer: /components/responses/Nowhere does not exist in document
+
+Round in circles
+ 1 
+OAS 3.0
+
+default
+
+GET
+/a
+Parameters
+No parameters
+Responses
+Code
+Description
+Links
+200
+ok
+Media type
+application/json
+Controls Accept header.
+Example Value
+Schema
+{
+  "name": "string",
+  "boss": "string",
+  "team": {
+    "lead": "string",
+    "all": [
+      "string"
+    ]
+  }
+}
+No links
+
+GET
+/b
+Parameters
+No parameters
+Responses
+Code
+Description
+Links
+200
+ok
+Media type
+application/json
+Controls Accept header.
+Example Value
+Schema
+{
+  "name": "string",
+  "boss": "string",
+  "team": {
+    "lead": "string",
+    "all": [
+      "string"
+    ]
+  }
+}
+No links
+
+POST
+/lost
+Parameters
+No parameters
+
+Request body
+Responses
+Code
+Description
+Links
+200
+No links
+
+Schemas
+Person
+Team
+Self
+Loop
+##### With the schemas in place of the examples
+Errors
+Hide
+Resolver error
+at paths./lost.post.requestBody.$ref
+Could not resolve reference: Could not resolve pointer: /components/requestBodies/Nowhere does not exist in document
+Resolver error
+at paths./lost.post.responses.200.$ref
+Could not resolve reference: Could not resolve pointer: /components/responses/Nowhere does not exist in document
+
+Round in circles
+ 1 
+OAS 3.0
+
+default
+
+GET
+/a
+Parameters
+No parameters
+Responses
+Code
+Description
+Links
+200
+ok
+Media type
+application/json
+Controls Accept header.
+Example Value
+Schema
+Person
+{
+name
+string
+boss
+Person
+{...}
+team
+Team
+{
+lead
+Person
+{...}
+all
+[...]
+}
+}
+No links
+
+GET
+/b
+Parameters
+No parameters
+Responses
+Code
+Description
+Links
+200
+ok
+Media type
+application/json
+Controls Accept header.
+Example Value
+Schema
+Person
+{
+name
+string
+boss
+Person
+{...}
+team
+Team
+{
+lead
+Person
+{...}
+all
+[...]
+}
+}
+No links
+
+POST
+/lost
+Parameters
+No parameters
+
+Request body
+Responses
+Code
+Description
+Links
+200
+No links
+
+Schemas
+Person
+{
+name
+string
+boss
+Person
+{...}
+team
+Team
+{
+lead
+Person
+{...}
+all
+[...]
+}
+}
+Team
+{
+lead
+Person
+{
+name
+string
+boss
+Person
+{...}
+team
+Team
+{...}
+}
+all
+[
+Person
+{...}
+]
+}
+Self
+{...}
+Loop
+{
+x
+integer
+}

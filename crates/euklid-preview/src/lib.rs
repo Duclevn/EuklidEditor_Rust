@@ -8,6 +8,7 @@ pub mod grid;
 pub mod html;
 pub mod image;
 pub mod markdown;
+pub mod openapi;
 pub mod page;
 pub mod pdf;
 pub mod stage;

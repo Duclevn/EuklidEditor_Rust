@@ -1,0 +1,124 @@
+# Made up for these tests. A kitchen, in OpenAPI 3.0.
+openapi: 3.0.3
+info: {title: Kitchen, version: "2", description: "Orders & dishes. Use `X-Table`."}
+servers:
+  - {url: https://kitchen.example/v2, description: Real}
+  - url: https://{place}.kitchen.example:{port}
+    description: Try it
+    variables:
+      place: {default: hanoi, enum: [saigon, hanoi]}
+      port: {default: "8443"}
+security: [{token: []}]
+paths:
+  /dishes:
+    get:
+      summary: The menu
+      parameters:
+        - {name: diet, in: query, style: form, explode: true, schema: {type: array, items: {type: string, enum: [vegan, halal]}}}
+        - {name: filter, in: query, style: deepObject, schema: {type: object, properties: {min: {type: integer}, max: {type: integer, default: 9}}}}
+        - name: lang
+          in: header
+          schema: {type: string, example: vi}
+          examples:
+            en: {summary: English, value: en}
+            vi: {summary: Tiếng Việt, description: The *usual* one, value: vi}
+        - {name: at, in: query, content: {application/json: {schema: {type: object, properties: {x: {type: number}}}, example: {x: 1.5}}}}
+        - {name: old, in: cookie, deprecated: true, schema: {type: boolean}}
+      responses:
+        "200":
+          description: Dishes
+          headers:
+            X-Left: {description: What is left, schema: {type: integer}, example: 3}
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Dish'}}
+            application/xml:
+              schema: {$ref: '#/components/schemas/Dish'}
+            text/csv: {schema: {type: string}, example: "name,price\npho,3"}
+          links:
+            first: {operationId: getDish, parameters: {id: $response.body#/0/id}, description: The first one}
+        4XX: {description: Your fault}
+        default:
+          description: Ours
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Fault'}
+              examples:
+                full: {summary: No table is free, value: {code: 1, text: "Hết bàn"}}
+                shut: {summary: Closed, value: {code: 2}}
+    post:
+      summary: Order
+      requestBody:
+        required: true
+        description: What and **how much**
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Order'}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [dish]
+              properties:
+                dish: {type: string, description: Its name}
+                count: {type: integer, default: 1}
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                picture: {type: string, format: binary}
+          application/yaml:
+            schema: {$ref: '#/components/schemas/Order'}
+      responses:
+        "202": {description: Cooking}
+      callbacks:
+        ready:
+          '{$request.body#/tell}':
+            post: {summary: It is ready, responses: {"200": {description: Thanks}}}
+  /dishes/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      operationId: getDish
+      security: []
+      responses: {"200": {description: One, content: {application/json: {schema: {oneOf: [{$ref: '#/components/schemas/Dish'}, {$ref: '#/components/schemas/Drink'}]}}}}}
+    trace: {responses: {"200": {description: Seen}}}
+components:
+  securitySchemes:
+    token: {type: http, scheme: bearer, bearerFormat: JWT, description: From the till}
+    id: {type: openIdConnect, openIdConnectUrl: https://kitchen.example/.well-known}
+    cookie: {type: apiKey, in: cookie, name: SID}
+    till: {type: oauth2, flows: {implicit: {authorizationUrl: https://kitchen.example/a, scopes: {cook: To cook}}, clientCredentials: {tokenUrl: https://kitchen.example/t, scopes: {}}}}
+  schemas:
+    Dish:
+      type: object
+      required: [name, price]
+      properties:
+        id: {type: string, format: uuid, readOnly: true}
+        name: {type: string, minLength: 1, maxLength: 40}
+        price: {type: number, format: float, minimum: 0, exclusiveMinimum: true, multipleOf: 0.5}
+        secret: {type: string, format: password, writeOnly: true}
+        hot: {type: boolean, nullable: true, default: true}
+        kinds: {type: array, uniqueItems: true, maxItems: 3, items: {type: string, enum: [soup, rice, bun, salad]}}
+        with: {type: array, items: {$ref: '#/components/schemas/Dish'}}
+        at: {type: string, format: date-time, example: "2024-02-29T08:00:00Z"}
+        code: {type: string, pattern: '^[A-Z]{2}\d{3}$'}
+      xml: {name: dish, prefix: k, namespace: https://kitchen.example/ns}
+    Drink:
+      allOf:
+        - {$ref: '#/components/schemas/Dish'}
+        - {type: object, properties: {litres: {type: number, example: 0.33}}, additionalProperties: false}
+    Order:
+      title: An order
+      type: object
+      description: For one table
+      properties:
+        table: {type: integer, format: int32, example: 12}
+        lines: {type: array, items: {type: object, properties: {dish: {$ref: '#/components/schemas/Dish'}, count: {type: integer, minimum: 1}}}}
+        tell: {type: string, format: uri}
+        notes: {type: object, additionalProperties: {type: string}, maxProperties: 2}
+        any: {}
+      discriminator: {propertyName: table}
+      externalDocs: {description: How to order, url: https://kitchen.example/how}
+    Fault: {type: object, properties: {code: {type: integer}, text: {type: string}}, example: {code: 1, text: "Hết bàn"}}
+    Either: {anyOf: [{type: string}, {type: integer}]}
+    Not: {not: {type: string}}
+    Plain: {type: string, enum: [a, b], description: A letter, deprecated: true}

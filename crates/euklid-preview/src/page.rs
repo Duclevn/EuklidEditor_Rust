@@ -58,13 +58,16 @@ enum Shape {
     Triangle { open: bool, color: Color },
     /// The arrows of an API's documentation: a wide one, and a small one before `{`.
     Chevron { to: Way, color: Color },
-    Tick { open: bool, color: Color },
+    Tick { to: Way, color: Color },
+    /// An open padlock.
+    Lock(Color),
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Way {
     Up,
     Down,
+    Right,
 }
 
 struct Item {
@@ -80,6 +83,14 @@ struct Pane {
     rect: Rect,
     content: f32,
     offset: f32,
+    /// The height of what is in it, and how far down it is scrolled.
+    tall: f32,
+    down: f32,
+}
+impl Pane {
+    fn wide(rect: Rect, content: f32) -> Self {
+        Pane { rect, content, offset: 0.0, tall: rect.h, down: 0.0 }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,6 +99,8 @@ pub enum Action {
     /// Opens or closes a `<details>`, by its place among them.
     Fold(u64),
     Copy(String),
+    /// Chooses one of several, by the name of the choice.
+    Pick(u64, usize),
 }
 
 #[derive(Default)]
@@ -98,11 +111,25 @@ struct Laid {
     text: String,
     /// Where presses do something: a box, or a range of `text`.
     hot: Vec<(Rect, Action)>,
+    /// Which parts of an API's documentation are open as they are drawn.
+    open: Vec<(u64, bool)>,
     links: Vec<(Range<usize>, String)>,
     anchors: Vec<(f32, String)>,
     lines: Vec<(f32, usize)>,
     /// It shows something that is still being drawn.
     waiting: bool,
+}
+
+impl Laid {
+    /// A point of the block as a point of what an item stands in; none where the pane does not show it.
+    fn in_pane(&self, it: &Item, x: f32, y: f32) -> Option<(f32, f32)> {
+        let Some(p) = it.pane.map(|p| &self.panes[p]) else { return Some((x, y)) };
+        p.rect.contains(x, y).then_some((x + p.offset, y + p.down))
+    }
+    /// Where an item is seen: its place, moved by its pane.
+    fn moved(&self, it: &Item) -> (f32, f32) {
+        it.pane.map_or((0.0, 0.0), |p| (self.panes[p].offset, self.panes[p].down))
+    }
 }
 
 struct Slot {
@@ -144,6 +171,12 @@ struct Shop {
     folds: HashMap<u64, bool>,
     /// Every other `<details>` is open or closed, whatever the document says.
     every: Option<bool>,
+    /// What was chosen where there are several.
+    picks: HashMap<u64, usize>,
+    /// Beside each example of an API's documentation, what it is made of is shown and not the example.
+    schemas: bool,
+    /// So deep the parts of schemas are open where everything is.
+    deep: usize,
 }
 #[derive(Clone)]
 enum Drawn {
@@ -214,6 +247,10 @@ struct Flow<'a> {
     /// The letters of its texts, and their size in CSS pixels.
     face: FontKind,
     body: f32,
+    /// Lists of choices that lie over the rest.
+    menus: Vec<api::Menu>,
+    /// The documentation is of OpenAPI 3 and later.
+    newer: bool,
 }
 
 fn hash(s: &str, seed: u64) -> u64 {
@@ -249,6 +286,21 @@ impl Shop {
     }
     fn is_open(&self, id: u64, unless_told: bool) -> bool {
         self.folds.get(&id).copied().or(self.every).unwrap_or(unless_told)
+    }
+    /// The same for what only opens when it is asked for by itself.
+    fn told(&self, id: u64) -> bool {
+        self.folds.get(&id) == Some(&true)
+    }
+    /// The same for a part of a schema, which may go on without an end.
+    fn opens(&self, id: u64, first: bool, depth: usize, round: bool) -> bool {
+        self.folds.get(&id).copied().unwrap_or(match self.every {
+            Some(true) => first || !round && depth <= self.deep,
+            Some(false) => false,
+            None => first,
+        })
+    }
+    fn picked(&self, id: u64) -> usize {
+        self.picks.get(&id).copied().unwrap_or(0)
     }
     fn diagram(&mut self, language: &str, source: &str) -> &Work {
         let key = (language.to_owned(), source.to_owned());
@@ -709,7 +761,7 @@ impl Flow<'_> {
                     let around = self.pane;
                     if wide && around.is_none() {
                         self.pane = Some(self.out.panes.len());
-                        self.out.panes.push(Pane { rect: Rect::new(x, self.y, width, h), content: w, offset: 0.0 });
+                        self.out.panes.push(Pane::wide(Rect::new(x, self.y, width, h), w));
                     }
                     let left = if wide { x } else { x + (width - w) / 2.0 };
                     self.item(Rect::new(left.round(), self.y.round(), w, h), Shape::Picture(f.picture));
@@ -863,7 +915,7 @@ impl Flow<'_> {
             let around = self.pane;
             if w + 2.0 * side > rw && around.is_none() {
                 self.pane = Some(self.out.panes.len());
-                self.out.panes.push(Pane { rect: sheet, content: w + 2.0 * side, offset: 0.0 });
+                self.out.panes.push(Pane::wide(sheet, w + 2.0 * side));
             }
             let start = self.out.text.len();
             self.item(Rect::new(rx + side, self.y - lift, w, h), Shape::Text { layout: l, range: start..start + text.len(), own: None });
@@ -900,7 +952,7 @@ impl Flow<'_> {
         let around = self.pane;
         if wrap.is_none() && w + 2.0 * pad > inner.w && around.is_none() {
             self.pane = Some(self.out.panes.len());
-            self.out.panes.push(Pane { rect: inner, content: w + 2.0 * pad, offset: 0.0 });
+            self.out.panes.push(Pane::wide(inner, w + 2.0 * pad));
         }
         let start = self.out.text.len();
         self.item(Rect::new(rx + pad, self.y + head + pad, w, h), Shape::Text { layout: l, range: start..start + text.len(), own: None });
@@ -1054,7 +1106,7 @@ impl Flow<'_> {
         let around = self.pane;
         if table_width > shown + 1.0 && around.is_none() {
             self.pane = Some(self.out.panes.len());
-            self.out.panes.push(Pane { rect: Rect::new(left, top, shown, bottom - top + k), content: table_width + k, offset: 0.0 });
+            self.out.panes.push(Pane::wide(Rect::new(left, top, shown, bottom - top + k), table_width + k));
         }
         for r in 0..rows.len() {
             // Every second row under the header, and in the plain look the header itself.
@@ -1134,6 +1186,9 @@ impl Page {
                 jobs: None,
                 folds: HashMap::new(),
                 every: None,
+                picks: HashMap::new(),
+                schemas: false,
+                deep: 4,
             },
             done,
             send_done,
@@ -1321,6 +1376,8 @@ impl Page {
             seed: self.slots[i].seed,
             face: FontKind::Ui,
             body: BASE,
+            menus: vec![],
+            newer: false,
         };
         f.block(&self.slots[i].block);
         let y = f.y;
@@ -1462,7 +1519,20 @@ impl Page {
                 let top = s.y as f64;
                 if let Some(l) = s.laid.as_mut().filter(|l| y >= top && y < top + l.height as f64) {
                     if let Some(p) = l.panes.iter_mut().find(|p| p.rect.contains(x, (y - top) as f32)) {
-                        p.offset = (p.offset + dx).clamp(0.0, p.content - p.rect.w);
+                        p.offset = (p.offset + dx).clamp(0.0, (p.content - p.rect.w).max(0.0));
+                    }
+                }
+            }
+        }
+        // Long code scrolls in itself first, and then the page goes on.
+        if dy != 0.0 && !self.shop.print {
+            if let Some((i, y)) = self.block_at(y) {
+                let pane = self.slots[i].laid.as_mut().and_then(|l| l.panes.iter_mut().find(|p| p.tall > p.rect.h && p.rect.contains(x, y)));
+                if let Some(p) = pane {
+                    let to = (p.down + dy).clamp(0.0, p.tall - p.rect.h);
+                    if to != p.down {
+                        p.down = to;
+                        return;
                     }
                 }
             }
@@ -1555,7 +1625,8 @@ impl Page {
         }
         for it in &l.items {
             let Shape::Text { layout, range, .. } = &it.shape else { continue };
-            let (x, r) = (x + it.pane.map_or(0.0, |p| l.panes[p].offset), &it.rect);
+            let Some((x, y)) = l.in_pane(it, x, y) else { continue };
+            let r = &it.rect;
             if range.is_empty() || !r.contains(x, y) {
                 continue;
             }
@@ -1571,7 +1642,7 @@ impl Page {
     pub fn is_text(&self, x: f32, y: f32) -> bool {
         let Some((i, y)) = self.block_at(y) else { return false };
         let Some(l) = &self.slots[i].laid else { return false };
-        l.items.iter().any(|it| matches!(&it.shape, Shape::Text { range, .. } if !range.is_empty()) && it.rect.contains(x, y))
+        l.items.iter().any(|it| matches!(&it.shape, Shape::Text { range, .. } if !range.is_empty()) && l.in_pane(it, x, y).is_some_and(|(x, y)| it.rect.contains(x, y)))
     }
     /// The source line under a point.
     pub fn line_at(&self, y: f32) -> Option<usize> {
@@ -1626,8 +1697,11 @@ impl Page {
         for i in 0..self.slots.len() {
             let has = self.slots[i].laid.as_ref().is_some_and(|l| l.hot.iter().any(|h| h.1 == Action::Fold(id)));
             if has {
-                let open = details_open(&self.slots[i].block, id, self.slots[i].seed, &mut 0);
-                let now = self.shop.is_open(id, open.unwrap_or(false));
+                let drawn = self.slots[i].laid.as_ref().and_then(|l| l.open.iter().find(|o| o.0 == id).map(|o| o.1));
+                let now = drawn.unwrap_or_else(|| {
+                    let open = details_open(&self.slots[i].block, id, self.slots[i].seed, &mut 0);
+                    self.shop.is_open(id, open.unwrap_or(false))
+                });
                 self.shop.folds.insert(id, !now);
                 self.settled = false;
                 self.lay(i);
@@ -1646,20 +1720,50 @@ impl Page {
         }
     }
 
+    /// Chooses one of several.
+    pub fn pick(&mut self, id: u64, n: usize) {
+        self.shop.picks.insert(id, n);
+        self.shop.folds.remove(&api::list_of(id));
+        for i in 0..self.slots.len() {
+            if self.slots[i].laid.as_ref().is_some_and(|l| l.hot.iter().any(|h| matches!(h.1, Action::Pick(a, _) if a == id))) {
+                self.settled = false;
+                self.lay(i);
+                self.place();
+            }
+        }
+    }
+    /// Opens every operation of an API's documentation, and nothing else.
+    pub fn open_operations(&mut self) {
+        for s in &self.slots {
+            if let Kind::Api(Api::Operation { tag, method, path, .. }) = &s.block.kind {
+                self.shop.folds.insert(api::operation_id(tag, method, path), true);
+            }
+        }
+        self.relayout();
+    }
+    /// Shows of an API's documentation what each body is made of, with the parts of the schemas open so deep.
+    pub fn show_schemas(&mut self, deep: usize) {
+        (self.shop.schemas, self.shop.deep, self.shop.every) = (true, deep, Some(true));
+        self.relayout();
+    }
+
     fn place_at(&self, x: f32, y: f32) -> Option<Place> {
         let (block, y) = self.block_at(y)?;
         let l = self.slots[block].laid.as_ref()?;
         // The text on the same line, or the nearest one.
         let score = |it: &Item| {
-            let r = &it.rect;
-            let dy = (r.y - y).max(y - r.bottom()).max(0.0);
+            let (r, (_, down)) = (&it.rect, l.moved(it));
+            // What a pane does not show is as far away as the pane.
+            let seen = it.pane.map_or((r.y, r.bottom()), |p| (l.panes[p].rect.y.max(r.y - down), l.panes[p].rect.bottom().min(r.bottom() - down)));
+            let dy = (seen.0 - y).max(y - seen.1).max(0.0);
             let dx = (r.x - x).max(x - r.right()).max(0.0);
             dy * 1000.0 + dx
         };
         let best = l.items.iter().filter(|i| matches!(&i.shape, Shape::Text { range, .. } if !range.is_empty())).min_by(|a, b| score(a).total_cmp(&score(b)))?;
         let Shape::Text { layout, range, .. } = &best.shape else { return None };
-        let x = x + best.pane.map_or(0.0, |p| l.panes[p].offset);
-        Some(Place { block, at: range.start + hit(layout, x - best.rect.x, y - best.rect.y) })
+        let (dx, dy) = l.moved(best);
+        let y = best.pane.map_or(y, |p| y.clamp(l.panes[p].rect.y, l.panes[p].rect.bottom()));
+        Some(Place { block, at: range.start + hit(layout, x + dx - best.rect.x, y + dy - best.rect.y) })
     }
     pub fn press(&mut self, x: f32, y: f32, clicks: u32) {
         let p = self.place_at(x, y);
@@ -1772,15 +1876,23 @@ impl Page {
     }
     pub fn show_found(&mut self) {
         let Some((i, g)) = self.found.get(self.found_at).cloned() else { return };
-        let s = &self.slots[i];
-        let Some(l) = &s.laid else { return };
-        let y = l.items.iter().find_map(|it| match &it.shape {
+        let s = &mut self.slots[i];
+        let Some(l) = &mut s.laid else { return };
+        let place = l.items.iter().find_map(|it| match &it.shape {
             Shape::Text { layout, range, .. } if range.start <= g.start && range.end >= g.end => {
-                boxes(layout, g.start - range.start..g.end - range.start).first().map(|b| it.rect.y + b.y)
+                boxes(layout, g.start - range.start..g.end - range.start).first().map(|b| (it.rect.y + b.y, it.pane))
             }
             _ => None,
         });
-        let y = (s.y + y.unwrap_or(0.0)) as f64;
+        let (mut y, pane) = place.unwrap_or((0.0, None));
+        if let Some(p) = pane.map(|p| &mut l.panes[p]).filter(|p| p.tall > p.rect.h) {
+            let within = y - p.down;
+            if within < p.rect.y + 10.0 || within > p.rect.bottom() - 30.0 {
+                p.down = (y - p.rect.y - p.rect.h / 3.0).clamp(0.0, p.tall - p.rect.h);
+            }
+            y -= p.down;
+        }
+        let y = (s.y + y) as f64;
         if y < self.scroll + 40.0 || y > self.scroll + self.height as f64 - 60.0 {
             self.scroll_to(y - self.height as f64 / 3.0);
         }
@@ -1813,7 +1925,8 @@ impl Page {
             let chosen = self.chosen(i);
             for it in &l.items {
                 let pane = it.pane.map(|p| &l.panes[p]);
-                let r = Rect::new(it.rect.x - pane.map_or(0.0, |p| p.offset), it.rect.y + top, it.rect.w, it.rect.h);
+                let (dx, dy) = l.moved(it);
+                let r = Rect::new(it.rect.x - dx, it.rect.y - dy + top, it.rect.w, it.rect.h);
                 if r.bottom() + 20.0 < 0.0 || r.y - 20.0 > self.height || !c.wants(r.y - 20.0, r.bottom() + 20.0) {
                     continue;
                 }
@@ -1904,15 +2017,31 @@ impl Page {
                             c.stroke_path(&p, *color, &Stroke { width: 1.37 * u, line_cap: euklid_paint::tiny_skia::LineCap::Round, ..Default::default() });
                         }
                     }
-                    Shape::Tick { open, color } => {
+                    Shape::Tick { to, color } => {
                         let u = r.w / 20.0;
                         let mut p = PathBuilder::new();
-                        let ends = if *open { [(6.0, 8.5), (10.0, 12.5), (14.0, 8.5)] } else { [(8.0, 6.0), (12.0, 10.0), (8.0, 14.0)] };
+                        let ends = match to {
+                            Way::Down => [(6.0, 8.5), (10.0, 12.5), (14.0, 8.5)],
+                            Way::Up => [(6.0, 11.5), (10.0, 7.5), (14.0, 11.5)],
+                            Way::Right => [(8.0, 6.0), (12.0, 10.0), (8.0, 14.0)],
+                        };
                         p.move_to(r.x + ends[0].0 * u, r.y + ends[0].1 * u);
                         p.line_to(r.x + ends[1].0 * u, r.y + ends[1].1 * u);
                         p.line_to(r.x + ends[2].0 * u, r.y + ends[2].1 * u);
                         if let Some(p) = p.finish() {
-                            c.stroke_path(&p, *color, &Stroke { width: 1.8 * u, ..Default::default() });
+                            c.stroke_path(&p, *color, &Stroke { width: 1.6 * u, ..Default::default() });
+                        }
+                    }
+                    Shape::Lock(color) => {
+                        let u = r.w / 20.0;
+                        c.fill_round_rect(Rect::new(r.x + 3.0 * u, r.y + 8.0 * u, 14.0 * u, 11.0 * u), 1.5 * u, *color);
+                        let mut p = PathBuilder::new();
+                        p.move_to(r.x + 7.0 * u, r.y + 6.0 * u);
+                        p.line_to(r.x + 7.0 * u, r.y + 5.4 * u);
+                        p.cubic_to(r.x + 7.0 * u, r.y + 1.1 * u, r.x + 13.0 * u, r.y + 1.1 * u, r.x + 13.0 * u, r.y + 5.4 * u);
+                        p.line_to(r.x + 13.0 * u, r.y + 9.0 * u);
+                        if let Some(p) = p.finish() {
+                            c.stroke_path(&p, *color, &Stroke { width: 2.0 * u, ..Default::default() });
                         }
                     }
                     Shape::Triangle { open, color } => {
@@ -1937,6 +2066,15 @@ impl Page {
                 }
             }
             for p in l.panes.iter() {
+                if p.tall > p.rect.h {
+                    // And how much further down.
+                    let h = (p.rect.h * p.rect.h / p.tall).max(24.0 * k);
+                    let y = p.rect.y + (p.rect.h - h) * p.down / (p.tall - p.rect.h);
+                    c.fill_round_rect(Rect::new(p.rect.right() - 7.0 * k, top + y, 4.0 * k, h), 2.0 * k, theme.muted.mix(theme.code_background, 0.5));
+                }
+                if p.content <= p.rect.w {
+                    continue;
+                }
                 // Shows how much there is to the side.
                 let w = (p.rect.w * p.rect.w / p.content).max(24.0 * k);
                 let x = p.rect.x + (p.rect.w - w) * p.offset / (p.content - p.rect.w).max(1.0);
@@ -1954,9 +2092,6 @@ fn details_open(b: &Block, id: u64, seed: u64, n: &mut u64) -> Option<bool> {
         if hash(&summary.text, seed ^ *n) == id {
             return Some(*open);
         }
-    }
-    if let Kind::Api(a) = &b.kind {
-        return api::open_at_first(a, id);
     }
     b.inside().into_iter().flatten().find_map(|b| details_open(b, id, seed, n))
 }
@@ -2001,7 +2136,7 @@ fn guess(k: &Kind, columns: f32) -> f32 {
         Kind::Diagram { .. } => 12.0,
         Kind::Math(_) | Kind::Problem(_) => 3.0,
         Kind::Api(Api::Title { .. }) => 10.0,
-        Kind::Api(Api::Models(v)) => 5.0 + 3.6 * v.len() as f32,
+        Kind::Api(Api::Models(p)) => 5.0 + 3.6 * p.doc.schemas().len() as f32,
         Kind::Api(_) => 2.7,
     }
 }

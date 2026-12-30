@@ -18,7 +18,7 @@ use euklid_preview::tree::Tree;
 use euklid_preview::pdf::{self, view::PdfView};
 use euklid_preview::stage::{Source, Stage};
 use euklid_preview::viewer::{Back, Colors, DataColors, Pointer, Viewer, Wake};
-use euklid_preview::{html, markdown, structured, Action, Look, Page};
+use euklid_preview::{html, markdown, openapi, Action, Look, Page};
 use slint::private_unstable_api::re_exports::KeyboardModifiers;
 use slint::{Timer, TimerMode};
 use std::rc::Rc;
@@ -178,7 +178,7 @@ fn read(f: Format, text: &str) -> Vec<Block> {
         Format::Mermaid => diagram("mermaid"),
         Format::PlantUml => diagram("plantuml"),
         Format::Svg => diagram("svg"),
-        Format::OpenApi => structured::openapi(text),
+        Format::OpenApi => openapi::blocks(text),
         // They have views of their own.
         Format::Yaml | Format::Csv | Format::Tsv | Format::Pdf | Format::Image => vec![Block::new(Kind::Problem("This document cannot be previewed.".into()))],
     }
@@ -980,6 +980,7 @@ impl App {
     fn preview_action(&mut self, p: usize, a: Action) {
         match a {
             Action::Fold(id) => self.panes[p].now.page.fold(id),
+            Action::Pick(id, n) => self.panes[p].now.page.pick(id, n),
             Action::Copy(t) => {
                 self.copy_text(t);
                 self.say("Copied.");
