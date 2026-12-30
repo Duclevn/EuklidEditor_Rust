@@ -145,7 +145,7 @@ class Program:
             self.config = Path(os.environ["LOCALAPPDATA"]) / "WorkspaceProfiles" / "Profile-look"
         self.run = None
 
-    def start(self, *files, settings=None, clean=True):
+    def start(self, *files, settings=None, clean=True, size=SIZE):
         if clean and self.config.exists():
             shutil.rmtree(self.config, ignore_errors=True)
         self.config.mkdir(parents=True, exist_ok=True)
@@ -169,7 +169,7 @@ class Program:
             raise RuntimeError(f"{self.name}: no window; ended with {self.run.poll()}")
         time.sleep(1.5 if self.port else 3)
         self.hwnd = self.window() or self.hwnd
-        u.SetWindowPos(self.hwnd, None, 0, 0, *SIZE, 0x4)
+        u.SetWindowPos(self.hwnd, None, 0, 0, *size, 0x4)
         self.front()
         time.sleep(0.8)
         r = w.RECT()
@@ -197,7 +197,7 @@ class Program:
         time.sleep(0.2)
         key("esc", wait=0.05)
 
-    def shot(self, scene, still=False):
+    def shot(self, scene, still=False, size=SIZE):
         if not still:
             away()
         # Never the desktop or another program: the picture is of this window alone.
@@ -206,7 +206,7 @@ class Program:
         if pid.value != self.run.pid:
             note(self.name, scene, "no picture: the window is not in front")
             return
-        picture(OUT / f"{scene}-{self.name}.png", 0, 0, *SIZE)
+        picture(OUT / f"{scene}-{self.name}.png", 0, 0, *size)
 
     def memory(self):
         out = subprocess.run(["powershell", "-NoProfile", "-Command",
@@ -274,6 +274,25 @@ def openapi(p):
     p.start(WORK / "api" / "openapi.yaml", settings=DARK_BLUE)
     key("ctrl+shift+b", wait=5)
     p.shot("05-openapi")
+    key("ctrl+3", wait=0.5)
+    key("f11", wait=2)
+    p.shot("05-openapi-only")
+
+
+@scene
+def openapi_open(p):
+    p.start(WORK / "api" / "openapi.yaml", settings={**DARK_BLUE, "previewRatio": 0.6})
+    key("ctrl+shift+b", wait=5)
+    click(1000, 430)
+    time.sleep(1.5)
+    p.shot("06-openapi-get")
+    u.SetCursorPos(1000, 700)
+    for n in range(1, 4):
+        for _ in range(4):
+            u.mouse_event(0x800, 0, 0, ctypes.c_uint32(-120).value, 0)
+            time.sleep(0.05)
+        time.sleep(0.8)
+        p.shot(f"06-openapi-get-{n}", still=True)
 
 
 PLAIN = """# One
@@ -384,7 +403,7 @@ def boxes(p):
     key("ctrl+,", wait=1)
     p.shot("16-settings")
     for i in range(1, 4):
-        key("down", wait=0.4) if not p.port else click(405, 252 + 32 * i)
+        key("down", wait=0.4)
         p.shot(f"16-settings-{i}")
     key("esc")
 
@@ -408,6 +427,24 @@ def terminal(p):
     click(1205, 649)  # Move to the right side.
     time.sleep(1.5)
     p.shot("22-terminal-right")
+
+
+@scene
+def scaled(p):
+    # What a screen at 125, 150 and 200 % shows: both toolkits take the scale from the environment.
+    for k in (1.25, 1.5, 2):
+        os.environ["SLINT_SCALE_FACTOR"] = os.environ["QT_SCALE_FACTOR"] = str(k)
+        size = (int(960 * k), int(min(1080, 700 * k)))
+        for name, file, settings in (("reading", "README.md", {"readMode": True}), ("editor", "docs/sync-design.md", {})):
+            p.start(WORK / file, settings={**DARK_BLUE, **settings}, size=size)
+            time.sleep(2)
+            p.shot(f"50-{name}-{int(k * 100)}", size=size)
+            if name == "editor":
+                key("alt+v", wait=0.6)
+                p.shot(f"51-menu-{int(k * 100)}", size=size)
+                key("esc", "esc")
+            p.close()
+    del os.environ["SLINT_SCALE_FACTOR"], os.environ["QT_SCALE_FACTOR"]
 
 
 @scene
@@ -446,6 +483,22 @@ def speed(p):
         starts.append(p.shown)
         p.close()
     note(p.name, "start until the window shows, s:", [round(s, 2) for s in starts])
+    p.start(WORK / "README.md", settings={"readMode": True})
+    time.sleep(6)
+    note(p.name, "README with its diagram, read: memory:", p.memory())
+    u.SetCursorPos(800, 500)
+    area, took = (500, 300, 420, 200), []
+    for i in range(24):
+        time.sleep(0.4)
+        before = pixels(*area)
+        t = time.perf_counter()
+        u.mouse_event(0x800, 0, 0, ctypes.c_uint32(-120 if i // 4 % 2 == 0 else 120).value, 0)
+        while time.perf_counter() - t < 0.4 and pixels(*area) == before:
+            pass
+        took.append((time.perf_counter() - t) * 1000)
+    took.sort()
+    note(p.name, f"wheel until a read document moves, ms: median {took[12]:.1f}, most {took[-1]:.1f}")
+    p.close()
     for name, file in (("small", WORK / "package.json"), ("200k lines", big)):
         p.start(file, settings={})
         time.sleep(3)
