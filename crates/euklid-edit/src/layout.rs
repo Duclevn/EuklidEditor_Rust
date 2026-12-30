@@ -15,13 +15,13 @@ pub struct LineLayout {
 }
 
 /// In cells. A letter that another font has to lend is as wide as it is there.
-fn width(cluster: &str, first: char, style: CellStyle, cell: f32) -> f32 {
+fn width(cluster: &str, first: char, style: CellStyle, cell: f32, own: f32) -> f32 {
     let cells = cluster_cells(cluster) as f32;
     if cells == 0.0 || control_picture(first).is_some() {
         return cells;
     }
-    let w = with_text(|t| t.cluster_width(cluster, style)) / cell;
-    if w <= 0.0 || (w - cells).abs() < 0.04 { cells } else { w }
+    let w = with_text(|t| t.cluster_width(cluster, style));
+    if w <= 0.0 || (w - cells * own).abs() < 0.04 * own { cells } else { w / cell }
 }
 
 impl LineLayout {
@@ -32,6 +32,8 @@ impl LineLayout {
         }
         let mut stops = Vec::with_capacity(text.len());
         let mut x = 0f32;
+        // The cell of the font itself; the one given may be rounded.
+        let own = with_text(|t| t.cell_metrics(style.font, style.size).width);
         for (at, c) in clusters(&text) {
             let first = c.chars().next().unwrap_or(' ');
             if first == '\t' {
@@ -47,7 +49,7 @@ impl LineLayout {
                 x += w;
             } else {
                 stops.push((at as u32, x));
-                x += width(c, first, style, cell);
+                x += width(c, first, style, cell, own);
             }
         }
         Rc::new(Self { text, stops: Some(stops), cells: x })
