@@ -2,7 +2,6 @@
 use euklid_term as term;
 use slint::platform::Key as SKey;
 use slint::winit_030::winit::{self, keyboard as wk};
-use slint::SharedString;
 
 /// What the window system said about the last key, before the toolkit turned it into text.
 #[derive(Clone, Debug, Default)]
@@ -157,9 +156,4 @@ pub fn terminal(e: &slint::private_unstable_api::re_exports::KeyEvent, raw: &Raw
         return Some(term::KeyEvent::named(key, m));
     }
     printable(&e.text).then(|| term::KeyEvent::text(&e.text, m))
-}
-
-#[allow(dead_code)]
-pub fn text_of(k: SKey) -> SharedString {
-    SharedString::from(char::from(k))
 }

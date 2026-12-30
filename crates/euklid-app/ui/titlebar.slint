@@ -92,8 +92,13 @@ export component TitleBar inherits Rectangle {
             changed has-hover => { if (self.has-hover) { Model.menu-title(i, false); } }
         }
     }
+    // No room for the words beside the switch.
+    property <bool> narrow: self.width < menus-end + 310px;
+    // Nor for the switch; the View menu has it too.
+    property <bool> tight: self.width < menus-end + 232px;
+    property <length> menus-end: Model.menu-titles.length > 0 ? Model.menu-titles[Model.menu-titles.length - 1].x + Model.menu-titles[Model.menu-titles.length - 1].width : 60px;
     middle := Rectangle {
-        property <length> left: Model.document-only ? 82px : Model.menu-titles.length > 0 ? Model.menu-titles[Model.menu-titles.length - 1].x + Model.menu-titles[Model.menu-titles.length - 1].width + 16px : 60px;
+        property <length> left: Model.document-only ? 82px : root.menus-end + 16px;
         property <length> right: root.width - buttons.width - 16px;
         width: max(0px, min(440px, right - left));
         x: max(left, min((root.width - self.width) / 2, right - self.width));
@@ -131,7 +136,7 @@ export component TitleBar inherits Rectangle {
         height: 100%;
         if Model.document-only && Model.zoom-text != "": TitleChoice { text: Model.zoom-text; tip: "Reset Zoom (Ctrl+0)"; clicked => { Model.command("view.zoomReset"); } }
         if Model.document-only: TitleChoice { text: "Back to Workspace"; tip: "Leave Document Only (Esc)"; clicked => { Model.command("view.toggleViewOnly"); } }
-        if !Model.document-only: Rectangle {
+        if !Model.document-only && !root.tight: Rectangle {
             width: reading-row.preferred-width + 20px;
             reading-row := HorizontalLayout {
                 spacing: 7px;
@@ -142,13 +147,17 @@ export component TitleBar inherits Rectangle {
                     alignment: center;
                     Image { source: Icons.reader; width: 14px; height: 14px; colorize: Palette.title-foreground; }
                 }
-                Text { text: "Read mode"; color: Palette.title-foreground; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                if !root.narrow: Text { text: "Read mode"; color: Palette.title-foreground; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                 VerticalLayout { alignment: center; Switch { on: Model.reading; } }
             }
             accessible-role: switch;
             accessible-label: "Read mode";
             accessible-checked: Model.reading;
-            TouchArea { enabled: Model.can-read; clicked => { Model.command("view.toggleReading"); } }
+            TouchArea {
+                enabled: Model.can-read;
+                clicked => { Model.command("view.toggleReading"); }
+                changed has-hover => { Tips.show(self.has-hover && root.narrow ? "Read mode" : "", root.x + buttons.x + parent.width / 2, root.height); }
+            }
         }
         WindowButton { kind: 0; label: "Minimize"; clicked => { Model.minimize(); } }
         WindowButton { kind: Model.maximized ? 2 : 1; label: Model.maximized ? "Restore" : "Maximize"; clicked => { Model.toggle-maximize(); } }

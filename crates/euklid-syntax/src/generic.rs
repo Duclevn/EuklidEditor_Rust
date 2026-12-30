@@ -1,7 +1,7 @@
 //! One table-driven lexer for the languages made of words, numbers, strings and comments.
 
 use crate::rules::{Directive, Quote, Raw};
-use crate::{find, hash, is_word, Class, Folding, Lexer, Scan, State};
+use crate::{hash, is_word, Class, Folding, Lexer, Scan, State};
 
 const CODE: u8 = 0;
 const BLOCK: u8 = 1;
@@ -729,9 +729,4 @@ pub(crate) fn trim_start(b: &[u8]) -> &[u8] {
 }
 pub(crate) fn trim_end(b: &[u8]) -> &[u8] {
     &b[..b.iter().rposition(|c| !c.is_ascii_whitespace()).map_or(0, |p| p + 1)]
-}
-
-#[allow(unused)]
-pub(crate) fn contains(b: &[u8], n: &str) -> bool {
-    find(b, 0, n.as_bytes()).is_some()
 }

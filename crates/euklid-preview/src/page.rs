@@ -570,10 +570,11 @@ impl Flow<'_> {
                         let fit = (rw / w).min(1.0);
                         let (w, h) = (w * fit, h * fit);
                         let pad = self.px(12.0);
-                        // Diagrams bring colours for a white sheet.
+                        // Mermaid is drawn in the colours of the theme; the others bring colours for a white sheet.
+                        let (paper, edge) = if language == "mermaid" { (theme.background, theme.border) } else { (theme.paper, theme.paper_border) };
                         let sheet = Rect::new((rx + (rw - w) / 2.0 - pad).max(rx).round(), self.y, (w + 2.0 * pad).min(rw).round(), h + 2.0 * pad);
-                        self.item(sheet, Shape::Fill { radius: 6.0 * k, color: theme.paper });
-                        self.item(sheet, Shape::Edge { radius: 6.0 * k, width: k, color: theme.paper_border });
+                        self.item(sheet, Shape::Fill { radius: 6.0 * k, color: paper });
+                        self.item(sheet, Shape::Edge { radius: 6.0 * k, width: k, color: edge });
                         self.item(Rect::new((rx + (rw - w) / 2.0).round(), (self.y + pad).round(), w, h), Shape::Diagram(d));
                         self.y += h + 2.0 * pad;
                     }

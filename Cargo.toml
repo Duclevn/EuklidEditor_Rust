@@ -19,6 +19,13 @@ slint-build = "=1.19.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 
+[workspace.lints.clippy]
+type_complexity = "allow"
+too_many_arguments = "allow"
+single_range_in_vec_init = "allow"
+collapsible_match = "allow"
+if_same_then_else = "allow"
+
 # plantuml-little links the C Graphviz through this crate; ours is a drop-in in pure Rust.
 [patch.crates-io]
 graphviz-anywhere = { path = "vendor/graphviz-anywhere" }
@@ -36,8 +43,119 @@ debug = false
 opt-level = 2
 
 [profile.release]
-opt-level = 3
+opt-level = "s"
 lto = "thin"
 codegen-units = 4
 strip = true
 panic = "unwind"
+
+# Code that runs for every key, frame or file is built for speed, the rest for size.
+# (Not the program's own package: with settings of its own it would keep its symbols.)
+[profile.release.package.euklid-core]
+opt-level = 3
+[profile.release.package.euklid-edit]
+opt-level = 3
+[profile.release.package.euklid-paint]
+opt-level = 3
+[profile.release.package.euklid-preview]
+opt-level = 3
+[profile.release.package.euklid-syntax]
+opt-level = 3
+[profile.release.package.euklid-term]
+opt-level = 3
+[profile.release.package.slint]
+opt-level = 3
+[profile.release.package.i-slint-core]
+opt-level = 3
+[profile.release.package.i-slint-renderer-software]
+opt-level = 3
+[profile.release.package.i-slint-backend-winit]
+opt-level = 3
+[profile.release.package.alacritty_terminal]
+opt-level = 3
+[profile.release.package.vte]
+opt-level = 3
+[profile.release.package.ropey]
+opt-level = 3
+[profile.release.package.str_indices]
+opt-level = 3
+[profile.release.package.regex-automata]
+opt-level = 3
+[profile.release.package."fancy-regex@0.16.2"]
+opt-level = 3
+[profile.release.package."fancy-regex@0.20.2"]
+opt-level = 3
+[profile.release.package.aho-corasick]
+opt-level = 3
+[profile.release.package.memchr]
+opt-level = 3
+[profile.release.package."tiny-skia-path@0.11.4"]
+opt-level = 3
+[profile.release.package."tiny-skia-path@0.12.0"]
+opt-level = 3
+[profile.release.package.swash]
+opt-level = 3
+[profile.release.package.zeno]
+opt-level = 3
+[profile.release.package."skrifa@0.42.1"]
+opt-level = 3
+[profile.release.package."skrifa@0.44.0"]
+opt-level = 3
+[profile.release.package."skrifa@0.49.0"]
+opt-level = 3
+[profile.release.package."skrifa@0.50.0"]
+opt-level = 3
+[profile.release.package."read-fonts@0.39.2"]
+opt-level = 3
+[profile.release.package."read-fonts@0.41.0"]
+opt-level = 3
+[profile.release.package."read-fonts@0.46.0"]
+opt-level = 3
+[profile.release.package."read-fonts@0.47.0"]
+opt-level = 3
+[profile.release.package.yazi]
+opt-level = 3
+[profile.release.package.hayro]
+opt-level = 3
+[profile.release.package.hayro-interpret]
+opt-level = 3
+[profile.release.package.hayro-syntax]
+opt-level = 3
+[profile.release.package.vello_cpu]
+opt-level = 3
+[profile.release.package.vello_common]
+opt-level = 3
+[profile.release.package.fearless_simd]
+opt-level = 3
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.zune-core]
+opt-level = 3
+[profile.release.package."png@0.17.16"]
+opt-level = 3
+[profile.release.package."png@0.18.1"]
+opt-level = 3
+[profile.release.package.image-webp]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package."miniz_oxide@0.8.9"]
+opt-level = 3
+[profile.release.package."miniz_oxide@0.9.1"]
+opt-level = 3
+[profile.release.package.zlib-rs]
+opt-level = 3
+[profile.release.package.comrak]
+opt-level = 3
+[profile.release.package.encoding_rs]
+opt-level = 3
+[profile.release.package.unicode-segmentation]
+opt-level = 3
+[profile.release.package.softbuffer]
+opt-level = 3
+[profile.release.package."tiny-skia@0.11.4"]
+opt-level = 3
+[profile.release.package."tiny-skia@0.12.0"]
+opt-level = 3

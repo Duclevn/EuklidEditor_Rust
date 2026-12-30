@@ -9,6 +9,9 @@ description = "Euklid Editor, a fast code and document editor, in Rust"
 name = "euklid-editor"
 path = "src/main.rs"
 
+[lints]
+workspace = true
+
 [dependencies]
 euklid-core.workspace = true
 euklid-paint.workspace = true

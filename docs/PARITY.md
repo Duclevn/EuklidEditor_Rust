@@ -73,7 +73,7 @@ closing and Markdown work there; the terminal does not run in Wine.
 |---|---|---|
 | Tree with the original's symbols, keys, natural order | Yes | |
 | New file, new folder, rename, delete to the recycle bin | Yes | recycle bin on Windows not tried |
-| Drag into another folder, cut, copy and paste of files | No | |
+| Drag into another folder, cut, copy and paste of files | Yes | asks before a move by dragging, as 1.1.1 does |
 | Follows changes on disk by itself | Yes | the folders that are open in it |
 
 ## Terminal
@@ -85,7 +85,8 @@ closing and Markdown work there; the terminal does not run in Wine.
 | Tabs: new, rename, duplicate, close, bell | Yes | |
 | Bottom or right, maximised | Yes | |
 | Selection, copy, paste with a question before several lines | Yes | |
-| Kitty keyboard, win32-input-mode | Core | |
+| Kitty keyboard, win32-input-mode | Yes | Kitty tried; win32-input-mode is only used on Windows and not tried |
+| Files dropped on it are typed as paths | Yes | tried by its code only, not with a drag |
 | Marks per command, jump between commands, last output | Yes | tried with marks in the output; the PowerShell script needs Windows |
 | Find in the terminal | Yes | |
 | Colour schemes, fonts, cursor, scrollback | Yes | |
@@ -102,16 +103,16 @@ closing and Markdown work there; the terminal does not run in Wine.
 | Feature | State | Notes |
 |---|---|---|
 | Markdown beside the text (Live preview), for each tab | Yes | own layout, see [proofs](proofs/README.md) |
-| Mermaid, PlantUML, formulas | Yes | PlantUML can place things differently from the Java program |
+| Mermaid, PlantUML, formulas | Yes | files of their own can be zoomed and moved; PlantUML can place things differently from the Java program |
 | Alerts, footnotes, front matter, tasks, raw HTML | Yes | front matter not tried |
 | OpenAPI and Swagger | Yes | a reader of our own in place of Swagger UI |
-| YAML as a tree | Yes | no filter, no copy of a path yet |
+| YAML as a tree | Yes | copy of a value or its path; find opens what is folded; no filter |
 | HTML pages, scripts off | Choice | works in the reduced form |
 | CSV and TSV as a table | Yes | |
-| Pictures, SVG | Partly | no background choice, no fit button |
-| PDF | Partly | no text selection, search or links yet |
+| Pictures, SVG | Yes | fit, actual size, zoom at the mouse, three backgrounds |
+| PDF | Yes | text selection, search, links, zoom to 600 % |
 | Read mode, Back to Reading | Yes | |
-| Document Only | Partly | |
+| Document Only | Yes | |
 | Scrolls with the text; double click goes to the line | Yes | |
 | Zoom, selection, copy | Yes | |
 | Find in a preview | Yes | |
@@ -122,10 +123,10 @@ closing and Markdown work there; the terminal does not run in Wine.
 |---|---|---|
 | `settings.json` with the same keys as 1.1.1 | Yes | |
 | Settings window | Yes | |
-| Default, Dark and Light themes | Yes | the original's files, unchanged |
+| Default, Dark and Light themes | Yes | the original's files; the colour of errors is a little lighter in two of them, to be read on raised surfaces |
 | `keybindings.json` in VS Code's format | Yes | |
 | Keyboard Shortcuts and User Guide | Yes | as tabs to read, not as windows of their own |
-| Screen readers | Partly | the window's controls are named; the text itself is not read out yet |
+| Screen readers | Partly | the controls are named, and the line with the caret in an editor, a preview or the terminal is exposed; not tried with a screen reader |
 
 ## What cannot be the same
 

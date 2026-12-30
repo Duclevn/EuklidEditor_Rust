@@ -31,6 +31,8 @@ pub struct Stage {
     colors: Colors,
     wake: Wake,
     back: Back,
+    /// The background was picked by hand.
+    chosen: bool,
     size: (f32, f32),
     k: f32,
     all_zoom: f32,
@@ -84,6 +86,7 @@ impl Stage {
             colors,
             wake,
             back: Back::Light,
+            chosen: false,
             size: (0.0, 0.0),
             k: 1.0,
             all_zoom: 1.0,
@@ -95,6 +98,13 @@ impl Stage {
     }
     /// Shows something else. What stood there stays until it is ready.
     pub fn show(&mut self, s: Source) {
+        // Mermaid is drawn in the colours of the theme; the others bring colours for a white sheet.
+        if !self.chosen {
+            self.back = match &s {
+                Source::Drawing("mermaid", _, c) if c.text.luma() > c.fill.luma() => Back::Dark,
+                _ => Back::Light,
+            };
+        }
         if self.busy {
             self.next = Some(s);
             return;
@@ -146,7 +156,7 @@ impl Stage {
     /// How large it is shown, 1 for one CSS pixel to a pixel of the picture.
     fn scale(&self) -> f32 {
         let Some((w, h)) = self.natural() else { return 1.0 };
-        let own = self.own_zoom.unwrap_or_else(|| (self.size.0 / self.k / w).min(self.size.1 / self.k / h).min(1.0).max(0.002));
+        let own = self.own_zoom.unwrap_or_else(|| (self.size.0 / self.k / w).min(self.size.1 / self.k / h).clamp(0.002, 1.0));
         own * self.all_zoom
     }
     fn full(&self) -> (f64, f64) {
@@ -297,6 +307,7 @@ impl Viewer for Stage {
         Some((if self.shown.is_some() { self.scale() } else { 0.0 }, self.own_zoom.is_none(), self.back))
     }
     fn set_back(&mut self, b: Back) {
+        self.chosen = true;
         self.back = b;
     }
 }

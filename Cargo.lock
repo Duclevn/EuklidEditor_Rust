@@ -1505,7 +1505,6 @@ dependencies = [
  "krilla",
  "merman",
  "plantuml-little",
- "ratex-font-loader",
  "ratex-layout",
  "ratex-parser",
  "ratex-render",

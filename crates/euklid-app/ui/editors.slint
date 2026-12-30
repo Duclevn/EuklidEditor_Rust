@@ -425,7 +425,10 @@ export component PreviewPane inherits Rectangle {
         focus-changed(on) => { Model.preview-focus(on); }
         property <int> serial: Model.focus-serial;
         changed serial => { if (Model.focus-target == 11) { self.take-focus(); } }
-        init => { Model.preview-size(self.width, self.height); }
+        init => {
+            Model.preview-size(self.width, self.height);
+            if (Model.focus-target == 11) { self.take-focus(); }
+        }
     }
     ScrollBar {
         x: root.width - 12px;

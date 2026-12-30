@@ -4,7 +4,7 @@
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::mpsc::{sync_channel, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{sync_channel, Receiver, Sender};
 
 #[derive(Clone, Debug, Default)]
 pub struct ShellCommand {
@@ -115,10 +115,7 @@ impl Pty {
         }
     }
     pub fn try_read(&self) -> Option<PtyEvent> {
-        match self.output.try_recv() {
-            Ok(e) => Some(e),
-            Err(TryRecvError::Empty | TryRecvError::Disconnected) => None,
-        }
+        self.output.try_recv().ok()
     }
     pub fn resize(&mut self, columns: u16, rows: u16) {
         let size = PtySize { rows: rows.max(1), cols: columns.max(2), pixel_width: 0, pixel_height: 0 };

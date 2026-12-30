@@ -85,6 +85,8 @@ component Explorer inherits Rectangle {
         key-pressed(e) => { return Model.tree-key(e); }
         property <int> serial: Model.focus-serial;
         changed serial => { if (Model.focus-target == 10) { self.focus(); } }
+        // It was asked for before it was there: the side bar showed the search.
+        init => { if (Model.focus-target == 10) { self.focus(); } }
         TouchArea {
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { Model.tree-menu(-1, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
@@ -302,11 +304,16 @@ component SearchPane inherits Rectangle {
                 width: max(parent.width, self.preferred-width);
                 // An empty text would still take some room.
                 if Model.search-rows[i].before != "": Text { text: Model.search-rows[i].before; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; }
-                Rectangle {
-                    horizontal-stretch: 0;
-                    width: hit-text.preferred-width;
-                    background: Palette.side-accent.with-alpha(0.35);
-                    hit-text := Text { text: Model.search-rows[i].hit; color: Palette.side-foreground; font-size: 12px; }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        horizontal-stretch: 0;
+                        width: hit-text.preferred-width;
+                        height: 18px;
+                        border-radius: 2px;
+                        background: Palette.side-accent.with-alpha(0.35);
+                        hit-text := Text { text: Model.search-rows[i].hit; color: Palette.side-foreground; font-size: 12px; }
+                    }
                 }
                 if Model.search-rows[i].replacement != "": Text { text: Model.search-rows[i].replacement; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; font-weight: 600; }
                 Text { text: Model.search-rows[i].after; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; }

@@ -2,7 +2,6 @@
 use crate::app::{App, Pick, Place};
 use crate::commands::Item;
 use crate::documents::tidy;
-use crate::keys;
 use euklid_core::line_commands::{CaseTransform, LineTool};
 use euklid_core::text_tools;
 use euklid_edit::{Eol, LineCommand, View};
@@ -760,10 +759,6 @@ impl App {
     pub fn surface_origin(&self) -> (f32, f32) {
         let p = slint::ComponentHandle::global::<crate::Pressed>(&self.ui);
         (p.get_x(), p.get_y())
-    }
-    #[allow(dead_code)]
-    pub fn key_text(k: slint::platform::Key) -> slint::SharedString {
-        keys::text_of(k)
     }
 }
 

@@ -81,7 +81,6 @@ impl Theme {
         self.preview.as_ref().and_then(|p| at(p, path)).unwrap_or_else(|| self.color(path))
     }
     /// The theme that documents and their code are shown in.
-    #[allow(dead_code)]
     pub fn document_theme(&self) -> Theme {
         Theme { root: self.preview.clone().unwrap_or_else(|| self.root.clone()), preview: None }
     }

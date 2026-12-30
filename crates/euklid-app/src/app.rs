@@ -136,14 +136,14 @@ pub struct App {
     pub claude: crate::claude::Claude,
     pub watching: crate::watching::Watching,
     pub term_dirty: bool,
-    /// The cell of the terminal whose link was looked for last.
-    /// The pane and the value of a tree that its menu is about.
     /// Files dropped on the window a moment ago.
     dropped: Vec<PathBuf>,
     /// The mouse, as the window heard of it last.
     #[cfg_attr(windows, allow(dead_code))]
     pointer: Option<(f32, f32)>,
+    /// The pane and the value of a tree that its menu is about.
     pub tree_place: Option<(usize, String)>,
+    /// The cell of the terminal whose link was looked for last.
     pub term_hover: Option<euklid_term::Point>,
     /// Where the mouse was over the terminal last.
     pub term_mouse: Option<(f32, f32)>,
@@ -1261,8 +1261,8 @@ mod time {
         }
         let start = Instant::now();
         let _ = slint::invoke_from_event_loop(move || match INPUT.take() {
-            Some(t) => eprintln!("frame {:.2} ms, {:.2} ms after the input", ms(start), ms(t)),
-            None => eprintln!("frame {:.2} ms", ms(start)),
+            Some(t) => super::log(&format!("frame {:.2} ms, {:.2} ms after the input", ms(start), ms(t))),
+            None => super::log(&format!("frame {:.2} ms", ms(start))),
         });
     }
     /// Says how long its scope took.
@@ -1277,7 +1277,7 @@ mod time {
     impl Drop for Part {
         fn drop(&mut self) {
             if let Some(t) = PART.take() {
-                eprintln!("{} {:.2} ms", self.0, ms(t));
+                super::log(&format!("{} {:.2} ms", self.0, ms(t)));
             }
         }
     }

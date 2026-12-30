@@ -99,7 +99,7 @@ pub fn page_theme(t: &Theme) -> euklid_preview::Theme {
         alert_caution: c("preview.admonitionDanger"),
         syntax: code.syntax,
         diagram: DiagramColors {
-            background: c("preview.paperBackground"),
+            background: c("preview.background"),
             text: c("preview.mermaid.text"),
             fill: c("preview.mermaid.nodeFill"),
             stroke: c("preview.mermaid.nodeStroke"),
