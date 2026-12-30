@@ -348,8 +348,10 @@ impl<'a> Parser<'a> {
                             always_handle_sup_sub,
                             ..
                         } => {
-                            *limits = is_limits;
-                            *always_handle_sup_sub = is_limits;
+                            // Euklid Editor: as in KaTeX, only `\\operatorname*` heeds it.
+                            if *always_handle_sup_sub {
+                                *limits = is_limits;
+                            }
                         }
                         _ => {}
                     }

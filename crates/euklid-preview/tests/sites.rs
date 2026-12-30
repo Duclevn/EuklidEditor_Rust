@@ -73,6 +73,7 @@ fn what_an_older_engine_left_out_is_there() {
         ("<select><option>một<option selected>hai</select>", &["hai"]),
         ("<input type=submit><input type=reset>", &["Submit", "Reset"]),
         ("<p>Trước <img src=none.png alt='Con mèo'> sau", &["Trước Con mèo sau"]),
+        ("<p>Đơn <b style='display:inline-block'>mới</b>, <span style='display:inline-flex'><i>đã</i></span> gửi", &["Đơn mới, đã gửi"]),
         ("<pre>a\tb</pre>", &["a       b"]),
         ("<noscript>Không có script</noscript>", &["Không có script"]),
         ("<ol type=i start=3><li>x</ol><header>Đầu</header><footer>Cuối</footer>", &["x", "Đầu", "Cuối"]),
@@ -245,7 +246,7 @@ fn a_form_shows_what_its_fields_hold() {
     let words: Vec<_> = s.text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     assert_eq!(
         words,
-        ["Nhập họ tên", "a@example.com", "••••", "12/30/2026", "03:05 PM", "Trưởng nhóm", "một", "hai", "dòng một", "dòng hai", "No file chosen", "Choose File", "thường", "Gửi đi", "Reset"],
+        ["Nhập họ tên", "a@example.com", "••••", "12/30/2026", "03:05 PM", "Trưởng nhóm", "một", "hai", "dòng một", "dòng hai", "Choose File No file chosen", "thường", "Gửi đi", "Reset"],
         "{}",
         s.text
     );
@@ -267,6 +268,58 @@ fn a_form_shows_what_its_fields_hold() {
     assert!(slider(90).2 > slider(10).2 + 80);
     // One that the page draws by itself has neither.
     assert_eq!(blue("<input type=checkbox checked style='appearance:none'>"), None);
+}
+
+#[test]
+fn columns_of_a_table_go_by_what_they_hold() {
+    let column = |html: &str| seen(&format!("<style>body{{margin:0}}table{{border-spacing:0}}td{{padding:0}}i{{display:inline-block;height:9px}}.x{{background:#00f}}</style>{html}")).place([0, 0, 255]).map(|b| (b.0, b.2));
+    let cell = |w: u32, more: &str| format!("<td {more}><i style='width:{w}px'></i>");
+    // What is left over goes to each column by its own width.
+    assert_eq!(column(&format!("<table style='width:100%'><tr>{}{}", cell(50, ""), cell(100, "class=x"))), Some((200, 400)));
+    // A width that is asked for stays, and a percentage is one of the table.
+    assert_eq!(column(&format!("<table style='width:100%'><tr>{}{}{}", cell(50, "width=100"), cell(10, "width=50% class=x"), cell(9, ""))), Some((100, 300)));
+    // Not wider than what it holds, and a cell across two makes room in both.
+    assert_eq!(column(&format!("<table><tr>{}{}", cell(50, ""), cell(80, "class=x"))), Some((50, 80)));
+    assert_eq!(column(&format!("<table><tr>{}<tr>{}{}", cell(120, "colspan=2"), cell(20, ""), cell(40, "class=x"))), Some((40, 80)));
+    // Fixed ones share alike whatever they hold.
+    assert_eq!(column(&format!("<table style='width:600px;table-layout:fixed'><tr>{}{}", cell(50, ""), cell(200, "class=x"))), Some((300, 300)));
+}
+
+#[test]
+fn what_fades_in_is_there() {
+    let html = |how: &str| format!("<style>body{{margin:0}}@keyframes in{{from{{opacity:0;transform:translateY(20px)}}to{{opacity:1;transform:none}}}}@keyframes beat{{50%{{opacity:.1}}}}div{{width:90px;height:30px;background:#00f;{how}}}</style><div></div>");
+    for how in ["opacity:0;animation:in 1s ease 2s forwards", "animation:in .3s both", "animation:beat 2s infinite", "transition:all 3s"] {
+        assert_eq!(seen(&html(how)).place([0, 0, 255]), Some((0, 0, 90, 30)), "{how}");
+    }
+}
+
+#[test]
+fn words_that_do_not_fit_end_in_three_dots() {
+    let place = |css: &str| seen(&format!("<style>body{{margin:0}}p{{margin:0;width:100px;font:20px/20px Arial;color:#00f;overflow:hidden;{css}}}</style><p>■■■■■■■■■■ ■■■■■■■■■■ ■■■■")).place([0, 0, 255]).unwrap();
+    let (cut, dots) = (place("white-space:nowrap"), place("white-space:nowrap;text-overflow:ellipsis"));
+    assert!(cut.0 + cut.2 == 100 && dots.2 + 5 < cut.2, "{cut:?} {dots:?}");
+    // The first lines only, with the box as high as they are.
+    let green = |css: &str| seen(&format!("<style>body{{margin:0}}p{{margin:0;width:100px;font:20px/20px Arial;background:#0f0;{css}}}</style><p>một hai ba bốn năm sáu bảy tám chín mười")).place([0, 255, 0]).unwrap().3;
+    assert!(green("") > 40);
+    assert_eq!(green("display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden"), 40);
+    assert_eq!(green("-webkit-line-clamp:40;overflow:hidden"), green(""));
+}
+
+#[test]
+fn the_line_of_a_group_runs_through_its_title() {
+    let s = seen("<style>body{margin:0}fieldset{margin:0;border:2px solid #00f;padding:10px}legend{height:20px;padding:0;width:50px;background:#f00}i{display:block;height:7px;background:#0f0}</style><fieldset><legend></legend><i></i></fieldset>");
+    assert_eq!(s.place([255, 0, 0]), Some((12, 0, 50, 20)));
+    assert_eq!(s.place([0, 0, 255]), Some((0, 9, 600, 20 + 10 + 7 + 10 + 2 - 9)));
+    assert_eq!(s.place([0, 255, 0]), Some((12, 30, 576, 7)));
+}
+
+#[test]
+fn colours_of_a_gradient_stand_where_they_are_told() {
+    let s = |css: &str| seen(&format!("<style>body{{margin:0}}div{{width:100px;height:100px;background:{css}}}</style><div></div>"));
+    let round = s("conic-gradient(#f00 0 25%, #0f0 0 50%, #00f 0)");
+    assert_eq!([round.at(75, 25), round.at(75, 75), round.at(25, 50)], [[255, 0, 0], [0, 255, 0], [0, 0, 255]]);
+    let line = s("linear-gradient(90deg, #f00 40px, #00f 20px 60px, #0f0 0)");
+    assert_eq!([line.at(20, 9), line.at(50, 9), line.at(80, 9)], [[255, 0, 0], [0, 0, 255], [0, 255, 0]]);
 }
 
 #[test]

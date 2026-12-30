@@ -385,6 +385,14 @@ fn layout_rows(row_boxes: Vec<LayoutBox>, options: &LayoutOptions) -> LayoutBox 
 fn layout_node(node: &ParseNode, options: &LayoutOptions) -> LayoutBox {
     match node {
         ParseNode::MathOrd { text, mode, .. } => layout_ord(text, *mode, true, options),
+        // Euklid Editor: a typewriter keeps each sign, `--` is no dash there.
+        ParseNode::TextOrd { text, mode: Mode::Text, .. }
+            if matches!(text.as_str(), "--" | "---" | "``" | "''") && matches!(options.fonts.family, Some(FontId::TypewriterRegular)) =>
+        {
+            let one = |c: char| ParseNode::TextOrd { mode: Mode::Text, text: c.to_string(), loc: None };
+            let each: Vec<ParseNode> = text.chars().map(one).collect();
+            layout_expression(&each, options, false)
+        }
         ParseNode::TextOrd { text, mode, .. } => layout_ord(text, *mode, false, options),
         ParseNode::Atom { text, mode, .. } => layout_atom(text, *mode, options),
         ParseNode::OpToken { text, mode, .. } => layout_symbol(text, *mode, options),
@@ -4651,7 +4659,8 @@ fn node_math_class(node: &ParseNode) -> Option<MathClass> {
             ParseNode::Html { body, .. } => {
                 pending.extend(body.iter().rev());
             }
-            ParseNode::LeftRight { .. } => return Some(MathClass::Inner),
+            // Euklid Editor: a brace over or under something is `minner` in KaTeX.
+            ParseNode::LeftRight { .. } | ParseNode::HorizBrace { .. } => return Some(MathClass::Inner),
             ParseNode::AccentToken { .. } => return Some(MathClass::Ord),
             // \xrightarrow and CD arrows are relations for TeX spacing.
             ParseNode::XArrow { .. } | ParseNode::CdArrow { .. } => {

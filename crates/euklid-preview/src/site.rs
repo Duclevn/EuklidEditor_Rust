@@ -346,11 +346,32 @@ fn look(d: &BaseDocument, want: Want) -> Laid {
     let mut l = Laid { want, ..Default::default() };
     let wide = root.final_layout();
     let mut most = (wide.size.width.max(wide.scroll_width() + wide.size.width), wide.size.height.max(wide.scroll_height() + wide.size.height));
-    let mut links: HashMap<NodeId, Option<String>> = HashMap::new();
-    let mut open: Vec<NodeId> = vec![root.id];
-    let mut lost = 0;
+    let mut found = Found::default();
+    walk(d, root.id, &mut l, &mut found);
+    let lost = found.lost;
+    if let Some(right) = l.words.letters.iter().map(|l| l.place[2]).max_by(f32::total_cmp) {
+        // A word that reaches out of its box to the right can be scrolled to, as in a browser.
+        most.0 = most.0.max(right.min(most.0 + 4000.0));
+    }
+    l.size = most;
+    if lost > 0 && l.note.is_empty() {
+        l.note = format!("{lost} picture{} not shown: from the web, or not found", if lost == 1 { "" } else { "s" });
+    }
+    l
+}
+
+#[derive(Default)]
+struct Found {
+    links: HashMap<NodeId, Option<String>>,
+    /// Boxes in a line whose text was read where they stand in it.
+    read: std::collections::HashSet<NodeId>,
+    lost: usize,
+}
+
+fn walk(d: &BaseDocument, from: NodeId, l: &mut Laid, found: &mut Found) {
+    let mut open: Vec<NodeId> = vec![from];
     while let Some(id) = open.pop() {
-        let Some(n) = d.get_node(id) else { continue };
+        let Some(n) = d.get_node(id).filter(|_| !found.read.contains(&id)) else { continue };
         let at = n.absolute_position(0.0, 0.0);
         if let Some(e) = n.element_data() {
             if let Some(name) = e.id.as_ref() {
@@ -360,7 +381,7 @@ fn look(d: &BaseDocument, want: Want) -> Laid {
                 l.anchors.entry(name.value.to_string()).or_insert(at.y);
             }
             if e.attrs().iter().any(|a| &*a.name.local == "class" && (a.value.starts_with("euklid-lost") || a.value.starts_with("euklid-gone"))) {
-                lost += 1;
+                found.lost += 1;
             }
             if &*e.name.local == "summary" {
                 let whose = n.parent.and_then(|p| d.get_node(p)).filter(|p| p.element_data().is_some_and(|e| &*e.name.local == "details"));
@@ -374,7 +395,7 @@ fn look(d: &BaseDocument, want: Want) -> Laid {
             if &*e.name.local == "math" {
                 l.note = "Formulas in MathML are shown as plain text".into();
             }
-            letters(d, n, (at.x, at.y), &mut l, &mut links);
+            letters(d, n, (at.x, at.y), l, found);
         }
         let first = open.len();
         match n.layout_children.borrow().as_ref() {
@@ -383,20 +404,11 @@ fn look(d: &BaseDocument, want: Want) -> Laid {
         }
         open[first..].reverse();
     }
-    if let Some(right) = l.words.letters.iter().map(|l| l.place[2]).max_by(f32::total_cmp) {
-        // A word that reaches out of its box to the right can be scrolled to, as in a browser.
-        most.0 = most.0.max(right.min(most.0 + 4000.0));
-    }
-    l.size = most;
-    if lost > 0 && l.note.is_empty() {
-        l.note = format!("{lost} picture{} not shown: from the web, or not found", if lost == 1 { "" } else { "s" });
-    }
-    l
 }
 
-fn letters(d: &BaseDocument, n: &Node, (x, y): (f32, f32), l: &mut Laid, links: &mut HashMap<NodeId, Option<String>>) {
+fn letters(d: &BaseDocument, n: &Node, (x, y): (f32, f32), l: &mut Laid, all: &mut Found) {
     let Some(t) = n.element_data().and_then(|e| e.inline_layout_data.as_deref()) else { return };
-    if t.text.trim_matches(['\u{fffc}', '\u{200b}', ' ', '\n']).is_empty() {
+    if t.text.trim_matches(['\u{200b}', ' ', '\n']).is_empty() {
         return;
     }
     if n.primary_styles().is_some_and(|s| format!("{:?}", s.get_inherited_box().visibility) != "Visible") {
@@ -426,15 +438,28 @@ fn letters(d: &BaseDocument, n: &Node, (x, y): (f32, f32), l: &mut Laid, links: 
         }
     }
     found.sort_by_key(|f| f.0.start);
-    let words = &mut l.words;
     let mut last = None;
     for (g, place, node) in found {
-        let Some(s) = t.text.get(g).filter(|s| *s != "\u{fffc}") else { continue };
+        let from = g.start;
+        let Some(s) = t.text.get(g) else { continue };
+        if s == "\u{fffc}" {
+            // What is in a box in the line is read where the box stands.
+            if let Some(inside) = t.box_at(from) {
+                let before = l.words.text.len();
+                walk(d, inside, l, all);
+                all.read.insert(inside);
+                if l.words.text.len() > before && l.words.text.ends_with('\n') {
+                    l.words.text.pop();
+                }
+            }
+            continue;
+        }
+        let words = &mut l.words;
         // A line that broke by itself is one line of text.
         let start = words.text.len() as u32;
         words.text.push_str(s);
         words.letters.push(Letter { place, start, end: words.text.len() as u32 });
-        let to = links.entry(node).or_insert_with(|| target(d, node));
+        let to = all.links.entry(node).or_insert_with(|| target(d, node));
         if let Some(to) = to {
             match l.links.last_mut() {
                 Some((r, old)) if last == Some(node) && old == to && (r[1] - place[1]).abs() < 1.0 => *r = [r[0].min(place[0]), r[1], r[2].max(place[2]), r[3].max(place[3])],
@@ -443,8 +468,8 @@ fn letters(d: &BaseDocument, n: &Node, (x, y): (f32, f32), l: &mut Laid, links: 
         }
         last = Some(node);
     }
-    if !words.text.ends_with('\n') {
-        words.text.push('\n');
+    if !l.words.text.is_empty() && !l.words.text.ends_with('\n') {
+        l.words.text.push('\n');
     }
 }
 
