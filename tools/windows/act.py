@@ -7,6 +7,7 @@ are locked or may not be written, programs left behind by the terminal, letters 
 The same steps are given to 1.1.1 where they make sense, and what it does is written down beside it; only the port can fail."""
 import ctypes, os, shutil, stat, subprocess, sys, time, traceback
 from ctypes import wintypes as w
+from pathlib import Path
 
 import look
 from look import OUT, Program, click, key, text, u, k32
@@ -214,11 +215,11 @@ def a_read_only_file(p):
 
 
 @test()
-def no_right_to_write(p):
+def a_file_without_rights(p):
     d = WORK / "denied"
     f = file("denied/a.txt", "a\r\n")
     me = os.environ["USERNAME"]
-    subprocess.run(["icacls", str(d), "/deny", f"{me}:(OI)(CI)(W,D,DC)"], capture_output=True)
+    subprocess.run(["icacls", str(d), "/deny", f"{me}:(OI)(CI)(WD,AD,WEA,WA,DE,DC)"], capture_output=True)
     try:
         p.start(f, settings={})
         key("ctrl+end")
@@ -239,6 +240,8 @@ def no_right_to_write(p):
 @test()
 def what_a_file_carries_stays(p):
     """Its second stream, its hidden mark, its time of birth and its rights are the same after a save."""
+    # Hidden by the round before, a file cannot be written over.
+    subprocess.run(["attrib", "-h", str(WORK / "carries.txt")], capture_output=True)
     f = file("carries.txt", "a\r\n")
     with open(str(f) + ":note", "w") as s:
         s.write("beside")
@@ -401,6 +404,109 @@ def replaced_by_another_program(p):
     say(p.name, f"after the change under unsaved text: {got!r}, on disk {f.read_bytes()!r}")
     expect("mine" in got, "the unsaved text is gone")
     expect(f.read_bytes() == b"newer\r\n", "the file was written over")
+
+
+@test()
+def ctrl_c_stops_a_program(p):
+    p.start(settings=look.DARK_BLUE)
+    key("ctrl+shift+t", wait=5)
+    text("ping -n 40 127.0.0.1")
+    key("enter", wait=0.2)
+    pings = lambda: [n for n in below(p.run.pid).values() if n.lower() == "ping.exe"]
+    expect(until(pings, 8), "it did not start")
+    key("ctrl+c", wait=0.5)
+    ended = until(lambda: not pings(), 5)
+    p.shot("ctrl-c", still=True)
+    say(p.name, "stopped by Ctrl+C:", ended)
+    expect(ended, "it runs on")
+
+
+@test()
+def a_lost_folder(p):
+    d = WORK / "lost"
+    f = file("lost/a.txt", "a\r\n")
+    p.start(f, settings={})
+    key("ctrl+end")
+    text("x")
+    shutil.rmtree(d)
+    time.sleep(1.5)
+    key("ctrl+s", wait=1.5)
+    p.shot("lost-folder", still=True)
+    say(p.name, "asks:", dialogs(p), "written:", f.read_bytes() if f.exists() else None)
+    if not f.exists():
+        key("esc", wait=0.6)
+        p.front()
+        got = held(p)
+        expect(got == "a\r\nx", f"the text is now {got!r}")
+    else:
+        expect(f.read_bytes() == b"a\r\nx", "written wrong")
+
+
+@test()
+def a_full_disk(p):
+    """A small disk of its own; what was there and what was typed both stay."""
+    image = WORK / "small.vhdx"
+    script = WORK / "disk.txt"
+    def disk(*lines):
+        script.write_text("\n".join(lines))
+        return subprocess.run(["diskpart", "/s", str(script)], capture_output=True, text=True, errors="replace").stdout
+    made = disk(f"create vdisk file={image} maximum=16 type=fixed", f"select vdisk file={image}", "attach vdisk", "create partition primary", "format fs=ntfs quick", "assign letter=V")
+    root = Path("V:/")
+    try:
+        if not root.exists():
+            raise RuntimeError(made)
+        f = root / "a.txt"
+        old = b"0123456789abcde\n" * 65536
+        f.write_bytes(old)
+        p.start(f, settings={})
+        filler = open(root / "filler", "wb", buffering=0)
+        for size in (1 << 20, 1 << 16, 4096, 512):
+            try:
+                while True:
+                    if filler.write(b"x" * size) != size:
+                        break
+            except OSError:
+                pass
+        filler.close()
+        say(p.name, "left on the disk:", shutil.disk_usage(root).free)
+        key("ctrl+end")
+        text("mới")
+        key("ctrl+s", wait=2)
+        p.shot("full-disk", still=True)
+        now = f.read_bytes()
+        say(p.name, "asks:", dialogs(p), "the file:", "as it was" if now == old else f"{len(now)} bytes", "beside it:", [x.name for x in root.iterdir() if x.name not in ("a.txt", "filler", "System Volume Information", "$RECYCLE.BIN")])
+        expect(now == old, "the file was touched")
+        key("esc", wait=0.6)
+        p.front()
+        os.remove(root / "filler")
+        key("ctrl+s", wait=2)
+        expect(until(lambda: f.read_bytes() == old + "mới".encode()), "it could not be saved once there was room")
+    finally:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.run.pid)], capture_output=True) if p.run else None
+        time.sleep(1)
+        disk(f"select vdisk file={image}", "detach vdisk")
+        image.unlink(missing_ok=True)
+
+
+@test()
+def killed_while_saving(p):
+    """Whole, old or new, whenever the end comes."""
+    old, more = b"0123456789abcde\n" * (1 << 19), b"mm"
+    f = file("whole.txt", old)
+    counts = {"old": 0, "new": 0}
+    for i in range(10):
+        f.write_bytes(old)
+        p.start(f, settings={})
+        key("ctrl+end", wait=0.3)
+        text("mm", wait=0.1)
+        key("ctrl+s", wait=0)
+        time.sleep(i * 0.012)
+        p.run.kill()
+        p.run.wait()
+        now = f.read_bytes()
+        expect(now in (old, old + more), f"round {i}: {len(now)} bytes, neither the old text nor the new")
+        counts["old" if now == old else "new"] += 1
+    say(p.name, "found after the end:", counts, "beside it:", [x.name for x in WORK.iterdir() if x.name.startswith("whole.txt") and x.name != "whole.txt"])
 
 
 def main():
