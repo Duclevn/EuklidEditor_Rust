@@ -5,7 +5,6 @@ and compared with the published program on a Windows runner and with its own pre
 
 - **Yes**: works in the window, on Linux and on Windows, and has tests of its own.
 - **Partly**: works with the gaps named.
-- **Choice**: needs a decision, see the end.
 
 Everything known to behave otherwise than in 1.1.1 is listed under [Differences](#differences).
 
@@ -75,7 +74,7 @@ Everything known to behave otherwise than in 1.1.1 is listed under [Differences]
 | YAML as a tree or as text, with a filter | Yes | |
 | CSV and TSV as a table | Yes | the separator is found as in 1.1.1 |
 | Pictures, SVG, PDF | Yes | |
-| HTML pages, scripts off | Choice | works in the reduced form |
+| HTML pages with their own CSS, scripts off | Yes | laid out by Blitz, an engine in Rust; no web view |
 | Read mode, Live preview for each tab, Document Only, contents list | Yes | |
 | Scrolls with the text; double click goes to the line; zoom, selection, copy, find | Yes | |
 
@@ -99,6 +98,8 @@ their licence does not allow it.
 | SVG: logos, flags, icons and drawings of programs | 639 | 614, and 14 a hair apart | 11: draw.io drawings with their texts in HTML, and two pictures one hundred times as tall as wide |
 | SVG, the test files of resvg, against a browser | 1,861 | 1,556, and 38 a hair apart | 262: mostly corners of the standard that the engine here keeps and the browser does not, and thicker lines under text |
 | SVG, 283 ways to write style, colours, sizes and letters | 283 | 265, and 2 a hair apart | 13: `clip-path` with a shape in CSS, small capitals of fonts that have none, animations |
+| HTML: pages of MDN, e-mails, articles saved from news sites, against a browser without scripts | 257 | 156, and 26 a hair apart | 75: pictures that the collection lacks and the browser's own player for films, most of all; formulas in MathML; every page was drawn, in 0.1 s on average |
+| HTML, 117 small pages for one feature each | 117 | 92, and 16 a hair apart | 9: listed under Differences |
 | Format Document, JSON and XML files of others | 3,184 | every file keeps every token; a second run changes nothing | 26 files that are no XML are refused, and stay as they are |
 | Regular expressions, random | 40,000 | 34,141 | 5,850 are refused with a message; 9 others |
 | Terminal recordings of xterm.js | 65 | 65 | |
@@ -183,14 +184,16 @@ their licence does not allow it.
 - OpenAPI: "Authorize" opens a list of the ways to sign in, without fields, since nothing is sent. A text that has to
   match a pattern is the shortest one, always the same. An example of more than 20,000 values is cut and says so.
 - OpenAPI 3.1: members that can only be read are shown in answers; 1.1.1 leaves them out.
+- HTML: tags that 1.1.1 takes away with their styles are shown: `header`, `nav`, `footer`, `label`, `center`, `font`, `svg`,
+  form fields (they take no text). As in 1.1.1, no script runs, nothing comes from the network, only links into the page
+  itself work, sheets in files of their own are not read, and the page is light in every theme.
+- HTML, not drawn as a browser does: vertical writing, `::first-letter` and `::first-line`, `filter`, `ruby`, text in CSS
+  columns, `list-style-image`, small capitals, the dots of `text-overflow: ellipsis`; the title of a `fieldset` stands under
+  its line; formulas in MathML are plain text, and the status bar says so. A page that cannot be laid out, or takes more
+  than 20 seconds, is shown in a plain form with its text, tables and pictures, and the status bar says why.
 - Scripts of India are not shaped in diagrams.
 
 ## What cannot be the same
 
 - **Swagger UI** runs in a browser engine. An OpenAPI file is drawn here in its look. "Try it out" was off in 1.1.1 too.
-- **HTML files** need a browser engine to look exactly as in a browser. See the choice below.
-
-## Choices
-
-1. **HTML preview**: either the text, headings, lists, tables, pictures and simple colours of the page (works now, small), or
-   a separate CSS engine in Rust (Blitz: closer to a browser, still young, adds many megabytes).
+- **HTML files** are laid out by another engine than a browser's. What it does not know is listed under Differences.

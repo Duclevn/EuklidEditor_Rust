@@ -691,8 +691,6 @@ dependencies = [
 [[package]]
 name = "blitz-html"
 version = "0.3.0-beta.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a406949bd30f788f3ef25405bbb7dbc893be5834836b3ed12c733eee11983c8"
 dependencies = [
  "blitz-dom",
  "blitz-traits",
@@ -1778,6 +1776,7 @@ dependencies = [
  "serde_json",
  "skrifa 0.44.0",
  "svgtypes",
+ "tempfile",
  "unicode-normalization",
 ]
 
@@ -6895,8 +6894,6 @@ dependencies = [
 [[package]]
 name = "stylo_taffy"
 version = "0.3.0-beta.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a11104029f6e1182cfb942706e28f92a93c19e4883b90b38bf27ea6f8b28772"
 dependencies = [
  "bitflags 2.13.3",
  "stylo",

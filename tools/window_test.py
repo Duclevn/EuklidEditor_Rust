@@ -68,6 +68,19 @@ class Window:
     def clipboard(self):
         return subprocess.run(["timeout", "2", "xclip", "-selection", "clipboard", "-t", "UTF8_STRING", "-o"], env={**os.environ, "DISPLAY": SCREEN}, capture_output=True, text=True).stdout
 
+    def first_ink(self):
+        """Where the first dark spot of the preview is."""
+        picture = f"{self.base}/ink.ppm"
+        subprocess.run(["import", "-window", "root", "-crop", "900x600+286+74", "+repage", "-depth", "8", picture], env={**os.environ, "DISPLAY": SCREEN}, check=True)
+        data = Path(picture).read_bytes()
+        pixels = data[-900 * 600 * 3:]
+        for y in range(600):
+            row = pixels[y * 2700:(y + 1) * 2700]
+            for x in range(900):
+                if row[x * 3] < 110 and row[x * 3 + 1] < 110:
+                    return 74 + y, 286 + x
+        return 0, 0
+
     def open(self, name):
         self.key("ctrl+p")
         time.sleep(0.3)
@@ -570,6 +583,45 @@ def tables_and_trees(w):
     w.click(1235, 92)
     assert w.clipboard() == yaml, w.clipboard()
     assert w.file("b.yaml").read_text() == yaml and not (w.config / "crash.log").exists()
+
+
+def a_page_with_its_styles(w):
+    """An HTML page: its text is chosen and copied, a link goes to its place, one to elsewhere goes nowhere, and an edit is seen."""
+    page = """<!DOCTYPE html><style>body{margin:0;font:20px/30px Arial}p,h2{margin:0;height:30px}i::before{content:"dấu"}</style>
+<p><a href="#b">Tới phần hai</a></p><p><a href="https://example.invalid/">Ra ngoài</a></p><script>document.body.innerHTML = "chạy"</script>
+<div style="height:3000px"></div><h2 id="b">Phần cuối <i></i></h2><div style="height:3000px"></div>"""
+    w.file("a.html", page)
+    w.settings["readMode"] = True
+    (w.config / "settings.json").write_text(json.dumps(w.settings))
+    w.start(w.work / "a.html")
+    time.sleep(0.5)
+    w.click(700, 400)
+    w.key("ctrl+a", "ctrl+c")
+    assert w.clipboard().split() == "Tới phần hai Ra ngoài Phần cuối dấu".split(), w.clipboard()
+    w.click(700, 400)
+    top, left = w.first_ink()
+    w.click(left + 20, top + 38)
+    time.sleep(0.3)
+    assert w.first_ink() == (top, left), "a link to elsewhere did something"
+    w.click(left + 20, top + 8)
+    time.sleep(0.3)
+    top, left = w.first_ink()
+    w.click(left + 10, top + 8)
+    w.click(left + 10, top + 8)
+    w.key("ctrl+c")
+    assert w.clipboard() == "Phần", w.clipboard()
+    (w.work / "a.html").write_text(page.replace("Tới phần hai", "Đi tiếp"))
+    time.sleep(1.5)
+    w.key("ctrl+a", "ctrl+c")
+    assert w.clipboard().startswith("Đi tiếp"), w.clipboard()
+    # Lengths beyond counting, and elements in elements without end.
+    w.file("b.html", "<style>td{padding:9e999px}</style><table><tr><td>x y</table>" + "<div>" * 9000 + "đáy")
+    w.open("b.html")
+    time.sleep(3)
+    w.open("a.html")
+    w.click(700, 400)
+    w.key("ctrl+a", "ctrl+c")
+    assert w.clipboard().startswith("Đi tiếp"), w.clipboard()
 
 
 TESTS = [f for f in list(globals().values()) if callable(f) and getattr(f, "__module__", "") == "__main__" and f.__name__ not in ("Window", "text_of", "runs")]

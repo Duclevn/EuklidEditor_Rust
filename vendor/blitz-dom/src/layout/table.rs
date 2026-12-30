@@ -692,13 +692,11 @@ fn collect_table_cells(
             let mut style = table_taffy_style(stylo_style, wm);
             let col = cursor.next_free();
 
-            // In the collapsed borders model the borders are laid out as gutters between
-            // the cells (see the table's `gap`) rather than as part of the cells
+            // Euklid Editor: half of each line stands in a cell, whatever its own border is: see the margins below.
             let mut halves = 0.0;
             if border_collapse == BorderCollapse::Collapse {
                 let b = style.border.resolve_or_zero(None, resolve_calc_value);
-                halves = (b.left + b.right) / 2.0;
-                style.border = taffy::Rect::ZERO.map(style_helpers::length);
+                halves = -(b.left + b.right) / 2.0;
             }
 
             // In the fixed table layout algorithm the widths of columns are not

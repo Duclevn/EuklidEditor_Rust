@@ -140,6 +140,7 @@ const FIT_TOLERANCE: f32 = 0.001;
 fn set_line_slot(state: &mut BreakerState, slot: &ContentSlot, scale: f32, slack: f32) {
     // With huge insets, f32 rounding can make the slot slightly wider than the layout
     let max_advance = (slot.width * scale + slack).min(state.layout_max_advance());
+    let max_advance = if max_advance.is_nan() { 0.0 } else { max_advance };
     state.set_line_max_advance(max_advance);
     state.set_line_x(slot.x * scale);
     state.set_line_y((slot.y * scale) as f64);
@@ -781,6 +782,8 @@ impl LayoutPassState<'_> {
                     - pbw
             });
 
+        // Euklid Editor: sizes in a page can be beyond counting.
+        let width = if width.is_finite() { width.min(1.0e7) } else { 0.0 };
         let inputs_within = |child_inputs: LayoutInput| LayoutInput {
             available_space: Size { width: AvailableSpace::Definite(width.max(0.0)), ..child_inputs.available_space },
             parent_size: Size { width: Some(width.max(0.0)), ..child_inputs.parent_size },

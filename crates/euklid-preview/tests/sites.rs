@@ -225,6 +225,8 @@ fn hostile_pages_end() {
         "<details><summary><details><summary>x".into(),
         "<style>@media{@media{@media{*{color:red</style><!--".into(),
         "<div style='display:grid;grid-template-columns:repeat(9999,1fr);grid-template-rows:repeat(9999,1px)'>x</div>".into(),
+        "<style>table{border-collapse:collapse;width:100%}th,td{padding:8px 101e999px}</style><table><tr><th>x y<td>chữ và chữ</table>".into(),
+        "<div style='padding:0 1e999%;margin:0 -1e999px'><p style='text-indent:1e999px'>x y <b style='padding:1e999px'>z</b></div>".into(),
         "\0\u{feff}<html\0><p\0>x</p\0></html>".into(),
     ];
     for (i, html) in pages.iter().enumerate() {

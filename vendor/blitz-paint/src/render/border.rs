@@ -154,6 +154,13 @@ struct BorderSide {
 impl ElementCx<'_, '_> {
     /// Draw all borders for a node
     pub(crate) fn draw_border(&self, scene: &mut impl PaintScene) {
+        // Euklid Editor: the table draws the lines of its cells where they are one.
+        let kind = self.style.clone_display();
+        if kind.inside() == style::values::specified::box_::DisplayInside::TableCell
+            && self.style.clone_border_collapse() == style::computed_values::border_collapse::T::Collapse
+        {
+            return;
+        }
         let border = self.style.get_border();
         let current_color = self.style.clone_color();
         let side = |style: BorderStyle, color: &StyloColor| BorderSide {

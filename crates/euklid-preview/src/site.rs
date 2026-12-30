@@ -201,12 +201,25 @@ fn read(p: &Page, size: (u32, u32), scale: f32) -> HtmlDocument {
     d
 }
 
+fn depth(d: &BaseDocument) -> usize {
+    let mut open = vec![(d.root_element().id, 0)];
+    let mut most = 0;
+    while let Some((id, deep)) = open.pop() {
+        most = most.max(deep);
+        if let Some(n) = d.get_node(id) {
+            open.extend(n.children.iter().map(|c| (*c, deep + 1)));
+        }
+    }
+    most
+}
+
 /// Words where a picture or a button has none of its own.
 fn complete(d: &mut BaseDocument, files: &Files) {
     use blitz_dom::{local_name, ns, Attribute, QualName};
     let name = |local| QualName::new(None, ns!(html), local);
     let plain = |local, value: String| Attribute { name: QualName::new(None, ns!(), local), value };
     let mut open = vec![d.root_element().id];
+    assert!(depth(d) < 1500, "elements in elements without an end");
     let (mut found, mut bars, mut sources, mut dead) = (vec![], vec![], vec![], vec![]);
     while let Some(id) = open.pop() {
         let Some(n) = d.get_node(id) else { continue };
@@ -419,13 +432,17 @@ fn letters(d: &BaseDocument, n: &Node, (x, y): (f32, f32), l: &mut Laid, links: 
     for line in t.layout.lines() {
         let m = line.metrics();
         for run in line.runs() {
+            // Asked for each letter, this would go through the whole line each time.
+            let mut at = None;
             for c in run.visual_clusters() {
+                let Some(left) = at.or_else(|| c.visual_offset()) else { continue };
+                let wide = c.advance();
+                at = Some(left + wide);
                 // The edge of a box in the line.
                 if c.style().brush.edge != 0 {
                     continue;
                 }
-                let Some(left) = c.visual_offset() else { continue };
-                let place = [x + left * k, y + m.block_min_coord * k, x + (left + c.advance()) * k, y + m.block_max_coord * k];
+                let place = [x + left * k, y + m.block_min_coord * k, x + (left + wide) * k, y + m.block_max_coord * k];
                 found.push((c.text_range(), place, c.style().brush.id));
             }
         }
