@@ -684,4 +684,5 @@ def main():
                 note(p.name, name, "crash.log:", fault.read_text())
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -29,7 +29,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Keep the built libraries
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry/index
@@ -52,9 +52,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         continue-on-error: true
+      - name: The console that 1.1.1 brings, beside the port as well
+        shell: bash
+        continue-on-error: true
+        run: |
+          mkdir -p target/release/conpty
+          for f in conpty.dll OpenConsole.exe; do cp "$(find old -iname "$f" | grep -vi arm | head -1)" target/release/conpty/; done
+          ls -la target/release/conpty
       - name: Look at both
         run: python tools/windows/look.py target/release/euklid-editor.exe old pictures
         timeout-minutes: 25
+      - name: Files, ways to end, programs left behind
+        if: ${{ !cancelled() }}
+        run: python -X utf8 tools/windows/act.py target/release/euklid-editor.exe old pictures
+        timeout-minutes: 20
+      - name: Keep them for the next run, whatever the tests said
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: windows-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-${{ github.sha }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -64,7 +85,7 @@ jobs:
 
   test:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       CARGO_TERM_COLOR: never
       CARGO_INCREMENTAL: "0"
@@ -73,7 +94,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Keep the built libraries
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry/index
@@ -88,16 +109,17 @@ jobs:
         shell: bash
         run: |
           mkdir tests
-          cargo test --workspace --no-run 2>&1 | grep -vE '^ *(Compiling|Downloaded|Downloading) ' | tee tests/tests.txt
-          failed=0
-          # One crate after the other, each with its own end: one test that hangs does not hide the rest.
-          for c in $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name' | tr -d '\r'); do
-            echo "== $c, $(date -u +%T)" | tee -a tests/tests.txt
-            timeout -k 10 600 cargo test -p "$c" --no-fail-fast -- --show-output 2>&1 | tee -a tests/tests.txt
-            code=${PIPESTATUS[0]}
-            [ "$code" = 0 ] || { failed=1; echo "== $c ended with $code (124: it did not finish)" | tee -a tests/tests.txt; }
-          done
-          exit $failed
+          PYTHONUTF8=1 python tools/run_tests.py tests/tests.txt 600
+      - name: Keep them for the next run, whatever the tests said
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: windows-tests-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-${{ github.sha }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
