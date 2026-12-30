@@ -131,11 +131,17 @@ their licence does not allow it.
 - That a file changed on disk stands as a strip over the text.
 - Export as PDF shows no dialog while it works; running it again cancels it.
 - A picture or a PDF opens as what it is; 1.1.1 lets its bytes be edited.
+- An export goes on when its document is closed.
+- `--new-window` opens a second window of a profile that is in use, without keeping its tabs; 1.1.1 ends with an error.
+  `--wait` works on every system.
 
 ### Writing
 
 - Brackets: a `<` or `>` without its other half is not marked as a mistake, `->` and `=>` are no brackets, and only a colon
   that heads a block of Python is one.
+- Copying with several cursors puts each part on a line of its own, and pasting as many lines as there are cursors gives
+  one to each; 1.1.1 joins the parts without a break and pastes all of them at every cursor. Blocks of columns are not
+  recognised when they come from another program.
 
 ### Finding
 
@@ -159,6 +165,7 @@ their licence does not allow it.
 
 ### Preview
 
+- `.mkd`, `.mdx` and `.xhtml` have a preview too.
 - YAML: keys stand in the order of the text, where 1.1.1 puts keys that are numbers first. There is no limit on the number
   of values; 1.1.1 shows the text from 20,000 on.
 - Tables: what is not chosen by the heading cannot be made wider, as in 1.1.1. Find looks through the cells.

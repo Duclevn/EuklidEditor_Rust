@@ -137,7 +137,7 @@ fn go_on(d: &mut Document, s: &mut Search, end: Option<Instant>) -> Option<Optio
         }
         s.line = if forward { s.line + 1 } else { s.line - 1 };
         n += 1;
-        if n % 32 == 0 && left(end).is_zero() {
+        if n.is_multiple_of(32) && left(end).is_zero() {
             return None;
         }
     }
