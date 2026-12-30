@@ -86,6 +86,24 @@ fn emoji(text: &str) -> Vec<std::ops::Range<usize>> {
         .collect()
 }
 
+/// Fonts of signs, asked before a Chinese one is, whose signs are twice as wide.
+pub const SIGN_FONTS: [&str; 9] = ["Segoe UI Symbol", "Segoe UI Emoji", "Cambria Math", "Segoe UI Historic", "DejaVu Sans", "Noto Sans Symbols", "Noto Sans Symbols2", "Noto Sans Math", "Noto Color Emoji"];
+
+/// A sign like a ticked box belongs to no script, so the system is asked for a font of the letters around it, and that one need
+/// not have it. The fonts of the Chinese script are asked last for every text: the ones of signs go in front of them. `$fontique`
+/// is the version of the crate that the collection is of.
+#[macro_export]
+macro_rules! signs_have_a_font {
+    ($fontique:path, $collection:expr) => {{
+        use $fontique as f;
+        let c = $collection;
+        let key = || f::FallbackKey::new(f::Script::from_bytes(*b"Hani"), None);
+        let han: Vec<_> = c.fallback_families(key()).collect();
+        let signs: Vec<_> = $crate::SIGN_FONTS.iter().filter_map(|n| c.family_id(n)).filter(|i| !han.contains(i)).collect();
+        c.set_fallbacks(key(), signs.into_iter().chain(han));
+    }};
+}
+
 const PAGE_CODE_FONTS: &str = "'Cascadia Code', 'JetBrains Mono', Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace";
 const SANS_FONTS: &str = "Arial, 'Liberation Sans', 'Noto Sans', 'DejaVu Sans', sans-serif";
 const FIXED_FONTS: &str = "Consolas, 'Courier New', 'DejaVu Sans Mono', 'Liberation Mono', monospace";
@@ -211,8 +229,10 @@ const MOST_STYLES: usize = 30_000;
 
 impl TextEngine {
     fn new() -> Self {
+        let mut fonts = FontContext::new();
+        crate::signs_have_a_font!(parley::fontique, &mut fonts.collection);
         Self {
-            fonts: FontContext::new(),
+            fonts,
             ctx: LayoutContext::new(),
             scale: ScaleContext::new(),
             glyphs: HashMap::new(),
@@ -609,12 +629,21 @@ fn run_key(r: &parley::layout::Run<'_, Color>, coords: &[i16]) -> GlyphKey {
         glyph: 0,
         size: r.font_size().to_bits(),
         sub: 0,
-        bold: syn.embolden(),
+        bold: syn.embolden() || made_bold(r),
         skew: syn.skew().unwrap_or(0.0) as i8,
         coords: h,
         color: 0,
         look: Look::Page,
     }
+}
+
+/// As in a browser, letters asked for with a weight of 600 or more are made bold where the font has less. The font's list
+/// says so only from 200 above the font's own weight on.
+fn made_bold(r: &parley::layout::Run<'_, Color>) -> bool {
+    use swash::{tag_from_bytes, FontRef};
+    r.font_attrs().weight.value() >= 600.0
+        && FontRef::from_index(r.font().data.data(), r.font().index as usize)
+            .is_some_and(|f| f.variations().find_by_tag(tag_from_bytes(b"wght")).is_none() && f.attributes().weight().0 < 600)
 }
 
 /// The pixel that a glyph begins in, and how many quarters of it are to its left.
@@ -673,6 +702,20 @@ mod tests {
             // Decomposed marks stay on their letter.
             let d = t.line("Tie\u{302}\u{301}ng", &[], st);
             assert!((d.full_width() - 5.0 * cw).abs() < 0.5, "{} vs {}", d.full_width(), 5.0 * cw);
+        });
+    }
+
+    #[test]
+    fn signs_have_a_font() {
+        with_text(|t| {
+            for kind in [FontKind::Ui, FontKind::Code, FontKind::Terminal] {
+                for sign in "☐☑✓✔✗✕★☆▶▸◀■□●○◆→⇒➜⟶⌘⏎⇧⚠ℹ∀∑√≤≠∞∫½ⁿ①♠♪☎✉✂⏱⚡❤".chars() {
+                    let l = t.line(&format!("a {sign} b"), &[], SpanStyle::new(kind, 16.0, Color::BLACK));
+                    let line = l.get(0).unwrap();
+                    let missing = line.runs().flat_map(|r| r.visual_clusters().flat_map(|c| c.glyphs().collect::<Vec<_>>())).any(|g| g.id == 0);
+                    assert!(!missing, "{sign} in {kind:?}");
+                }
+            }
         });
     }
 

@@ -489,6 +489,7 @@ impl LayoutPassState<'_> {
             && aspect_ratio.is_none()
             && inline_layout.text.is_empty()
             && inline_layout.boxes.is_empty()
+            && !self.nodes[node_id].has_a_sign_beside_it()
         {
             // Put layout back
             self.nodes[node_id]
@@ -1078,7 +1079,9 @@ impl LayoutPassState<'_> {
         // but a line box containing no text, inline boxes or other in-flow content is a
         // zero-height line box in CSS (CSS2 §9.4.2).
         let has_inline_content =
-            !inline_layout.text.is_empty() || inline_layout.layout.inline_boxes().len() > 0;
+            !inline_layout.text.is_empty() || inline_layout.layout.inline_boxes().len() > 0
+                // Euklid Editor: the sign of a list's item has a line, also where the item has no words.
+                || self.nodes[node_id].has_a_sign_beside_it();
 
         let mut height = if has_inline_content {
             inline_layout.layout.height()

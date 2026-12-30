@@ -331,7 +331,7 @@ impl LayoutPassState<'_> {
             }
             NodeData::Element(element_data) | NodeData::AnonymousBlock(element_data) => {
                 // TODO: deduplicate with single-line text input
-                if *element_data.name.local == *"textarea" {
+                if *element_data.name.local == *"textarea" && node.children.is_empty() {
                     let rows = element_data
                         .attr(local_name!("rows"))
                         .and_then(|val| val.parse::<f32>().ok())
@@ -412,7 +412,7 @@ impl LayoutPassState<'_> {
                         None
                         | Some(
                             "text" | "password" | "email" | "number" | "tel" | "url" | "search",
-                        ) => {
+                        ) if node.children.is_empty() => {
                             return compute_leaf_layout(
                                 inputs,
                                 &node.layout_style(),
@@ -431,7 +431,10 @@ impl LayoutPassState<'_> {
                     }
                 }
 
-                if is_replaced_element(&element_data.name.local) {
+                if is_replaced_element(&element_data.name.local)
+                    // Euklid Editor: `Node::has_words_for_a_picture`.
+                    && (node.children.is_empty() || element_data.name.local != local_name!("img"))
+                {
                     // Width/height attributes are presentational hints mapped to the CSS
                     // width/height properties by
                     // `synthesize_presentational_hints_for_legacy_attributes`, so they

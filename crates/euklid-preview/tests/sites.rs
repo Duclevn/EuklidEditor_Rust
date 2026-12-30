@@ -203,6 +203,98 @@ fn a_page_is_read_like_the_others() {
 }
 
 #[test]
+fn what_is_not_shown_does_not_break_a_line() {
+    let red = "<p style='margin:0;height:9px;background:#f00'></p>";
+    let tall = |html: &str| seen(&format!("<style>body{{margin:0;font:16px/20px Arial}}</style>{html}{red}")).place([255, 0, 0]).unwrap().1;
+    assert_eq!(tall("<div>x</div>một<script>x</script> hai<style>i{}</style> ba<template>q</template> bốn<noscript>năm</noscript><!-- c -->"), 40);
+    // A picture without words has no room of its own, but it has a line.
+    assert_eq!(tall("<div><img alt=''></div>"), 20);
+    // Every item of a list has a line for its sign, whether there is something in it or not.
+    let list = "<style>ul,ol{margin:0}</style>";
+    assert_eq!(tall(&format!("{list}<ul><li></li><li><a><i></i></a></li><li>x</li><li><div>y</div></li></ul>")), 80);
+    assert_eq!(tall(&format!("{list}<ul style='list-style:none'><li></li><li>x</li></ul>")), 20);
+}
+
+#[test]
+fn signs_of_lists_and_edges_have_the_place_and_colour_of_a_browser() {
+    // Measured in Chromium 158 with Arial; the height of its letters decides.
+    let s = |kind: &str| seen(&format!("<style>body{{margin:0;font:20px/40px Arial}}ul{{margin:0;padding:0 0 0 60px}}li{{list-style:{kind};color:#f00}}</style><ul><li>&nbsp;"));
+    let (x, _, w, h) = s("square").place([255, 0, 0]).unwrap();
+    assert_eq!((x, w, h), (60 - 19, 6, 6));
+    let (x, _, w, _) = s("disc").place([255, 0, 0]).unwrap();
+    assert!(x.abs_diff(60 - 19) < 2 && w.abs_diff(6) < 3, "{x} {w}");
+    let edges = |css: &str| {
+        let s = seen(&format!("<style>body{{margin:0}}div{{border:10px inset;width:40px;height:40px;{css}}}</style><div></div>"));
+        (s.at(30, 4), s.at(30, 56))
+    };
+    assert_eq!(edges(""), ([0x9a; 3], [0xee; 3]));
+    assert_eq!(edges("border-color:gray"), ([0x2c; 3], [0xd4; 3]));
+    assert_eq!(edges("border-color:#000"), ([0x54; 3], [0xa8; 3]));
+    assert_eq!(edges("border-color:#06c"), ([0, 0x3c, 0x78], [0, 0x80, 0xff]));
+    assert_eq!(edges("border-color:#fff;border-style:outset"), ([255; 3], [0xab; 3]));
+}
+
+#[test]
+fn a_form_shows_what_its_fields_hold() {
+    let base = "<style>*{box-sizing:border-box}body{margin:0;font:14px Arial}input,select,textarea{display:block;width:200px;padding:8px 12px;border:1px solid #f00}</style>";
+    let s = seen(&format!(
+        "{base}<form><input placeholder='Nhập họ tên'><input type=email value=a@example.com><input type=PASSWORD value=bíẩn><input type=date value=2026-12-30><input type=time value=15:05>\
+        <select><option>BA<option selected>Trưởng nhóm<option>Khác</select><select multiple><option>một<option>hai</select><textarea rows=2>dòng một\ndòng hai</textarea>\
+        <input type=file><input type=hidden value=giấu><input type={{{{lạ}}}} value=thường><input type=submit value='Gửi đi'><input type=reset></form>"
+    ));
+    let words: Vec<_> = s.text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    assert_eq!(
+        words,
+        ["Nhập họ tên", "a@example.com", "••••", "12/30/2026", "03:05 PM", "Trưởng nhóm", "một", "hai", "dòng một", "dòng hai", "No file chosen", "Choose File", "thường", "Gửi đi", "Reset"],
+        "{}",
+        s.text
+    );
+    // The page's own edge around each one, as wide as told.
+    let (x, y, w, _) = s.place([255, 0, 0]).unwrap();
+    assert_eq!((x, y, w), (0, 0, 200));
+    // Words stand in the middle of a field and of a button that is higher than they are.
+    for field in ["<input value=■>", "<button>■</button>", "<input type=submit value=■>", "<select><option>■</select>"] {
+        let s = seen(&format!("<style>body{{margin:0}}input,button,select{{height:80px;border:none;background:#fff;color:#00f;font:20px Arial}}</style>{field}"));
+        let (_, y, _, h) = s.place([0, 0, 255]).unwrap();
+        assert!((y as f32 + h as f32 / 2.0 - 41.0).abs() < 5.0, "{field} {y} {h}");
+    }
+    // A tick, a dot and a slider.
+    let blue = |html: &str| seen(&format!("<style>body{{margin:0}}</style>{html}")).place([0, 117, 255]);
+    assert_eq!(blue("<input type=checkbox checked>").map(|b| (b.2, b.3)), Some((13, 13)));
+    assert_eq!(blue("<input type=checkbox>"), None);
+    assert!(blue("<input type=radio checked>").is_some_and(|b| b.2.abs_diff(9) < 5));
+    let slider = |v: u32| blue(&format!("<input type=range value={v}>")).unwrap();
+    assert!(slider(90).2 > slider(10).2 + 80);
+    // One that the page draws by itself has neither.
+    assert_eq!(blue("<input type=checkbox checked style='appearance:none'>"), None);
+}
+
+#[test]
+fn a_part_opens_and_shuts() {
+    let html = "<style>body{margin:0;font:16px/20px Arial}p{margin:0}</style><details><summary>một</summary>chữ trần <p>hai</p></details><p id=x>ba</p><p style='height:3000px'>bốn";
+    let mut r = Room::new(html);
+    let words = |r: &mut Room| {
+        r.v.select_all();
+        r.v.selected_text().unwrap()
+    };
+    assert!(!words(&mut r).contains("hai") && !words(&mut r).contains("trần"));
+    let shut = r.v.extent().height;
+    let click = |r: &mut Room| {
+        r.v.press(200.0, 10.0, 1);
+        r.v.release(200.0, 10.0);
+        r.wait();
+    };
+    r.v.scroll_to(0.0, 5.0);
+    r.wait();
+    click(&mut r);
+    assert!(words(&mut r).contains("chữ trần") && words(&mut r).contains("hai"), "{}", words(&mut r));
+    assert_eq!((r.v.extent().height, r.v.extent().y), (shut + 40.0, 5.0));
+    click(&mut r);
+    assert_eq!(r.v.extent().height, shut);
+    assert!(!words(&mut r).contains("hai"));
+}
+
+#[test]
 fn hostile_pages_end() {
     let deep = |tag: &str, n: usize| format!("<{tag}>").repeat(n) + "x";
     let pages = [

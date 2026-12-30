@@ -179,7 +179,7 @@ pub(crate) fn build_inline_layout_into(
                         builder.pop_span();
                     }
                     (DisplayOutside::Inline, DisplayInside::Flow)
-                        if !is_inline_box_element(tag_name) =>
+                        if !is_inline_box_element(tag_name) || node.has_words_for_a_picture() =>
                     {
                         if *tag_name == local_name!("wbr") {
                             // Euklid Editor: a line may break here.

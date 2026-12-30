@@ -9,7 +9,7 @@ use style::{
 };
 
 use crate::{
-    color::{ToColorColor as _, contrast_ratio},
+    color::ToColorColor as _,
     kurbo_css::{CssBox, Edge},
     render::ElementCx,
 };
@@ -43,38 +43,23 @@ fn lighten(color: Color) -> Color {
 
 /// The colour of a single edge of an `inset`/`outset` border.
 ///
-/// An `outset` border is raised: the top/left edges use the "lighter" shade and
-/// the bottom/right edges the "darker" shade (`inset` is the reverse). The exact
-/// shading matches Chrome's `CalculateInsetOutsetColor`:
-///
-/// * The darker edge is always darkened.
-/// * The lighter edge keeps the base colour unchanged, *except* for colours dark
-///   enough that the darkened edge wouldn't have enough contrast against the base
-///   colour, which are lightened instead so the bevel stays visible.
-fn beveled_edge_color(color: Color, edge: Edge, inset: bool) -> Color {
-    let top_or_left = matches!(edge, Edge::Top | Edge::Left);
-    let should_darken = top_or_left == inset;
-
-    let dark_color = darken(color);
-    if should_darken {
-        return dark_color;
+/// Euklid Editor: as Chromium 158 draws it, measured there. A colour of the page is darkened on the dark side and
+/// lightened on the light one; one near black is lightened once and twice instead. The colour of the text (`currentcolor`,
+/// also where none is named) does not count: such an edge is gray.
+fn beveled_edge_color(color: Color, edge: Edge, inset: bool, of_the_text: bool) -> Color {
+    let dark_side = matches!(edge, Edge::Top | Edge::Left) == inset;
+    if of_the_text {
+        return if dark_side { Color::from_rgb8(0x9a, 0x9a, 0x9a) } else { Color::from_rgb8(0xee, 0xee, 0xee) };
     }
-
-    // Lighter edge. Chrome uses the base colour as-is unless the colour is dark
-    // enough that the darkened edge lacks contrast against it. The red/green
-    // shortcut mirrors Chrome: for those colours the contrast is always
-    // sufficient, so the base colour is used without a contrast check.
-    let [r, g, _, _] = color.components;
-    if r >= 150.0 / 255.0 || g >= 92.0 / 255.0 {
-        return color;
-    }
-
-    // Lighten only when the darkened edge would be too low-contrast to read.
-    const MIN_CONTRAST_RATIO: f32 = 1.75;
-    if contrast_ratio(color, dark_color) < MIN_CONTRAST_RATIO {
-        lighten(color)
-    } else {
-        color
+    let light = color.discard_alpha().relative_luminance();
+    let is = |g: u8| Color::from_rgb8(g, g, g).discard_alpha().relative_luminance();
+    let near_black = light <= is(0x20) + 1e-5;
+    match (dark_side, near_black) {
+        (true, true) => lighten(color),
+        (false, true) => lighten(lighten(color)),
+        (true, false) => darken(color),
+        (false, false) if light > is(0xeb) + 1e-5 => color,
+        (false, false) => lighten(color),
     }
 }
 
@@ -83,9 +68,9 @@ fn beveled_edge_color(color: Color, edge: Edge, inset: bool) -> Color {
 ///
 /// A `groove` looks carved into the page: its outer half is shaded like `inset`
 /// and its inner half like `outset`. `ridge` is the reverse (raised).
-fn grooved_edge_colors(color: Color, edge: Edge, ridge: bool) -> (Color, Color) {
-    let outer = beveled_edge_color(color, edge, !ridge);
-    let inner = beveled_edge_color(color, edge, ridge);
+fn grooved_edge_colors(color: Color, edge: Edge, ridge: bool, of_the_text: bool) -> (Color, Color) {
+    let outer = beveled_edge_color(color, edge, !ridge, of_the_text);
+    let inner = beveled_edge_color(color, edge, ridge, of_the_text);
     (outer, inner)
 }
 
@@ -149,6 +134,7 @@ fn sample_points_along_path(path: &BezPath, spacing: f64, count: usize) -> Vec<P
 struct BorderSide {
     style: BorderStyle,
     color: Color,
+    of_the_text: bool,
 }
 
 impl ElementCx<'_, '_> {
@@ -161,11 +147,15 @@ impl ElementCx<'_, '_> {
         {
             return;
         }
+        if self.own_look().is_some() {
+            return;
+        }
         let border = self.style.get_border();
         let current_color = self.style.clone_color();
         let side = |style: BorderStyle, color: &StyloColor| BorderSide {
             style,
             color: color.resolve_to_absolute(&current_color).as_srgb_color(),
+            of_the_text: color.is_currentcolor(),
         };
         let sides = [
             side(border.border_top_style, &border.border_top_color),
@@ -173,6 +163,32 @@ impl ElementCx<'_, '_> {
             side(border.border_bottom_style, &border.border_bottom_color),
             side(border.border_left_style, &border.border_left_color),
         ];
+        // Euklid Editor: the line of a `fieldset` has a gap where its title stands.
+        let title = (self.element.name.local == blitz_dom::local_name!("fieldset"))
+            .then(|| self.node.children.iter().filter_map(|c| self.context.dom.get_node(*c)).find(|c| c.element_data().is_some()))
+            .flatten()
+            .filter(|c| c.element_data().is_some_and(|e| e.name.local == blitz_dom::local_name!("legend")));
+        if let Some(title) = title {
+            use kurbo::Shape as _;
+            let l = title.final_layout();
+            let k = self.scale;
+            let (x, y) = (l.location.x as f64 * k, l.location.y as f64 * k);
+            let gap = kurbo::Rect::new(x, y, x + l.size.width as f64 * k, y + l.size.height as f64 * k);
+            let b = self.frame.border_box;
+            // All around the title.
+            let mut rest = kurbo::BezPath::new();
+            for r in [
+                kurbo::Rect::new(b.x0, b.y0, gap.x0.max(b.x0), b.y1),
+                kurbo::Rect::new(gap.x1.min(b.x1), b.y0, b.x1, b.y1),
+                kurbo::Rect::new(gap.x0, gap.y1.max(b.y0), gap.x1, b.y1),
+            ] {
+                rest.extend(r.path_elements(0.1));
+            }
+            scene.push_clip_layer(Fill::NonZero, self.transform, &rest);
+            self.draw_border_frame(scene, &self.frame, sides);
+            scene.pop_layer();
+            return;
+        }
         self.draw_border_frame(scene, &self.frame, sides);
     }
 
@@ -309,7 +325,7 @@ impl ElementCx<'_, '_> {
                 // darker to give a bevelled (3D) appearance.
                 BorderStyle::Inset | BorderStyle::Outset => {
                     let inset = side.style == BorderStyle::Inset;
-                    let shade = beveled_edge_color(color, edge, inset);
+                    let shade = beveled_edge_color(color, edge, inset, side.of_the_text);
                     borders.push((shade, frame.border_edge_shape(edge)));
                 }
 
@@ -318,7 +334,7 @@ impl ElementCx<'_, '_> {
                 // raised ridge.
                 BorderStyle::Groove | BorderStyle::Ridge => {
                     let ridge = side.style == BorderStyle::Ridge;
-                    let (outer, inner) = grooved_edge_colors(color, edge, ridge);
+                    let (outer, inner) = grooved_edge_colors(color, edge, ridge, side.of_the_text);
                     borders.push((outer, frame.border_slice(0.0, 0.5).border_edge_shape(edge)));
                     borders.push((inner, frame.border_slice(0.5, 1.0).border_edge_shape(edge)));
                 }
@@ -668,6 +684,6 @@ impl ElementCx<'_, '_> {
             .as_srgb_color();
         let offset = outline.outline_offset.to_f64_px() * self.scale;
         let frame = self.frame.outline_as_border(width, offset);
-        self.draw_border_frame(scene, &frame, [BorderSide { style, color }; 4]);
+        self.draw_border_frame(scene, &frame, [BorderSide { style, color, of_the_text: outline.outline_color.is_currentcolor() }; 4]);
     }
 }

@@ -1300,6 +1300,10 @@ impl ElementCx<'_, '_> {
             let transform =
                 self.transform * Affine::translate((pos.x * self.scale, pos.y * self.scale));
 
+            if let Marker::Char(sign) = marker {
+                return self.draw_sign(scene, *sign, layout, pos);
+            }
+
             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
             crate::text::stroke_text(
                 scene,
@@ -1314,6 +1318,65 @@ impl ElementCx<'_, '_> {
                 self.node.id,
                 &mut draw_text_context,
             );
+        }
+    }
+
+    /// Euklid Editor: the sign of a list's item as Chromium draws it: a shape with a size that comes from the height of the
+    /// letters, not a letter of its own. `pos` is where `layout`, a letter of the item's font, would go.
+    fn draw_sign(
+        &self,
+        scene: &mut impl PaintScene,
+        sign: char,
+        layout: &parley::Layout<blitz_dom::node::TextBrush>,
+        pos: Point,
+    ) {
+        let Some(line) = layout.lines().next() else { return };
+        let rtl = self.style.clone_direction() == Direction::Rtl;
+        let metrics = line.metrics();
+        let scale = layout.scale() as f64;
+        let Some(ascent) = line.runs().next().map(|r| r.font_metrics().ascent) else { return };
+        let ascent: f64 = (ascent as f64 / scale).round();
+        let baseline = pos.y + metrics.baseline as f64 / scale;
+        // The edge of the item's box that the sign stands beside.
+        let edge = if rtl { pos.x - 8.0 } else { pos.x + 8.0 + layout.full_width() as f64 / scale };
+        let part = (ascent * 2.0 / 3.0).floor();
+        let color = self.style.clone_color().as_srgb_color();
+        let place = |far: f64, size: f64| if rtl { edge + far - size } else { edge - far };
+        let transform = self.transform * Affine::scale(self.scale);
+        let whole = |r: Rect| {
+            let s = self.scale;
+            let (x, y) = ((r.x0 * s).round() / s, (r.y0 * s).round() / s);
+            Rect::new(x, y, x + r.width(), y + r.height())
+        };
+        match sign {
+            '▾' | '▸' => {
+                let size = self.style.clone_font().font_size.used_size().px() as f64 * 0.66;
+                let (x, y) = (place(8.0 + size, size), baseline - size);
+                let points = match (sign, rtl) {
+                    ('▾', _) => [(0.0, 0.07), (0.5, 0.93), (1.0, 0.07)],
+                    (_, false) => [(0.0, 0.0), (0.86, 0.5), (0.0, 1.0)],
+                    (_, true) => [(1.0, 0.0), (0.14, 0.5), (1.0, 1.0)],
+                };
+                let mut path = kurbo::BezPath::new();
+                for (i, (a, b)) in points.into_iter().enumerate() {
+                    let p = Point::new(x + a * size, y + b * size);
+                    if i == 0 { path.move_to(p) } else { path.line_to(p) }
+                }
+                path.close_path();
+                scene.fill(Fill::NonZero, transform, color, None, &path, Default::default());
+            }
+            _ => {
+                let size = ((part + 1.0) / 2.0).floor();
+                let x = place(part + 7.0, size);
+                let y = baseline - ascent + (3.0 * (ascent - part) / 2.0).floor();
+                let r = whole(Rect::new(x, y, x + size, y + size));
+                let round = kurbo::Ellipse::from_rect(r);
+                match sign {
+                    '▪' => scene.fill(Fill::NonZero, transform, color, None, &r, Default::default()),
+                    '◦' => scene.stroke(&kurbo::Stroke::new(1.0), transform, color, None, &round, Default::default()),
+                    _ => scene.fill(Fill::NonZero, transform, color, None, &round, Default::default()),
+                }
+            }
         }
     }
 

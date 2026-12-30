@@ -2,6 +2,7 @@
 
 pub mod delimited;
 pub mod draw;
+mod fields;
 pub mod flow;
 mod foreign;
 pub mod format;

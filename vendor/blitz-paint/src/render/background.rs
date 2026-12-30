@@ -130,6 +130,10 @@ impl<'a> ImageLayerStyles<'a> {
 
 impl ElementCx<'_, '_> {
     pub(super) fn draw_background(&self, scene: &mut impl PaintScene) {
+        // Euklid Editor: a field or button that the page has not styled.
+        if let Some(field) = self.own_look() {
+            return self.draw_field(scene, field);
+        }
         let bg_styles = &self.style.get_background();
         let image_data = &self.element.background_images;
         let layer_count = bg_styles.background_image.0.len();

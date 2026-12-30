@@ -613,6 +613,23 @@ pub(crate) fn analyze_text(
         }
     }
 
+    // Euklid Editor: a line may end at any space, as in a browser. The rules of Unicode forbid it before a closing bracket or
+    // a question mark and after an opening bracket, even with a space between.
+    let mut after_a_space = Vec::new();
+    let mut known = line_boundary_positions.iter().copied().peekable();
+    for (i, pair) in text.as_bytes().windows(2).enumerate() {
+        if pair[0] == b' ' && !matches!(pair[1], b' ' | b'\n' | b'\r' | b'\t') {
+            while known.next_if(|k| *k <= i).is_some() {}
+            if known.peek() != Some(&(i + 1)) {
+                after_a_space.push(i + 1);
+            }
+        }
+    }
+    if !after_a_space.is_empty() {
+        line_boundary_positions.append(&mut after_a_space);
+        line_boundary_positions.sort_unstable();
+    }
+
     // Collect boundary byte positions compactly
     let mut wb_iter = data_sources.word_segmenter().segment_str(text).peekable();
     let mut gb_iter = data_sources

@@ -1257,7 +1257,7 @@ impl Node {
 
         let mut flags = stylo_taffy::StyleFlags::empty();
         if let Some(el) = self.data.downcast_element() {
-            if crate::layout::replaced::is_replaced_element(&el.name.local) {
+            if crate::layout::replaced::is_replaced_element(&el.name.local) && !self.has_words_for_a_picture() {
                 flags |= stylo_taffy::StyleFlags::IS_REPLACED;
             }
             if el.name.local == local_name!("button") {
@@ -1813,6 +1813,11 @@ impl Node {
         Some(offset)
     }
 
+    /// Euklid Editor: a picture that is not there was given what stands in for it, and is then a box like others.
+    pub(crate) fn has_words_for_a_picture(&self) -> bool {
+        !self.children.is_empty() && self.element_data().is_some_and(|e| e.name.local == local_name!("img"))
+    }
+
     /// Whether this node is a non-atomic inline element: one that has no layout box of its
     /// own because it is flattened into the containing inline root's text layout as a style
     /// span.
@@ -1821,7 +1826,7 @@ impl Node {
             return false;
         };
         if self.flags.is_inline_root()
-            || crate::layout::replaced::is_inline_box_element(&element.name.local)
+            || crate::layout::replaced::is_inline_box_element(&element.name.local) && !self.has_words_for_a_picture()
         {
             return false;
         }

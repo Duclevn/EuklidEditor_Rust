@@ -10,6 +10,8 @@ pub(crate) fn init_stylo_prefs() {
         style_config::set_pref!("layout.css.background-clip.text.enabled", true);
         style_config::set_pref!("layout.css.webkit-text-fill-color.enabled", true);
         style_config::set_pref!("layout.css.columns.enabled", true);
+        // Euklid Editor: a page that draws its own arrow or tick says so with this.
+        style_config::set_pref!("layout.css.appearance.enabled", true);
         style_config::set_pref!("layout.css.basic-shape-shape.enabled", true);
         style_config::set_pref!("layout.css.tree-counting-functions.enabled", true);
         style_config::set_pref!("layout.css.progress-function.enabled", true);

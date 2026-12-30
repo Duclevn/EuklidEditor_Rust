@@ -490,7 +490,9 @@ fn collect_layout_children_with_wrap(
     if let Some(el) = doc.nodes[container_node_id].data.downcast_element() {
         // Handle text inputs
         let tag_name = el.name.local.as_ref();
-        if matches!(tag_name, "input" | "textarea") {
+        // Euklid Editor: a field that was given words to show is laid out as a box around them.
+        let has_words = !doc.nodes[container_node_id].children.is_empty();
+        if matches!(tag_name, "input" | "textarea") && !has_words {
             let type_attr: Option<&str> = doc.nodes[container_node_id]
                 .data
                 .downcast_element()
@@ -550,12 +552,9 @@ fn collect_layout_children_with_wrap(
 
         //Only ol tags have start and reversed attributes
         let (mut index, reversed) = if tag_name == "ol" {
-            (
-                el.attr_parsed(local_name!("start"))
-                    .map(|start: usize| start - 1)
-                    .unwrap_or(0),
-                el.attr_parsed(local_name!("reversed")).unwrap_or(false),
-            )
+            // Euklid Editor: the word alone turns the order round.
+            let reversed = el.attr(local_name!("reversed")).is_some();
+            (super::list::first_index(doc, container_node_id, reversed), reversed)
         } else {
             (0, false)
         };
@@ -565,7 +564,11 @@ fn collect_layout_children_with_wrap(
     // Skip further construction if the node has no children or psuedo-children
     {
         let node = &doc.nodes[container_node_id];
-        if node.children.is_empty() && node.before().is_none() && node.after().is_none() {
+        if node.children.is_empty()
+            && node.before().is_none()
+            && node.after().is_none()
+            && !node.has_a_sign_beside_it()
+        {
             return;
         }
     }
@@ -668,7 +671,7 @@ fn collect_layout_children_with_wrap(
                     .insert(NodeFlags::IS_INLINE_WITH_ONLY_BLOCK_CHILDREN);
             }
 
-            if classification.all_out_of_flow {
+            if classification.all_out_of_flow && !doc.nodes[container_node_id].has_a_sign_beside_it() {
                 // Contents-transparent: a display:contents child may be
                 // holding the out-of-flow elements (otherwise the contents
                 // node itself would be pushed as a layout box).
@@ -1112,6 +1115,13 @@ fn collect_complex_layout_children(
                 collect_layout_children_with_wrap(doc, child_id, out, wrap)
             }
         }
+        // Euklid Editor: what is not shown does not end the line of the words before it.
+        else if child_display.is_none()
+            && child_flow == ChildFlow::Block
+            && out.anonymous_block_id.is_some()
+        {
+            out.push_wrapped(container_node_id, child_id, doc);
+        }
         // Push nodes that need wrapping into the current "anonymous block container".
         // If there is not an open one then we create one.
         else if needs_wrap(
@@ -1302,7 +1312,7 @@ pub(crate) fn find_inline_layout_embedded_boxes(
                     (DisplayOutside::Inline, DisplayInside::Flow) => {
                         let tag_name = &element_data.name.local;
 
-                        if is_inline_box_element(tag_name) {
+                        if is_inline_box_element(tag_name) && !node.has_words_for_a_picture() {
                             layout_children.push(node_id);
                         } else if *tag_name == local_name!("br") {
                             node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
