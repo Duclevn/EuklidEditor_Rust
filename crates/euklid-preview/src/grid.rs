@@ -1,7 +1,7 @@
 //! A table of values: CSV and TSV. The heading stays, the cells scroll under it and can be chosen and copied.
 use crate::delimited::{self, Limits, Sheet};
 use crate::page::boxes;
-use crate::viewer::{Colors, Extent, Pointer, Viewer};
+use crate::viewer::{Origin, Colors, Extent, Pointer, Viewer};
 use euklid_core::find::Finder;
 use euklid_paint::{draw_layout, with_page_text, Align, Canvas, Color, FontKind, Layout, Rect, SpanStyle};
 use std::collections::HashMap;
@@ -49,6 +49,7 @@ pub struct Grid {
     tip_shown: bool,
     changed: bool,
     finder: Option<Finder>,
+    origin: Origin,
     /// The heading is row 0 here.
     found: Vec<(usize, usize, Range<usize>)>,
     current: usize,
@@ -85,6 +86,7 @@ impl Grid {
             tip_shown: false,
             changed: false,
             finder: None,
+            origin: Origin::default(),
             found: vec![],
             current: 0,
             texts: HashMap::new(),
@@ -524,24 +526,26 @@ impl Viewer for Grid {
         true
     }
     fn find(&mut self, f: Option<&Finder>) {
-        let was = self.finder.is_some();
+        let same = f.is_some_and(|f| self.finder.as_ref().is_some_and(|w| w.is(f)));
         self.finder = f.cloned();
         self.found.clear();
         self.current = 0;
-        let Some(f) = f else { return };
+        let Some(f) = f else { return self.origin.forget() };
         for (r, row) in self.s.rows.iter().enumerate() {
             for (c, t) in row.iter().enumerate() {
                 self.found.extend(f.ranges(&one_line(t)).into_iter().map(|g| (r, c, g)));
             }
         }
         // The first one from the view on.
-        let top = (self.at.1 / self.px(ROW).max(1.0) as f64) as usize + 1;
+        let from = if same { self.at.1 } else { self.origin.of(self.at.1) };
+        let top = (from / self.px(ROW).max(1.0) as f64) as usize + 1;
         self.current = self.found.partition_point(|m| m.0 < top);
         if self.current == self.found.len() {
             self.current = 0;
         }
-        if !was {
+        if !same {
             self.show_found();
+            self.origin.went(self.at.1);
         }
     }
     fn find_step(&mut self, forward: bool) {
@@ -549,6 +553,7 @@ impl Viewer for Grid {
         if n > 0 {
             self.current = if forward { (self.current + 1) % n } else { (self.current + n - 1) % n };
             self.show_found();
+            self.origin.forget();
         }
     }
     fn found(&self) -> (usize, usize) {

@@ -1,4 +1,5 @@
 //! A document laid out as one long page, and painted.
+use crate::viewer::Origin;
 use crate::draw::{self, DiagramColors, Drawing, Formula, Picture};
 use crate::flow::*;
 use crate::viewer::{line_around, word_around};
@@ -221,6 +222,7 @@ pub struct Page {
     selecting: Option<Place>,
     found: Vec<(usize, Range<usize>)>,
     found_at: usize,
+    origin: Origin,
     /// Which parts were open before something was looked for.
     before_find: Option<(HashMap<u64, bool>, Option<bool>)>,
 }
@@ -1345,6 +1347,7 @@ impl Page {
             selecting: None,
             found: vec![],
             found_at: 0,
+            origin: Origin::default(),
             before_find: None,
         }
     }
@@ -1995,6 +1998,9 @@ impl Page {
             }
             _ => {}
         }
+        if finder.is_none() {
+            self.origin.forget();
+        }
         if let Some(f) = finder {
             while self.next < self.slots.len() {
                 self.work(Duration::from_secs(1));
@@ -2007,7 +2013,8 @@ impl Page {
                     at += line.len();
                 }
             }
-            let top = self.first_visible();
+            let from = self.origin.of(self.scroll);
+            let top = self.slots.partition_point(|s| ((s.y + s.height) as f64) < from);
             self.found_at = self.found.iter().position(|f| f.0 >= top).unwrap_or(0);
         }
         self.found.len()
@@ -2020,6 +2027,7 @@ impl Page {
         }
         self.found_at = if forward { (self.found_at + 1) % n } else { (self.found_at + n - 1) % n };
         self.show_found();
+        self.origin.forget();
         Some(self.found_at)
     }
     pub fn found_count(&self) -> usize {
@@ -2051,6 +2059,7 @@ impl Page {
         if y < self.scroll + 40.0 || y > self.scroll + self.height as f64 - 60.0 {
             self.scroll_to(y - self.height as f64 / 3.0);
         }
+        self.origin.went(self.scroll);
     }
 
     // ---- Painting ----

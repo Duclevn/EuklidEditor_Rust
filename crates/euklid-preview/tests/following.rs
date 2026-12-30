@@ -162,3 +162,29 @@ fn a_long_list_is_one_list() {
         }
     }
 }
+
+/// Each letter typed into Find looks from where the search began, not from the place that the letters before it led to.
+#[test]
+fn find_goes_on_from_where_it_began() {
+    use euklid_core::find::{Finder, Options};
+    let text = format!("start\n\nname\n\n{0}nab\n\n{0}namely\n\n{0}", "filler\n\n".repeat(60));
+    let mut p = page(&text, 700);
+    let look = |p: &mut Page, t: &str| {
+        p.find(Some(&Finder::new(t, Options::default()).unwrap()));
+        p.show_found();
+        (p.found_at(), p.found_count(), p.scroll())
+    };
+    assert_eq!(look(&mut p, "n").0, 0);
+    let nab = look(&mut p, "nab");
+    assert!(nab.2 > 500.0, "{nab:?}");
+    // Two letters less: back to the first one.
+    let (at, count, scroll) = look(&mut p, "na");
+    assert_eq!((at, count), (0, 3));
+    assert!(scroll < 200.0, "{scroll}");
+    // After a step, or when the page was scrolled, it goes on from there.
+    p.find_step(true);
+    let there = p.scroll();
+    assert_eq!((look(&mut p, "nab").0, p.scroll()), (0, there));
+    p.scroll_to(1e6);
+    assert_eq!(look(&mut p, "nam").0, 0, "around the end");
+}

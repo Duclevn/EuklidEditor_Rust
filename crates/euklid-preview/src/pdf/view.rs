@@ -1,7 +1,7 @@
 //! A PDF as a column of pages.
 use super::{Document, Target, Words};
 use crate::draw::Picture;
-use crate::viewer::{line_around, word_around, Colors, Extent, Pointer, Viewer, Wake};
+use crate::viewer::{Origin, line_around, word_around, Colors, Extent, Pointer, Viewer, Wake};
 use crate::Action;
 use euklid_core::find::Finder;
 use euklid_paint::{with_page_text, Canvas, Color, FontKind, Rect, SpanStyle};
@@ -117,6 +117,7 @@ pub struct PdfView {
     selection: Option<(Place, Place)>,
     pressed: Option<Press>,
     finder: Option<Finder>,
+    origin: Origin,
     found: Vec<(usize, Range<usize>)>,
     current: usize,
     /// How many pages had been read when it was looked for last.
@@ -144,6 +145,7 @@ impl PdfView {
             selection: None,
             pressed: None,
             finder: None,
+            origin: Origin::default(),
             found: vec![],
             current: 0,
             looked: 0,
@@ -263,7 +265,8 @@ impl PdfView {
                 at += line.len();
             }
         }
-        let top = self.page_at(self.at.1);
+        let from = self.origin.of(self.at.1);
+        let top = self.page_at(from);
         let at = match &was {
             Some(w) => self.found.iter().position(|f| f == w),
             None => self.found.iter().position(|f| f.0 >= top),
@@ -271,6 +274,7 @@ impl PdfView {
         self.current = at.unwrap_or(0);
         if was.is_none() {
             self.show_found();
+            self.origin.went(self.at.1);
         }
     }
     fn show_found(&mut self) {
@@ -540,6 +544,8 @@ impl Viewer for PdfView {
         if f.is_some() {
             self.d.read_all(self.wake.clone());
             self.look();
+        } else {
+            self.origin.forget();
         }
     }
     fn find_step(&mut self, forward: bool) {
@@ -547,6 +553,7 @@ impl Viewer for PdfView {
         if n > 0 {
             self.current = if forward { (self.current + 1) % n } else { (self.current + n - 1) % n };
             self.show_found();
+            self.origin.forget();
         }
     }
     fn found(&self) -> (usize, usize) {
