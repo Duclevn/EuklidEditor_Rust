@@ -27,7 +27,7 @@ trash = "5"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 slint-build.workspace = true

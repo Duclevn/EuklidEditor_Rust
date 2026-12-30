@@ -303,6 +303,7 @@ impl App {
 
     fn flush(&mut self) {
         self.scheduled = false;
+        let _time = time::Part::new("flush");
         for g in 0..self.groups.len() {
             if std::mem::take(&mut self.groups[g].dirty) {
                 self.paint_group(g);
@@ -1061,7 +1062,12 @@ impl App {
         use winit::event::WindowEvent as E;
         match e {
             E::Ime(i) if std::env::var_os("EUKLID_LOG").is_some() => eprintln!("{i:?}"),
-            E::KeyboardInput { event, .. } => self.raw = keys::raw(event),
+            E::KeyboardInput { event, .. } => {
+                time::input();
+                self.raw = keys::raw(event);
+            }
+            E::MouseWheel { .. } => time::input(),
+            E::RedrawRequested => time::frame(),
             E::ModifiersChanged(m) => {
                 let m = m.state();
                 if self.held.0 != m.control_key() {
@@ -1197,8 +1203,52 @@ pub enum Pick {
     Save,
 }
 
-#[allow(dead_code)]
-pub type Mods = KeyboardModifiers;
+
+/// With `EUKLID_LOG` set to `frames`, says how long each frame took, and how long after the key or the wheel it was there.
+mod time {
+    use std::cell::Cell;
+    use std::sync::LazyLock;
+    use std::time::Instant;
+
+    static ON: LazyLock<bool> = LazyLock::new(|| std::env::var("EUKLID_LOG").is_ok_and(|v| v == "frames"));
+    thread_local! { static INPUT: Cell<Option<Instant>> = const { Cell::new(None) }; }
+
+    fn ms(t: Instant) -> f64 {
+        t.elapsed().as_secs_f64() * 1000.0
+    }
+    pub fn input() {
+        if *ON && INPUT.get().is_none() {
+            INPUT.set(Some(Instant::now()));
+        }
+    }
+    /// Called before the window is painted; what it posts runs when that is over.
+    pub fn frame() {
+        if !*ON {
+            return;
+        }
+        let start = Instant::now();
+        let _ = slint::invoke_from_event_loop(move || match INPUT.take() {
+            Some(t) => eprintln!("frame {:.2} ms, {:.2} ms after the input", ms(start), ms(t)),
+            None => eprintln!("frame {:.2} ms", ms(start)),
+        });
+    }
+    /// Says how long its scope took.
+    pub struct Part(&'static str);
+    thread_local! { static PART: Cell<Option<Instant>> = const { Cell::new(None) }; }
+    impl Part {
+        pub fn new(name: &'static str) -> Part {
+            PART.set(ON.then(Instant::now));
+            Part(name)
+        }
+    }
+    impl Drop for Part {
+        fn drop(&mut self) {
+            if let Some(t) = PART.take() {
+                eprintln!("{} {:.2} ms", self.0, ms(t));
+            }
+        }
+    }
+}
 
 /// With `EUKLID_LOG` set, says on the error output when something happened.
 pub fn log(what: &str) {

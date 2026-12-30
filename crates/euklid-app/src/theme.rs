@@ -218,4 +218,53 @@ mod tests {
             assert_ne!(t.terminal(&s).ansi[1], t.terminal(&s).ansi[2], "{s}");
         }
     }
+
+    /// The contrast of WCAG 2: 4.5 for text, 3 for symbols and edges of fields.
+    #[test]
+    fn everything_can_be_read() {
+        let light = |c: Color| {
+            let v = |v: u8| {
+                let v = v as f64 / 255.0;
+                if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * v(c.r) + 0.7152 * v(c.g) + 0.0722 * v(c.b)
+        };
+        let mut bad = vec![];
+        for name in ["Default", "Dark", "Light"] {
+            let t = Theme::load(name);
+            let mut check = |least: f64, on: &str, inks: &[&str]| {
+                for ink in inks {
+                    let (a, b) = (light(t.color(on)), light(t.color(ink)));
+                    let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+                    if ratio < least {
+                        bad.push(format!("{name}: {ink} on {on} is {ratio:.2}, not {least}"));
+                    }
+                }
+            };
+            for on in ["application.background", "application.surface", "application.surfaceRaised"] {
+                check(4.5, on, &["application.foreground", "application.mutedForeground", "application.errorForeground"]);
+                check(3.0, on, &["application.iconForeground", "application.focusRing"]);
+            }
+            check(3.0, "application.surfaceRaised", &["application.controlBorder"]);
+            check(4.5, "application.hoverBackground", &["application.foreground", "application.mutedForeground"]);
+            check(4.5, "application.selectedBackground", &["application.foreground"]);
+            for on in ["application.accent", "application.accentHover", "application.accentPressed"] {
+                check(4.5, on, &["application.accentForeground"]);
+            }
+            check(4.5, "titleBar.background", &["titleBar.foreground", "application.mutedForeground"]);
+            check(4.5, "status.background", &["status.foreground"]);
+            check(4.5, "tabs.background", &["tabs.inactiveForeground", "tabs.activeForeground"]);
+            check(4.5, "tabs.activeBackground", &["tabs.activeForeground"]);
+            for on in ["explorer.background", "explorer.rowHover", "explorer.rowSelected"] {
+                check(4.5, on, &["explorer.foreground"]);
+            }
+            check(4.5, "explorer.background", &["explorer.mutedForeground", "explorer.errorForeground"]);
+            check(3.0, "explorer.background", &["explorer.iconForeground"]);
+            check(3.0, "explorer.inputBackground", &["explorer.inputBorder"]);
+            check(3.0, "activityBar.background", &["activityBar.iconForeground"]);
+            check(4.5, "editor.background", &["editor.foreground"]);
+            check(3.0, "editor.background", &["editor.lineNumber"]);
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
 }

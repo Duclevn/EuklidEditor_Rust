@@ -7,8 +7,8 @@ export component IconButton inherits Rectangle {
     in property <string> tip;
     in property <color> ink: Palette.icon;
     in property <color> hover-color: Palette.foreground;
-    in property <color> hover-background: Palette.hover;
-    in property <color> pressed-background: Palette.pressed;
+    in property <color> hover-background: Palette.touched;
+    in property <color> pressed-background: Palette.held;
     in property <color> checked-background: Palette.selected;
     in property <bool> checked;
     in property <bool> enabled: true;
@@ -71,7 +71,7 @@ export component PushButton inherits Rectangle {
     border-width: 1px;
     border-color: focused || scope.has-focus ? (primary ? Palette.foreground : Palette.focus) : primary ? self.background : Palette.control-border.with-alpha(0.55);
     background: primary ? (touch.pressed ? Palette.accent-pressed : touch.has-hover ? Palette.accent-hover : Palette.accent)
-        : (touch.pressed ? Palette.selected : touch.has-hover ? Palette.pressed : transparent);
+        : (touch.pressed ? Palette.held : touch.has-hover ? Palette.touched : transparent);
     accessible-role: button;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
@@ -195,6 +195,8 @@ export component LineInput inherits Rectangle {
         width: root.width - 16px;
         clip: true;
         input := TextInput {
+            // The field around it speaks for it.
+            accessible-role: none;
             x: 0;
             width: max(parent.width, self.preferred-width);
             height: 100%;

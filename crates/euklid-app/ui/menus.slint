@@ -17,7 +17,7 @@ export component Menus inherits Rectangle {
         height: level.height;
         border-radius: Shape.surface;
         border-width: 1px;
-        border-color: Palette.separator;
+        border-color: Palette.edge;
         background: Palette.raised;
         drop-shadow-color: Palette.shadow;
         drop-shadow-blur: 8px;
@@ -43,7 +43,7 @@ export component Menus inherits Rectangle {
                     background: level.current == i && !row.separator && row.enabled ? Palette.selected : transparent;
                     accessible-role: list-item;
                     accessible-label: row.text;
-                    if row.separator: Rectangle { height: 1px; width: parent.width - 12px; background: Palette.separator; }
+                    if row.separator: Rectangle { height: 1px; width: parent.width - 12px; background: Palette.edge; }
                     if row.checked: Image { x: 8px; width: 14px; height: 14px; source: Icons.check; colorize: Palette.accent; }
                     if !row.separator: Text {
                         x: 28px;

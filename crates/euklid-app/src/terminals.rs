@@ -306,13 +306,15 @@ impl App {
         let line = t.term.cursor_line();
         let (history, offset) = t.term.scroll_state();
         let rows = t.term.columns_rows().1;
-        let background = crate::theme::slint_color(t.term.background());
+        let (background, foreground) = (crate::theme::slint_color(t.term.background()), crate::theme::slint_color(t.term.foreground()));
         let m = self.model();
         m.set_terminal_line(line.into());
         m.set_terminal_picture(picture);
         m.set_terminal_spot(SurfaceBox { x: r.x / k, y: r.y / k, width: r.w / k, height: r.h / k });
         m.set_terminal_scroll(Scroller { total: (history + rows) as f32, page: rows as f32, value: (history - offset) as f32 });
-        slint::ComponentHandle::global::<crate::Palette>(&self.ui).set_terminal_background(background);
+        let p = slint::ComponentHandle::global::<crate::Palette>(&self.ui);
+        p.set_terminal_background(background);
+        p.set_terminal_foreground(foreground);
     }
 
     fn shell_icon(&self, name: &str) -> slint::Image {

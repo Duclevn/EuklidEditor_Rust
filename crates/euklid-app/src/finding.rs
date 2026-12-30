@@ -222,7 +222,7 @@ impl App {
         let range = self.find_range.clone();
         let Some(v) = self.groups[g as usize].view_mut() else { return };
         let mut error = false;
-        let mut text = String::new();
+        let text;
         let mut found = vec![];
         match finder {
             Ok(f) => {

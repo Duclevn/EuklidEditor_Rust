@@ -25,7 +25,7 @@
     "shadow": "#161A1E",
     "scrollbar": "#67727D",
     "scrollbarHover": "#7D8994",
-    "errorForeground": "#F58282",
+    "errorForeground": "#F99A9A",
     "warningForeground": "#F9AE58",
     "informationForeground": "#5FB4B4"
   },

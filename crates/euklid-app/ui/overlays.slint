@@ -12,7 +12,7 @@ export component PaletteBox inherits Rectangle {
         height: 48px + (Model.palette-rows.length > 0 ? min(12 * row-height, min(room, Model.palette-rows.length * row-height)) + 6px : 0px) + (Model.palette-footer != "" ? 26px : 0px);
         border-radius: Shape.surface;
         border-width: 1px;
-        border-color: Palette.separator;
+        border-color: Palette.edge;
         background: Palette.raised;
         drop-shadow-color: Palette.shadow;
         drop-shadow-blur: 16px;
@@ -53,7 +53,7 @@ export component PaletteBox inherits Rectangle {
                 width: list.width - 12px;
                 height: box.row-height;
                 border-radius: Shape.control;
-                background: current ? Palette.selected : area.has-hover ? Palette.hover : transparent;
+                background: current ? Palette.selected : area.has-hover ? Palette.touched : transparent;
                 accessible-role: list-item;
                 accessible-label: Model.palette-rows[i].text;
                 accessible-item-selected: current;
@@ -73,7 +73,7 @@ export component PaletteBox inherits Rectangle {
                             height: 20px;
                             width: key.preferred-width + 12px;
                             border-radius: Shape.inner;
-                            background: Palette.hover;
+                            background: Palette.touched;
                             key := Text { text: Model.palette-rows[i].keys; color: Palette.muted; font-size: 11px; }
                         }
                     }
@@ -101,7 +101,7 @@ export component DialogBox inherits Rectangle {
         height: content.preferred-height;
         border-radius: Shape.surface;
         border-width: 1px;
-        border-color: Palette.separator;
+        border-color: Palette.edge;
         background: Palette.raised;
         drop-shadow-color: Palette.shadow;
         drop-shadow-blur: 20px;
@@ -155,7 +155,7 @@ component PickLine inherits Rectangle {
     border-radius: Shape.control;
     border-width: 1px;
     border-color: scope.has-focus ? Palette.focus : Palette.control-border;
-    background: area.has-hover ? Palette.hover : Palette.surface;
+    background: area.has-hover ? Palette.touched : Palette.surface;
     accessible-role: combobox;
     accessible-label: entry.label;
     accessible-value: entry.text;
@@ -211,7 +211,7 @@ export component SettingsBox inherits Rectangle {
         height: min(520px, root.height - 40px);
         border-radius: Shape.surface;
         border-width: 1px;
-        border-color: Palette.separator;
+        border-color: Palette.edge;
         background: Palette.raised;
         drop-shadow-color: Palette.shadow;
         drop-shadow-blur: 20px;
@@ -237,7 +237,7 @@ export component SettingsBox inherits Rectangle {
             for p[i] in Model.settings-pages: Rectangle {
                 height: 30px;
                 border-radius: Shape.inner;
-                background: i == Model.settings-page ? Palette.selected : page-area.has-hover ? Palette.hover : transparent;
+                background: i == Model.settings-page ? Palette.selected : page-area.has-hover ? Palette.touched : transparent;
                 accessible-role: tab;
                 accessible-label: p;
                 accessible-item-selected: i == Model.settings-page;
@@ -353,7 +353,7 @@ export component TipBox inherits Rectangle {
         y: Tips.y + 30px > root.height ? Tips.y - 60px : Tips.y + 4px;
         border-radius: Shape.control;
         border-width: 1px;
-        border-color: Palette.separator;
+        border-color: Palette.edge;
         background: Palette.raised;
         label := Text { text: root.shown; color: Palette.foreground; font-size: 12px; }
     }

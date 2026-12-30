@@ -47,7 +47,7 @@ pub fn natural(a: &str, b: &str) -> Ordering {
             (None, _) => return Ordering::Less,
             (_, None) => return Ordering::Greater,
             (Some(p), Some(q)) if p.is_ascii_digit() && q.is_ascii_digit() => {
-                let mut take = |i: &mut dyn FnMut() -> Option<char>| {
+                let take = |i: &mut dyn FnMut() -> Option<char>| {
                     let mut s = String::new();
                     while let Some(c) = i() {
                         s.push(c);

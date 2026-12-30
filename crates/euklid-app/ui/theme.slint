@@ -58,6 +58,12 @@ export global Palette {
     in-out property <color> editor-background: #303841;
     in-out property <color> preview-background: #FDF9F7;
     in-out property <color> terminal-background: #300A24;
+    in-out property <color> terminal-foreground: #EEEEEC;
+    // Lines in and around what stands over the window; the separator is lost on the raised colour.
+    // Under the mouse and pressed, over any surface: the theme's own hover colour is lost on the raised one.
+    out property <color> touched: self.foreground.with-alpha(0.09);
+    out property <color> held: self.foreground.with-alpha(0.17);
+    out property <color> edge: self.control-border.with-alpha(0.35);
     in-out property <color> status-background: #20262D;
     in-out property <color> status-foreground: #ADB3BF;
     in-out property <string> ui-font: "";

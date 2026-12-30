@@ -9,7 +9,6 @@ use slint::SharedString;
 pub struct Raw {
     /// The key without Shift, Alt Gr or a dead key, by its name in key bindings; empty when it has none.
     pub base: String,
-    pub numpad: bool,
 }
 
 const NAMED: &[(SKey, &str)] = &[
@@ -55,7 +54,6 @@ fn physical(code: wk::KeyCode) -> Option<&'static str> {
 pub fn raw(e: &winit::event::KeyEvent) -> Raw {
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     let plain = winit::platform::modifier_supplement::KeyEventExtModifierSupplement::key_without_modifiers(e);
-    let numpad = e.location == wk::KeyLocation::Numpad;
     let by_place = || match e.physical_key {
         wk::PhysicalKey::Code(c) => physical(c).unwrap_or("").to_owned(),
         _ => String::new(),
@@ -68,7 +66,7 @@ pub fn raw(e: &winit::event::KeyEvent) -> Raw {
         wk::Key::Named(_) => String::new(),
         _ => by_place(),
     };
-    Raw { base, numpad }
+    Raw { base }
 }
 
 pub fn is_modifier(text: &str) -> bool {

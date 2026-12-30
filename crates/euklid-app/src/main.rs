@@ -96,13 +96,43 @@ fn arguments() -> Arguments {
     a
 }
 
+/// A fault leaves a trace to send with a report: where it happened, never what was in a document.
+fn note_faults(config: &std::path::Path) {
+    let file = config.join("crash.log");
+    let usual = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |p| {
+        use std::io::Write;
+        usual(p);
+        let place = p.location().map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column())).unwrap_or_default();
+        let thread = std::thread::current().name().unwrap_or("a worker").to_owned();
+        let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        // The last faults are enough.
+        let long = std::fs::metadata(&file).is_ok_and(|m| m.len() > 64 * 1024);
+        let _ = std::fs::OpenOptions::new().create(true).write(true).append(!long).truncate(long).open(&file).and_then(|mut f| {
+            writeln!(f, "{time} version {} {} thread {thread}: {place}", env!("CARGO_PKG_VERSION"), std::env::consts::OS)
+        });
+    }));
+}
+
+/// A program with a window has no console on Windows; `--help` and the like use the one it was started from.
+fn borrow_console() {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+        // SAFETY: no memory is passed; failing leaves everything as it was.
+        unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
+}
+
 fn main() {
     app::log("start");
+    borrow_console();
     let arguments = arguments();
     let mut config = config_folder();
     if !arguments.profile.is_empty() {
         config = config.join("Profiles").join(&arguments.profile);
     }
+    note_faults(&config);
     let folder = std::env::current_dir().unwrap_or_default();
     let targets = single::targets(&arguments.names, &folder);
     let lock = match single::start(&config, &targets, arguments.wait && !targets.is_empty(), arguments.new_window) {

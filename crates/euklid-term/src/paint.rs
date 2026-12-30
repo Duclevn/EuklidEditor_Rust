@@ -263,6 +263,10 @@ impl Terminal {
     pub fn line_height(&self) -> f32 {
         self.cell_h
     }
+    pub fn foreground(&self) -> Color {
+        let i = NamedColor::Foreground as usize;
+        self.term.colors()[i].map_or(self.theme.foreground, |r| Color::rgb(r.r, r.g, r.b))
+    }
     pub fn background(&self) -> Color {
         let i = NamedColor::Background as usize;
         self.term.colors()[i].map_or(self.theme.background, |r| Color::rgb(r.r, r.g, r.b))
