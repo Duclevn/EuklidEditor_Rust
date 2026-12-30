@@ -592,6 +592,12 @@ impl View {
         s.sort_by_key(|s| s.start());
         s.iter().map(|s| d.buffer().text(s.start(), s.end())).collect()
     }
+    /// How many characters are selected.
+    pub fn selected_chars(&self) -> usize {
+        let d = self.doc.borrow();
+        let r = d.buffer().rope();
+        self.sels.iter().map(|s| r.byte_to_char(s.end()) - r.byte_to_char(s.start())).sum()
+    }
     /// What Copy puts on the clipboard; `None` when nothing is selected.
     pub fn copy(&self) -> Option<String> {
         let t = self.selected_texts();

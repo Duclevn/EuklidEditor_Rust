@@ -10,9 +10,9 @@ use euklid_core::navigation::History;
 use euklid_core::settings::Settings;
 use euklid_edit::EditorTheme;
 use euklid_term::TermTheme;
-use slint::private_unstable_api::re_exports::{KeyEvent, KeyboardModifiers};
+use slint::private_unstable_api::re_exports::KeyEvent;
 use slint::winit_030::{winit, WinitWindowAccessor};
-use slint::{ComponentHandle, ModelRc, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
+use slint::{Model as _, ComponentHandle, ModelRc, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -279,11 +279,18 @@ impl App {
 
     // ---- Painting ----
 
-    /// Paints what changed, once, after the events that are waiting.
+    /// Paints what changed, once: after the events that are waiting, or before the window is drawn if that comes first.
+    /// (A picture that came after the window was drawn would wait for the next frame of the screen.)
     pub fn touch(&mut self) {
         if !self.scheduled {
             self.scheduled = true;
-            Timer::single_shot(Duration::ZERO, || with(|a| a.flush()));
+            Timer::single_shot(Duration::ZERO, || {
+                with(|a| {
+                    if a.scheduled {
+                        a.flush();
+                    }
+                })
+            });
         }
     }
     pub fn touch_chrome(&mut self) {
@@ -457,7 +464,7 @@ impl App {
             }
             let (line, column) = t.view.caret_line_column();
             let n = t.view.selections().len();
-            let chosen: usize = t.view.selected_texts().iter().map(|s| s.chars().count()).sum();
+            let chosen: usize = t.view.selected_chars();
             let mut place = if n > 1 { format!("{n} cursors") } else { format!("Ln {}, Col {}", line + 1, column + 1) };
             if chosen > 0 {
                 place += &format!(" ({chosen} selected)");
@@ -482,7 +489,9 @@ impl App {
         };
         m.set_window_title(if center == "Euklid Editor" { center.as_str().into() } else { slint::format!("{center} — Euklid Editor") });
         m.set_center_text(center.into());
-        m.set_status_items(ModelRc::new(VecModel::from(items)));
+        if let Some(new) = put_rows(&m.get_status_items(), items) {
+            m.set_status_items(new);
+        }
         m.set_status_message(if self.message_text.is_empty() { folder.into() } else { self.message_text.as_str().into() });
     }
 
@@ -1063,11 +1072,18 @@ impl App {
         match e {
             E::Ime(i) if std::env::var_os("EUKLID_LOG").is_some() => eprintln!("{i:?}"),
             E::KeyboardInput { event, .. } => {
-                time::input();
+                if event.state.is_pressed() {
+                    time::input();
+                }
                 self.raw = keys::raw(event);
             }
             E::MouseWheel { .. } => time::input(),
-            E::RedrawRequested => time::frame(),
+            E::RedrawRequested => {
+                if self.scheduled {
+                    self.flush();
+                }
+                time::frame();
+            }
             E::ModifiersChanged(m) => {
                 let m = m.state();
                 if self.held.0 != m.control_key() {
@@ -1203,6 +1219,23 @@ pub enum Pick {
     Save,
 }
 
+
+/// Puts `new` in a model without touching the rows that stay as they are: what is not touched is not laid out anew.
+/// Returns the model to set when `model` is not one of ours yet.
+pub fn put_rows<T: Clone + PartialEq + 'static>(model: &ModelRc<T>, new: Vec<T>) -> Option<ModelRc<T>> {
+    let Some(rows) = model.as_any().downcast_ref::<VecModel<T>>() else { return Some(ModelRc::new(VecModel::from(new))) };
+    while rows.row_count() > new.len() {
+        rows.remove(rows.row_count() - 1);
+    }
+    for (i, r) in new.into_iter().enumerate() {
+        match rows.row_data(i) {
+            Some(old) if old == r => {}
+            Some(_) => rows.set_row_data(i, r),
+            None => rows.push(r),
+        }
+    }
+    None
+}
 
 /// With `EUKLID_LOG` set to `frames`, says how long each frame took, and how long after the key or the wheel it was there.
 mod time {

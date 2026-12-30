@@ -11,22 +11,53 @@ const MOST: usize = 10_000;
 
 /// Every match in `within`, line by line.
 pub fn matches(v: &View, f: &Finder, within: Range<usize>, most: usize) -> Vec<Range<usize>> {
-    let doc = v.document().borrow();
-    let b = doc.buffer();
+    matches_in(v.document().borrow().buffer(), f, within, most)
+}
+
+fn matches_in(b: &euklid_edit::Buffer, f: &Finder, within: Range<usize>, most: usize) -> Vec<Range<usize>> {
     let mut out = vec![];
     let (first, last) = (b.line_at(within.start), b.line_at(within.end));
-    for l in first..=last {
-        let text = b.line_text(l);
+    // False when there are enough.
+    let look = |l: usize, out: &mut Vec<Range<usize>>| {
         let start = b.line_start(l);
-        for r in f.ranges(&text) {
+        for r in f.ranges(&b.line_text(l)) {
             let r = start + r.start..start + r.end;
             if r.start >= within.start && r.end <= within.end {
                 out.push(r);
                 if out.len() >= most {
-                    return out;
+                    return false;
                 }
             }
         }
+        true
+    };
+    // A part of the text at a time; most of a long one is passed over without a look at its lines.
+    const PART: usize = 1 << 20;
+    let mut line = first;
+    while line <= last {
+        let from = b.line_start(line);
+        let end = b.line_at(from + PART).clamp(line, last);
+        let part = b.text(from, b.line_end(end));
+        let mut next = line;
+        let mut enough = false;
+        let quick = f.candidates(&part, |r| {
+            let (s, e) = (b.line_at(from + r.start).max(next), b.line_at(from + r.end).min(end));
+            for l in s..=e {
+                if !look(l, &mut out) {
+                    enough = true;
+                    return None;
+                }
+            }
+            next = next.max(e + 1);
+            (next <= end).then(|| b.line_start(next) - from)
+        });
+        if quick.is_none() {
+            enough = (next..=end).any(|l| !look(l, &mut out));
+        }
+        if enough {
+            break;
+        }
+        line = end + 1;
     }
     out
 }
@@ -404,5 +435,34 @@ impl App {
             _ => return false,
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use euklid_core::find::Options;
+    use euklid_core::line_commands::TextView;
+
+    #[test]
+    fn long_texts_are_found_as_their_lines_are() {
+        let mut text = String::new();
+        for i in 0..60_000 {
+            text += &format!("dòng {i} abc  foo_{} Foo{}", i % 7, ["\n", "\r\n", "\r", " bar\n\n"][i % 4]);
+        }
+        let b = &euklid_edit::Buffer::new(&text);
+        let cases = [("foo", 0), ("Foo", 1), ("foo", 2), (r"foo_\d\s+Foo", 4), (r"abc[^x]*b", 4), (r"^dòng \d+9 ", 4), (r"Foo$", 5), (r"\s*", 4), ("khong co", 0)];
+        for (query, kind) in cases {
+            let f = Finder::new(query, Options { case_sensitive: kind & 1 != 0, whole_word: kind & 2 != 0, regex: kind & 4 != 0 }).unwrap();
+            let within = 1000..b.len() - 5;
+            let slow: Vec<_> = (0..b.line_count())
+                .flat_map(|l| f.ranges(&b.line_text(l)).into_iter().map(move |r| (l, r)))
+                .map(|(l, r)| b.line_start(l) + r.start..b.line_start(l) + r.end)
+                .filter(|r| r.start >= within.start && r.end <= within.end)
+                .collect();
+            for most in [5, 100, usize::MAX] {
+                assert_eq!(matches_in(b, &f, within.clone(), most), slow[..slow.len().min(most)], "{query}");
+            }
+        }
     }
 }

@@ -14,6 +14,8 @@ pub struct Options {
 pub struct Finder {
     regex: Regex,
     is_regex: bool,
+    /// A match in a line is also a match in a text of several lines.
+    anywhere: bool,
 }
 
 /// All that one command may insert.
@@ -34,7 +36,12 @@ impl Finder {
             let last = text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().trim_start_matches("error: ").to_owned();
             format!("The regular expression is not valid: {last}.")
         })?;
-        Ok(Self { regex, is_regex: o.regex })
+        // `[^` is no anchor. Look-around may ask for the edge of a line in ways a whole text has not.
+        let anywhere = !o.regex || {
+            let q = query.replace("[^", "[");
+            !["^", "$", "(?", r"\A", r"\z", r"\Z", r"\G", r"\K"].iter().any(|a| q.contains(a))
+        };
+        Ok(Self { regex, is_regex: o.regex, anywhere })
     }
 
     /// Every match in a line without its line break; empty ones too (`^`). False from `visit` stops.
@@ -51,6 +58,23 @@ impl Finder {
     }
     pub fn ranges(&self, line: &str) -> Vec<Range<usize>> {
         self.regex.find_iter(line).map_while(|m| m.ok()).map(|m| m.start()..m.end()).collect()
+    }
+    /// Every place in a text of several lines where a match in one of them can be: fast, and some may be none.
+    /// `None` when only looking at each line tells. `visit` gives where to go on.
+    pub fn candidates(&self, text: &str, mut visit: impl FnMut(Range<usize>) -> Option<usize>) -> Option<()> {
+        if !self.anywhere {
+            return None;
+        }
+        let mut at = 0;
+        while at <= text.len() {
+            // One that takes too long here may not in its line.
+            let Some(m) = self.regex.find_from_pos(text, at).ok()? else { break };
+            match visit(m.start()..m.end()) {
+                Some(next) => at = next.max(m.start()),
+                None => break,
+            }
+        }
+        Some(())
     }
     pub fn is_match(&self, line: &str) -> bool {
         self.regex.is_match(line).unwrap_or(false)
