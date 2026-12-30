@@ -281,6 +281,18 @@ impl Document {
         true
     }
 
+    /// The last two undo steps become one.
+    pub fn join_last(&mut self) {
+        if let Some(last) = self.undo.pop() {
+            match self.undo.last_mut() {
+                Some(s) => {
+                    s.batches.extend(last.batches);
+                    s.after = last.after;
+                }
+                None => self.undo.push(last),
+            }
+        }
+    }
     /// The next typed letter starts a new undo step (the caret moved, the focus left).
     pub fn seal(&mut self) {
         if let Some(s) = self.undo.last_mut() {
@@ -622,7 +634,8 @@ impl Document {
 
 /// Moves selections through the edits of another view.
 pub fn map_selection(s: Selection, edits: &[Edit]) -> Selection {
-    Selection { anchor: map_position(s.anchor, edits, true), caret: map_position(s.caret, edits, true) }
+    // What is put in just before a selection does not become part of it.
+    Selection { anchor: map_position(s.anchor, edits, s.anchor >= s.caret), caret: map_position(s.caret, edits, s.caret >= s.anchor) }
 }
 
 #[cfg(test)]

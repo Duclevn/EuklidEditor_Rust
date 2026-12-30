@@ -215,6 +215,7 @@ impl App {
                     expanded: self.explorer.open.contains(&n.path),
                     selected: self.explorer.current == Some(i),
                     editing: false,
+                    tip: if n.link { format!("{}\nLink to another folder: not browsed here", n.path.display()).into() } else { "".into() },
                 }
             })
             .collect();
@@ -222,7 +223,7 @@ impl App {
         if m.row_count() == rows.len() {
             for (i, r) in rows.into_iter().enumerate() {
                 let old = m.row_data(i).unwrap();
-                if (&old.name, old.depth, old.folder, old.expanded, old.selected) != (&r.name, r.depth, r.folder, r.expanded, r.selected) {
+                if (&old.name, &old.tip, old.depth, old.folder, old.expanded, old.selected) != (&r.name, &r.tip, r.depth, r.folder, r.expanded, r.selected) {
                     m.set_row_data(i, r);
                 }
             }

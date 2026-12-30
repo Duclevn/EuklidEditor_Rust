@@ -958,7 +958,9 @@ impl App {
                 let (f, path) = (f.clone(), path.to_owned());
                 self.question("File Changed on Disk", &text, buttons, default, move |a, i| match (i, gone) {
                     (Some(0), _) => a.save_to(&f, &path, Save { force: true, raw_agreed: true, ..how }, then),
-                    (Some(1), false) => a.revert(&f),
+                    (Some(1), false) => {
+                        a.revert(&f);
+                    }
                     (Some(1), true) | (Some(2), false) => a.save_as_in(f, how, then),
                     _ => {}
                 });
@@ -1095,8 +1097,9 @@ impl App {
         }
     }
     /// Reads the file again and drops the changes here.
-    pub fn revert(&mut self, f: &FileRef) {
-        let Some(p) = f.borrow().path.clone() else { return };
+    /// Reads the file again; false when that failed.
+    pub fn revert(&mut self, f: &FileRef) -> bool {
+        let Some(p) = f.borrow().path.clone() else { return false };
         let at = stamp(&p);
         match std::fs::read(&p) {
             Ok(b) => {
@@ -1105,15 +1108,21 @@ impl App {
                 self.take_bytes(f, b, hash, format.is_chosen_only().then_some(format.kind));
                 f.borrow_mut().stamp = at;
                 self.touch_all();
+                true
             }
-            Err(e) => self.tell("Revert Failed", &format!("{} could not be reloaded. {e}", f.borrow().name())),
+            Err(e) => {
+                self.tell("Revert Failed", &format!("{} could not be reloaded. {e}", f.borrow().name()));
+                false
+            }
         }
     }
     pub fn notice_action(&mut self, g: usize, second: bool) {
         let Some(f) = self.groups.get(g).and_then(Group::current).map(|t| t.file.clone()) else { return };
         let conflict = f.borrow().conflict;
         match (conflict, second) {
-            (Some(Conflict::Changed), false) => self.revert(&f),
+            (Some(Conflict::Changed), false) => {
+                self.revert(&f);
+            }
             (Some(Conflict::Changed), true) => {
                 // Saving asks once more, as the file still differs from the one that was read.
                 f.borrow_mut().conflict = None;

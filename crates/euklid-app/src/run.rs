@@ -398,13 +398,17 @@ impl App {
             }
             "file.revert" => {
                 if let Some(f) = self.active_tab().map(|t| t.file.clone()) {
-                    if !f.borrow().modified() {
-                        return self.revert(&f);
-                    }
                     let name = f.borrow().name();
+                    let done = format!("Reverted {name} to the version on disk");
+                    if !f.borrow().modified() {
+                        if self.revert(&f) {
+                            self.say(done);
+                        }
+                        return;
+                    }
                     self.confirm_first("Revert File", &format!("Discard your unsaved changes to {name} and reload it from disk?"), &["Revert", "Cancel"], move |a, i| {
-                        if i == Some(0) {
-                            a.revert(&f);
+                        if i == Some(0) && a.revert(&f) {
+                            a.say(done);
                         }
                     });
                 }
@@ -481,7 +485,9 @@ impl App {
             }),
             "edit.cut" if !in_terminal => {
                 let g = self.active;
+                let block = self.active_view().is_some_and(|v| v.is_block());
                 if let Some(t) = self.active_view().and_then(|v| v.cut()) {
+                    self.block = block.then(|| t.clone());
                     self.copy_text(t);
                     self.edited(g);
                 }
@@ -498,13 +504,16 @@ impl App {
             }
             "edit.copy" => {
                 if let Some(t) = self.active_view().and_then(|v| v.copy()) {
+                    self.block = self.active_view().is_some_and(|v| v.is_block()).then(|| t.clone());
                     self.copy_text(t);
                 }
             }
             "edit.paste" if in_terminal => self.terminal_paste(),
             "edit.paste" => {
                 if let Some(t) = self.clipboard_text() {
-                    self.on_view(|v| v.paste(&t));
+                    // The rows of a rectangle that was copied here go under each other again.
+                    let block = self.block.as_ref().is_some_and(|b| b.lines().eq(t.lines()));
+                    self.on_view(|v| if block { v.paste_block(&t) } else { v.paste(&t) });
                 }
             }
             "edit.formatDocument" => self.format_document(),
@@ -806,14 +815,11 @@ impl App {
         if path == tidy(&self.config.join("keybindings.json")) {
             let (keys, problems) = crate::commands::KeyMap::new(std::fs::read_to_string(&path).ok().as_deref());
             self.keys = keys;
-            self.say(if problems.is_empty() { "The keyboard shortcuts are in use.".into() } else { problems.join(" ") });
+            self.say(said_of("keybindings.json", &problems).unwrap_or_else(|| "Keyboard shortcuts updated".into()));
         }
         if path == tidy(&self.config.join("profiles.json")) {
-            match self.profiles().1.as_slice() {
-                [] => self.say("Terminal profiles updated"),
-                [first] => self.say(format!("profiles.json: {first}")),
-                [first, more @ ..] => self.say(format!("profiles.json: {first} (and {} more)", more.len())),
-            }
+            let said = said_of("profiles.json", &self.profiles().1);
+            self.say(said.unwrap_or_else(|| "Terminal profiles updated".into()));
         }
         let known = self.explorer.nodes.iter().any(|n| n.path == path);
         if !known && self.explorer.root().is_some_and(|r| path.starts_with(r)) {
@@ -902,5 +908,14 @@ impl App {
                 self.say(format!("Cannot format: {}{place}", e.message));
             }
         }
+    }
+}
+
+/// What is wrong with a settings file: the first thing and how many more.
+pub fn said_of(file: &str, problems: &[String]) -> Option<String> {
+    match problems {
+        [] => None,
+        [one] => Some(format!("{file}: {one}")),
+        [first, more @ ..] => Some(format!("{file}: {first} (and {} more)", more.len())),
     }
 }

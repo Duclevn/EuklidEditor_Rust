@@ -132,6 +132,11 @@ their licence does not allow it.
 - Export as PDF shows no dialog while it works; running it again cancels it.
 - A picture or a PDF opens as what it is; 1.1.1 lets its bytes be edited.
 
+### Writing
+
+- Brackets: a `<` or `>` without its other half is not marked as a mistake, `->` and `=>` are no brackets, and only a colon
+  that heads a block of Python is one.
+
 ### Finding
 
 - Esc in the text closes Find as well.
