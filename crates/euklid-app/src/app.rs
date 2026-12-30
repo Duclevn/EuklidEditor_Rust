@@ -128,6 +128,12 @@ pub struct App {
     pub terminals: Vec<TermTab>,
     pub terminal: usize,
     pub term_size: (f32, f32),
+    /// Another window has this profile: the tabs of this one are not remembered.
+    pub beside: bool,
+    pub profile: String,
+    /// Starts that wait for the tabs of their files.
+    pub waiting: Vec<crate::single::Waiting>,
+    pub watching: crate::watching::Watching,
     pub term_dirty: bool,
     /// The cell of the terminal whose link was looked for last.
     pub term_hover: Option<euklid_term::Point>,
@@ -205,6 +211,10 @@ impl App {
             terminals: vec![],
             terminal: 0,
             term_size: (0.0, 0.0),
+            beside: false,
+            profile: String::new(),
+            waiting: vec![],
+            watching: Default::default(),
             term_dirty: false,
             term_hover: None,
             term_mouse: None,
@@ -295,6 +305,7 @@ impl App {
         if std::mem::take(&mut self.chrome_dirty) {
             self.refresh_chrome();
             self.update_previews();
+            self.sync_watches();
             self.keep_session_soon();
         }
         if std::mem::take(&mut self.panes[0].dirty) {
@@ -1068,7 +1079,7 @@ impl App {
             return;
         }
         let unsaved = self.unsaved();
-        if unsaved.is_empty() || (self.settings.hot_exit && self.keep_session().is_ok()) {
+        if unsaved.is_empty() || (self.remembers() && self.keep_session().is_ok()) {
             return self.quit();
         }
         let text = match unsaved.len() {
@@ -1081,11 +1092,22 @@ impl App {
             _ => {}
         });
     }
+    /// Whether tabs and unsaved work come back at the next start.
+    pub fn remembers(&self) -> bool {
+        self.settings.hot_exit && !self.beside
+    }
+    pub fn come_forward(&mut self) {
+        use slint::winit_030::WinitWindowAccessor;
+        self.ui.window().with_winit_window(|w| {
+            w.set_minimized(false);
+            w.focus_window();
+        });
+    }
     fn quit(&mut self) {
         log("quit");
         self.closing = true;
         self.keep_later.stop();
-        if self.settings.hot_exit {
+        if self.remembers() {
             let _ = self.keep_session();
         }
         self.save_settings();

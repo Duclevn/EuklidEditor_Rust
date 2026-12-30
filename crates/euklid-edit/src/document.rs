@@ -201,6 +201,16 @@ impl Document {
         self.set_language(lang);
     }
 
+    /// The text that another program wrote, as `edits` of this one: carets, folds and bookmarks move along, and Undo brings
+    /// the text of before back.
+    pub fn reload(&mut self, edits: &[Edit]) {
+        let read_only = std::mem::take(&mut self.read_only);
+        let sels = || (vec![], 0);
+        self.apply(edits, sels(), sels(), EditKind::Step);
+        self.read_only = read_only;
+        self.mark_saved();
+    }
+
     fn push_log(&mut self, edits: Vec<Edit>, first: usize, last: usize, delta: isize) {
         self.revision += 1;
         self.log.push_back(Logged { revision: self.revision, edits: Rc::new(edits), first, last, delta });

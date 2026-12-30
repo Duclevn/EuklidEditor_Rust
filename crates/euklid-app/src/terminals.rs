@@ -190,6 +190,8 @@ impl App {
 
     pub fn start_shell(&mut self, i: usize) {
         let marks = self.settings.terminal_shell_integration;
+        let commands = crate::single::write_commands(&self.config);
+        let profile = self.profile.clone();
         let t = &mut self.terminals[i];
         (t.problem, t.wrote, t.ready) = (None, None, false);
         let id = t.id;
@@ -198,6 +200,22 @@ impl App {
             [("TERM_PROGRAM", "EuklidEditor"), ("TERM_PROGRAM_VERSION", version), ("COLORTERM", "truecolor")].map(|(a, b)| (a.into(), b.into())).into();
         if !cfg!(windows) {
             environment.push(("TERM".into(), "xterm-256color".into()));
+        }
+        // `euklid file` opens in this window, and programs that ask for an editor get a tab of it.
+        if let Some(bin) = commands {
+            for name in ["EDITOR", "VISUAL"] {
+                if std::env::var_os(name).is_none_or(|v| v.is_empty()) {
+                    environment.push((name.into(), "euklid-wait".into()));
+                }
+            }
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let all = std::iter::once(bin.clone()).chain(std::env::split_paths(&path).filter(|p| *p != bin));
+            if let Ok(p) = std::env::join_paths(all) {
+                environment.push(("PATH".into(), p.to_string_lossy().into_owned()));
+            }
+        }
+        if !profile.is_empty() {
+            environment.push(("EUKLID_PROFILE".into(), profile));
         }
         environment.extend(t.shell.environment.iter().cloned());
         let mut arguments = t.shell.arguments.clone();

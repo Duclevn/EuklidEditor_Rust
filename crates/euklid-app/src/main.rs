@@ -16,9 +16,11 @@ mod run;
 mod searching;
 mod sessions;
 mod settings_window;
+mod single;
 mod terminal_tools;
 mod terminals;
 mod theme;
+mod watching;
 
 slint::include_modules!();
 
@@ -41,53 +43,90 @@ fn config_folder() -> PathBuf {
 
 const USAGE: &str = "Euklid Editor
 
-Usage: euklid-editor [files or a folder]
+Usage: euklid-editor [options] [files or a folder]
 
-A file may end in :line or :line:column.
-  --help      Show this text
-  --version   Show the version
+A file may end in :line or :line:column. The files open in the window that is
+already there for the profile, if there is one.
+  --profile NAME  Use settings and tabs of their own (letters, digits, _ and -)
+  --new-window    Open another window; its tabs are not remembered
+  --wait          Return when the tabs of the files are closed
+  --help          Show this text
+  --version       Show the version
 ";
 
-/// `file:42:5` when there is no file of that whole name.
-fn target(arg: &str) -> (PathBuf, Option<(usize, usize)>) {
-    let whole = PathBuf::from(arg);
-    if whole.exists() {
-        return (whole, None);
+#[derive(Default)]
+struct Arguments {
+    profile: String,
+    new_window: bool,
+    wait: bool,
+    names: Vec<String>,
+}
+
+fn arguments() -> Arguments {
+    let mut a = Arguments::default();
+    let mut list = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned());
+    let fail = |text: &str| -> ! {
+        eprintln!("{text}\n\n{USAGE}");
+        std::process::exit(2)
+    };
+    while let Some(s) = list.next() {
+        match s.as_str() {
+            "--help" | "-h" => {
+                print!("{USAGE}");
+                std::process::exit(0)
+            }
+            "--version" | "-V" => {
+                println!("Euklid Editor {}", env!("CARGO_PKG_VERSION"));
+                std::process::exit(0)
+            }
+            "--new-window" => a.new_window = true,
+            "--wait" => a.wait = true,
+            "--profile" => a.profile = list.next().unwrap_or_else(|| fail("--profile needs a name.")),
+            "--" => a.names.extend(list.by_ref()),
+            s if s.starts_with("--profile=") => a.profile = s["--profile=".len()..].into(),
+            s if s.starts_with("--") => fail(&format!("{s} is not an option.")),
+            _ => a.names.push(s),
+        }
     }
-    let mut parts = arg.rsplitn(3, ':');
-    let numbers: Vec<Option<usize>> = parts.by_ref().take(2).map(|p| p.parse().ok()).collect();
-    if let (Some(c), Some(l)) = (numbers.first().copied().flatten(), numbers.get(1).copied().flatten()) {
-        let start = arg.len() - arg.rsplitn(3, ':').take(2).map(|p| p.len() + 1).sum::<usize>();
-        return (PathBuf::from(&arg[..start]), Some((l.max(1) - 1, c.max(1) - 1)));
+    let fits = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    if a.profile.len() > 64 || !a.profile.chars().all(fits) {
+        fail("A profile's name has letters, digits, _ and -, at most 64.");
     }
-    if let (Some(l), Some((p, _))) = (numbers.first().copied().flatten(), arg.rsplit_once(':')) {
-        return (PathBuf::from(p), Some((l.max(1) - 1, 0)));
-    }
-    (whole, None)
+    a
 }
 
 fn main() {
     app::log("start");
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    for a in &arguments {
-        match a.as_str() {
-            "--help" | "-h" => return print!("{USAGE}"),
-            "--version" | "-V" => return println!("Euklid Editor {}", env!("CARGO_PKG_VERSION")),
-            _ => {}
+    let arguments = arguments();
+    let mut config = config_folder();
+    if !arguments.profile.is_empty() {
+        config = config.join("Profiles").join(&arguments.profile);
+    }
+    let folder = std::env::current_dir().unwrap_or_default();
+    let targets = single::targets(&arguments.names, &folder);
+    let lock = match single::start(&config, &targets, arguments.wait && !targets.is_empty(), arguments.new_window) {
+        Ok(single::Start::Handed) => return,
+        Ok(single::Start::First(lock)) => Some(lock),
+        Ok(single::Start::Beside) => None,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(3)
         }
+    };
+    if lock.is_some() {
+        single::listen(&config);
     }
     let ui = MainWindow::new().expect("the window could not be made");
     wire(&ui);
-    let mut app = App::new(ui.clone_strong(), config_folder());
+    let mut app = App::new(ui.clone_strong(), config);
+    app.beside = lock.is_none();
+    app.profile = arguments.profile;
     let s = app.settings.clone();
     if let [_, _, w, h] = s.window_bounds[..] {
         ui.window().set_size(slint::LogicalSize::new(w.max(480.0) as f32, h.max(320.0) as f32));
     }
-    let (mut folder, mut files) = (None, vec![]);
-    for a in arguments.iter().filter(|a| !a.starts_with("--")) {
-        let (p, at) = target(a);
-        if p.is_dir() { folder = Some(p) } else { files.push((p, at)) }
-    }
+    let (folders, files): (Vec<_>, Vec<_>) = targets.into_iter().partition(|t| t.path.is_dir());
+    let folder = folders.into_iter().next_back().map(|t| t.path);
     let folder = folder.or_else(|| Some(PathBuf::from(&s.workspace_path)).filter(|p| files.is_empty() && p.is_dir()));
     if let Some(f) = folder {
         app.open_folder(f);
@@ -95,9 +134,7 @@ fn main() {
     }
     app.recent_rows();
     app.restore_session();
-    for (p, at) in files {
-        app.open_file(&p, at);
-    }
+    app.open_targets(files);
     app::install(app);
     ui.window().on_winit_window_event(|_, e| {
         let e = e.clone();

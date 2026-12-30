@@ -20,7 +20,7 @@ impl App {
 
     /// Called after changes: the session is written when they pause for a moment.
     pub fn keep_session_soon(&mut self) {
-        if self.settings.hot_exit && self.restored && !self.keep_later.running() {
+        if self.remembers() && self.restored && !self.keep_later.running() {
             self.keep_later.start(TimerMode::SingleShot, Duration::from_secs(2), || {
                 with(|a| {
                     if let Err(e) = a.keep_session() {
@@ -69,6 +69,9 @@ impl App {
     /// The tabs of the last run. What cannot be opened any more is named in one message.
     pub fn restore_session(&mut self) {
         self.restored = true;
+        if self.beside {
+            return;
+        }
         if !self.settings.hot_exit {
             return self.forget_session();
         }

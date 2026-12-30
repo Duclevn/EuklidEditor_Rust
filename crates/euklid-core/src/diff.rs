@@ -1,6 +1,7 @@
 //! Two texts line by line: Myers' O(ND) algorithm in linear space, with a limit on its work, so that a hopeless
 //! pair ends as "too different" and never hangs.
 use crate::encoding::Format;
+use crate::line_commands::Edit;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -225,7 +226,8 @@ fn runs<'t>(left: &[&'t str], right: &[&'t str], ignore_trailing: bool, cancel: 
     Ok(d.out)
 }
 
-fn compare_within(left: &[&str], right: &[&str], ignore_trailing: bool, cancel: Option<&AtomicBool>, budget: i64) -> Result<Difference, Stopped> {
+/// As `compare`, with a limit of its own for how long to look.
+pub fn compare_within(left: &[&str], right: &[&str], ignore_trailing: bool, cancel: Option<&AtomicBool>, budget: i64) -> Result<Difference, Stopped> {
     let mut out = Difference::default();
     let (mut l, mut r) = (0, 0);
     // Lines taken out and put in between two equal ones are one difference.
@@ -335,6 +337,42 @@ pub fn rows(d: &Difference) -> (Vec<Row>, Vec<usize>) {
     (rows, starts)
 }
 
+/// The changes that make `before` into `after`, block by block; `a` and `b` are their lines. `None` when a difference is not
+/// in the lines (their endings).
+pub fn as_edits(before: &str, after: &str, a: &[&str], b: &[&str], blocks: &[Block]) -> Option<Vec<Edit>> {
+    let at = |text: &str, line: &str| line.as_ptr() as usize - text.as_ptr() as usize;
+    // A block at the end takes the line break before it, because the last line has none.
+    let range = |text: &str, lines: &[&str], r: &Range<usize>, tail: bool| {
+        let end = |i: usize| at(text, lines[i]) + lines[i].len();
+        if tail {
+            (if r.start > 0 { end(r.start - 1) } else { 0 })..text.len()
+        } else {
+            at(text, lines[r.start])..at(text, lines[r.end])
+        }
+    };
+    let mut edits = vec![];
+    let mut made = String::with_capacity(after.len());
+    let mut from = 0;
+    for x in blocks.iter().filter(|x| x.kind != Kind::Equal) {
+        let tail = x.left.end == a.len() || x.right.end == b.len();
+        let (l, r) = (range(before, a, &x.left, tail), range(after, b, &x.right, tail));
+        made += before.get(from..l.start)?;
+        made += &after[r.clone()];
+        from = l.end;
+        edits.push(Edit::new(l.start, l.len(), &after[r]));
+    }
+    // Only the last line break may differ after the last block.
+    let (rest, new) = (&before[from..], after.get(made.len()..)?);
+    let same = rest.trim_end_matches(['\r', '\n']).len();
+    if rest != new && new.get(..same) == Some(&rest[..same]) {
+        edits.push(Edit::new(from + same, rest.len() - same, &new[same..]));
+        made += new;
+    } else {
+        made += rest;
+    }
+    (made == after).then_some(edits)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -436,5 +474,25 @@ mod tests {
         assert_eq!(words("let a = 1;", "let b = 1;"), Some((vec![4..5], vec![4..5])));
         assert_eq!(words("Tiếng Việt", "Tiếng Anh"), Some((vec!["Tiếng ".len().."Tiếng Việt".len()], vec!["Tiếng ".len().."Tiếng Anh".len()])));
         assert_eq!(words("alpha", "beta gamma"), None);
+    }
+
+    #[test]
+    fn edits_make_the_other_text() {
+        let texts = ["", "a", "a\n", "a\nb\nc", "a\nb\nc\n", "b\nc\nd\n", "x\na\nc\n\n", "một\nhai\nba", "hai\r\nba", "c\nb\na\n"];
+        for x in texts {
+            for y in texts {
+                let (a, b) = (split_lines(x), split_lines(y));
+                let d = compare(&a, &b, false, None).unwrap();
+                if let Some(edits) = as_edits(x, y, &a, &b, &d.blocks) {
+                    let mut t = x.to_owned();
+                    for e in edits.iter().rev() {
+                        t.replace_range(e.position..e.position + e.removed, &e.inserted);
+                    }
+                    assert_eq!(t, y);
+                } else {
+                    assert!(x.contains('\r') || y.contains('\r'), "{x:?} {y:?}");
+                }
+            }
+        }
     }
 }

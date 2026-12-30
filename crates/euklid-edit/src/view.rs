@@ -1613,7 +1613,10 @@ impl View {
         let Some((s, m)) = r else { return false };
         self.preedit = None;
         self.sync();
-        self.put(s, m);
+        // A reload has no carets of its own: they stayed where they were.
+        if !s.is_empty() {
+            self.put(s, m);
+        }
         self.goals.clear();
         self.rectangle = None;
         self.reveal();

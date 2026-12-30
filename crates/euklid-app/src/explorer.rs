@@ -21,7 +21,7 @@ pub struct Node {
 
 /// A name being typed: of a new thing in a folder, or a new name.
 #[derive(Clone, Debug, PartialEq)]
-enum Editing {
+pub enum Editing {
     New { folder: bool },
     Rename,
 }
@@ -29,10 +29,10 @@ enum Editing {
 #[derive(Default)]
 pub struct Explorer {
     root: Option<PathBuf>,
-    open: HashSet<PathBuf>,
+    pub open: HashSet<PathBuf>,
     pub nodes: Vec<Node>,
     pub current: Option<usize>,
-    editing: Option<(usize, Editing)>,
+    pub editing: Option<(usize, Editing)>,
     model: Rc<VecModel<TreeRow>>,
 }
 
@@ -188,6 +188,7 @@ impl App {
         }
         ui.set_tree_editing(self.explorer.editing.as_ref().map_or(-1, |e| e.0 as i32));
         ui.set_tree_current(self.explorer.current.map_or(-1, |c| c as i32));
+        self.sync_watches();
     }
 
     pub fn open_folder(&mut self, path: PathBuf) {

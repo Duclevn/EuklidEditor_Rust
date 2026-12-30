@@ -1,13 +1,14 @@
 //! Open files, their tabs and the editor's own events.
 use crate::app::{App, Pick, Place};
 use crate::{keys, GroupInfo, Scroller, SurfaceBox, TabInfo};
+use euklid_core::diff;
 use euklid_core::encoding::{self, Format};
 use euklid_core::files::{self, Hash};
 use euklid_core::languages;
-use euklid_core::line_commands::TextView;
+use euklid_core::line_commands::{Edit, TextView};
 use euklid_core::navigation::Location;
 use euklid_core::settings;
-use euklid_edit::{Document, DocumentRef, Motion, Mouse, Options, View};
+use euklid_edit::{ChangeKind, Document, DocumentRef, Motion, Mouse, Options, View};
 use slint::private_unstable_api::re_exports::{KeyEvent, KeyboardModifiers};
 use slint::{Model as _, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -126,6 +127,28 @@ pub fn update_tabs(model: &VecModel<TabInfo>, new: Vec<TabInfo>) {
             _ => {}
         }
     }
+}
+
+/// What another program changed, as edits and as marks of lines. `None` for texts that are too large or too different.
+fn changes_of(before: &str, after: &str) -> Option<(Vec<Edit>, Vec<(usize, ChangeKind)>)> {
+    const LINES: usize = 200_000;
+    let (a, b) = (diff::split_lines(before), diff::split_lines(after));
+    if a.len() > LINES || b.len() > LINES {
+        return None;
+    }
+    let blocks = diff::compare_within(&a, &b, false, None, 20_000_000).ok()?.blocks;
+    let mut marks = vec![];
+    for block in &blocks {
+        let kind = match block.kind {
+            diff::Kind::Equal => continue,
+            diff::Kind::Added => ChangeKind::Added,
+            diff::Kind::Changed => ChangeKind::Changed,
+            diff::Kind::Removed => ChangeKind::Removed,
+        };
+        let first = block.right.start;
+        marks.extend((first..block.right.end.max(first + 1)).map(|l| (l, kind)));
+    }
+    Some((diff::as_edits(before, after, &a, &b, &blocks)?, marks))
 }
 
 impl App {
@@ -591,6 +614,7 @@ impl App {
         if group.tabs.is_empty() && self.groups.len() > 1 {
             self.remove_group(g);
         }
+        self.end_waits();
         self.touch_chrome();
         self.focus_editor();
     }
@@ -760,7 +784,15 @@ impl App {
         }
         file.format = format;
         file.conflict = None;
-        file.doc.borrow_mut().reset(&text);
+        let changes = file.before_reload.as_ref().and_then(|b| changes_of(&b.0, &text));
+        let mut doc = file.doc.borrow_mut();
+        match changes {
+            Some((edits, marks)) => {
+                doc.reload(&edits);
+                doc.set_change_marks(marks);
+            }
+            None => doc.reset(&text),
+        }
     }
     /// Reads the file again and drops the changes here.
     pub fn revert(&mut self, f: &FileRef) {

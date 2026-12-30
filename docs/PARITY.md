@@ -19,15 +19,15 @@ closing and Markdown work there; the terminal does not run in Wine.
 | New, open, open with drag and drop, recent files and folders | Yes | drag and drop not tried |
 | Save, Save As, Save All, Revert | Yes | |
 | Atomic save that keeps rights, links and attributes | Yes | the Windows part is written, not tried |
-| Conflict when a file changed on disk; reload when it did not change here | Yes | looks when the window gets the focus; no file watcher yet |
-| Change marks beside lines (added, changed, deleted) | Core | |
+| Conflict when a file changed on disk; reload when it did not change here | Yes | at once; carets, folds and bookmarks stay, and Undo brings the text of before back |
+| Change marks beside lines (added, changed, deleted) | Yes | |
 | UTF-8, UTF-16, UTF-32 with their marks; raw bytes | Yes | |
 | Reopen and save with 13 code pages | Yes | |
 | Line endings: shown, converted | Yes | |
 | Tabs: move, close, reopen, close others, modified dot | Yes | |
 | Two editor groups on the same or other files | Yes | |
 | Unsaved work and tabs come back after a restart (hot exit) | Yes | |
-| One window per profile; files handed to the open window; `--profile`, `--new-window`, `--wait` | No | |
+| One window per profile; files handed to the open window; `--profile`, `--new-window`, `--wait` | Yes | `euklid` and `euklid-wait` in the terminal, tried with `git commit` |
 | Own title bar with menus, command centre, window buttons | Yes | snapping on Windows not tried |
 | Closing by X, File > Exit and Alt+F4 | Yes | tried in Wine too |
 | Export as PDF | Yes | also from HTML, OpenAPI, Mermaid, PlantUML and SVG; text can be selected, headings are the outline |
@@ -74,7 +74,7 @@ closing and Markdown work there; the terminal does not run in Wine.
 | Tree with the original's symbols, keys, natural order | Yes | |
 | New file, new folder, rename, delete to the recycle bin | Yes | recycle bin on Windows not tried |
 | Drag into another folder, cut, copy and paste of files | No | |
-| Follows changes on disk by itself | No | Refresh in its menu |
+| Follows changes on disk by itself | Yes | the folders that are open in it |
 
 ## Terminal
 
