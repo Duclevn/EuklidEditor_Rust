@@ -200,6 +200,12 @@ class Program:
     def shot(self, scene, still=False):
         if not still:
             away()
+        # Never the desktop or another program: the picture is of this window alone.
+        pid = w.DWORD()
+        u.GetWindowThreadProcessId(u.GetForegroundWindow(), ctypes.byref(pid))
+        if pid.value != self.run.pid:
+            note(self.name, scene, "no picture: the window is not in front")
+            return
         picture(OUT / f"{scene}-{self.name}.png", 0, 0, *SIZE)
 
     def memory(self):
@@ -268,6 +274,54 @@ def openapi(p):
     p.start(WORK / "api" / "openapi.yaml", settings=DARK_BLUE)
     key("ctrl+shift+b", wait=5)
     p.shot("05-openapi")
+
+
+PLAIN = """# One
+
+A line with **bold**, *italic*, `code`, ~~gone~~ and [a link](https://example.com).
+
+## Two
+
+| Area | State |
+|---|---:|
+| Sync | 1 |
+| Queue | 22 |
+
+### Three
+
+> A quote of one line.
+
+- first
+- second
+  - under it
+1. one
+2. two
+
+- [x] done
+- [ ] to do
+
+#### Four
+
+```js
+const a = 1; // a comment
+```
+
+---
+
+##### Five
+
+###### Six
+"""
+
+
+@scene
+def plain(p):
+    f = WORK.parent / "plain.md"
+    f.write_text(PLAIN, encoding="utf-8")
+    p.start(f, settings={**DARK_BLUE, "readMode": True})
+    time.sleep(1)
+    key("f11", wait=2)
+    p.shot("04-plain")
 
 
 @scene
@@ -351,8 +405,8 @@ def terminal(p):
     note(p.name, "cmd in the terminal wrote:", f.read_text().split() if f.exists() else "nothing")
     if f.exists():
         f.unlink()
-    p.palette("terminal on the right")
-    time.sleep(1)
+    click(1205, 649)  # Move to the right side.
+    time.sleep(1.5)
     p.shot("22-terminal-right")
 
 

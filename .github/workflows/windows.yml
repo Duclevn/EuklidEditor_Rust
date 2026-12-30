@@ -1,5 +1,6 @@
 # Runs the program on a real Windows and takes pictures of it, beside the 1.1.1 release for comparison.
-# Started by hand, or by a push to the branch `windows-check`. It publishes nothing.
+# Started by hand, or by a push to the branch `windows-check`. The pictures, of the sample project alone, go to the
+# branch `windows-pictures`, which holds one commit; nothing else in the repository is written.
 name: windows
 
 on:
@@ -60,3 +61,32 @@ jobs:
           name: pictures
           path: pictures
           retention-days: 5
+
+  keep:
+    needs: look
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pictures
+          path: pictures
+      - name: Only pictures and figures, with no name or key in them
+        run: |
+          cd pictures
+          find . -type f ! -name '*.png' ! -name '*.txt' ! -name '*.log' -print -delete
+          sed -i -E 's/runner(admin)?/user/gI; s/(gh[a-z]_|github_pat_|eyJ)[A-Za-z0-9_.-]+/***/g' $(find . -name '*.txt' -o -name '*.log') /dev/null || true
+          ! grep -rIlE 'gh[a-z]_[A-Za-z0-9]{20}|github_pat_|eyJ[A-Za-z0-9_-]{20}' --include='*.txt' --include='*.log' .
+          ls -la
+      - name: To their branch
+        run: |
+          cd pictures
+          git init -q -b windows-pictures
+          git add -A
+          git -c user.name=windows-check -c user.email=windows-check@users.noreply.github.com commit -qm "Pictures of ${GITHUB_SHA::9}"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -q --force "https://github.com/${GITHUB_REPOSITORY}.git" windows-pictures:windows-pictures
+        env:
+          TOKEN: ${{ github.token }}
