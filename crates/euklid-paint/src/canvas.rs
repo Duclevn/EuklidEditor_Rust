@@ -196,7 +196,7 @@ impl<'a> Canvas<'a> {
             let s = ((py - y) as usize * w as usize + (x0 - x) as usize) * 4;
             let d = (py as usize * self.width as usize + x0 as usize) * 4;
             let n = (x1 - x0) as usize * 4;
-            for (dst, src) in self.data[d..d + n].as_chunks_mut::<4>().0.iter_mut().zip(img[s..s + n].chunks_exact(4)) {
+            for (dst, src) in self.data[d..d + n].as_chunks_mut::<4>().0.iter_mut().zip(img[s..s + n].as_chunks::<4>().0) {
                 match src[3] {
                     0 => {}
                     255 => dst.copy_from_slice(src),

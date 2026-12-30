@@ -18,8 +18,8 @@ export component PaletteBox inherits Rectangle {
         border-width: 1px;
         border-color: Palette.separator;
         background: Palette.raised;
-        drop-shadow-color: Palette.shadow;
-        drop-shadow-blur: 16px;
+        drop-shadow-color: Palette.shadow.with-alpha(0.4);
+        drop-shadow-blur: 24px;
         drop-shadow-offset-y: 4px;
         clip: true;
         TouchArea { }
@@ -137,8 +137,9 @@ export component Frame inherits Rectangle {
         border-width: 1px;
         border-color: Palette.separator;
         background: Palette.surface;
-        drop-shadow-color: Palette.shadow;
-        drop-shadow-blur: 24px;
+        // Light enough that its end can't be seen.
+        drop-shadow-color: Palette.shadow.with-alpha(0.4);
+        drop-shadow-blur: 32px;
         drop-shadow-offset-y: 8px;
         accessible-role: groupbox;
         accessible-label: root.title;
@@ -181,12 +182,25 @@ export component Frame inherits Rectangle {
     }
 }
 
+component Link inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    width: words.preferred-width;
+    height: words.preferred-height;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    words := Text { text: root.text; color: Palette.information; font-size: 13px; }
+    Rectangle { y: parent.height - 2px; height: 1px; background: Palette.information; }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 // A question or a message, as the system's boxes look in the original: the sign, the text, and buttons at the right.
 export component DialogBox inherits Rectangle {
     frame := Frame {
         property <length> words: Model.dialog-text != "" ? 420px : 320px;
         title: Model.dialog-caption;
-        inner-width: max(self.words + (Model.dialog-warning ? 76px : 24px), buttons.preferred-width + 24px);
+        inner-width: max(self.words + (Model.dialog-links.length > 0 ? 108px : Model.dialog-warning ? 76px : 24px), buttons.preferred-width + 24px);
         inner-height: content.preferred-height;
         closed => { Model.dialog-answer(-1); }
         scope := FocusScope {
@@ -201,11 +215,17 @@ export component DialogBox inherits Rectangle {
             HorizontalLayout {
                 spacing: 20px;
                 if Model.dialog-warning: VerticalLayout { alignment: start; Image { width: 32px; height: 32px; source: Icons.alert; colorize: Palette.warning; } }
+                if Model.dialog-links.length > 0: VerticalLayout { alignment: start; Image { width: 64px; height: 64px; source: @image-url("../assets/app/euklid-editor.svg"); } }
                 VerticalLayout {
                     spacing: 10px;
                     alignment: center;
-                    Text { text: Model.dialog-title; color: Palette.foreground; font-size: 13px; wrap: word-wrap; }
+                    Text { text: Model.dialog-title; color: Palette.foreground; font-size: 13px; font-weight: Model.dialog-links.length > 0 ? 700 : 400; wrap: word-wrap; }
                     if Model.dialog-text != "": Text { text: Model.dialog-text; color: Palette.foreground; font-size: 13px; wrap: word-wrap; }
+                    if Model.dialog-links.length > 0: HorizontalLayout {
+                        alignment: start;
+                        spacing: 16px;
+                        for l[i] in Model.dialog-links: Link { text: l; clicked => { Model.dialog-link(i); } }
+                    }
                     if Model.dialog-has-input: LineInput {
                         text <=> Model.dialog-input;
                         key(e) => { return Model.dialog-key(e); }

@@ -52,7 +52,7 @@ fn marks_survive_scrolling_and_wrapping() {
 fn finds_and_selects() {
     let mut t = term();
     t.feed("Đây là file main.rs và Main.RS\r\n".as_bytes(), &mut vec![]);
-    assert_eq!(t.find("main.rs", false, false, false), Ok(2));
+    assert_eq!(t.find("main.rs", false, false, false), Some(2));
     t.select_all();
     assert_eq!(t.selection().unwrap().trim_end(), "Đây là file main.rs và Main.RS");
     assert!(t.guard("a\nb").is_some() && t.guard("a\n").is_none());

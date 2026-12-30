@@ -113,7 +113,7 @@ component Explorer inherits Rectangle {
         }
         Text {
             x: 20px;
-            y: 1px;
+            y: Model.text-drop;
             width: parent.width - 26px;
             height: 100%;
             vertical-alignment: center;
@@ -197,7 +197,7 @@ component Explorer inherits Rectangle {
                 Image { x: 19px + Model.tree[i].depth * 14px; width: 16px; height: 16px; source: Model.tree[i].icon; }
                 if Model.tree-editing != i: Text {
                     x: 41px + Model.tree[i].depth * 14px;
-                    y: 1px;
+                    y: Model.text-drop;
                     width: parent.width - self.x - 4px;
                     height: 100%;
                     vertical-alignment: center;

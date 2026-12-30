@@ -187,6 +187,8 @@ export global Model {
     // Explorer
     in property <string> folder-name;
     in property <string> folder-path;
+    // How far the text of a row stands under its middle.
+    in property <length> text-drop: 1px;
     in-out property <bool> tree-open: true;
     in property <[TreeRow]> tree;
     in property <int> tree-current: -1;
@@ -355,6 +357,9 @@ export global Model {
     in-out property <string> dialog-input;
     in property <bool> dialog-warning;
     in property <int> dialog-serial;
+    // A box about the app has links under its text.
+    in property <[string]> dialog-links;
+    callback dialog-link(int);
     callback dialog-answer(int);
     callback dialog-key(KeyEvent) -> EventResult;
 

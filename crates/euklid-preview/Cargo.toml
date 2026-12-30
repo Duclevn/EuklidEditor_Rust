@@ -20,6 +20,7 @@ ratex-layout = "0.1.16"
 ratex-types = "0.1.16"
 ratex-render = { version = "0.1.16", features = ["embed-fonts"] }
 resvg = "0.51"
+skrifa = "0.44"
 hayro = "0.10"
 krilla = { version = "0.8", default-features = false, features = ["raster-images"] }
 euklid-core.workspace = true

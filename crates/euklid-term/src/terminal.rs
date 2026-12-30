@@ -872,12 +872,12 @@ impl Terminal {
 
     // ---- Find ----
 
-    /// Finds a text or a regular expression everywhere, at most a thousand places; returns how many. An expression that
-    /// can't be read is an error.
-    pub fn find(&mut self, text: &str, case: bool, word: bool, regex: bool) -> Result<usize, ()> {
+    /// Finds a text or a regular expression everywhere, at most a thousand places; returns how many. `None` for an expression
+    /// that can't be read.
+    pub fn find(&mut self, text: &str, case: bool, word: bool, regex: bool) -> Option<usize> {
         self.matches.clear();
         if text.is_empty() {
-            return Ok(0);
+            return Some(0);
         }
         let mut pattern = String::from(if case { "(?-i)" } else { "(?i)" });
         if word {
@@ -892,7 +892,7 @@ impl Terminal {
         if word {
             pattern.push_str(r")\b");
         }
-        let mut r = RegexSearch::new(&pattern).map_err(|_| ())?;
+        let mut r = RegexSearch::new(&pattern).ok()?;
         let g = self.term.grid();
         let (a, b) = (Point::new(g.topmost_line(), Column(0)), Point::new(g.bottommost_line(), g.last_column()));
         self.matches = RegexIter::new(a, b, Direction::Right, &self.term, &mut r).take(1000).collect();
@@ -900,7 +900,7 @@ impl Terminal {
         if !self.matches.is_empty() {
             self.show_match();
         }
-        Ok(self.matches.len())
+        Some(self.matches.len())
     }
     pub fn match_count(&self) -> usize {
         self.matches.len()

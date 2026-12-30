@@ -139,7 +139,7 @@ export component TitleBar inherits Rectangle {
         }
     }
     middle := Rectangle {
-        property <length> left: Model.document-only ? 78px : root.menus-end + 16px;
+        property <length> left: Model.document-only ? 78px : root.menus-end + 8px;
         property <length> right: root.width - buttons.width - 16px;
         width: max(0px, min(min(440px, max(160px, root.width * 0.38)), right - left));
         x: max(left, min((root.width - self.width) / 2, right - self.width));

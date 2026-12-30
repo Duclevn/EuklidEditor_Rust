@@ -1527,6 +1527,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml_ng",
+ "skrifa 0.44.0",
 ]
 
 [[package]]

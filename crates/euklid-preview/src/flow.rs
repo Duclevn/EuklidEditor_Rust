@@ -114,6 +114,67 @@ pub enum Kind {
     Problem(String),
     /// Blocks `gap` apart, moved right by `indent`; with a colour, in a frame of that colour.
     Group { blocks: Vec<Block>, gap: f32, indent: f32, frame: Option<Color> },
+    /// A part of the documentation of an API.
+    Api(Api),
+}
+
+/// The parts of an API's documentation, in the places where Swagger UI has them.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Api {
+    Title { name: String, version: String, kind: String, about: Vec<Block>, facts: Vec<String> },
+    Servers(Vec<String>),
+    Tag { name: String, about: String },
+    Operation { tag: String, method: String, path: String, about: String, gone: bool, parts: Vec<ApiPart> },
+    /// It names no operation.
+    Nothing,
+    Models(Vec<(String, Model)>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ApiPart {
+    Words(Vec<Block>),
+    Gone,
+    /// A band with a title; `choice` is the media type at its right.
+    Head { title: String, required: bool, choice: String },
+    Params(Vec<Param>),
+    Body(Vec<Block>, Sample),
+    Answers(Vec<Answer>),
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Param {
+    pub name: String,
+    pub required: bool,
+    pub gone: bool,
+    pub kind: String,
+    pub place: String,
+    pub about: Vec<Block>,
+    pub facts: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Answer {
+    pub code: String,
+    pub about: Vec<Block>,
+    pub media: String,
+    pub sample: Sample,
+}
+
+/// What a body can look like, and what it is made of.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Sample {
+    pub example: Option<String>,
+    pub language: String,
+    pub model: Option<Model>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Model {
+    Object { name: String, about: String, members: Vec<(String, bool, Model)> },
+    List { name: String, about: String, of: Box<Model>, facts: Vec<(String, String)> },
+    /// One of several, all of several.
+    Choice { name: String, word: String, of: Vec<Model> },
+    Simple { name: String, about: String, kind: String, format: String, facts: Vec<(String, String)> },
 }
 
 /// Whether something in the blocks is a diagram or a formula.

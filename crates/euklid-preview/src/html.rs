@@ -49,9 +49,9 @@ fn css_color(s: &str) -> Option<Color> {
         let n: Vec<f32> = v.trim_end_matches(')').split([',', ' ', '/']).filter_map(|p| p.trim().parse().ok()).collect();
         return (n.len() >= 3).then(|| Color::rgb(n[0] as u8, n[1] as u8, n[2] as u8));
     }
-    if s.starts_with('#') {
+    if let Some(digits) = s.strip_prefix('#') {
         return match s.len() {
-            4 => Color::hex(&s[1..].chars().flat_map(|c| [c, c]).fold(String::from("#"), |a, c| a + &c.to_string())),
+            4 => Color::hex(&digits.chars().flat_map(|c| [c, c]).fold(String::from("#"), |a, c| a + &c.to_string())),
             _ => Color::hex(s),
         };
     }
@@ -463,6 +463,7 @@ fn flatten(b: Block, r: &mut Rich) {
         r.insets.extend(o.insets.into_iter().map(|(i, x)| (i + at, x)));
     };
     match b.kind {
+        Kind::Api(_) => {}
         Kind::Paragraph(o, _) | Kind::Heading(_, o, _) => add(o),
         Kind::Code { text, .. } | Kind::Diagram { source: text, .. } => {
             let mut o = Rich::default();

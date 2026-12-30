@@ -1,5 +1,5 @@
 //! YAML as a tree, OpenAPI as documentation, CSV as a table.
-use crate::flow::{Align, Block, Cell, Kind, Mark, Rich};
+use crate::flow::{Align, Block, Cell, Kind, Mark, Rich, Answer, Api, ApiPart, Model, Param, Sample};
 use euklid_paint::Color;
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use std::fmt;
@@ -296,16 +296,7 @@ pub fn table(text: &str, separator: u8) -> Vec<Block> {
 
 // ---- OpenAPI ----
 
-const METHODS: [(&str, Color); 8] = [
-    ("get", Color { r: 0x2F, g: 0x7F, b: 0xD6, a: 255 }),
-    ("put", Color { r: 0xC0, g: 0x76, b: 0x10, a: 255 }),
-    ("post", Color { r: 0x2C, g: 0x94, b: 0x5E, a: 255 }),
-    ("delete", Color { r: 0xD0, g: 0x3A, b: 0x3A, a: 255 }),
-    ("patch", Color { r: 0x22, g: 0x94, b: 0x86, a: 255 }),
-    ("head", Color { r: 0x8A, g: 0x3F, b: 0xD0, a: 255 }),
-    ("options", Color { r: 0x2A, g: 0x68, b: 0xA8, a: 255 }),
-    ("trace", Color { r: 0x70, g: 0x70, b: 0x70, a: 255 }),
-];
+const METHODS: [&str; 8] = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 
 /// The documentation of an API. Nothing is requested, and references outside the document are refused.
 pub fn openapi(text: &str) -> Vec<Block> {
@@ -318,41 +309,47 @@ pub fn openapi(text: &str) -> Vec<Block> {
     }
     let empty = Value::Map(vec![]);
     let info = doc.get("info").unwrap_or(&empty);
-    let mut out = vec![];
-    let mut title = Rich::plain(info.text("title").unwrap_or("API documentation"));
-    if let Some(v) = info.get("version") {
-        title.push(&format!("  {}", v.scalar()), &[Mark::Muted, Mark::Scale(0.6)]);
+    let api = |a| Block::new(Kind::Api(a));
+    let mut facts = vec![];
+    if let Some(u) = info.text("termsOfService") {
+        facts.push(format!("Terms of service: {u}"));
     }
-    let kind = doc.get("openapi").map(|v| format!("  OAS {}", v.scalar())).unwrap_or("  Swagger 2.0".into());
-    title.push(&kind, &[Mark::Muted, Mark::Scale(0.5)]);
-    out.push(Block { id: "api".into(), ..Block::new(Kind::Heading(1, title, Align::Start)) });
-    if let Some(d) = info.text("description") {
-        out.extend(crate::markdown::parse(d).into_iter().map(unlined));
+    if let Some(c) = info.get("contact") {
+        let what: Vec<&str> = ["name", "url", "email"].iter().filter_map(|k| c.text(k)).collect();
+        facts.push(format!("Contact {}", what.join(", ")));
     }
-    let mut about = vec![];
-    for (name, v) in [("Contact", info.get("contact")), ("Licence", info.get("license"))] {
-        if let Some(v) = v {
-            let what: Vec<&str> = ["name", "email", "url"].iter().filter_map(|k| v.text(k)).collect();
-            about.push(fact(name, &what.join(", ")));
-        }
+    if let Some(l) = info.get("license") {
+        facts.push(["name", "url"].iter().filter_map(|k| l.text(k)).collect::<Vec<_>>().join(", "));
     }
-    for s in doc.list("servers") {
-        about.push(fact("Server", &[s.text("url"), s.text("description")].into_iter().flatten().collect::<Vec<_>>().join(", ")));
-    }
+    let short = |v: String| v.splitn(3, '.').take(2).collect::<Vec<_>>().join(".");
+    let mut out = vec![Block {
+        id: "api".into(),
+        ..api(Api::Title {
+            name: info.text("title").unwrap_or("API documentation").into(),
+            version: info.get("version").map(Value::scalar).unwrap_or_default(),
+            kind: doc.get("openapi").map(|v| format!("OAS {}", short(v.scalar()))).unwrap_or("OAS 2.0".into()),
+            about: about(info),
+            facts,
+        })
+    }];
+    let mut servers: Vec<String> = doc.list("servers").iter().map(|s| [s.text("url"), s.text("description")].into_iter().flatten().collect::<Vec<_>>().join(" - ")).collect();
     if let Some(h) = doc.text("host") {
-        about.push(fact("Server", &format!("{h}{}", doc.text("basePath").unwrap_or_default())));
+        servers.push(format!("{h}{}", doc.text("basePath").unwrap_or_default()));
     }
-    if !about.is_empty() {
-        out.push(group(about, 4.0, 0.0));
+    if !servers.is_empty() {
+        out.push(api(Api::Servers(servers)));
     }
 
     // Operations stand under their first tag, the tags in the document's order.
     let mut tags: Vec<(String, Option<String>, Vec<Block>)> =
         doc.list("tags").iter().filter_map(|t| Some((t.text("name")?.to_owned(), t.text("description").map(str::to_owned), vec![]))).collect();
     for (path, item) in doc.map("paths") {
+        let item = resolve(&doc, item);
         let Value::Map(ops) = item else { continue };
         for (m, op) in ops {
-            let Some((_, color)) = METHODS.iter().find(|(n, _)| m.eq_ignore_ascii_case(n)) else { continue };
+            if !METHODS.iter().any(|n| m.eq_ignore_ascii_case(n)) {
+                continue;
+            }
             let tag = match op.list("tags").first() {
                 Some(Value::Text(t)) => t.as_str(),
                 _ => "default",
@@ -361,36 +358,40 @@ pub fn openapi(text: &str) -> Vec<Block> {
                 tags.push((tag.to_owned(), None, vec![]));
                 tags.len() - 1
             });
-            tags[at].2.push(operation(&doc, path, m, op, item, *color));
+            let o = operation(&doc, tag, path, &m.to_lowercase(), op, item);
+            tags[at].2.push(api(o));
         }
     }
     for (name, about, ops) in tags {
         if ops.is_empty() {
             continue;
         }
-        out.push(Block::new(Kind::Heading(2, Rich::plain(&name), Align::Start)));
-        if let Some(a) = about {
-            out.extend(crate::markdown::parse(&a).into_iter().map(unlined));
-        }
+        let about = about.map(|a| crate::markdown::parse(&a).iter().map(plain_text).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+        out.push(Block { id: format!("tag-{name}"), ..api(Api::Tag { name, about }) });
         out.extend(ops);
+    }
+    if !out.iter().any(|b| matches!(b.kind, Kind::Api(Api::Operation { .. }))) {
+        out.push(api(Api::Nothing));
     }
     let schemas = if doc.get("definitions").is_some() { doc.map("definitions") } else { doc.get("components").map_or(&[][..], |c| c.map("schemas")) };
     if !schemas.is_empty() {
-        out.push(Block::new(Kind::Heading(2, Rich::plain("Schemas"), Align::Start)));
-        for (name, s) in schemas {
-            let mut r = Rich::default();
-            r.push(name, &[Mark::Bold, Mark::Mono]);
-            r.push(&format!("  {}", type_name(s)), &[Mark::Muted, Mark::Small]);
-            let mut inside = vec![];
-            if let Some(d) = s.text("description") {
-                inside.extend(crate::markdown::parse(d).into_iter().map(unlined));
-            }
-            inside.extend(schema(&doc, s, 0));
-            let d = Block::new(Kind::Details { open: false, summary: r, blocks: inside });
-            out.push(Block { id: format!("schema-{name}"), ..Block::new(Kind::Group { blocks: vec![d], gap: 4.0, indent: 0.0, frame: Some(Color { r: 0x88, g: 0x90, b: 0x9C, a: 255 }) }) });
-        }
+        out.push(Block { id: "schemas".into(), ..api(Api::Models(schemas.iter().map(|(n, s)| (n.clone(), model(&doc, s, n, &mut vec![n.clone()]))).collect())) });
     }
     out
+}
+
+fn plain_text(b: &Block) -> String {
+    match &b.kind {
+        Kind::Paragraph(r, _) | Kind::Heading(_, r, _) => r.text.clone(),
+        _ => String::new(),
+    }
+}
+/// The description of a part, as Markdown.
+fn about(v: &Value) -> Vec<Block> {
+    v.text("description").map(|d| crate::markdown::parse(d).into_iter().map(unlined).collect()).unwrap_or_default()
+}
+fn about_text(v: &Value) -> String {
+    v.text("description").unwrap_or_default().trim().into()
 }
 
 /// Lines inside a description are not lines of the document.
@@ -405,13 +406,6 @@ fn unlined(mut b: Block) -> Block {
     }
     strip(&mut b);
     b
-}
-
-fn fact(name: &str, value: &str) -> Block {
-    let mut r = Rich::default();
-    r.push(name, &[Mark::Bold]);
-    r.push(&format!("  {value}"), &[]);
-    para(r)
 }
 
 fn outside(v: &Value, at: &str) -> Option<String> {
@@ -468,105 +462,6 @@ fn type_name(s: &Value) -> String {
     }
 }
 
-/// The rules beside the type: enum, default, limits.
-fn rules(s: &Value) -> String {
-    let mut v = vec![];
-    let e = s.list("enum");
-    if !e.is_empty() {
-        v.push(format!("one of {}", e.iter().map(Value::scalar).collect::<Vec<_>>().join(", ")));
-    }
-    for (k, name) in [("default", "default"), ("minimum", "min"), ("maximum", "max"), ("minLength", "min length"), ("maxLength", "max length"), ("minItems", "min items"), ("maxItems", "max items"), ("pattern", "pattern"), ("example", "example")] {
-        if let Some(x) = s.get(k).filter(|x| !matches!(x, Value::Map(_) | Value::List(_))) {
-            v.push(format!("{name} {}", x.scalar()));
-        }
-    }
-    for (k, name) in [("nullable", "can be null"), ("readOnly", "read only"), ("writeOnly", "write only"), ("deprecated", "deprecated")] {
-        if s.is(k) {
-            v.push(name.into());
-        }
-    }
-    v.join(" · ")
-}
-
-fn cell(r: Rich, head: bool) -> Cell {
-    Cell { rich: r, head, columns: 1, rows: 1, ..Default::default() }
-}
-fn heads(names: &[&str]) -> Vec<Cell> {
-    names.iter().map(|n| cell(Rich::plain(n), true)).collect()
-}
-
-fn name_cell(name: &str, required: bool, under: &str) -> Cell {
-    let mut r = Rich::default();
-    r.push(name, &[Mark::Mono, Mark::Bold]);
-    if required {
-        r.push(" *", &[Mark::Color(METHODS[3].1), Mark::Bold]);
-    }
-    if !under.is_empty() {
-        r.push(&format!("\n{under}"), &[Mark::Muted, Mark::Small]);
-    }
-    cell(r, false)
-}
-fn about_cell(doc: &Value, v: &Value, s: &Value) -> Cell {
-    let mut r = Rich::plain(v.text("description").or(s.text("description")).or(resolve(doc, s).text("description")).unwrap_or_default().trim());
-    let l = rules(resolve(doc, s));
-    if !l.is_empty() {
-        let gap = if r.text.is_empty() { "" } else { "\n" };
-        r.push(&format!("{gap}{l}"), &[Mark::Muted, Mark::Small]);
-    }
-    cell(r, false)
-}
-
-/// The members of a schema as a table; those of the objects inside follow, two levels deep.
-fn schema(doc: &Value, s: &Value, depth: usize) -> Vec<Block> {
-    let mut props: Vec<(&str, &Value, bool)> = vec![];
-    fn collect<'a>(doc: &'a Value, s: &'a Value, depth: usize, out: &mut Vec<(&'a str, &'a Value, bool)>) {
-        let s = resolve(doc, s);
-        if depth > 8 {
-            return;
-        }
-        for part in s.list("allOf") {
-            collect(doc, part, depth + 1, out);
-        }
-        let required = s.list("required");
-        for (k, v) in s.map("properties") {
-            if !out.iter().any(|p| p.0 == k) {
-                out.push((k, v, required.iter().any(|r| matches!(r, Value::Text(t) if t == k))));
-            }
-        }
-    }
-    collect(doc, s, 0, &mut props);
-    let mut out = vec![];
-    if props.is_empty() {
-        let l = rules(resolve(doc, s));
-        if !l.is_empty() {
-            let mut r = Rich::default();
-            r.push(&l, &[Mark::Muted]);
-            out.push(para(r));
-        }
-        let inner = resolve(doc, s);
-        if let Some(i) = inner.get("items").filter(|_| depth < 3) {
-            out.extend(schema(doc, i, depth + 1));
-        }
-        return out;
-    }
-    let mut rows = vec![heads(&["Name", "Type", "Description"])];
-    let mut inside = vec![];
-    for (name, v, required) in props {
-        rows.push(vec![name_cell(name, required, ""), cell(Rich::plain(&type_name(v)), false), about_cell(doc, v, v)]);
-        let target = resolve(doc, v);
-        let target = target.get("items").map_or(target, |i| resolve(doc, i));
-        if depth < 2 && (target.get("properties").is_some() || target.get("allOf").is_some()) {
-            let mut r = Rich::default();
-            r.push(name, &[Mark::Mono]);
-            r.push(&format!("  {}", type_name(v)), &[Mark::Muted, Mark::Small]);
-            inside.push(Block::new(Kind::Details { open: false, summary: r, blocks: schema(doc, target, depth + 1) }));
-        }
-    }
-    out.push(Block::new(Kind::Table(rows)));
-    out.extend(inside);
-    out
-}
-
 /// A value that fits a schema, as an example.
 fn example(doc: &Value, s: &Value, depth: usize) -> Value {
     let s = resolve(doc, s);
@@ -615,51 +510,109 @@ fn example(doc: &Value, s: &Value, depth: usize) -> Value {
     }
 }
 
-fn label(t: &str) -> Block {
-    let mut r = Rich::default();
-    r.push(t, &[Mark::Bold]);
-    para(r)
+/// The kind of a value in a few words, as beside a parameter: `integer($int64)`, `array[string]`.
+fn kind_of(doc: &Value, s: &Value) -> String {
+    let s = resolve(doc, s);
+    let t = type_name(s);
+    match (s.get("items"), s.text("format")) {
+        (Some(i), _) if t.starts_with("array") => format!("array[{}]", kind_of(doc, i)),
+        (_, Some(f)) if s.get("type").is_some() => format!("{}(${f})", s.get("type").map(Value::scalar).unwrap_or_default()),
+        _ => t,
+    }
 }
 
-/// The media types of a body or an answer, each with an example.
-fn content(doc: &Value, v: &Value, out: &mut Vec<Block>) {
-    for (media, m) in v.map("content") {
-        let mut r = Rich::default();
-        r.push(media, &[Mark::Mono]);
-        if let Some(s) = m.get("schema") {
-            r.push(&format!("  {}", type_name(s)), &[Mark::Muted]);
+/// What a schema says of its values, name by name.
+fn facts(s: &Value) -> Vec<(String, String)> {
+    let mut v = vec![];
+    for (k, x) in match s { Value::Map(m) => &m[..], _ => &[] } {
+        if matches!(k.as_str(), "type" | "format" | "description" | "properties" | "items" | "required" | "$ref" | "allOf" | "oneOf" | "anyOf" | "enum" | "xml" | "in" | "name" | "schema") {
+            continue;
         }
-        out.push(para(r));
+        if !matches!(x, Value::Map(_) | Value::List(_)) {
+            v.push((k.clone(), x.scalar()));
+        }
+    }
+    let e = s.list("enum");
+    if !e.is_empty() {
+        v.push(("Enum".into(), format!("[ {} ]", e.iter().map(Value::scalar).collect::<Vec<_>>().join(", "))));
+    }
+    v
+}
+
+/// The tree of a schema. A name that is being explained already is only named.
+fn model(doc: &Value, s: &Value, name: &str, within: &mut Vec<String>) -> Model {
+    if let Some(r) = s.text("$ref") {
+        let short = r.rsplit('/').next().unwrap_or(r).to_owned();
+        if within.contains(&short) || within.len() > 8 {
+            return Model::Simple { name: String::new(), about: String::new(), kind: short, format: String::new(), facts: vec![] };
+        }
+        within.push(short.clone());
+        let m = model(doc, resolve(doc, s), &short, within);
+        within.pop();
+        return m;
+    }
+    let name = s.text("title").unwrap_or(name).to_owned();
+    for (k, word) in [("oneOf", "oneOf"), ("anyOf", "anyOf")] {
+        let l = s.list(k);
+        if !l.is_empty() {
+            return Model::Choice { name, word: word.into(), of: l.iter().map(|x| model(doc, x, "", within)).collect() };
+        }
+    }
+    let mut members = vec![];
+    fn collect<'a>(doc: &'a Value, s: &'a Value, depth: usize, out: &mut Vec<(&'a str, &'a Value, bool)>) {
+        let s = resolve(doc, s);
+        if depth > 8 {
+            return;
+        }
+        for part in s.list("allOf") {
+            collect(doc, part, depth + 1, out);
+        }
+        let required = s.list("required");
+        for (k, v) in s.map("properties") {
+            if !out.iter().any(|p| p.0 == k) {
+                out.push((k, v, required.iter().any(|r| matches!(r, Value::Text(t) if t == k))));
+            }
+        }
+    }
+    collect(doc, s, 0, &mut members);
+    let kind = type_name(s);
+    if !members.is_empty() || kind == "object" {
+        return Model::Object { name, about: about_text(s), members: members.into_iter().map(|(n, v, need)| (n.to_owned(), need, model(doc, v, "", within))).collect() };
+    }
+    if let Some(i) = s.get("items") {
+        return Model::List { name, about: about_text(s), of: Box::new(model(doc, i, "", within)), facts: facts(s) };
+    }
+    Model::Simple { name, about: about_text(s), kind: s.get("type").map(Value::scalar).unwrap_or(kind), format: s.text("format").unwrap_or_default().into(), facts: facts(s) }
+}
+
+/// The first media type of a body or an answer, with an example and what it is made of.
+fn sample(doc: &Value, v: &Value) -> (String, Sample) {
+    let one = |media: &str, m: &Value| {
         let given = m.get("example").cloned().or_else(|| m.map("examples").first().and_then(|e| resolve(doc, &e.1).get("value").cloned()));
         let shown = given.or_else(|| m.get("schema").map(|s| example(doc, s, 0)));
-        if let Some(e) = shown {
-            out.push(Block::new(Kind::Code { language: "json".into(), text: e.json(0) }));
-        }
-        if let Some(s) = m.get("schema") {
-            out.extend(schema(doc, s, 1));
-        }
+        let text = shown.map(|e| match e {
+            Value::Text(t) if !media.contains("json") => t,
+            e => e.json(0),
+        });
+        Sample { example: text, language: if media.contains("json") || media.is_empty() { "json" } else { "" }.into(), model: m.get("schema").map(|s| model(doc, s, "", &mut vec![])) }
+    };
+    match v.map("content").first() {
+        Some((media, m)) => (media.clone(), one(media, m)),
+        // Swagger 2.0 has the schema at hand.
+        None if v.get("schema").is_some() => (String::new(), one("", v)),
+        None => Default::default(),
     }
 }
 
-fn operation(doc: &Value, path: &str, method: &str, op: &Value, item: &Value, color: Color) -> Block {
-    let mut r = Rich::default();
-    r.push(&method.to_uppercase(), &[Mark::Bold, Mark::Mono, Mark::Color(color)]);
-    r.push("  ", &[]);
+fn operation(doc: &Value, tag: &str, path: &str, method: &str, op: &Value, item: &Value) -> Api {
+    let mut parts = vec![];
     let gone = op.is("deprecated");
-    let mut marks = vec![Mark::Bold, Mark::Mono];
     if gone {
-        marks.extend([Mark::Strike, Mark::Muted]);
+        parts.push(ApiPart::Gone);
     }
-    r.push(path, &marks);
-    if let Some(s) = op.text("summary") {
-        r.push(&format!("  {s}"), &[Mark::Muted]);
-    }
-    let mut v = vec![];
-    if gone {
-        v.push(Block::new(Kind::Problem("Deprecated.".into())));
-    }
-    if let Some(d) = op.text("description") {
-        v.extend(crate::markdown::parse(d).into_iter().map(unlined));
+    let words = about(op);
+    if !words.is_empty() {
+        parts.push(ApiPart::Words(words));
     }
     let mut params: Vec<&Value> = op.list("parameters").iter().map(|p| resolve(doc, p)).collect();
     for p in item.list("parameters").iter().map(|p| resolve(doc, p)) {
@@ -668,48 +621,41 @@ fn operation(doc: &Value, path: &str, method: &str, op: &Value, item: &Value, co
         }
     }
     let (body, params): (Vec<&Value>, Vec<&Value>) = params.into_iter().partition(|p| p.text("in") == Some("body"));
-    if !params.is_empty() {
-        v.push(label("Parameters"));
-        let mut rows = vec![heads(&["Name", "Type", "Description"])];
-        for p in params {
-            let s = p.get("schema").unwrap_or(p);
-            rows.push(vec![name_cell(p.text("name").unwrap_or("?"), p.is("required"), &format!("in {}", p.text("in").unwrap_or("?"))), cell(Rich::plain(&type_name(s)), false), about_cell(doc, p, s)]);
+    parts.push(ApiPart::Head { title: "Parameters".into(), required: false, choice: String::new() });
+    parts.push(ApiPart::Params(params.into_iter().map(|p| {
+        let s = p.get("schema").unwrap_or(p);
+        let own = resolve(doc, s);
+        let mut said = vec![];
+        let e = own.list("enum");
+        if !e.is_empty() {
+            said.push(("Available values".to_owned(), e.iter().map(Value::scalar).collect::<Vec<_>>().join(", ")));
         }
-        v.push(Block::new(Kind::Table(rows)));
-    }
+        for (k, n) in [("default", "Default value"), ("example", "Example"), ("minimum", "minimum"), ("maximum", "maximum"), ("minLength", "minLength"), ("maxLength", "maxLength"), ("pattern", "pattern")] {
+            if let Some(x) = p.get(k).or(own.get(k)).filter(|x| !matches!(x, Value::Map(_) | Value::List(_))) {
+                said.push((n.to_owned(), x.scalar()));
+            }
+        }
+        Param { name: p.text("name").unwrap_or("?").into(), required: p.is("required"), gone: p.is("deprecated"), kind: kind_of(doc, s), place: p.text("in").unwrap_or("?").into(), about: about(p), facts: said }
+    }).collect()));
     if let Some(b) = op.get("requestBody").map(|b| resolve(doc, b)) {
-        v.push(label(if b.is("required") { "Request body, required" } else { "Request body" }));
-        if let Some(d) = b.text("description") {
-            v.push(para(Rich::plain(d)));
-        }
-        content(doc, b, &mut v);
+        let (media, s) = sample(doc, b);
+        parts.push(ApiPart::Head { title: "Request body".into(), required: b.is("required"), choice: media });
+        parts.push(ApiPart::Body(about(b), s));
     }
     for b in body {
-        v.push(label("Request body"));
-        if let Some(s) = b.get("schema") {
-            v.push(Block::new(Kind::Code { language: "json".into(), text: example(doc, s, 0).json(0) }));
-            v.extend(schema(doc, s, 1));
-        }
+        parts.push(ApiPart::Head { title: "Request body".into(), required: b.is("required"), choice: String::new() });
+        parts.push(ApiPart::Body(about(b), sample(doc, b).1));
     }
     let answers = op.map("responses");
     if !answers.is_empty() {
-        v.push(label("Responses"));
-        for (code, a) in answers {
+        parts.push(ApiPart::Head { title: "Responses".into(), required: false, choice: String::new() });
+        parts.push(ApiPart::Answers(answers.iter().map(|(code, a)| {
             let a = resolve(doc, a);
-            let mut r = Rich::default();
-            r.push(code, &[Mark::Bold, Mark::Mono]);
-            r.push(&format!("  {}", a.text("description").unwrap_or_default().trim()), &[]);
-            let mut inside = vec![];
-            content(doc, a, &mut inside);
-            if let Some(s) = a.get("schema") {
-                inside.push(Block::new(Kind::Code { language: "json".into(), text: example(doc, s, 0).json(0) }));
-                inside.extend(schema(doc, s, 1));
-            }
-            v.push(if inside.is_empty() { group(vec![para(r)], 0.0, 16.0) } else { Block::new(Kind::Details { open: code.starts_with('2'), summary: r, blocks: inside }) });
-        }
+            let (media, sample) = sample(doc, a);
+            Answer { code: code.clone(), about: about(a), media, sample }
+        }).collect()));
     }
-    let d = Block::new(Kind::Details { open: false, summary: r, blocks: v });
-    Block::new(Kind::Group { blocks: vec![d], gap: 8.0, indent: 0.0, frame: Some(color) })
+    Api::Operation { tag: tag.into(), method: method.into(), path: path.into(), about: op.text("summary").unwrap_or_default().into(), gone, parts }
 }
 
 #[cfg(test)]
@@ -766,10 +712,21 @@ mod tests {
     #[test]
     fn api() {
         let t = "openapi: 3.0.3\ninfo: {title: Shop, version: 1.2.0}\ntags: [{name: pets}]\npaths:\n  /pets/{id}:\n    get:\n      tags: [pets]\n      summary: One pet\n      parameters: [{name: id, in: path, required: true, schema: {type: integer, format: int64}}]\n      responses:\n        '200':\n          description: Found\n          content: {application/json: {schema: {$ref: '#/components/schemas/Pet'}}}\ncomponents:\n  schemas:\n    Pet:\n      type: object\n      required: [name]\n      properties:\n        name: {type: string, example: Rex}\n        parent: {$ref: '#/components/schemas/Pet'}\n";
-        let w = words(&openapi(t));
-        for part in ["Shop  1.2.0", "GET  /pets/{id}  One pet", "id *\nin path|integer (int64)|", "200  Found", "\"name\": \"Rex\"", "Schemas", "parent|Pet|"] {
-            assert!(w.contains(part), "{part} is missing in\n{w}");
-        }
+        let v = openapi(t);
+        let Kind::Api(Api::Title { name, version, kind, .. }) = &v[0].kind else { panic!() };
+        assert_eq!((name.as_str(), version.as_str(), kind.as_str()), ("Shop", "1.2.0", "OAS 3.0"));
+        assert!(matches!(&v[1].kind, Kind::Api(Api::Tag { name, .. }) if name == "pets"));
+        let Kind::Api(Api::Operation { method, path, about, parts, .. }) = &v[2].kind else { panic!() };
+        assert_eq!((method.as_str(), path.as_str(), about.as_str()), ("get", "/pets/{id}", "One pet"));
+        let ApiPart::Params(p) = &parts[1] else { panic!() };
+        assert_eq!((p[0].name.as_str(), p[0].required, p[0].kind.as_str(), p[0].place.as_str()), ("id", true, "integer($int64)", "path"));
+        let ApiPart::Answers(a) = &parts[3] else { panic!() };
+        assert_eq!((a[0].code.as_str(), a[0].media.as_str()), ("200", "application/json"));
+        assert!(a[0].sample.example.as_deref().unwrap().contains("\"name\": \"Rex\""));
+        let Kind::Api(Api::Models(m)) = &v[3].kind else { panic!() };
+        // A pet's parent is a pet: named, and not explained again.
+        let Model::Object { members, .. } = &m[0].1 else { panic!() };
+        assert!(members[0].1 && matches!(&members[1].2, Model::Simple { kind, .. } if kind == "Pet"));
         let w = words(&openapi("openapi: 3.0.0\npaths: {a: {$ref: 'http://x/y'}}"));
         assert!(w.contains("not allowed"));
     }

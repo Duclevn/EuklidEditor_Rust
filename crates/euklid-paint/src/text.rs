@@ -26,6 +26,8 @@ pub enum FontKind {
     Terminal,
     /// What a browser takes where a page asks for no more than `sans-serif`.
     Sans,
+    /// The same for `monospace`.
+    Fixed,
 }
 
 /// The families behind [`FontKind`]; CSS lists, first installed wins.
@@ -51,6 +53,7 @@ impl Default for FontSettings {
 
 const PAGE_CODE_FONTS: &str = "'Cascadia Code', 'JetBrains Mono', Consolas, Menlo, 'DejaVu Sans Mono', 'Liberation Mono', monospace";
 const SANS_FONTS: &str = "Arial, 'Liberation Sans', 'Noto Sans', 'DejaVu Sans', sans-serif";
+const FIXED_FONTS: &str = "Consolas, 'Courier New', 'DejaVu Sans Mono', 'Liberation Mono', monospace";
 const CODE_FONTS: &str = "Consolas, Menlo, 'JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -64,11 +67,13 @@ pub struct SpanStyle {
     pub strike: bool,
     /// Raise the run (superscript), in pixels; negative lowers it.
     pub raise: f32,
+    /// Room after each letter, in pixels.
+    pub after: f32,
 }
 
 impl SpanStyle {
     pub fn new(font: FontKind, size: f32, color: Color) -> Self {
-        Self { font, size, weight: 400, italic: false, color, underline: false, strike: false, raise: 0.0 }
+        Self { font, size, weight: 400, italic: false, color, underline: false, strike: false, raise: 0.0, after: 0.0 }
     }
     pub fn bold(self) -> Self {
         Self { weight: 700, ..self }
@@ -263,6 +268,7 @@ impl TextEngine {
             FontKind::Code if euklid_glyph::look() == Look::Page => PAGE_CODE_FONTS.into(),
             FontKind::Code => self.settings.code.clone(),
             FontKind::Sans => SANS_FONTS.into(),
+            FontKind::Fixed => FIXED_FONTS.into(),
             FontKind::Serif => self.settings.serif.clone(),
             FontKind::Terminal => self.settings.terminal.clone(),
         }))
@@ -341,6 +347,9 @@ impl TextEngine {
             }
             if st.strike != base.strike {
                 b.push(StyleProperty::Strikethrough(st.strike), r.clone());
+            }
+            if st.after != 0.0 {
+                b.push(StyleProperty::LetterSpacing(st.after), r.clone());
             }
             if st.raise != 0.0 {
                 let v = VerticalAlign::new(AlignmentBaseline::Baseline, BaselineShift::Length(st.raise));

@@ -133,8 +133,8 @@ impl App {
             let r = match step {
                 Some(forward) if t.term.match_count() > 0 => (t.term.find_next(forward), t.term.match_count(), String::new()),
                 _ => match t.term.find(&text, options.0, options.1, options.2) {
-                    Ok(n) => (t.term.match_at(), n, String::new()),
-                    Err(()) => (0, 0, "Not a regular expression".into()),
+                    Some(n) => (t.term.match_at(), n, String::new()),
+                    None => (0, 0, "Not a regular expression".into()),
                 },
             };
             self.term_dirty = true;

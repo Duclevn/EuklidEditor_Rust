@@ -102,12 +102,13 @@ impl View {
 
         let first_row = (self.scroll_y / lh as f64) as usize;
         let (mut line, mut sub) = self.rows.line_at(first_row);
-        let mut y = (self.rows.row_of(line) as f64 * lh as f64 - self.scroll_y) as f32;
-        y += sub as f32 * lh;
+        // Rows are 22.5 pixels high at 125 %, say: each begins and ends on a whole one.
+        let mut at = (self.rows.row_of(line) as f64 * lh as f64 - self.scroll_y) as f32;
+        at += sub as f32 * lh;
         let mut toks: Vec<Token> = vec![];
         let bottom = self.rows.line_at(first_row + (h / lh) as usize + 1).0;
         doc.borrow_mut().lex_to(bottom + 1, crate::document::SLICE);
-        while y < h && line < line_count {
+        while at < h && line < line_count {
             if self.rows.of(line) == 0 {
                 line += 1;
                 continue;
@@ -139,6 +140,8 @@ impl View {
                 starts.extend(layout.wraps(self.wrap_width()));
             }
             let active = line == caret_line;
+            let y = at.round();
+            let rh = (at + lh).round() - y;
             if let Some(d) = &self.diff {
                 let color = match d.marks.get(line) {
                     Some(DiffMark::Added) => Some(theme.added_line),
@@ -149,24 +152,27 @@ impl View {
                 };
                 if let Some(color) = color {
                     let x = gw + self.px(6.0);
-                    c.fill_rect(Rect::new(x, y.round(), self.width as f32 - x, (y + lh).round() - y.round()), color);
+                    c.fill_rect(Rect::new(x, y, self.width as f32 - x, rh), color);
                 }
             }
             if sub == 0 {
-                self.paint_gutter(c, line, y, active && self.diff.is_none(), gutter, &theme);
+                self.paint_gutter(c, line, (y, rh), active && self.diff.is_none(), gutter, &theme);
             }
             if active && self.focused && self.diff.is_none() {
-                let top = y - sub as f32 * lh;
-                c.fill_rect(Rect::new(tx.round(), top.max(0.0), self.width as f32 - tx.round(), lh * starts.len() as f32 - (top.max(0.0) - top)), theme.current_line);
+                let top = (at - sub as f32 * lh).round();
+                let tall = (at + (starts.len() - sub) as f32 * lh).round() - top;
+                c.fill_rect(Rect::new(tx.round(), top.max(0.0), self.width as f32 - tx.round(), tall - (top.max(0.0) - top)), theme.current_line);
                 for &r in &self.options.rulers {
                     let x = (tx + r as f32 * cw - self.scroll_x).round();
                     if x > gw {
-                        c.fill_rect(Rect::new(x, top, self.px(1.0).max(1.0), lh * starts.len() as f32), theme.ruler);
+                        c.fill_rect(Rect::new(x, top, self.px(1.0).max(1.0), tall), theme.ruler);
                     }
                 }
             }
             c.set_clip(Some(text_clip));
             for r in sub..starts.len() {
+                let y = at.round();
+                let rh = (at + lh).round() - y;
                 if y >= h {
                     break;
                 }
@@ -174,7 +180,7 @@ impl View {
                 let b = starts.get(r + 1).map_or(layout.text.len(), |&n| n as usize);
                 let last = r + 1 == starts.len();
                 let x0 = tx - self.scroll_x - layout.x_of(a) * cw;
-                let row = Row { layout: &layout, a, b, x0, y, start, end, last, line };
+                let row = Row { layout: &layout, a, b, x0, y, h: rh, start, end, last, line };
                 self.paint_row_back(c, &row, brackets, occurrence.as_deref(), &theme);
                 if r == 0 {
                     self.paint_guides(c, &row, &theme);
@@ -197,7 +203,7 @@ impl View {
                         c.fill_rect(Rect::new((x + cw * (0.65 + i as f32 * 0.75)).round(), (y + lh * 0.5).round() - 1.0, self.px(2.0), self.px(2.0)), theme.fold_marker);
                     }
                 }
-                y += lh;
+                at += lh;
             }
             c.set_clip(None);
             line += 1;
@@ -209,8 +215,7 @@ impl View {
         (((self.width as f32 - self.gutter().width() - self.px(6.0) - self.px(14.0)) / self.cell.width) as usize).max(8)
     }
 
-    fn paint_gutter(&self, c: &mut Canvas, line: usize, y: f32, active: bool, g: crate::view::Gutter, theme: &EditorTheme) {
-        let lh = self.line_height;
+    fn paint_gutter(&self, c: &mut Canvas, line: usize, (y, lh): (f32, f32), active: bool, g: crate::view::Gutter, theme: &EditorTheme) {
         let style = self.number_style();
         let number = match &self.diff {
             Some(d) => d.numbers.get(line).copied().unwrap_or(0) as usize,
@@ -285,7 +290,7 @@ impl View {
     }
 
     fn paint_row_back(&self, c: &mut Canvas, r: &Row, brackets: Option<(usize, Option<usize>)>, word: Option<&str>, theme: &EditorTheme) {
-        let (cw, lh) = (self.cell.width, self.line_height);
+        let (cw, lh) = (self.cell.width, r.h);
         let x = |at: usize| r.x0 + r.layout.x_of(at) * cw;
         let mark = |c: &mut Canvas, a: usize, b: usize, (inside, edge): (u8, u8)| {
             let rect = Rect::new(x(a), r.y + self.px(1.0), x(b) - x(a), lh - self.px(2.0));
@@ -357,7 +362,7 @@ impl View {
             let x = (r.x0 + k as f32 * self.cell.width).round();
             let mut y = r.y;
             // Dotted, on every other pixel, as Scintilla draws them.
-            while y < r.y + self.line_height {
+            while y < r.y + r.h {
                 if (y as i64 + self.scroll_y as i64) % 2 == 0 {
                     c.fill_rect(Rect::new(x, y, 1.0, 1.0), theme.indent_guide);
                 }
@@ -443,7 +448,7 @@ impl View {
             return;
         }
         let x = |at: usize| (r.x0 + r.layout.x_of(at.saturating_sub(r.start).clamp(r.a, r.b)) * self.cell.width).round();
-        let rect = Rect::new(x(from), r.y + self.px(1.0), x(to) - x(from), self.line_height - self.px(1.0));
+        let rect = Rect::new(x(from), r.y + self.px(1.0), x(to) - x(from), r.h - self.px(1.0));
         if rect.w > 0.0 {
             c.fill_rect(rect, Color { a: 60, ..theme.accent });
             c.stroke_rect(rect, self.px(1.0).round().max(1.0), theme.accent);
@@ -452,7 +457,7 @@ impl View {
 
     fn paint_marks(&self, c: &mut Canvas, r: &Row, a: usize, b: usize, theme: &EditorTheme) {
         let cw = self.cell.width;
-        let mid = (r.y + self.line_height * 0.55).round();
+        let mid = (r.y + r.h * 0.55).round();
         if self.options.show_whitespace {
             for (i, ch) in r.layout.text.as_bytes()[a..b].iter().enumerate() {
                 let x = r.x0 + r.layout.x_of(a + i) * cw;
@@ -484,8 +489,8 @@ impl View {
             let x = r.x0 + r.layout.cells * cw + self.px(3.0);
             with_text(|t| {
                 let w = t.char_width(euklid_paint::FontKind::Code, small.size, 400);
-                c.stroke_round_rect(Rect::new(x, r.y + self.line_height * 0.2, w * name.len() as f32 + self.px(4.0), self.line_height * 0.6), self.px(2.0), 1.0, theme.whitespace);
-                t.draw_ascii(c, name.as_bytes(), x + self.px(2.0), r.y + self.line_height * 0.68, w, small, theme.whitespace);
+                c.stroke_round_rect(Rect::new(x, r.y + r.h * 0.2, w * name.len() as f32 + self.px(4.0), r.h * 0.6), self.px(2.0), 1.0, theme.whitespace);
+                t.draw_ascii(c, name.as_bytes(), x + self.px(2.0), r.y + r.h * 0.68, w, small, theme.whitespace);
             });
         }
     }
@@ -499,6 +504,7 @@ struct Row<'a> {
     /// Where the line's first cell would be.
     x0: f32,
     y: f32,
+    h: f32,
     start: usize,
     end: usize,
     last: bool,

@@ -1,8 +1,9 @@
 //! Diagrams, formulas and pictures as pixels.
-use euklid_paint::Color;
+use euklid_paint::{Color, FontKind};
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+use usvg::fontdb::Database;
 
 /// Pixels ready to paint, alpha premultiplied.
 #[derive(Clone)]
@@ -21,18 +22,70 @@ pub struct Drawing {
     pub height: f32,
 }
 
+/// The system's fonts. For letters that the chosen font lacks it takes the nearest one of the same weight and
+/// slant; the engine's own way is the first in the list, which may be a bold italic one.
+struct Fonts {
+    /// They are looked up when the first text needs one.
+    all: Arc<LazyLock<Arc<Database>>>,
+    own: usvg::FontdbResolver,
+    found: std::sync::Mutex<std::collections::HashMap<(usvg::FontKey, char), Option<usvg::FontKey>>>,
+}
+
+impl Fonts {
+    fn system() -> Self {
+        let all = Arc::new(LazyLock::new((|| {
+            let mut all = Database::new();
+            all.load_system_fonts();
+            Arc::new(all)
+        }) as fn() -> _));
+        let same = all.clone();
+        Self { all, own: usvg::FontdbResolver::new(move || Arc::clone(&**same)), found: Default::default() }
+    }
+    fn has(&self, id: usvg::fontdb::ID, c: char) -> bool {
+        use skrifa::MetadataProvider;
+        let look = |data: &[u8], index| skrifa::FontRef::from_index(data, index).ok().and_then(|f| f.charmap().map(c));
+        self.all.with_face_data(id, look).flatten().is_some()
+    }
+    fn nearest(&self, c: char, used: &[usvg::FontKey]) -> Option<usvg::FontKey> {
+        // Those that go with an interface font, then whatever there is.
+        const LIKED: [&str; 9] =
+            ["Segoe UI", "Noto Sans", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic", "Arial", "DejaVu Sans", "Segoe UI Symbol", "Segoe UI Emoji"];
+        let base = self.all.faces().nth(used.first()?.0 as usize)?;
+        let mut near: Vec<_> = self.all.faces().enumerate().filter(|(i, _)| !used.contains(&usvg::FontKey(*i as u64))).collect();
+        near.sort_by_cached_key(|(_, f)| {
+            let liked = LIKED.iter().position(|n| f.families.iter().any(|g| g.0 == *n)).unwrap_or(LIKED.len());
+            (f.style != base.style, f.weight.0.abs_diff(base.weight.0), f.stretch != base.stretch, f.monospaced != base.monospaced, liked)
+        });
+        near.into_iter().find(|(_, f)| self.has(f.id, c)).map(|(i, _)| usvg::FontKey(i as u64))
+    }
+}
+
+impl usvg::FontResolver for Fonts {
+    fn select_font(&self, font: &usvg::Font) -> Option<usvg::FontKey> {
+        self.own.select_font(font)
+    }
+    fn select_fallback(&self, c: char, _: &usvg::Font, used: &[usvg::FontKey]) -> Option<usvg::FontKey> {
+        let key = (*used.first()?, c);
+        let known = self.found.lock().ok()?.get(&key).copied();
+        let found = known.unwrap_or_else(|| self.nearest(c, &used[..1]));
+        self.found.lock().ok()?.insert(key, found);
+        // One that was tried for another letter and lacks this one is no answer.
+        found.filter(|k| !used.contains(k))
+    }
+    fn load(&self, key: usvg::FontKey) -> Option<usvg::FontData> {
+        self.own.load(key)
+    }
+}
+
 /// No picture is larger than this on a side.
 const MAX_SIDE: f32 = 16_000.0;
 const MAX_PIXELS: f32 = 64.0 * 1024.0 * 1024.0;
 
 impl Drawing {
     pub fn new(svg: &str) -> Result<Self, String> {
-        // System fonts are found once per thread.
-        thread_local!(static FONTS: usvg::FontdbResolver = usvg::FontdbResolver::system());
-        let tree = FONTS.with(|fonts| {
-            let res = usvg::Resolvers { font: fonts, ..Default::default() };
-            usvg::Tree::from_str(svg, &Default::default(), &res).map_err(|e| e.to_string())
-        })?;
+        static FONTS: LazyLock<Fonts> = LazyLock::new(Fonts::system);
+        let res = usvg::Resolvers { font: &*FONTS, ..Default::default() };
+        let tree = usvg::Tree::from_str(svg, &Default::default(), &res).map_err(|e| e.to_string())?;
         let s = tree.size();
         Ok(Self { width: s.width(), height: s.height(), tree: Arc::new(tree) })
     }
@@ -76,29 +129,32 @@ const PLAIN_SANS: &str = "Arial, 'Liberation Sans', 'Noto Sans', 'DejaVu Sans', 
 const MONO: &str = "Consolas, 'DejaVu Sans Mono', monospace";
 
 fn measure(text: &str, family: &str, size: f64, bold: bool, italic: bool) -> (f64, f64, f64) {
-    use euklid_paint::{with_page_text, FontKind, SpanStyle};
-    type Key = (String, bool, u64, bool, bool);
-    thread_local!(static SEEN: std::cell::RefCell<std::collections::HashMap<Key, (f64, f64, f64)>> = Default::default());
     let mono = family.to_lowercase().contains("mono") || family.to_lowercase().contains("courier");
-    let key = (text.to_owned(), mono, size.to_bits(), bold, italic);
-    if let Some(m) = SEEN.with_borrow(|s| s.get(&key).copied()) {
-        return m;
+    let width = width(text, if mono { FontKind::Code } else { FontKind::Sans }, size, if bold { 700 } else { 400 }, italic);
+    // The engine's layouts count on the height of Java's own font.
+    (width, 0.928 * size, 0.236 * size)
+}
+/// The engines ask for the same words again and again.
+fn width(text: &str, kind: FontKind, size: f64, weight: u16, italic: bool) -> f64 {
+    use euklid_paint::{with_page_text, SpanStyle};
+    type Key = (String, FontKind, u64, u16, bool);
+    thread_local!(static SEEN: std::cell::RefCell<std::collections::HashMap<Key, f64>> = Default::default());
+    if text.is_empty() {
+        return 0.0;
     }
-    let kind = if mono { FontKind::Code } else { FontKind::Sans };
-    let m = with_page_text(|t| {
-        let style = SpanStyle { weight: if bold { 700 } else { 400 }, italic, ..SpanStyle::new(kind, size as f32, Color::BLACK) };
-        let width = if text.is_empty() { 0.0 } else { t.line(text, &[], style).full_width() };
-        // The engine's layouts count on the height of Java's own font.
-        (width as f64, 0.928 * size, 0.236 * size)
-    });
-    SEEN.with_borrow_mut(|s| s.insert(key, m));
-    m
+    let key = (text.to_owned(), kind, size.to_bits(), weight, italic);
+    if let Some(w) = SEEN.with_borrow(|s| s.get(&key).copied()) {
+        return w;
+    }
+    let style = SpanStyle { weight, italic, ..SpanStyle::new(kind, size as f32, Color::BLACK) };
+    let w = with_page_text(|t| t.line(text, &[], style).full_width()) as f64;
+    SEEN.with_borrow_mut(|s| s.insert(key, w));
+    w
 }
 
 /// PlantUML's drawing as a reader of SVG understands it: colours by name have no `#`,
 /// and the text is set in the fonts it was measured with, not stretched to a length.
 fn tidy(svg: &str) -> String {
-    use std::sync::LazyLock;
     use regex::{Captures, Regex};
     static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r##"([":])#([A-Za-z]+)([";])"##).unwrap());
     static LENGTH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#" (?:lengthAdjust|textLength)="[^"]*""#).unwrap());
@@ -130,14 +186,23 @@ fn with_theme(source: &str, c: &DiagramColors) -> String {
     format!("{}{directive}{}", &text[..at], &text[at..])
 }
 
-static MERMAID: std::sync::LazyLock<merman::Renderer> = std::sync::LazyLock::new(|| {
+static MERMAID: LazyLock<merman::Renderer> = LazyLock::new(|| {
     let whole = merman::Renderer::builder().with_output_profile(merman::render::SvgOutputProfile::MermaidV12Parity);
+    // Boxes and what stands behind a label are as wide as the letters that will be drawn.
+    let whole = whole.with_line_width_measurer(|text, style| {
+        let weight = match style.font_weight.as_deref().map(str::trim) {
+            Some("bold" | "bolder") => 700,
+            Some(w) => w.parse().unwrap_or(400),
+            None => 400,
+        };
+        let mono = style.font_family.as_deref().is_some_and(|f| f.contains("mono"));
+        Some(width(text, if mono { FontKind::Code } else { FontKind::Ui }, style.font_size, weight, style.font_style.as_deref() == Some("italic")))
+    });
     whole.build().unwrap_or_else(|_| merman::Renderer::new())
 });
 
 /// The original keeps no paint that is a reference and no filter: shapes of the new look have neither edge nor shadow.
 fn plain(svg: &str) -> String {
-    use std::sync::LazyLock;
     use regex::Regex;
     static EDGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"stroke:\s*url\([^)]*\)").unwrap());
     static FILTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([;{\s])filter:[^;}]*;").unwrap());

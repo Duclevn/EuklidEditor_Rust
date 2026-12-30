@@ -337,6 +337,8 @@ impl Pen<'_, '_> {
                     self.path(round_path(b, 3.0 * k), None, Some(stroke(self.theme.muted, k)));
                 }
             }
+            // Only the documentation of an API has them, and it is not printed.
+            Shape::Chevron { .. } | Shape::Tick { .. } => {}
             Shape::Triangle { open, color } => {
                 let mut p = PdfPathBuilder::new();
                 if *open {
@@ -549,6 +551,8 @@ mod tests {
             subtle: c("#F8F8F8"),
             paper: white,
             paper_border: grey,
+            api_paper: Color::WHITE,
+            api_border: grey,
             selection: grey,
             error: c("#C00000"),
             alert_note: grey,

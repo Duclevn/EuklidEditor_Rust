@@ -317,6 +317,7 @@ fn wire(ui: &MainWindow) {
     m.on_palette_key(move |e| used(ask(false, |a| a.key(Place::Field(Field::Palette), &e))));
     m.on_palette_pick(|i| with(move |a| a.palette_pick(i as usize)));
     m.on_palette_close(|| with(|a| a.close_palette()));
+    m.on_dialog_link(|i| with(move |a| a.dialog_link(i as usize)));
     m.on_dialog_answer(|i| with(move |a| a.answer_dialog(usize::try_from(i).ok())));
     m.on_dialog_key(move |e| used(ask(false, |a| a.key(Place::Field(Field::Dialog), &e))));
     m.on_compare_size(|s, w, h| with(move |a| a.compare_size(s as usize, w, h)));

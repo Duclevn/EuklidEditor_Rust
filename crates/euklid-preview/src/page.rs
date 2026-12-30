@@ -13,6 +13,7 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+mod api;
 pub mod export;
 
 type Layout = parley::Layout<Color>;
@@ -31,6 +32,9 @@ pub struct Theme {
     pub subtle: Color,
     pub paper: Color,
     pub paper_border: Color,
+    /// The sheet that the documentation of an API lies on in a dark theme.
+    pub api_paper: Color,
+    pub api_border: Color,
     pub selection: Color,
     pub error: Color,
     pub alert_note: Color,
@@ -53,6 +57,15 @@ enum Shape {
     /// A task as Qt draws it: a square, crossed when it is done.
     Box(bool),
     Triangle { open: bool, color: Color },
+    /// The arrows of an API's documentation: a wide one, and a small one before `{`.
+    Chevron { to: Way, color: Color },
+    Tick { open: bool, color: Color },
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Up,
+    Down,
 }
 
 struct Item {
@@ -167,6 +180,9 @@ pub struct Page {
     scroll: f64,
     /// Blocks before this one are laid out.
     next: usize,
+    /// The bar for scrolling has room beside the text, and whether that is so for good at this size.
+    bar: bool,
+    settled: bool,
     selection: Option<(Place, Place)>,
     selecting: Option<Place>,
     found: Vec<(usize, Range<usize>)>,
@@ -194,6 +210,9 @@ struct Flow<'a> {
     /// How many lists it is in.
     items: u32,
     seed: u64,
+    /// The letters of its texts, and their size in CSS pixels.
+    face: FontKind,
+    body: f32,
 }
 
 fn hash(s: &str, seed: u64) -> u64 {
@@ -300,7 +319,18 @@ impl Flow<'_> {
         own * (css * 100.0 * of.size / spacing).round() / 100.0 / base.size
     }
     fn base(&self, size: f32) -> SpanStyle {
-        SpanStyle::new(FontKind::Ui, self.px(size), self.color)
+        SpanStyle::new(self.face, self.px(size * self.body / BASE), self.color)
+    }
+
+    /// The room that a browser leaves on each side of code and keys.
+    fn code_room(&self, m: &Mark, base: &SpanStyle) -> f32 {
+        match m {
+            Mark::Code if base.font == FontKind::Sans => self.px(5.0),
+            // 0.4 em of letters of 85 %.
+            Mark::Code => base.size * 0.85 * 0.4,
+            Mark::Keyboard => self.px(5.0),
+            _ => 0.0,
+        }
     }
 
     /// The layout of a text with marks, at most `width` wide.
@@ -310,17 +340,36 @@ impl Flow<'_> {
         let mut spans: Vec<Span> = vec![];
         // Marks overlap; each stretch between their edges has one style.
         let mut edges: Vec<usize> = r.marks.iter().flat_map(|(g, _)| [g.start, g.end]).collect();
+        // A browser gives code room on both sides, which moves the words around it.
+        let mut room: Vec<(Range<usize>, f32)> = vec![];
+        for (g, m) in r.marks.iter().filter(|(g, _)| !plain && !g.is_empty()) {
+            let pad = self.code_room(m, &base);
+            if pad > 0.0 {
+                let last = r.text[g.clone()].char_indices().next_back().map_or(g.start, |c| g.start + c.0);
+                room.push((last..g.end, pad));
+                if let Some(c) = r.text[..g.start].chars().next_back() {
+                    room.push((g.start - c.len_utf8()..g.start, pad));
+                }
+            }
+        }
+        edges.extend(room.iter().flat_map(|(g, _)| [g.start, g.end]));
         edges.sort_unstable();
         edges.dedup();
         let theme = &self.shop.theme;
         for w in edges.windows(2) {
             let mut s = base;
+            s.after = room.iter().filter(|(g, _)| g.start <= w[0] && g.end >= w[1]).map(|r| r.1).sum();
             for (_, m) in r.marks.iter().filter(|(g, _)| g.start <= w[0] && g.end >= w[1]) {
                 match m {
                     Mark::Bold => s.weight = 700,
                     Mark::Italic => s.italic = true,
                     Mark::Underline => s.underline = true,
                     Mark::Strike => s.strike = true,
+                    Mark::Code if base.font == FontKind::Sans => {
+                        s.font = FontKind::Fixed;
+                        s.weight = 600;
+                        s.color = Color::rgb(0x90, 0x12, 0xfe);
+                    }
                     Mark::Code => {
                         s.font = FontKind::Code;
                         s.size *= 0.85;
@@ -436,7 +485,8 @@ impl Flow<'_> {
                 _ => continue,
             };
             let key = *m == Mark::Keyboard;
-            let (pad, k) = (if matches!(m, Mark::Code | Mark::Keyboard) { self.px(3.0) } else { 0.0 }, self.shop.k);
+            let (pad, k) = (if self.plain() { 0.0 } else { self.code_room(m, &base) }, self.shop.k);
+            let inset = self.px(if base.font == FontKind::Sans { 2.0 } else { 1.0 });
             if self.plain() && *m == Mark::Code {
                 for b in boxes(&l, g.clone()) {
                     let h = self.px(22.0).min(b.h);
@@ -445,7 +495,8 @@ impl Flow<'_> {
                 continue;
             }
             for b in boxes(&l, g.clone()) {
-                let rect = Rect::new(x + b.x - pad, y + b.y + self.px(1.0), b.w + 2.0 * pad, b.h - self.px(2.0));
+                // The room behind the last letter is a part of the text.
+                let rect = Rect::new(x + b.x - pad, y + b.y + inset, b.w + pad, b.h - 2.0 * inset);
                 self.item(rect, Shape::Fill { radius: 4.0 * k, color });
                 if key {
                     let c = self.shop.theme.border;
@@ -746,6 +797,7 @@ impl Flow<'_> {
                 self.width += d;
             }
             Kind::Problem(t) => self.problem(t, ""),
+            Kind::Api(a) => self.api(a),
         }
     }
 
@@ -1015,7 +1067,18 @@ fn hit(l: &Layout, x: f32, y: f32) -> usize {
     Cursor::from_point(l, x, y).index()
 }
 
+impl Theme {
+    fn is_dark(&self) -> bool {
+        let c = self.background;
+        c.r as u32 * 299 + c.g as u32 * 587 + c.b as u32 * 114 < 128_000
+    }
+}
+
 impl Page {
+    /// Whether what it shows lies on a light sheet of its own.
+    fn has_sheet(&self) -> bool {
+        self.shop.theme.is_dark() && self.slots.first().is_some_and(|s| matches!(s.block.kind, Kind::Api(_)))
+    }
     /// `wake` is called from another thread when a diagram is ready.
     pub fn new(theme: Theme, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let (send_done, done) = mpsc::channel();
@@ -1042,6 +1105,8 @@ impl Page {
             height: 0.0,
             scroll: 0.0,
             next: 0,
+            bar: true,
+            settled: false,
             selection: None,
             selecting: None,
             found: vec![],
@@ -1141,11 +1206,16 @@ impl Page {
         self.selection = None;
         self.found.clear();
         self.next = 0;
+        self.settled = false;
         self.place();
     }
 
     pub fn resize(&mut self, width: u32, height: u32, scale: f32) {
+        if self.height == height as f32 && self.width == width as f32 && self.shop.k == scale {
+            return;
+        }
         self.height = height as f32;
+        self.settled = false;
         if width as f32 != self.width || scale != self.shop.k {
             let at = self.top_line();
             self.width = width as f32;
@@ -1169,7 +1239,7 @@ impl Page {
             return (0.0, self.width);
         }
         // The bar for scrolling has its own room.
-        let shown = self.width - self.shop.px(12.0);
+        let shown = self.width - if self.bar { self.shop.px(12.0) } else { 0.0 };
         if self.shop.look == Look::Plain {
             let side = self.shop.px(16.0);
             return (side, (shown - 2.0 * side - self.shop.px(2.0)).max(self.shop.px(80.0)));
@@ -1191,18 +1261,21 @@ impl Page {
         let width = if self.shop.print || self.shop.look == Look::Plain { room } else { room.min(self.shop.px(MEASURE)) };
         let x = side + ((room - width) / 2.0).max(0.0);
         let color = self.shop.theme.foreground;
+        let inset = if self.has_sheet() { self.shop.px(17.0) } else { 0.0 };
         let mut f = Flow {
             shop: &mut self.shop,
             out: Laid::default(),
             y: 0.0,
             x,
             width,
-            room: (side, room),
+            room: (side + inset, room - 2.0 * inset),
             color,
             pane: None,
             folds: 0,
             items: 0,
             seed: self.slots[i].seed,
+            face: FontKind::Ui,
+            body: BASE,
         };
         f.block(&self.slots[i].block);
         let y = f.y;
@@ -1215,7 +1288,8 @@ impl Page {
     fn place(&mut self) {
         let k = self.shop.k;
         // Under the bar with the button of the contents.
-        let mut y = if self.shop.look == Look::Reader { 64.0 } else { 16.0 } * k;
+        let sheet = if self.has_sheet() { 17.0 * k } else { 0.0 };
+        let mut y = if self.shop.look == Look::Reader { 64.0 } else { 16.0 } * k + sheet;
         let columns = (self.margins().1.min(MEASURE * k) / (8.0 * k)).max(10.0);
         let plain = self.shop.look == Look::Plain && !self.shop.print;
         let mut listed = false;
@@ -1226,6 +1300,8 @@ impl Page {
                 Kind::List { .. } if plain && after => 4.0 * k,
                 Kind::Heading(..) => 24.0 * k,
                 Kind::Group { gap, .. } => *gap * k,
+                // They bring their own.
+                Kind::Api(_) => 0.0,
                 _ => 16.0 * k,
             };
             s.height = match &s.laid {
@@ -1296,7 +1372,23 @@ impl Page {
             }
         }
         self.clamp();
-        self.next < self.slots.len()
+        let more = self.next < self.slots.len();
+        if !more && self.other_bar() {
+            return self.work(budget);
+        }
+        more
+    }
+    /// The bar for scrolling takes its room only where there is something to scroll. True when that has changed.
+    fn other_bar(&mut self) -> bool {
+        let needed = self.total() > self.height as f64;
+        if self.shop.print || needed == self.bar || !needed && (self.settled || self.is_waiting()) {
+            return false;
+        }
+        // Where a page fits without the bar and not beside it, it has the bar and keeps it.
+        self.settled = needed;
+        self.bar = needed;
+        self.relayout();
+        true
     }
     pub fn is_waiting(&self) -> bool {
         self.slots.iter().any(|s| s.laid.as_ref().is_none_or(|l| l.waiting))
@@ -1455,7 +1547,17 @@ impl Page {
                 let open = details_open(&self.slots[i].block, id, self.slots[i].seed, &mut 0);
                 let now = self.shop.is_open(id, open.unwrap_or(false));
                 self.shop.folds.insert(id, !now);
+                self.settled = false;
                 self.lay(i);
+                if matches!(self.slots[i].block.kind, Kind::Api(Api::Tag { .. })) {
+                    // What stands under the name goes and comes with it.
+                    for j in i + 1..self.slots.len() {
+                        if !matches!(self.slots[j].block.kind, Kind::Api(Api::Operation { .. })) {
+                            break;
+                        }
+                        self.lay(j);
+                    }
+                }
                 self.place();
                 return;
             }
@@ -1609,6 +1711,16 @@ impl Page {
         c.clear(self.shop.theme.background);
         let k = self.shop.k;
         let theme = self.shop.theme.clone();
+        if self.has_sheet() {
+            let (x, w) = self.margins();
+            let end = self.slots.last().map_or(0.0, |s| s.y + s.height) + 33.0 * k;
+            let r = Rect::new(x, (16.0 * k as f64 - self.scroll) as f32, w, end - 16.0 * k);
+            // Only the part in sight: a sheet can be very long.
+            let top = r.y.max(-40.0 * k);
+            let r = Rect::new(r.x, top, r.w, (r.bottom().min(self.height + 40.0 * k) - top).max(0.0));
+            c.fill_round_rect(r, 6.0 * k, theme.api_paper);
+            c.stroke_round_rect(r, 6.0 * k, k, theme.api_border);
+        }
         for i in self.first_visible()..self.slots.len() {
             let s = &self.slots[i];
             let top = (s.y as f64 - self.scroll) as f32;
@@ -1698,6 +1810,29 @@ impl Page {
                             line((b.0 - i, a.1 + i), (a.0 + i, b.1 - i), c, 2.0 * k);
                         }
                     }
+                    Shape::Chevron { to, color } => {
+                        // In a square of 20.
+                        let u = r.w / 20.0;
+                        let (tip, end) = if *to == Way::Down { (14.35, 6.6) } else { (6.67, 14.42) };
+                        let mut p = PathBuilder::new();
+                        p.move_to(r.x + 2.1 * u, r.y + end * u);
+                        p.line_to(r.x + 10.0 * u, r.y + tip * u);
+                        p.line_to(r.x + 17.9 * u, r.y + end * u);
+                        if let Some(p) = p.finish() {
+                            c.stroke_path(&p, *color, &Stroke { width: 1.37 * u, line_cap: euklid_paint::tiny_skia::LineCap::Round, ..Default::default() });
+                        }
+                    }
+                    Shape::Tick { open, color } => {
+                        let u = r.w / 20.0;
+                        let mut p = PathBuilder::new();
+                        let ends = if *open { [(6.0, 8.5), (10.0, 12.5), (14.0, 8.5)] } else { [(8.0, 6.0), (12.0, 10.0), (8.0, 14.0)] };
+                        p.move_to(r.x + ends[0].0 * u, r.y + ends[0].1 * u);
+                        p.line_to(r.x + ends[1].0 * u, r.y + ends[1].1 * u);
+                        p.line_to(r.x + ends[2].0 * u, r.y + ends[2].1 * u);
+                        if let Some(p) = p.finish() {
+                            c.stroke_path(&p, *color, &Stroke { width: 1.8 * u, ..Default::default() });
+                        }
+                    }
                     Shape::Triangle { open, color } => {
                         let mut p = PathBuilder::new();
                         if *open {
@@ -1743,6 +1878,7 @@ fn details_open(b: &Block, id: u64, seed: u64, n: &mut u64) -> Option<bool> {
         }
         Kind::Quote(v, _) | Kind::Definition(_, v) | Kind::Group { blocks: v, .. } => walk(v, n),
         Kind::List { items, .. } => items.iter().find_map(|i| walk(&i.blocks, n)),
+        Kind::Api(a) => api::open_at_first(a, id),
         _ => None,
     }
 }
@@ -1763,6 +1899,7 @@ fn folds_in(v: &[Block]) -> u64 {
             Kind::Details { blocks, .. } => 1 + folds_in(blocks),
             Kind::Quote(v, _) | Kind::Definition(_, v) | Kind::Group { blocks: v, .. } => folds_in(v),
             Kind::List { items, .. } => items.iter().map(|i| folds_in(&i.blocks)).sum(),
+            Kind::Api(a) => api::folds(a),
             _ => 0,
         })
         .sum()
@@ -1782,5 +1919,8 @@ fn guess(k: &Kind, columns: f32) -> f32 {
         Kind::Rule | Kind::Details { .. } => 1.0,
         Kind::Diagram { .. } => 12.0,
         Kind::Math(_) | Kind::Problem(_) => 3.0,
+        Kind::Api(Api::Title { .. }) => 10.0,
+        Kind::Api(Api::Models(v)) => 5.0 + 3.6 * v.len() as f32,
+        Kind::Api(_) => 2.7,
     }
 }

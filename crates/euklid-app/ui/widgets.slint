@@ -44,7 +44,7 @@ export component IconButton inherits Rectangle {
     }
     touch := TouchArea {
         enabled: root.enabled;
-        clicked => { root.clicked(); }
+        clicked => { Tips.show("", 0px, 0px); root.clicked(); }
         changed has-hover => {
             Tips.show(self.has-hover ? root.tip : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height);
         }

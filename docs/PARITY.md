@@ -61,7 +61,7 @@ closing, Markdown, PDF and handing files to the open window work there; the term
 |---|---|---|
 | Find and replace with case, whole word, regular expressions, in the selection | Yes | |
 | Bookmark matching lines | Yes | |
-| Preserve case when replacing | Yes | in the find bar (Alt+P) and in Find in Files |
+| Preserve case when replacing | Yes | in Find in Files, as in 1.1.1 |
 | Find and replace in files | Yes | not carried over: undo of the whole replacement |
 | Go to File, Command Palette, Go to Line | Yes | `name:12` opens at a line |
 | Go to Symbol | Yes | also `@` in Go to File, and `name:12` for a line |
@@ -105,7 +105,7 @@ closing, Markdown, PDF and handing files to the open window work there; the term
 | Markdown beside the text (Live preview), for each tab | Yes | own layout, see [proofs](proofs/README.md) |
 | Mermaid, PlantUML, formulas | Yes | files of their own can be zoomed and moved; PlantUML can place things differently from the Java program |
 | Alerts, footnotes, front matter, tasks, raw HTML | Yes | front matter not tried |
-| OpenAPI and Swagger | Yes | a reader of our own in place of Swagger UI |
+| OpenAPI and Swagger | Yes | drawn as Swagger UI draws it, without its engine; a member of a schema shows its type at once, not after a press |
 | YAML as a tree | Yes | copy of a value or its path; find opens what is folded; no filter |
 | HTML pages, scripts off | Choice | works in the reduced form |
 | CSV and TSV as a table | Yes | |
@@ -130,8 +130,8 @@ closing, Markdown, PDF and handing files to the open window work there; the term
 
 ## What cannot be the same
 
-- **Swagger UI** runs in a browser engine. An OpenAPI file will be shown by a reader written here: servers, paths, parameters,
-  schemas and examples, without Swagger's "Try it out", which 1.1.1 disables as well.
+- **Swagger UI** runs in a browser engine. An OpenAPI file is drawn here in its look: title, servers, tags, operations that open,
+  parameters, bodies with an example and their schema, answers and the schemas as a tree. "Try it out" was off in the original too.
 - **HTML files** need a browser engine to look exactly as in a browser. See the choice below.
 
 ## Choices

@@ -3,6 +3,7 @@ name = "euklid-editor"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Euklid Editor, a fast code and document editor, in Rust"
 
 [[bin]]

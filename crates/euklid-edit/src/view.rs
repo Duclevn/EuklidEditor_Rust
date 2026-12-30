@@ -321,14 +321,13 @@ impl View {
     fn measure(&mut self) {
         let size = self.options.font_size * self.scale;
         self.cell = with_text(|t| t.cell_metrics(euklid_paint::FontKind::Code, size));
-        // 1.3 times the font size, but never less than the font needs; what is over stands half above the letters, in
-        // whole pixels of a screen at 100 %.
+        // 1.3 times the font size, but never less than the font needs; what is over stands half above the letters. All of
+        // it in whole pixels of a screen at 100 %, as Scintilla counts.
         let k = self.scale;
-        let (up, down) = if k == 1.0 { (self.cell.ascent.round(), self.cell.descent.round()) } else { (self.cell.ascent, self.cell.descent) };
-        let font = ((up + down) / k).round();
-        let more = ((self.options.font_size * 1.3).round() - font).max(0.0);
-        self.line_height = ((font + more) * k).round();
-        self.ascent = (up + (more / 2.0).floor() * k).round();
+        let (up, down) = ((self.cell.ascent / k).round(), (self.cell.descent / k).round());
+        let more = ((self.options.font_size * 1.3).round() - up - down).max(0.0);
+        self.line_height = (up + down + more) * k;
+        self.ascent = ((up + (more / 2.0).floor()) * k).round();
         self.lines.clear();
         self.widest = 0.0;
         self.reflow();
@@ -479,7 +478,7 @@ impl View {
         let last = self.diff.as_ref().and_then(|d| d.numbers.iter().max().copied());
         let digits = last.map_or(d.buffer().line_count(), |n| n as usize).max(1).ilog10() as usize + 1;
         let w = with_text(|t| t.char_width(euklid_paint::FontKind::Code, self.number_style().size, 400));
-        let numbers = (w * digits.max(3) as f32).ceil() + self.px(8.0);
+        let numbers = ((w * digits.max(3) as f32 / self.scale).round() * self.scale).round() + self.px(8.0);
         if self.diff.is_some() {
             return Gutter { numbers: numbers + self.px(2.0), bookmarks: 0.0, folds: 0.0, changes: self.px(4.0) };
         }
@@ -709,7 +708,10 @@ impl View {
         }
         let x = self.text_x() + cell * self.cell.width - self.scroll_x;
         let y = row as f64 * self.line_height as f64 - self.scroll_y;
-        Rect::new(x.round(), y as f32, self.px(2.0).max(1.0), self.line_height)
+        {
+            let top = y.round();
+            Rect::new(x.round(), top as f32, self.px(2.0).max(1.0), ((y + self.line_height as f64).round() - top) as f32)
+        }
     }
     /// The carets on screen.
     pub fn visible_carets(&mut self) -> Vec<Rect> {
