@@ -6,7 +6,7 @@ PlantUML authors, whose MIT option it uses.
 
 Changed here, each marked "Euklid Editor" in the source:
 
-- `src/dot.rs` is new: diagrams of boxes and links are laid out by `oxidot` (MIT) instead of
+- `src/dot.rs` is new: diagrams of boxes and links are laid out by `oxidot` (MIT, `vendor/oxidot`) instead of
   `graphviz-pure` (EPL-2.0, whose terms do not go together with this program's GPL). The feature
   `graphviz` is gone.
   It speaks DOT and answers as Graphviz does; links to a row of a box end at the side of the box, and
@@ -21,10 +21,16 @@ Changed here, each marked "Euklid Editor" in the source:
   their indentation, notes that name their class, `()` in class diagrams, no namespaces in descriptions.
 - `src/statediagram/`: arrows with colours. `src/sequencediagram/`: `autonumber stop`, `resume`, `inc`.
   `src/activitydiagram3/`: `equals`.
+- As the PlantUML of 1.1.1 (1.2026.9 for a page) has it: no margin around a drawing; nodes, clusters and links go to the
+  layout in the order of the source with the distances of Graphviz (`src/sdot.rs`); packages with nothing inside are drawn
+  as one box where the source has them (`src/svek/image_empty_package.rs`); entry and exit points of a state stand on its
+  frame (`src/svek/frontier.rs`); names that a link is the first to tell, as `(use)`, `[component]` and `:actor:`, have
+  their own shape; the letter in a circle of a participant; `<<sdlreceive>>`; `circle` and `()`; hidden arrows of `split`;
+  the words of `end fork {or}`; a warning is told once.
 - `src/tim/resolver.rs`: the clock is the real one. `src/abel/link.rs`: a length below 1 is no fault of the program.
 - The examples and the tests of Graphviz itself are left out.
 
 The changes were checked against PlantUML 1.2026.9: `crates/euklid-preview/tests/plantuml.rs` compares the
-place of every word in some 290 samples.
+size, the place of every word and the number of shapes of 293 samples with what the preview of 1.1.1 draws.
 
 The changes are, like the rest of Euklid Editor, under GPL-3.0-or-later; the crate itself stays MIT (`LICENSE`).

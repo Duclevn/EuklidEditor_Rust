@@ -298,7 +298,10 @@ impl DiagramBase {
     }
 
     pub fn add_warning(&mut self, lines: Vec<String>) {
-        self.warnings.push(lines);
+        // Euklid Editor: each is told once.
+        if !self.warnings.contains(&lines) {
+            self.warnings.push(lines);
+        }
     }
 
     pub fn pragma_is_true(&self, key: &str) -> bool {

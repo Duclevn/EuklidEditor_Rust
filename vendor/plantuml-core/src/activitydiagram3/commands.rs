@@ -388,7 +388,7 @@ fn end_fork() -> Cmd {
         ],
         |d, arg| {
             let style = arg.get("STYLE", 0).unwrap_or("").to_lowercase();
-            d.end_fork(style.contains("merge"))
+            d.end_fork(style.contains("merge"), arg.get("LABEL", 0).filter(|l| !l.is_empty()))
         },
     )
 }

@@ -40,6 +40,7 @@ pub fn entity_symbol(entity: &Entity, skin: &SkinParam) -> Rc<dyn USymbol> {
         // Euklid Editor: a use case without a symbol of its own is no component
         Some(crate::abel::LeafType::Usecase) => usymbols::usecase(),
         Some(crate::abel::LeafType::UsecaseBusiness) => usymbols::usecase_business(),
+        Some(crate::abel::LeafType::Circle) => usymbols::interface(),
         _ => skin.component_style().to_usymbol(),
     })
 }
@@ -49,7 +50,7 @@ fn symbol_shape(symbol: &Rc<dyn USymbol>, hide_text: bool) -> ShapeType {
     if names.iter().any(|n| {
         matches!(
             n,
-            SName::Folder | SName::Package | SName::Frame | SName::Node
+            SName::Folder | SName::Package
         )
     }) {
         ShapeType::Folder
@@ -116,7 +117,11 @@ impl EntityImageDescription {
                 0.0,
             )
         };
-        let name = Display::with_newlines(Some(&entity.name())).create_block(
+        // Euklid Editor: a package has its title in the tab and nothing below it.
+        let in_tab = symbol.snames().first() == Some(&SName::Package);
+        let desc: Rc<dyn TextBlock> = if in_tab { empty_block() } else { desc };
+        let name = if in_tab { entity.display().clone() } else { Display::with_newlines(Some(&entity.name())) };
+        let name = name.create_block(
             &style_title.font_configuration(Some(&entity.colors())),
             HorizontalAlignment::Center,
             &skin_simple,
@@ -127,6 +132,7 @@ impl EntityImageDescription {
             0.0,
             0.0,
         );
+        let name = with_margin(name, Margins::new(0.0, 6.0, 0.0, 6.0));
 
         let stereo = match (
             &entity.stereotype(),

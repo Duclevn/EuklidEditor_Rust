@@ -196,7 +196,8 @@ fn render_mode(
             .merged_style(&crate::style::queries::DOCUMENT);
         match style {
             Some(s) if s.has_value(crate::style::PName::Margin) => s.margin(),
-            _ => diagram.default_margins(),
+            // Euklid Editor: the page around the drawing has the room; so does PlantUML's own build for web pages.
+            _ => crate::style::Margins::same(0.0),
         }
     };
     let mut opts = ExportOptions::new(&skin, base.diagram_type, margin);

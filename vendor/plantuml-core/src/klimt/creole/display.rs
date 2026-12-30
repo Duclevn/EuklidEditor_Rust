@@ -460,7 +460,7 @@ impl Display {
                 alignment: VerticalAlignment::Center,
             });
         }
-        self.creole_block(
+        let text = self.creole_block(
             fc,
             &stereotype_fc,
             align,
@@ -469,7 +469,22 @@ impl Display {
             mode,
             margin_x1,
             margin_x2,
-        )
+        );
+        // Euklid Editor: the letter in a circle of `<<(C,red) x>>` stands before the text, as `Display.createStereotype` has it.
+        let marked = [self.lines.first(), self.lines.last()].into_iter().flatten().find_map(|l| match l {
+            DisplayLine::Stereotype(s) if s.is_spotted() && self.show_stereotype => Some(s),
+            _ => None,
+        });
+        let Some(s) = marked else { return text };
+        let spot: Rc<dyn TextBlock> = Rc::new(crate::svek::image_class::CircledCharacter {
+            c: s.character(),
+            radius: s.radius(),
+            back: s.html_color().cloned().unwrap_or_else(|| fc.color().clone()),
+            border: fc.color().clone(),
+            font_color: fc.color().clone(),
+        });
+        let spot: Rc<dyn TextBlock> = Rc::new(MargedBlock { inner: spot, margins: Margins::new(0.0, 6.0, 0.0, 0.0) });
+        Rc::new(HorizontalBlock { blocks: vec![spot, text], alignment: VerticalAlignment::Top })
     }
 
     /// Shorthand for plain text blocks without stereotype handling.

@@ -257,6 +257,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "approx"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cab112f0a86d568ea0e627cc1d6be74a1e9cd55214684db5561995f6dad897c6"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
 name = "arboard"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1520,6 +1529,7 @@ version = "0.1.0"
 dependencies = [
  "comrak",
  "csv",
+ "entities",
  "euklid-core",
  "euklid-paint",
  "euklid-syntax",
@@ -1527,6 +1537,7 @@ dependencies = [
  "image",
  "krilla",
  "merman",
+ "merman-render",
  "plantuml-core",
  "ratex-layout",
  "ratex-parser",
@@ -3060,6 +3071,7 @@ checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
  "jiff-core",
  "jiff-static",
+ "jiff-tzdb-platform",
  "log",
  "portable-atomic",
  "portable-atomic-util",
@@ -3086,6 +3098,21 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.12",
+]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
+
+[[package]]
+name = "jiff-tzdb-platform"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
+dependencies = [
+ "jiff-tzdb",
 ]
 
 [[package]]
@@ -3699,9 +3726,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9bd541d1f610358bb5a525e0a44d41d805d98287dca4a8c553dac97c78a453ac"
 dependencies = [
  "indexmap",
+ "jiff",
  "rustc-hash 2.1.5",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "thiserror 2.0.27",
  "unicode-segmentation",
  "unicode-width",
@@ -3725,6 +3754,7 @@ dependencies = [
  "merman-render-sequence",
  "merman-render-structured",
  "merman-theme-contract",
+ "roughr-merman",
  "rustc-hash 2.1.5",
  "serde",
  "serde_json",
@@ -3745,6 +3775,7 @@ dependencies = [
  "merman-model",
  "merman-render-core",
  "merman-theme-contract",
+ "roughr-merman",
  "rustc-hash 2.1.5",
  "ryu-js",
  "serde",
@@ -3774,10 +3805,18 @@ dependencies = [
  "merman-unicode-linebreak",
  "pulldown-cmark",
  "quick-xml 0.42.0",
+ "ratex-font",
+ "ratex-katex-fonts",
+ "ratex-layout",
+ "ratex-parser",
+ "ratex-types",
+ "roughr-merman",
+ "roxmltree",
  "ryu-js",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "skrifa 0.50.0",
  "svgtypes",
  "thiserror 2.0.27",
  "unicode-segmentation",
@@ -3802,6 +3841,7 @@ dependencies = [
  "merman-render-core",
  "merman-theme-contract",
  "quick-xml 0.42.0",
+ "roughr-merman",
  "rustc-hash 2.1.5",
  "ryu-js",
  "serde",
@@ -3827,6 +3867,7 @@ dependencies = [
  "merman-render-core",
  "merman-theme-contract",
  "pulldown-cmark",
+ "roughr-merman",
  "rustc-hash 2.1.5",
  "ryu-js",
  "serde",
@@ -3867,6 +3908,7 @@ dependencies = [
  "merman-model",
  "merman-render-core",
  "merman-theme-contract",
+ "roughr-merman",
  "ryu-js",
  "serde",
  "serde_json",
@@ -4571,8 +4613,35 @@ dependencies = [
 [[package]]
 name = "oxidot"
 version = "0.1.0"
+
+[[package]]
+name = "palette"
+version = "0.7.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3081dc5481ea2d2e939862160ebbac633244de69d81eb013a56f8cc3aba5dd4"
+checksum = "ddeed8580d347d2abf3dcf06a5f0b3dc020258338526b277847cd4248a70fc64"
+dependencies = [
+ "approx",
+ "palette_derive",
+ "palette_math",
+]
+
+[[package]]
+name = "palette_derive"
+version = "0.7.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "88537020289b719d81be994ccf1bbf4990f477e2f69ee52fe3e45f43a02e56be"
+dependencies = [
+ "by_address",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "palette_math"
+version = "0.7.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6e6eb142958d64335fb0e345c5b9ead2ecd6fc438c307e9d7d3c4fd428dbaf12"
 
 [[package]]
 name = "parking"
@@ -5450,6 +5519,19 @@ checksum = "93411e420bcd1a75ddd1dc3caf18c23155eda2c090631a85af21ba19e97093b5"
 dependencies = [
  "smallvec",
  "str_indices",
+]
+
+[[package]]
+name = "roughr-merman"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bd61c9d7d716169e06abb4749dd913f5f90c88419a1a4a712ffb28aac46fbf0"
+dependencies = [
+ "euclid",
+ "num-traits",
+ "palette",
+ "ryu-js",
+ "svgtypes",
 ]
 
 [[package]]

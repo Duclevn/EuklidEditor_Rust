@@ -315,14 +315,11 @@ struct Collected {
 }
 
 /// `printGroups`: a package with nothing inside has no cluster to lay out, so Java turns it into an
-/// `EMPTY_PACKAGE` leaf that takes a rank like any other node. Only the description form (an empty
-/// symbol such as C4's `System_Boundary(x, "y") { }`) goes through here; a plain empty `package`
-/// keeps the cluster fallback below.
+/// `EMPTY_PACKAGE` leaf that takes a rank like any other node.
 fn mute_empty_packages(entity: &Entity, cuca: &CucaDiagram) {
     for g in entity.groups() {
         if g.group_type() == Some(crate::abel::GroupType::Package)
             && cuca.is_empty(&g)
-            && g.usymbol().is_some()
         {
             g.force_leaf_type(crate::abel::LeafType::EmptyPackage);
         } else {
@@ -467,42 +464,9 @@ fn dot_port(uid: String, port: Option<&str>, is_group: bool) -> String {
     }
 }
 
-/// What belongs directly to one level of the graph, in the order the dot pipeline writes it: empty packages come
-/// first at the root and last inside a cluster.
-fn level_leaves(leaves: &[Entity], is_root: bool) -> Vec<Entity> {
-    let (empty, other): (Vec<Entity>, Vec<Entity>) = leaves
-        .iter()
-        .cloned()
-        .partition(|e| e.leaf_type() == Some(LeafType::EmptyPackage));
-    if is_root {
-        [empty, other].concat()
-    } else {
-        [other, empty].concat()
-    }
-}
-
-/// Writes the leaves of a level: first the start nodes of its inverted links (`Cluster.printCluster1`), the last such
-/// link giving the first node, then the others.
-fn leaves_dot(
-    out: &mut String,
-    leaves: &[Entity],
-    nodes: &[(Entity, SvekNode)],
-    edges: &[(Link, EdgeTexts)],
-    sb: &dyn StringBounder,
-) {
-    let mut starts: Vec<Entity> = Vec::new();
-    for (link, _) in edges {
-        if !link.is_inverted() {
-            continue;
-        }
-        let start = link.entity1();
-        if start.entity_position() == EntityPosition::Normal && leaves.contains(&start) {
-            starts.retain(|e| *e != start);
-            starts.insert(0, start);
-        }
-    }
-    let others = leaves.iter().filter(|l| !starts.contains(l));
-    for leaf in starts.iter().chain(others) {
+/// Writes the leaves of a level in the order of the source.
+fn leaves_dot(out: &mut String, leaves: &[Entity], nodes: &[(Entity, SvekNode)], sb: &dyn StringBounder) {
+    for leaf in leaves {
         if let Some((_, n)) = nodes.iter().find(|(e, _)| e == leaf) {
             out.push_str(&node_dot(n, sb));
         }
@@ -513,7 +477,6 @@ fn group_dot(
     out: &mut String,
     g: &GroupNode,
     nodes: &[(Entity, SvekNode)],
-    edges: &[(Link, EdgeTexts)],
     core_groups: &[Entity],
     sb: &dyn StringBounder,
 ) {
@@ -536,9 +499,9 @@ fn group_dot(
         margin = margin.max(20);
     }
     out.push_str(&format!("margin={margin};\n"));
-    leaves_dot(out, &level_leaves(&g.leaves, false), nodes, edges, sb);
+    leaves_dot(out, &g.leaves, nodes, sb);
     for child in &g.children {
-        group_dot(out, child, nodes, edges, core_groups, sb);
+        group_dot(out, child, nodes, core_groups, sb);
     }
     if core_groups.contains(&g.group) {
         out.push_str(&format!(
@@ -554,40 +517,6 @@ fn exported_leaves(groups: &[GroupNode], out: &mut Vec<Entity>) {
         out.extend(g.leaves.iter().cloned());
         exported_leaves(&g.children, out);
     }
-}
-
-/// Indexes of the links of length 1 between two leaves, which the dot pipeline writes before the clusters
-/// (`Bibliotekon.addLine`): a link with a label, a note or a direction arrow goes before the first plain link joining
-/// the same entities.
-fn early_links(edges: &[(Link, EdgeTexts)], leaves: &[Entity]) -> Vec<usize> {
-    let has_text = |l: &Link| {
-        !l.label().is_null() || l.note().is_some() || l.link_arrow() != LinkArrow::NoneOrSeveral
-    };
-    let mut early: Vec<usize> = Vec::new();
-    for (i, (link, _)) in edges.iter().enumerate() {
-        let (a, b) = (link.entity1(), link.entity2());
-        if link.length() != 1
-            || a.is_group()
-            || b.is_group()
-            || !leaves.contains(&a)
-            || !leaves.contains(&b)
-        {
-            continue;
-        }
-        let before = has_text(link)
-            .then(|| {
-                early.iter().position(|&k| {
-                    let other = &edges[k].0;
-                    !has_text(other) && link.same_connections(other)
-                })
-            })
-            .flatten();
-        match before {
-            Some(at) => early.insert(at, i),
-            None => early.push(i),
-        }
-    }
-    early
 }
 
 /// A link between a `portout` and a node inside its own container, which must not rank the port above it.
@@ -650,9 +579,8 @@ fn build_dot(
     spacing: Spacing,
 ) -> (String, Vec<usize>) {
     let mut out = String::from("digraph g {\n");
-    if skin.is_state_diagram() {
-        out.push_str("margin=16;\n");
-    }
+    // Euklid Editor: the room between clusters at the top, in every kind of diagram.
+    out.push_str("margin=16;\n");
     if skin.is_state_diagram() || spacing.reminross {
         out.push_str("remincross=true;\n");
         out.push_str("searchsize=500;\n");
@@ -705,25 +633,12 @@ fn build_dot(
             dot_endpoint(&link.entity2(), nodes)?,
         ))
     };
-    let mut leaves = collected.root_leaves.clone();
-    exported_leaves(&collected.groups, &mut leaves);
-    let early = early_links(edges, &leaves);
-    let root = level_leaves(&collected.root_leaves, true);
-    // the order of creation breaks ties in the layout, so it is the order of the dot pipeline: the start nodes of
-    // inverted links of the root, the short links between leaves, the other nodes and the clusters, the other links
-    let mut root_starts = String::new();
-    let starts: Vec<Entity> = root
-        .iter()
-        .filter(|e| {
-            e.entity_position() == EntityPosition::Normal
-                && edges
-                    .iter()
-                    .any(|(l, _)| l.is_inverted() && l.entity1() == **e)
-        })
-        .cloned()
-        .collect();
-    leaves_dot(&mut root_starts, &starts, nodes, edges, sb);
-    out.push_str(&root_starts);
+    // Euklid Editor: nodes, clusters and then links, each in the order of the source, as the PlantUML of 1.1.1 has it. The
+    // order of creation breaks ties in the layout.
+    leaves_dot(&mut out, &collected.root_leaves, nodes, sb);
+    for g in &collected.groups {
+        group_dot(&mut out, g, nodes, &core_groups, sb);
+    }
     let mut order: Vec<usize> = Vec::new();
     let edge_dot = |out: &mut String, order: &mut Vec<usize>, i: usize| {
         let Some((a, b)) = endpoints(i) else {
@@ -760,15 +675,7 @@ fn build_dot(
         out.push_str(&format!("{a} -> {b} [{attrs}];\n"));
         order.push(i);
     };
-    for &i in &early {
-        edge_dot(&mut out, &mut order, i);
-    }
-    let rest: Vec<Entity> = root.into_iter().filter(|e| !starts.contains(e)).collect();
-    leaves_dot(&mut out, &rest, nodes, edges, sb);
-    for g in &collected.groups {
-        group_dot(&mut out, g, nodes, edges, &core_groups, sb);
-    }
-    for i in (0..edges.len()).filter(|i| !early.contains(i)) {
+    for i in 0..edges.len() {
         edge_dot(&mut out, &mut order, i);
     }
     port_ranking_dot(&mut out, &collected.groups, nodes);
@@ -782,7 +689,7 @@ fn orient_ports(
     clusters: &[(Cluster, (Point, Point))],
 ) {
     for (ent, node, pos, _) in placed {
-        if !matches!(ent.leaf_type(), Some(LeafType::Portin | LeafType::Portout)) {
+        if ent.entity_position() == EntityPosition::Normal {
             continue;
         }
         let Some(parent) = ent.parent_container() else {
@@ -796,7 +703,13 @@ fn orient_ports(
             .as_any()
             .downcast_ref::<crate::svek::image_port::EntityImagePort>()
         {
-            image.set_up(pos.1 < (ll.1 + ur.1) / 2.0);
+            image.set_up(pos.1 > (ll.1 + ur.1) / 2.0);
+        } else if let Some(image) = node
+            .image()
+            .as_any()
+            .downcast_ref::<crate::svek::image_state::EntityImageStateBorder>()
+        {
+            image.set_up(pos.1 > (ll.1 + ur.1) / 2.0);
         }
     }
 }
@@ -863,6 +776,7 @@ impl Spacing {
     };
     /// `DotStringFactory`: at least 35 px between nodes and 60 px between ranks (`nodesep=0.486111`,
     /// `ranksep=0.833333` at 72 dpi).
+    #[allow(dead_code)]
     pub const SVEK: Spacing = Spacing {
         nodesep: 35.0,
         ranksep: 60.0,
@@ -1092,9 +1006,6 @@ fn layout_from(
 struct Drawing {
     layout: Layout,
     measured: RefCell<Option<MinMax>>,
-    /// Java's Graphviz flow moves head and tail labels out of the boxes (`manageCollision`); the Smetana flow that
-    /// `!pragma layout smetana` asks for does not.
-    avoid_collisions: bool,
 }
 
 impl Drawing {
@@ -1131,15 +1042,22 @@ impl Drawing {
 
     fn draw_content(&self, ug: &UGraphic) {
         let max = self.max();
-        for (cluster, (ll, ur)) in &self.layout.clusters {
-            cluster.set_position((ur.0, max - ur.1), (ll.0, max - ll.1));
-            cluster.draw(ug, &self.layout.skin, cluster.get().hidden);
-        }
-        // Tips look at the position of the entity they are about.
+        // Tips look at the position of the entity they are about, the frame of a state at its entry and exit points.
         for (_, node, c, d) in &self.layout.nodes {
             let mut n = node.get_mut();
             n.min_x = c.0 - d.width / 2.0;
             n.min_y = max - (c.1 + d.height / 2.0);
+        }
+        for (cluster, (ll, ur)) in &self.layout.clusters {
+            cluster.set_position((ur.0, max - ur.1), (ll.0, max - ll.1));
+        }
+        for (cluster, _) in &self.layout.clusters {
+            if cluster.parent().is_none_or(|p| p.parent().is_none()) {
+                cluster.fit_to_entry_exit_points(self.layout.skin.rankdir);
+            }
+        }
+        for (cluster, _) in &self.layout.clusters {
+            cluster.draw(ug, &self.layout.skin, cluster.get().hidden);
         }
         for (_, node, c, d) in &self.layout.nodes {
             // `getCorner`: the lower left in layout coordinates, mirrored.
@@ -1295,37 +1213,19 @@ impl Drawing {
             }
             let _ = UStroke::simple();
             // Labels
-            let all_areas: Vec<RectangleArea> = self
-                .layout
-                .bib
-                .all_nodes()
-                .iter()
-                .map(|n| n.rectangle_area())
-                .collect();
-            let at = |p: Option<Point>, b: &Option<Rc<dyn TextBlock>>, collide: bool| {
+            let at = |p: Option<Point>, b: &Option<Rc<dyn TextBlock>>| {
                 if let (Some(p), Some(b)) = (p, b) {
                     let d = b.calculate_dimension(ug.string_bounder());
-                    let mut tl = (p.0 - d.width / 2.0, max - (p.1 + d.height / 2.0));
-                    if collide && self.avoid_collisions {
-                        for a in &all_areas {
-                            let cl = RectangleArea::new(
-                                a.min_x - 8.0,
-                                a.min_y - 8.0,
-                                a.max_x + 8.0,
-                                a.max_y + 8.0,
-                            );
-                            tl = crate::svek::edge::move_label_away(cl, tl, d);
-                        }
-                    }
+                    let tl = (p.0 - d.width / 2.0, max - (p.1 + d.height / 2.0));
                     b.draw(&ug.apply_translate(UTranslate::new(tl.0, tl.1)));
                     Some(tl)
                 } else {
                     None
                 }
             };
-            at(edge.label_pos, &edge.texts.label, false);
-            let head = at(edge.head_label_pos, &edge.texts.head_label, true);
-            let tail = at(edge.tail_label_pos, &edge.texts.tail_label, true);
+            at(edge.label_pos, &edge.texts.label);
+            let head = at(edge.head_label_pos, &edge.texts.head_label);
+            let tail = at(edge.tail_label_pos, &edge.texts.tail_label);
             let samples = mirrored_path(path, max).sample();
             let areas: Vec<RectangleArea> = [link.entity1(), link.entity2()]
                 .iter()
@@ -1412,14 +1312,6 @@ pub fn build_image(
     build_image_spaced(cuca, skin, sb, Spacing::GRAPHVIZ)
 }
 
-/// `!pragma layout smetana`: the diagram is drawn by Java's Smetana flow.
-fn uses_smetana(cuca: &CucaDiagram) -> bool {
-    cuca.base
-        .pragma
-        .get("layout")
-        .is_some_and(|v| v.eq_ignore_ascii_case("smetana"))
-}
-
 /// Lays a diagram out with explicit node and rank separation.
 pub fn build_image_spaced(
     cuca: &CucaDiagram,
@@ -1431,7 +1323,6 @@ pub fn build_image_spaced(
         Some(layout) => Rc::new(Drawing {
             layout,
             measured: RefCell::new(None),
-            avoid_collisions: !uses_smetana(cuca),
         }),
         None => Rc::new(EmptyImage),
     }
@@ -1494,7 +1385,6 @@ fn nested_state_image(
         Some(layout) => Rc::new(Drawing {
             layout,
             measured: RefCell::new(None),
-            avoid_collisions: !uses_smetana(cuca),
         }),
         None => Rc::new(EmptyImage),
     };

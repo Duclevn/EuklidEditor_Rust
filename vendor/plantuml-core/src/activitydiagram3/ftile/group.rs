@@ -61,7 +61,11 @@ impl FtileGroup {
             stroke: style.stroke(),
             round_corner: style.value(PName::RoundCorner).as_double(),
             symbol,
-            title_alignment: HorizontalAlignment::Left,
+            title_alignment: match skin.get_value("packageTitleAlignment") {
+                Some(v) if v.eq_ignore_ascii_case("left") => HorizontalAlignment::Left,
+                Some(v) if v.eq_ignore_ascii_case("right") => HorizontalAlignment::Right,
+                _ => HorizontalAlignment::Center,
+            },
         })
     }
 

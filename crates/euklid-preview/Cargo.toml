@@ -14,7 +14,9 @@ serde_json.workspace = true
 saphyr-parser = "0.5"
 unicode-normalization = "0.1"
 regex = "1"
-merman = { version = "0.14", features = ["parity-svg", "layout-dagre"] }
+merman = { version = "0.14", features = ["parity-svg", "layout-dagre", "rough-svg", "math", "system-clock", "system-timezone"] }
+merman-render = { version = "0.14", default-features = false }
+entities = "1"
 plantuml-core = "=0.6.1"
 ratex-parser = "0.1.16"
 ratex-layout = "0.1.16"

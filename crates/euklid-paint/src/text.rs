@@ -28,6 +28,24 @@ pub enum FontKind {
     Sans,
     /// The same for `monospace`.
     Fixed,
+    /// A list of families of a document's own, see [`FontKind::list`].
+    List(&'static str),
+}
+
+impl FontKind {
+    /// The first installed family of a CSS list. A name is kept for as long as the program runs, so only so many are taken.
+    pub fn list(families: &str) -> Self {
+        static KNOWN: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+        let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(k) = known.iter().find(|k| **k == families) {
+            return Self::List(k);
+        }
+        if known.len() >= 64 || families.len() > 400 {
+            return Self::Sans;
+        }
+        known.push(Box::leak(families.to_owned().into_boxed_str()));
+        Self::List(known[known.len() - 1])
+    }
 }
 
 /// The families behind [`FontKind`]; CSS lists, first installed wins.
@@ -290,6 +308,7 @@ impl TextEngine {
             FontKind::Fixed => FIXED_FONTS.into(),
             FontKind::Serif => self.settings.serif.clone(),
             FontKind::Terminal => self.settings.terminal.clone(),
+            FontKind::List(families) => families.into(),
         }))
     }
 
@@ -425,6 +444,13 @@ impl TextEngine {
         let w = l.full_width() / 10.0;
         self.advances.insert(key, w);
         w
+    }
+
+    /// How far the letters of the font reach above and below the line they stand on, without the gap between two lines.
+    pub fn letter_heights(&mut self, font: FontKind, size: f32) -> (f32, f32) {
+        let l = self.line("Ag", &[], SpanStyle::new(font, size, Color::BLACK));
+        let run = l.lines().flat_map(|l| l.runs()).next();
+        run.map(|r| (r.font_metrics().ascent, r.font_metrics().descent)).unwrap_or((size * 0.9, size * 0.2))
     }
 
     /// Ascent and descent of the font's own line.

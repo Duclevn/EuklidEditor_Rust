@@ -1,15 +1,10 @@
-//! Every sample is drawn and its words are compared with where PlantUML 1.2026.9 itself puts them
-//! (`tests/data/plantuml-reference.tsv`, written by `tools/plantuml_reference.py`).
+//! Every sample is drawn and compared with what the preview of 1.1.1 draws of it, which runs PlantUML 1.2026.9: the size,
+//! the place of every word, and the number of boxes, rounds and polygons (`tests/data/plantuml-reference.tsv`, written by
+//! `tools/reference/plantuml_tsv.py`).
 
 use euklid_paint::Color;
 use euklid_preview::draw::{diagram, diagram_svg, DiagramColors, Drawing};
 use std::collections::BTreeMap;
-
-/// Drawn, but not laid out as PlantUML does: boxes joined by lines come from another layout engine.
-const JOINED: [&str; 17] = [
-    "cls", "dsc", "sta", "pre08", "pre09", "pre10", "pre11", "class-", "object-", "component", "rectangles", "usecase", "state",
-    "chen", "deployment-", "creole", "old",
-];
 
 /// What the engine cannot draw yet; docs/PARITY.md tells it too. A sample that begins to work must leave this list.
 const MISSING: [&str; 16] = [
@@ -17,10 +12,17 @@ const MISSING: [&str; 16] = [
     "kind_git", "kind_nwdiag", "kind_regex", "kind_wire", "seq04", "seq19",
 ];
 
-/// Drawn with all its words, some of them elsewhere or worded otherwise.
-const ELSEWHERE: [&str; 16] = [
-    "act09", "act15", "act28", "act29", "dsc19", "kind_hcl", "seq02", "seq24", "seq39", "cjk-emoji", "cls28", "cls59", "dsc14", "sta28",
-    "deployment-c4", "act33",
+/// Texts that 1.1.1 refuses as well.
+const REFUSED: [&str; 2] = ["bad-syntax", "empty"];
+
+/// Drawn with all its words, some of them elsewhere, for a reason that docs/PARITY.md gives: themes and `scale` are
+/// honoured, the signs in the middle of a link and every page are drawn, lines are straight where `handwritten` bends
+/// them, a drawing of many boxes may be arranged otherwise.
+const OTHERWISE: [&str; 37] = [
+    "cjk-emoji", "cls59", "kind_hcl", "seq02",
+    "act33", "chen", "class-basic", "class-packages", "cls11", "cls12", "cls42", "cls49", "cls50", "cls51", "cls54", "cls56",
+    "cls57", "component", "dsc02", "dsc04", "dsc13", "object-map", "old0", "old1", "rectangles", "seq46", "sequence-style",
+    "shape-t7", "shape-u1", "shape-u2", "shape-w2", "shape-w3", "sta06", "sta18", "sta28", "state", "usecase",
 ];
 
 fn colors() -> DiagramColors {
@@ -50,6 +52,8 @@ fn samples() -> BTreeMap<String, String> {
 
 struct Words {
     size: (f32, f32),
+    /// Boxes, rounds and polygons.
+    shapes: [usize; 3],
     words: Vec<(f32, f32, String)>,
 }
 
@@ -57,9 +61,14 @@ fn reference() -> BTreeMap<String, Words> {
     let mut all: BTreeMap<String, Words> = BTreeMap::new();
     for l in include_str!("data/plantuml-reference.tsv").lines() {
         let mut p = l.split('\t');
+        if let Some(shapes) = l.split_once("\tshapes\t") {
+            let mut n = shapes.1.split('\t').map(|n| n.parse().unwrap());
+            all.get_mut(shapes.0).unwrap().shapes = std::array::from_fn(|_| n.next().unwrap());
+            continue;
+        }
         let (name, x, y, word) = (p.next().unwrap(), p.next().unwrap(), p.next().unwrap(), p.next().unwrap_or(""));
         let (x, y) = (x.parse().unwrap(), y.parse().unwrap());
-        let of = all.entry(name.to_owned()).or_insert(Words { size: (0.0, 0.0), words: vec![] });
+        let of = all.entry(name.to_owned()).or_insert(Words { size: (0.0, 0.0), shapes: [0; 3], words: vec![] });
         if word.is_empty() {
             of.size = (x, y);
         } else {
@@ -75,7 +84,9 @@ fn words(svg: &str) -> Words {
     };
     let view = svg.split_once("viewBox=\"0 0 ").unwrap().1.split_once('"').unwrap().0;
     let (w, h) = view.split_once(' ').unwrap();
-    let mut out = Words { size: (w.parse().unwrap(), h.parse().unwrap()), words: vec![] };
+    let count = |tag: &str| svg.matches(tag).count();
+    let shapes = [count("<rect "), count("<ellipse ") + count("<circle "), count("<polygon ")];
+    let mut out = Words { size: (w.parse().unwrap(), h.parse().unwrap()), shapes, words: vec![] };
     for part in svg.split("<text").skip(1) {
         let (tag, rest) = part.split_once('>').unwrap();
         let text = rest.split_once("</text>").unwrap().0.replace(['\u{a0}', '\n'], " ");
@@ -96,6 +107,10 @@ fn every_kind_of_diagram_stands_as_plantuml_draws_it() {
         let mut wrong = vec![];
         for (name, theirs) in &reference {
             let ours = diagram_svg("plantuml", &samples[name], &colors());
+            if REFUSED.contains(&&name[..]) {
+                assert!(ours.is_err(), "{name}");
+                continue;
+            }
             let is_in = |list: &[&str]| list.contains(&&name[..]);
             let ours = match ours {
                 Ok(_) if is_in(&MISSING) => {
@@ -115,21 +130,28 @@ fn every_kind_of_diagram_stands_as_plantuml_draws_it() {
                 let gap = |o: &(f32, f32, String)| (o.0 - x).abs().max((o.1 - y).abs());
                 let near = left.iter().enumerate().filter(|o| o.1 .2 == *w).min_by(|a, b| gap(a.1).total_cmp(&gap(b.1)));
                 match near.map(|n| n.0) {
-                    Some(i) => far = far.max(gap(&left.remove(i))),
+                    // The letter in the circle of a class starts elsewhere in the two sources and is drawn in the same place.
+                    Some(i) => far = far.max(gap(&left.remove(i)) - if w.chars().count() == 1 { 2.0 } else { 0.0 }),
                     None => lost.push(w),
                 }
             }
-            if is_in(&ELSEWHERE) {
-                continue;
-            }
-            if !lost.is_empty() {
+            // 1.1.1 does not know these kinds.
+            if !lost.is_empty() && !["chen", "kind_hcl"].contains(&&name[..]) {
                 wrong.push(format!("{name}: without the words {lost:?}"));
             }
             let size = (ours.size.0 - theirs.size.0).abs().max((ours.size.1 - theirs.size.1).abs());
-            let joined = JOINED.iter().any(|p| name.starts_with(p));
             // Its widest line is a note in the code font, which is another one on Windows.
             let size = if cfg!(windows) && name == "activity" { (size - 16.0).max(0.0) } else { size };
-            if !joined && (far > 4.0 || size > 4.0) {
+            if is_in(&OTHERWISE) {
+                if ours.shapes == theirs.shapes && far <= 4.0 && size <= 4.0 && lost.is_empty() {
+                    wrong.push(format!("{name} stands as it should now: take it from the list"));
+                }
+                continue;
+            }
+            if ours.shapes != theirs.shapes {
+                wrong.push(format!("{name}: boxes, rounds and polygons {:?}, not {:?}", ours.shapes, theirs.shapes));
+            }
+            if far > 4.0 || size > 4.0 {
                 wrong.push(format!("{name}: a word {far:.1} px off, the size {size:.1} px"));
             }
         }

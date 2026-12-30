@@ -3,7 +3,7 @@ use euklid_paint::{Color, FontKind};
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
 use usvg::fontdb::Database;
 
 /// Pixels ready to paint, alpha premultiplied.
@@ -82,9 +82,21 @@ impl usvg::FontResolver for Fonts {
 const MAX_SIDE: f32 = 16_000.0;
 const MAX_PIXELS: f32 = 64.0 * 1024.0 * 1024.0;
 
+/// The time to lay out one text grows with the square of its length.
+const MAX_TEXT: usize = 20_000;
+
+/// The characters of the longest text element.
+fn longest_text(svg: &str) -> Option<usize> {
+    let parts = svg.split("<text").skip(1).map(|t| t.split_once("</text>").map_or(t, |t| t.0));
+    parts.filter(|t| t.len() > MAX_TEXT).map(|t| t.split('<').map(|p| p.split_once('>').map_or(0, |p| p.1.chars().count())).sum()).max()
+}
+
 impl Drawing {
     pub fn new(svg: &str) -> Result<Self, String> {
         static FONTS: LazyLock<Fonts> = LazyLock::new(Fonts::system);
+        if let Some(n) = longest_text(svg).filter(|n| *n > MAX_TEXT) {
+            return Err(format!("A line of {n} characters is too long to draw."));
+        }
         // Pictures inside the text only: a name of a file or a share is not followed.
         let image_href = usvg::ImageHrefResolver { resolve_string: Box::new(|_, _, _| None), ..Default::default() };
         let res = usvg::Resolvers { font: &*FONTS, image_href };
@@ -126,7 +138,6 @@ pub struct DiagramColors {
     pub line: Color,
 }
 
-const SANS: &str = "'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif";
 /// PlantUML asks for `sans-serif` and `monospace`, and a browser on Windows gives it these.
 const PLAIN_SANS: &str = "Arial, 'Liberation Sans', 'Noto Sans', 'DejaVu Sans', sans-serif";
 const MONO: &str = "Consolas, 'DejaVu Sans Mono', monospace";
@@ -166,48 +177,174 @@ fn tidy(svg: &str) -> String {
     LENGTH.replace_all(&s, "").replace("font-family=\"sans-serif\"", &format!("font-family=\"{PLAIN_SANS}\"")).replace("font-family=\"monospace\"", &format!("font-family=\"{MONO}\""))
 }
 
-/// The theme's colours as the first directive, where the diagram's own come after it.
-fn with_theme(source: &str, c: &DiagramColors) -> String {
+/// Without the indentation that all lines share: `---` counts only at the start of a line.
+fn level(source: &str) -> String {
+    let source = source.trim_start_matches('\u{feff}').trim_start_matches(['\r', '\n']);
+    let own = |l: &str| l.len() - l.trim_start_matches([' ', '\t']).len();
+    if own(source) == 0 {
+        return source.to_owned();
+    }
+    let shared = source.lines().filter(|l| !l.trim().is_empty()).map(own).min().unwrap_or(0);
+    source.lines().map(|l| l.get(shared..).unwrap_or("")).collect::<Vec<_>>().join("\n")
+}
+
+const GRAPHS: [&str; 6] = ["graph", "flowchart", "stateDiagram", "classDiagram", "erDiagram", "requirementDiagram"];
+
+/// A diagram may ask for a layout engine that is a part of its own (`elk`). The original's Mermaid came without them and took
+/// its usual one, and so does this.
+fn known_layout(source: &str) -> String {
+    use regex::{Captures, Regex};
+    static LAYOUT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?m)(^|[\s,{"'])(layout|defaultRenderer)(["']?\s*:\s*["']?)([\w.-]+)"#).unwrap());
+    static ELK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^(\s*)flowchart-elk\b").unwrap());
+    let graph = source.lines().map(str::trim_start).any(|l| GRAPHS.iter().any(|k| l.starts_with(k)));
+    let source = ELK.replace(source, "${1}flowchart");
+    LAYOUT
+        .replace_all(&source, |c: &Captures| match &c[4] {
+            "dagre" | "swimlane" | "dagre-wrapper" | "dagre-d3" => c[0].to_owned(),
+            _ if graph => format!("{}{}{}dagre", &c[1], &c[2], &c[3]),
+            other => format!("{}other-{}{}{other}", &c[1], &c[2], &c[3]),
+        })
+        .into_owned()
+}
+
+/// Boxes and what stands behind a label are as large as the letters that will be drawn.
+struct Letters;
+
+impl merman_render::environment::LineTextMeasurer for Letters {
+    fn measure_line(&self, text: &str, style: &merman_render::text::TextStyle) -> Option<merman_render::environment::LineTextMetrics> {
+        let weight = match style.font_weight.as_deref().map(str::trim) {
+            Some("bold" | "bolder") => 700,
+            Some(w) => w.parse().unwrap_or(400),
+            None => 400,
+        };
+        let font = FontKind::list(&drawn_with(style.font_family.as_deref().unwrap_or(TREBUCHET)));
+        let (ascent, descent) = heights(font, style.font_size);
+        let mut m = merman_render::environment::LineTextMetrics::from_width(width(text, font, style.font_size, weight, style.font_style.as_deref() == Some("italic")));
+        (m.ascent, m.descent) = (Some(ascent), Some(descent));
+        Some(m)
+    }
+}
+
+impl merman_render::text::TextMeasurer for Letters {
+    fn measure(&self, text: &str, style: &merman_render::text::TextStyle) -> merman_render::text::TextMetrics {
+        use merman_render::environment::LineTextMeasurer;
+        let lines = || text.lines().filter_map(|l| self.measure_line(l, style));
+        merman_render::text::TextMetrics {
+            width: lines().map(|m| m.width).fold(0.0, f64::max),
+            height: lines().map(|m| m.ascent.unwrap_or(0.0) + m.descent.unwrap_or(0.0)).sum(),
+            line_count: lines().count().max(1),
+        }
+    }
+}
+
+/// Mermaid's own list.
+const TREBUCHET: &str = "\"trebuchet ms\", verdana, arial, sans-serif";
+
+/// A list of families as a browser reads it: what it takes for `sans-serif` is written out.
+fn drawn_with(families: &str) -> String {
+    families.replace("sans-serif", PLAIN_SANS).replace("monospace", MONO)
+}
+
+/// Above and below the line letters stand on. A browser counts both in whole pixels.
+fn heights(font: FontKind, size: f64) -> (f64, f64) {
+    let (up, down) = euklid_paint::with_page_text(|t| t.letter_heights(font, size as f32));
+    (up.round() as f64, down.round() as f64)
+}
+
+/// The engine for these colours. They are the host's own settings, as in the original: what a diagram asks for itself
+/// (a look, a theme, a direction) comes over them.
+fn mermaid(c: &DiagramColors, graph: bool) -> Result<merman::Renderer, String> {
+    static BUILT: Mutex<Vec<(DiagramColors, bool, merman::Renderer)>> = Mutex::new(Vec::new());
+    let mut built = BUILT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((.., r)) = built.iter().find(|b| b.0 == *c && b.1 == graph) {
+        return Ok(r.clone());
+    }
     let (fill, text) = (c.fill.to_hex(), c.text.to_hex());
     let variables = serde_json::json!({
         "primaryColor": fill, "primaryBorderColor": c.accent.to_hex(), "lineColor": c.line.to_hex(),
         "primaryTextColor": text, "textColor": text, "mainBkg": fill, "secondBkg": fill, "tertiaryColor": fill,
         "clusterBkg": fill, "clusterBorder": c.stroke.to_hex(), "edgeLabelBackground": fill,
     });
-    let mut init = serde_json::json!({ "theme": "base", "look": "neo", "htmlLabels": false, "themeVariables": variables });
+    let mut config = serde_json::json!({ "theme": "base", "htmlLabels": false, "themeVariables": variables });
     // Graphs are laid out as Mermaid does it; other kinds have ways of their own and refuse a named one.
-    let kind = source.lines().map(str::trim).find(|l| ["graph", "flowchart", "stateDiagram", "classDiagram", "erDiagram", "requirementDiagram"].iter().any(|k| l.starts_with(k)));
-    if kind.is_some() && !source.contains("layout") {
-        init["layout"] = "dagre".into();
+    if graph {
+        config["layout"] = "dagre".into();
     }
-    let directive = format!("%%{{init: {init}}}%%\n");
-    // Front matter stays first.
-    let text = source.trim_start();
-    let at = text.strip_prefix("---").and_then(|r| r.find("\n---")).and_then(|n| text[n + 7..].find('\n').map(|m| n + 7 + m + 1)).unwrap_or(0);
-    format!("{}{directive}{}", &text[..at], &text[at..])
+    let whole = merman::Renderer::builder()
+        .with_output_profile(merman::render::SvgOutputProfile::MermaidV12Parity)
+        .with_site_config(merman::MermaidConfig::from_value(config))
+        .with_line_text_measurer(Letters);
+    let whole = whole.build().map_err(|e| e.to_string())?;
+    if built.len() > 7 {
+        built.remove(0);
+    }
+    built.push((c.clone(), graph, whole.clone()));
+    Ok(whole)
 }
 
-static MERMAID: LazyLock<merman::Renderer> = LazyLock::new(|| {
-    let whole = merman::Renderer::builder().with_output_profile(merman::render::SvgOutputProfile::MermaidV12Parity);
-    // Boxes and what stands behind a label are as wide as the letters that will be drawn.
-    let whole = whole.with_line_width_measurer(|text, style| {
-        let weight = match style.font_weight.as_deref().map(str::trim) {
-            Some("bold" | "bolder") => 700,
-            Some(w) => w.parse().unwrap_or(400),
-            None => 400,
+fn mermaid_svg(source: &str, colors: &DiagramColors) -> Result<String, String> {
+    let source = known_layout(&level(source));
+    let graph = source.lines().map(str::trim).any(|l| GRAPHS.iter().any(|k| l.starts_with(k)));
+    let drawn = mermaid(colors, graph)?.render_svg(&source).map_err(|e| e.to_string())?;
+    Ok(plain(&drawn_with(&without_pages(&signs(drawn.svg())))))
+}
+
+/// Mermaid takes `#38;` and `#amp;` out of a source under names of its own and puts the signs back at the end. The engine
+/// forgets some.
+fn signs(svg: &str) -> std::borrow::Cow<'_, str> {
+    use regex::{Captures, Regex};
+    static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new("ﬂ°(°?)([A-Za-z0-9]{1,32})¶ß").unwrap());
+    NAME.replace_all(svg, |c: &Captures| {
+        let sign = match c[1].is_empty() {
+            false => c[2].parse().ok().and_then(char::from_u32).map(String::from),
+            true => entities::ENTITIES.iter().find(|e| e.entity.trim_matches(['&', ';']) == &c[2]).map(|e| e.characters.to_owned()),
         };
-        let mono = style.font_family.as_deref().is_some_and(|f| f.contains("mono"));
-        Some(width(text, if mono { FontKind::Code } else { FontKind::Ui }, style.font_size, weight, style.font_style.as_deref() == Some("italic")))
+        let sign = sign.unwrap_or_else(|| format!("&{};", &c[2]));
+        sign.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    })
+}
+
+/// Words that stand in the drawing as a piece of a web page, as letters of the drawing itself: no reader of SVG that is not
+/// a browser shows the others.
+fn without_pages(svg: &str) -> std::borrow::Cow<'_, str> {
+    use regex::{Captures, Regex};
+    static EITHER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<switch[^>]*>\s*(<foreignObject.*?</foreignObject>)(.*?)</switch>").unwrap());
+    static FORMULA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?s)<svg\b[^>]*?viewBox="[^"]*"[^>]*>.*</svg>"#).unwrap());
+    if !svg.contains("<foreignObject") {
+        return svg.into();
+    }
+    // Both ways of saying it are there; the one for readers like this comes second. A formula has only its source there.
+    let svg = EITHER.replace_all(svg, |c: &Captures| {
+        let number = |name: &str| c[1].split_once(&format!(" {name}=\"")).and_then(|r| r.1.split_once('"')).and_then(|v| v.0.trim_end_matches("px").parse::<f64>().ok());
+        let place = (number("x").unwrap_or(0.0), number("y").unwrap_or(0.0), number("width"), number("height"));
+        match (FORMULA.find(&c[1]), place) {
+            (Some(f), (x, y, Some(w), Some(h))) => {
+                let inner = f.as_str().replacen("<svg", "<svg preserveAspectRatio=\"xMidYMid\"", 1);
+                let inner = Regex::new(r#"^(<svg\b[^>]*?) width="[^"]*" height="[^"]*""#).map(|r| r.replace(&inner, "$1").into_owned()).unwrap_or(inner);
+                inner.replacen("<svg", &format!("<svg x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\""), 1)
+            }
+            _ => c[2].to_owned(),
+        }
     });
-    whole.build().unwrap_or_else(|_| merman::Renderer::new())
-});
+    if !svg.contains("<foreignObject") {
+        return svg.into_owned().into();
+    }
+    merman_render::svg::foreign_object_label_fallback_svg_text(&svg, &Letters).into()
+}
 
 /// The original keeps no paint that is a reference and no filter: shapes of the new look have neither edge nor shadow.
 fn plain(svg: &str) -> String {
     use regex::Regex;
     static EDGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"stroke:\s*url\([^)]*\)").unwrap());
-    static FILTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([;{\s])filter:[^;}]*;").unwrap());
-    FILTER.replace_all(&EDGE.replace_all(svg, "stroke:none"), "$1").into_owned()
+    // Its edges were kept where a shape says its own colour as an attribute, as the lines of the sketching library do.
+    static OWN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"<path d="[^"]*" stroke="(#[0-9A-Fa-f]{3,8}|(?:rgb|hsl)a?\([^)"]*\))"[^>]*?/?>"#).unwrap());
+    static FILTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"([;{\s])filter:[^;}"<>]*;?"#).unwrap());
+    let svg = EDGE.replace_all(svg, "stroke:none");
+    let svg = OWN.replace_all(&svg, |c: &regex::Captures| {
+        let tag = c[0].replace(" style=\"\"", "");
+        if tag.contains(" style=") { tag } else { tag.replacen("<path ", &format!("<path style=\"stroke:{}\" ", &c[1]), 1) }
+    });
+    FILTER.replace_all(&svg, "$1").into_owned()
 }
 
 /// Runs the engine for a language. Slow; meant for a thread of its own with a large stack.
@@ -250,7 +387,7 @@ pub fn diagram_in_time(language: &str, source: &str, colors: &DiagramColors) -> 
 pub fn diagram_svg(language: &str, source: &str, colors: &DiagramColors) -> Result<String, String> {
     std::panic::catch_unwind(|| match language {
         "svg" => Ok(source.to_owned()),
-        "mermaid" => MERMAID.render_svg(&with_theme(source, colors)).map(|o| plain(&o.svg().replace("sans-serif", SANS))).map_err(|e| e.to_string()),
+        "mermaid" => mermaid_svg(source, colors),
         _ => {
             let text = if source.contains("@start") { source.to_owned() } else { format!("@startuml\n{source}\n@enduml\n") };
             plantuml_core::klimt::font::set_measure(measure);

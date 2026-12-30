@@ -80,6 +80,9 @@ pub(crate) fn create_entity_image(
         Some(crate::abel::LeafType::Portin | crate::abel::LeafType::Portout) => Rc::new(
             super::image_port::EntityImagePort::new(entity.clone(), cuca, skin),
         ),
+        Some(crate::abel::LeafType::EmptyPackage) if entity.usymbol().is_none() => {
+            Rc::new(super::image_empty_package::EntityImageEmptyPackage::new(entity, cuca, skin))
+        }
         Some(
             crate::abel::LeafType::Description
             | crate::abel::LeafType::EmptyPackage
