@@ -186,7 +186,7 @@ impl App {
             .map(|i| {
                 let n = &self.explorer.nodes[i];
                 TreeRow {
-                    icon: if n.folder { self.icons.folder(&n.name) } else { self.icons.file(&n.name) },
+                    icon: if n.folder { self.icons.side_folder(&n.name) } else { self.icons.side_file(&n.name) },
                     name: n.name.as_str().into(),
                     depth: n.depth as i32,
                     folder: n.folder,
@@ -557,16 +557,21 @@ impl App {
         }
         self.explorer.current = (i >= 0).then_some(i as usize);
         self.show_tree();
-        let c = |id: &str| Item::Command(id.into());
+        let short = |id: &str, text: &str| Item::Short(id.into(), text.into());
         let t = |id: &str, text: &str| Item::Text { id: id.into(), text: text.into(), checked: false };
-        let mut items = vec![c("workspace.newFile"), c("workspace.newFolder"), Item::Line];
-        if i >= 0 {
-            items.extend([t("tree.cut", "Cut"), t("tree.copy", "Copy"), t("tree.paste", "Paste"), Item::Line, t("tree.rename", "Rename…"), t("tree.delete", "Delete"), Item::Line, t("tree.copyPath", "Copy Path"), t("tree.copyRelativePath", "Copy Relative Path")]);
+        let mut items = vec![];
+        if self.explorer.nodes.get(i.max(0) as usize).is_some_and(|n| i >= 0 && !n.folder) {
+            items.push(t("tree.open", "Open"));
         }
+        items.extend([short("workspace.newFile", "New File…"), short("workspace.newFolder", "New Folder…")]);
+        if i >= 0 {
+            items.extend([t("tree.rename", "Rename…"), t("tree.delete", "Delete…")]);
+        }
+        items.extend([Item::Line, t("tree.copyPath", "Copy Path"), t("tree.copyRelativePath", "Copy Relative Path"), Item::Line]);
+        items.extend([t("tree.system", "Reveal in File Manager"), t("tree.terminal", "Open in Terminal")]);
         if i >= 0 {
             items.extend(self.agent_items("tree"));
         }
-        items.extend([Item::Line, t("tree.terminal", "Open in Terminal"), t("tree.system", "Show in File Manager"), Item::Line, t("tree.reload", "Refresh")]);
         self.open_menu(items, x, y);
     }
     /// The chosen line's path, or the open folder.

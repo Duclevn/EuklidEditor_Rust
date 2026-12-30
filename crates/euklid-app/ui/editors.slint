@@ -1,26 +1,44 @@
 import { Palette, Shape, Icons } from "theme.slint";
 import { Model, TabInfo, GroupInfo, StageInfo, RecentRow } from "model.slint";
-import { IconButton, ScrollBar, AcrossBar, LineInput, PushButton, Switch, Tips } from "widgets.slint";
+import { IconButton, ScrollBar, AcrossBar, LineInput, PushButton, Check, Tips } from "widgets.slint";
 import { Surface } from "surface.slint";
+
+// The foot of a tab: the corner between its side and the page under it.
+component TabJoin inherits Path {
+    in property <bool> after;
+    width: 4px;
+    height: 4px;
+    viewbox-width: 4;
+    viewbox-height: 4;
+    stroke-width: 0;
+    commands: after ? "M0 4 L0 0 Q0 4 4 4 Z" : "M4 4 L4 0 Q4 4 0 4 Z";
+}
 
 export component Tab inherits Rectangle {
     in property <TabInfo> info;
-    in property <color> active-background: Palette.tabs-active;
-    in property <color> active-foreground: Palette.tabs-active-foreground;
-    in property <bool> underline: true;
+    // Whether the pane is the one in use: its tab carries the accent.
+    in property <bool> lit: true;
     callback pressed(int, length, length);
     callback closed();
     callback dragged(length);
     callback dropped();
-    property <length> content: (info.has-icon ? 24px : 0px) + title.preferred-width + 12px + 26px;
-    preferred-width: min(240px, content);
-    width: min(240px, max(90px, content));
-    background: info.active ? active-background : area.has-hover || close-area.has-hover ? Palette.tabs-hover : transparent;
+    property <length> content: (info.has-icon ? 38px : 12px) + title.preferred-width + 34px;
+    preferred-width: min(280px, content);
+    width: min(280px, max(76px, content));
     accessible-role: tab;
     accessible-label: info.title;
     accessible-item-selected: info.active;
     accessible-action-default => { root.pressed(0, 0, 0); }
-    if info.active && underline: Rectangle { y: 0; height: 1px; background: Palette.accent; }
+    // Taller than the strip, which cuts the lower corners off.
+    Rectangle {
+        y: 0;
+        height: parent.height + 8px;
+        border-radius: Shape.surface;
+        background: info.active ? (root.lit ? Palette.accent : Palette.tabs-active) : area.has-hover || close-area.has-hover ? Palette.tabs-hover : transparent;
+        if info.active && root.lit: Rectangle { y: 1px; height: parent.height; border-radius: Shape.surface; background: Palette.tabs-active; }
+    }
+    if info.active: TabJoin { x: -4px; y: parent.height - 4px; fill: Palette.tabs-active; }
+    if info.active: TabJoin { after: true; x: parent.width; y: parent.height - 4px; fill: Palette.tabs-active; }
     area := TouchArea {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
@@ -36,24 +54,24 @@ export component Tab inherits Rectangle {
             Tips.show(self.has-hover ? root.info.tip : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height);
         }
     }
-    if info.has-icon: Image { x: 10px; width: 16px; height: 16px; source: info.icon; colorize: info.line-icon ? title.color : transparent; }
+    if info.has-icon: Image { x: 12px; width: 16px; height: 16px; source: info.icon; colorize: info.line-icon ? Palette.accent : transparent; }
     title := Text {
-        x: info.has-icon ? 32px : 12px;
-        width: root.width - self.x - 28px;
+        x: info.has-icon ? 38px : 12px;
+        width: root.width - self.x - 34px;
         height: 100%;
         vertical-alignment: center;
         text: info.title;
         font-size: 13px;
         font-italic: info.passing;
-        color: info.active ? root.active-foreground : Palette.tabs-foreground;
+        color: info.active ? Palette.tabs-active-foreground : area.has-hover ? Palette.foreground : Palette.tabs-foreground;
         overflow: elide;
     }
     Rectangle {
-        x: root.width - 25px;
+        x: root.width - 21px;
         width: 20px;
         height: 20px;
-        border-radius: Shape.inner;
-        background: !close-area.has-hover ? transparent : info.active ? root.active-foreground.with-alpha(0.16) : Palette.pressed;
+        border-radius: Shape.control;
+        background: close-area.has-hover ? Palette.hover : transparent;
         accessible-role: button;
         accessible-label: "Close " + info.title;
         accessible-action-default => { root.closed(); }
@@ -62,83 +80,156 @@ export component Tab inherits Rectangle {
             width: 14px;
             height: 14px;
             source: Icons.x;
-            colorize: info.active ? root.active-foreground : Palette.tabs-active-foreground;
+            colorize: close-area.has-hover ? Palette.foreground : Palette.icon;
         }
-        close-area := TouchArea { x: -2px; y: -2px; width: 24px; height: 24px; clicked => { root.closed(); } }
+        close-area := TouchArea { clicked => { root.closed(); } }
     }
 }
 
-component StartList inherits VerticalLayout {
-    in property <string> title;
-    in property <[RecentRow]> rows;
-    in property <bool> folders;
-    spacing: 2px;
-    Text { text: title; color: Palette.muted; font-size: 12px; font-weight: 600; }
-    Rectangle { height: 4px; }
-    for r[i] in rows: Rectangle {
-        height: 26px;
+// A tab of the terminal: a pill in the pane's header.
+component TerminalTab inherits Rectangle {
+    in property <TabInfo> info;
+    callback pressed(int, length, length);
+    callback closed();
+    width: self.preferred-width;
+    preferred-width: 2px + 8px + 20px + label.preferred-width + 4px + 18px + 4px;
+    accessible-role: tab;
+    accessible-label: info.title;
+    accessible-item-selected: info.active;
+    accessible-action-default => { root.pressed(0, 0, 0); }
+    Rectangle {
+        x: 1px;
+        width: parent.width - 2px;
+        height: 22px;
         border-radius: Shape.control;
-        background: t.has-hover ? Palette.hover : transparent;
-        accessible-role: button;
-        accessible-label: r.name;
-        accessible-action-default => { Model.recent(folders, i); }
-        t := TouchArea { clicked => { Model.recent(folders, i); } }
-        Image { x: 6px; width: 16px; height: 16px; source: r.icon; }
-        HorizontalLayout {
-            x: 30px;
-            width: parent.width - 36px;
-            spacing: 10px;
-            Text { text: r.name; color: Palette.foreground; font-size: 13px; vertical-alignment: center; }
-            Text { text: r.place; color: Palette.subtle; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        background: info.active ? Palette.selected : area.has-hover || shut.has-hover ? Palette.hover : transparent;
+        area := TouchArea {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) {
+                    root.pressed(e.button == PointerEventButton.left ? 0 : e.button == PointerEventButton.middle ? 1 : 2,
+                        self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+            double-clicked => { root.pressed(3, 0, 0); }
+            changed has-hover => { Tips.show(self.has-hover ? root.info.tip : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height); }
         }
+        Image { x: 8px; width: 14px; height: 14px; source: info.icon; colorize: info.active || area.has-hover ? Palette.foreground : Palette.muted; }
+        label := Text { x: 28px; text: info.title; font-size: 12px; color: info.active || area.has-hover ? Palette.foreground : Palette.muted; }
+        Rectangle {
+            x: parent.width - 22px;
+            width: 18px;
+            height: 18px;
+            border-radius: Shape.control;
+            background: shut.has-hover ? Palette.hover : transparent;
+            Image { width: 12px; height: 12px; source: Icons.x; colorize: shut.has-hover ? Palette.foreground : Palette.icon; }
+            shut := TouchArea { clicked => { root.closed(); } }
+        }
+    }
+}
+
+// The name of a pane, with the accent over it while the pane is in use.
+component PaneTitle inherits Rectangle {
+    in property <string> text;
+    in property <bool> lit;
+    width: label.preferred-width + 10px;
+    if lit: Rectangle { y: 0; height: 1px; background: Palette.accent; }
+    label := Text { x: 5px; text: root.text; color: root.lit ? Palette.foreground : Palette.muted; font-size: 12px; font-weight: 600; }
+}
+
+component RecentLine inherits Rectangle {
+    in property <RecentRow> entry;
+    callback clicked;
+    height: 28px;
+    border-radius: Shape.control;
+    background: touch.has-hover ? Palette.hover : transparent;
+    accessible-role: button;
+    accessible-label: entry.name;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Image { x: 8px; width: 16px; height: 16px; source: entry.icon; }
+    HorizontalLayout {
+        x: 34px;
+        width: parent.width - 42px;
+        spacing: 12px;
+        Text { text: entry.name; color: Palette.foreground; font-size: 13px; vertical-alignment: center; }
+        Text { text: entry.place; color: touch.has-hover ? Palette.foreground : Palette.muted; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
     }
 }
 
 component StartPage inherits Rectangle {
     background: Palette.editor-background;
-    VerticalLayout {
-        alignment: center;
+    border-radius: Shape.surface;
+    // What does not fit goes from the end: the recent files, then the line of keys.
+    property <length> room: self.height - 48px - 250px;
+    property <int> rows: max(0, floor((self.room - 40px) / 28px));
+    column := VerticalLayout {
+        x: (parent.width - self.width) / 2;
+        width: min(440px, parent.width - 48px);
+        y: max(24px, (parent.height - self.height) * 4 / 9);
+        height: self.preferred-height;
+        VerticalLayout { height: 56px; alignment: center; HorizontalLayout { alignment: center; Image { width: 44px; height: 44px; source: Model.document-only ? Icons.eye : Icons.pencil; colorize: Palette.accent; } } }
+        Rectangle { height: 14px; }
+        Text { text: Model.document-only ? "Open a file to view it" : "Open a file or a folder"; color: Palette.foreground; font-size: 16px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
+        Rectangle { height: 6px; }
+        Text { text: Model.document-only ? "Document Only shows one file at a time: Markdown, PDF, images, CSV, diagrams and more, ready to read." : "Edit text and code, with Markdown, PDF, images, CSV and diagrams previewed beside the editor."; color: Palette.muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+        Rectangle { height: 20px; }
         HorizontalLayout {
             alignment: center;
-            VerticalLayout {
-                width: min(520px, root.width - 48px);
-                spacing: 16px;
-                Text { text: "Euklid Editor"; font-size: 26px; font-weight: 600; color: Palette.foreground; }
-                HorizontalLayout {
-                    alignment: start;
-                    spacing: 8px;
-                    if !Model.document-only: PushButton { text: "New File"; primary: true; clicked => { Model.command("file.new"); } }
-                    PushButton { text: "Open File"; primary: Model.document-only; clicked => { Model.command("file.open"); } }
-                    if !Model.document-only: PushButton { text: "Open Folder"; clicked => { Model.command("workspace.openFolder"); } }
-                }
-                if Model.recent-folders.length > 0 && !Model.document-only: StartList { title: "Recent folders"; rows: Model.recent-folders; folders: true; }
-                if Model.recent-files.length > 0: StartList { title: "Recent files"; rows: Model.recent-files; }
+            spacing: 8px;
+            PushButton { text: "Open File…"; primary: true; tabbed: true; clicked => { Model.command("file.open"); } }
+            PushButton { text: Model.document-only ? "Back to Workspace" : "Open Folder…"; tabbed: true; clicked => { Model.command(Model.document-only ? "view.toggleViewOnly" : "workspace.openFolder"); } }
+        }
+        if root.rows > 0 && (Model.recent-files.length > 0 || (Model.recent-folders.length > 0 && !Model.document-only)): VerticalLayout {
+            padding-top: 22px;
+            HorizontalLayout { padding-left: 8px; padding-bottom: 4px; Text { text: "Recent"; color: Palette.muted; font-size: 12px; font-weight: 600; } }
+            for r[i] in Model.document-only ? [] : Model.recent-folders: RecentLine { visible: i < root.rows; height: i < root.rows ? 28px : 0px; entry: r; clicked => { Model.recent(true, i); } }
+            for r[i] in Model.recent-files: RecentLine {
+                property <bool> fits: i + (Model.document-only ? 0 : Model.recent-folders.length) < root.rows;
+                visible: self.fits;
+                height: self.fits ? 28px : 0px;
+                entry: r;
+                clicked => { Model.recent(false, i); }
             }
+        }
+        if Model.start-hint != "" && root.room >= 0px: VerticalLayout {
+            padding-top: 18px;
+            Text { text: Model.start-hint; color: Palette.subtle; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
         }
     }
 }
 
 component FindBar inherits Rectangle {
-    height: Model.find-replace ? 72px : 38px;
+    // Room for the count beside the field; under 400 px it stands on a line of its own.
+    property <bool> below: self.width < 400px || count.preferred-width > 80px;
+    property <length> buttons: Model.find-simple ? 80px : 132px;
+    height: 38px + (Model.find-replace ? 30px : 0px) + (below && Model.find-result != "" ? note.preferred-height + 4px : 0px);
     border-radius: Shape.surface;
+    border-width: 1px;
+    border-color: Palette.separator;
     background: Palette.raised;
-    drop-shadow-color: Palette.shadow;
-    drop-shadow-blur: 8px;
-    drop-shadow-offset-y: 2px;
+    drop-shadow-color: Palette.shadow.with-alpha(0.43);
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 4px;
+    count := Text { visible: false; text: Model.find-result; font-size: 12px; }
     TouchArea { }
     IconButton {
-        x: 5px;
-        y: 6px;
+        x: 6px;
+        y: 7px;
         width: 22px;
         visible: !Model.find-simple;
         icon: Model.find-replace ? Icons.chevron-down : Icons.chevron-right;
-        tip: "Replace";
+        tip: "Toggle Replace (Ctrl+H)";
+        hover-background: Palette.pressed;
+        pressed-background: Palette.selected;
         clicked => { Model.find-action("replace-row"); }
     }
     query := LineInput {
         x: Model.find-simple ? 6px : 30px;
-        y: 5px;
-        width: root.width - self.x - (Model.find-simple ? 160px : 210px);
+        y: 6px;
+        height: 26px;
+        inset: 6px;
+        room: 80px;
+        width: root.width - self.x - 6px - root.buttons - (root.below ? 0px : 84px + 2px);
         placeholder: "Find";
         text <=> Model.find-text;
         error: Model.find-error;
@@ -149,49 +240,87 @@ component FindBar inherits Rectangle {
         init => { self.take-focus(); }
     }
     HorizontalLayout {
-        x: query.x + query.width - self.width - 3px;
-        y: 6px;
-        height: 26px;
+        x: query.x + query.width - self.width - 4px;
+        y: 7px;
         width: self.preferred-width;
-        IconButton { width: 24px; icon: Icons.case-sensitive; tip: "Match Case (Alt+C)"; checked: Model.find-case; clicked => { Model.find-toggle(0); } }
-        IconButton { width: 24px; icon: Icons.whole-word; tip: "Match Whole Word (Alt+W)"; checked: Model.find-word; clicked => { Model.find-toggle(1); } }
-        IconButton { width: 24px; icon: Icons.regex; tip: "Use Regular Expression (Alt+R)"; checked: Model.find-regex; clicked => { Model.find-toggle(2); } }
+        spacing: 1px;
+        IconButton { option: true; icon-size: 14px; hover-background: Palette.pressed; icon: Icons.case-sensitive; tip: "Match Case (Alt+C)"; checked: Model.find-case; clicked => { Model.find-toggle(0); } }
+        IconButton { option: true; icon-size: 14px; hover-background: Palette.pressed; icon: Icons.whole-word; tip: "Match Whole Word (Alt+W)"; checked: Model.find-word; clicked => { Model.find-toggle(1); } }
+        IconButton { option: true; icon-size: 14px; hover-background: Palette.pressed; icon: Icons.regex; tip: "Use Regular Expression (Alt+R)"; checked: Model.find-regex; clicked => { Model.find-toggle(2); } }
+    }
+    if !root.below: Text {
+        x: query.x + query.width + 2px;
+        y: 7px;
+        width: 84px;
+        height: 24px;
+        text: Model.find-result;
+        color: Model.find-error ? Palette.error : Palette.muted;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: text;
     }
     HorizontalLayout {
-        x: query.x + query.width + 4px;
-        y: 6px;
-        height: 26px;
-        width: root.width - self.x - 6px;
-        Text {
-            text: Model.find-result;
-            color: Model.find-error ? Palette.error : Palette.muted;
-            font-size: 12px;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
-        }
-        if !Model.find-simple: IconButton { width: 25px; icon: Icons.in-selection; tip: "Find in Selection (Alt+L)"; checked: Model.find-selection; clicked => { Model.find-toggle(3); } }
-        if !Model.find-simple: IconButton { width: 25px; icon: Icons.bookmark-plus; tip: "Bookmark Matching Lines"; clicked => { Model.find-action("bookmark"); } }
-        IconButton { width: 25px; icon: Icons.arrow-up; tip: "Previous Match (Shift+Enter)"; clicked => { Model.find-action("previous"); } }
-        IconButton { width: 25px; icon: Icons.arrow-down; tip: "Next Match (Enter)"; clicked => { Model.find-action("next"); } }
-        IconButton { width: 25px; icon: Icons.x; tip: "Close (Esc)"; clicked => { Model.find-action("close"); } }
+        x: root.width - self.width - 6px;
+        y: 7px;
+        width: self.preferred-width;
+        spacing: 2px;
+        if !Model.find-simple: IconButton { option: true; icon-size: 14px; hover-background: Palette.pressed; icon: Icons.in-selection; tip: "Find in Selection (Alt+L)"; checked: Model.find-selection; clicked => { Model.find-toggle(3); } }
+        if !Model.find-simple: IconButton { icon-size: 14px; hover-background: Palette.pressed; icon: Icons.bookmark-plus; tip: "Bookmark All Matches"; clicked => { Model.find-action("bookmark"); } }
+        IconButton { hover-background: Palette.pressed; icon: Icons.arrow-up; tip: "Previous Match (Shift+Enter)"; clicked => { Model.find-action("previous"); } }
+        IconButton { hover-background: Palette.pressed; icon: Icons.arrow-down; tip: "Next Match (Enter)"; clicked => { Model.find-action("next"); } }
+        IconButton { hover-background: Palette.pressed; icon: Icons.x; tip: "Close (Esc)"; clicked => { Model.find-action("close"); } }
     }
     if Model.find-replace: LineInput {
         x: 30px;
-        y: 38px;
-        width: query.width;
+        y: 36px;
+        height: 26px;
+        inset: 6px;
+        width: query.width - 52px;
         placeholder: "Replace";
         text <=> Model.replace-text;
         key(e) => { return Model.find-key(true, e); }
     }
     if Model.find-replace: HorizontalLayout {
-        x: query.x + query.width + 4px;
-        y: 39px;
-        height: 26px;
+        x: query.x + query.width - self.width;
+        y: 37px;
         width: self.preferred-width;
-        IconButton { width: 25px; letters: "AB"; tip: "Preserve Case: the replacement takes the case of each match (Alt+P)"; checked: Model.find-keep-case; clicked => { Model.find-toggle(4); } }
-        IconButton { icon: Icons.replace; tip: "Replace (Enter)"; clicked => { Model.find-action("replace"); } }
-        IconButton { icon: Icons.replace-all; tip: "Replace All (Ctrl+Alt+Enter)"; clicked => { Model.find-action("replace-all"); } }
+        spacing: 2px;
+        IconButton { hover-background: Palette.pressed; icon: Icons.replace; tip: "Replace (Ctrl+Shift+1)"; clicked => { Model.find-action("replace"); } }
+        IconButton { hover-background: Palette.pressed; icon: Icons.replace-all; tip: "Replace All (Ctrl+Alt+Enter)"; clicked => { Model.find-action("replace-all"); } }
+    }
+    if Model.find-replace: IconButton { x: query.x + query.width + 4px; y: 37px; option: true; letters: "AB"; hover-background: Palette.pressed; tip: "Preserve Case: the replacement takes the case of each match (Alt+P)"; checked: Model.find-keep-case; clicked => { Model.find-toggle(4); } }
+    note := Text {
+        visible: root.below;
+        x: 30px;
+        y: Model.find-replace ? 66px : 36px;
+        width: root.width - 40px;
+        text: Model.find-result;
+        color: Model.find-error ? Palette.error : Palette.muted;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+}
+
+// Over the text of a document that can be drawn: shows it drawn beside the text.
+component Badge inherits Rectangle {
+    in property <string> text;
+    property <string> does: text == "Live preview" ? "view.togglePreview" : "view.toggleReading";
+    width: 44px + label.preferred-width;
+    height: 26px;
+    border-radius: 13px;
+    border-width: 1px;
+    border-color: Palette.separator;
+    background: touch.has-hover ? Palette.hover : Palette.surface.with-alpha(0.94);
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { Model.command(root.does); }
+    Image { x: 12px; width: 14px; height: 14px; source: Icons.reader; colorize: Palette.foreground; opacity: touch.has-hover ? 1 : 0.8; }
+    label := Text { x: 32px; text: root.text; color: Palette.foreground; font-size: 12px; opacity: touch.has-hover ? 1 : 0.8; accessible-role: none; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Tips.show("", 0px, 0px); Model.command(root.does); }
+        changed has-hover => { Tips.show(self.has-hover ? (root.text == "Live preview" ? "Live preview (Ctrl+Shift+B)" : "Back to reading (Ctrl+Alt+R)") : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height); }
     }
 }
 
@@ -261,6 +390,65 @@ component StageBar inherits Rectangle {
     }
 }
 
+// Stays over a read document: the button of its contents, and the list that it opens.
+component ContentsBar inherits Rectangle {
+    in property <int> pane;
+    in property <length> scrolled;
+    property <bool> open: Model.contents-pane == pane;
+    x: 0;
+    y: max(0px, 16px - scrolled);
+    height: 40px;
+    in property <length> room;
+    width: room - 12px;
+    background: Palette.preview-background;
+    toggle := Rectangle {
+        x: root.width - 48px - (root.width >= 1196px ? (root.width - 1196px) / 2 : 0px) - (clamp(root.width * 0.04, 16px, 48px) - 16px);
+        width: 32px;
+        height: 32px;
+        border-radius: Shape.control;
+        background: touch.pressed || root.open ? Palette.preview-selected : touch.has-hover ? Palette.preview-hover : transparent;
+        accessible-role: button;
+        accessible-label: "Toggle table of contents";
+        accessible-action-default => { Model.contents-toggle(root.pane); }
+        Image { width: 16px; height: 16px; source: Icons.contents; colorize: touch.has-hover ? Palette.preview-foreground : Palette.preview-muted; }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Tips.show("", 0px, 0px); Model.contents-toggle(root.pane); }
+            changed has-hover => { Tips.show(self.has-hover ? "Toggle table of contents" : "", toggle.absolute-position.x + 16px, toggle.absolute-position.y + 32px); }
+        }
+    }
+    if root.open: Rectangle {
+        x: toggle.x + 32px - self.width;
+        y: 40px;
+        width: min(288px, root.width - 16px);
+        height: min(rows.preferred-height, root.parent-height - 72px);
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Palette.preview-border;
+        background: Palette.preview-background;
+        drop-shadow-color: Palette.preview-foreground.with-alpha(0.18);
+        drop-shadow-blur: 12px;
+        clip: true;
+        TouchArea { }
+        Flickable {
+            content-height: rows.preferred-height;
+            rows := VerticalLayout {
+                y: 0;
+                padding: 12px;
+                padding-left: 16px;
+                padding-right: 16px;
+                Text { text: "Table of contents"; color: Palette.preview-foreground; font-size: 16px; font-weight: 600; height: 34px; }
+                for r[i] in Model.contents-rows: HorizontalLayout {
+                    height: 28px;
+                    padding-left: (r.level - 1) * 16px;
+                    line := Text { text: r.text; color: Palette.preview-link; font-size: 16px; vertical-alignment: center; overflow: elide; accessible-role: button; accessible-action-default => { Model.contents-pick(i); } TouchArea { mouse-cursor: pointer; clicked => { Model.contents-pick(i); } } }
+                }
+            }
+        }
+    }
+    in property <length> parent-height;
+}
+
 export component EditorGroup inherits Rectangle {
     in property <GroupInfo> group;
     in property <int> index;
@@ -269,21 +457,22 @@ export component EditorGroup inherits Rectangle {
     clip: true;
     strip := Rectangle {
         y: 0;
-        height: Model.document-only ? 0px : Shape.header-height;
-        visible: !Model.document-only;
+        height: Model.document-only || root.group.kind == 1 ? 0px : Shape.header-height;
+        visible: !Model.document-only && root.group.kind != 1;
         background: Palette.tabs-background;
         property <int> dragging: -1;
         TouchArea { double-clicked => { Model.command("file.new"); } }
         tabs := Flickable {
-            width: max(0px, min(parent.width - 70px, tab-row.preferred-width + 34px));
+            width: max(0px, min(parent.width - 42px, tab-row.preferred-width + 32px));
             x: 0;
             interactive: false;
-            content-width: tab-row.preferred-width + 34px;
+            content-width: tab-row.preferred-width + 32px;
             tab-row := HorizontalLayout {
                 alignment: start;
                 height: 100%;
                 for tab[i] in root.group.tabs: tab-item := Tab {
                     info: tab;
+                    lit: Model.active-pane == root.index;
                     property <bool> shown: tab.active;
                     property <length> left: self.x;
                     changed shown => { bring(); }
@@ -304,15 +493,17 @@ export component EditorGroup inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: center;
-                    padding-left: 4px;
-                    IconButton { icon: Icons.plus; tip: "New File"; clicked => { Model.command("file.new"); } }
+                    padding-left: 2px;
+                    if !Model.reading: IconButton { width: 28px; height: 28px; icon: Icons.plus; tip: "New File (Ctrl+N)"; clicked => { Model.command("file.new"); } }
                 }
             }
         }
-        IconButton {
-            x: parent.width - 32px;
-            icon: Model.groups.length > 1 ? Icons.square : Icons.columns;
-            tip: Model.groups.length > 1 ? "Single Column" : "Split Editor";
+        if root.index == Model.groups.length - 1 && !Model.reading: IconButton {
+            x: parent.width - 34px;
+            width: 28px;
+            height: 28px;
+            icon: Icons.columns;
+            tip: Model.groups.length > 1 ? "Join Editors" : "Split Editor";
             clicked => { Model.command(Model.groups.length > 1 ? "view.layoutSingle" : "view.splitEditor"); }
         }
     }
@@ -384,8 +575,10 @@ export component EditorGroup inherits Rectangle {
             value: root.group.horizontal.value;
             moved(v) => { Model.editor-scroll(root.index, true, v); }
         }
+        if root.group.kind == 2 && root.group.stage.contents: ContentsBar { room: body.width; pane: root.index + 1; scrolled: root.group.vertical.value * 1px; parent-height: body.height; }
         if root.group.kind == 1: StartPage { }
-        if Model.find-group == root.index && root.group.kind != 1: FindBar { y: 0; width: min(Model.find-simple ? 400px : 460px, body.width - 24px); x: body.width - self.width - 18px; }
+        if root.group.badge != "" && Model.find-group != root.index: Badge { text: root.group.badge; x: parent.width - self.width - 22px; y: 8px; }
+        if Model.find-group == root.index && root.group.kind != 1: FindBar { y: 0; width: min(460px, max(min(360px, body.width - 8px), body.width - 24px)); x: max(4px, body.width - self.width - 18px); }
     }
 }
 
@@ -397,14 +590,10 @@ export component PreviewPane inherits Rectangle {
         y: 0;
         height: Shape.header-height;
         background: Palette.tabs-background;
-        HorizontalLayout {
-            padding-left: 14px;
-            padding-right: 6px;
-            spacing: 12px;
-            Text { text: "PREVIEW"; color: Palette.muted; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-            Text { text: Model.preview-title; color: Palette.foreground; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-            VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Close Preview"; clicked => { Model.command("view.togglePreview"); } } }
-        }
+        PaneTitle { x: 12px; text: "PREVIEW"; lit: Model.active-pane == 2; }
+        Text { x: 83px; width: max(0px, parent.width - self.x - 70px); text: Model.preview-title; color: Palette.foreground; font-size: 12px; overflow: elide; }
+        if Model.can-export: IconButton { x: parent.width - 62px; icon: Icons.file-down; tip: "Export as PDF…"; clicked => { Model.command("file.exportPdf"); } }
+        IconButton { x: parent.width - 30px; icon: Icons.x; tip: "Close Preview"; clicked => { Model.command("view.togglePreview"); } }
     }
     if Model.preview-stage.shown: StageBar {
         y: head.height;
@@ -452,7 +641,13 @@ export component PreviewPane inherits Rectangle {
         thumb-hover: Palette.side-scrollbar-hover;
         moved(v) => { Model.preview-scroll(true, v); }
     }
-    if Model.find-group == 2: FindBar { y: head.height; width: min(400px, root.width - 24px); x: root.width - self.width - 18px; }
+    if Model.preview-stage.contents: Rectangle {
+        y: surface.y;
+        height: surface.height;
+        clip: true;
+        ContentsBar { room: root.width; pane: 0; scrolled: Model.preview-vertical.value * 1px; parent-height: surface.height; }
+    }
+    if Model.find-group == 2: FindBar { y: head.height; width: min(400px, max(min(360px, root.width - 8px), root.width - 24px)); x: max(4px, root.width - self.width - 18px); }
 }
 
 export component TerminalPane inherits Rectangle {
@@ -463,38 +658,52 @@ export component TerminalPane inherits Rectangle {
         y: 0;
         height: Shape.header-height;
         background: Palette.tabs-background;
-        Text { x: 14px; text: "TERMINAL"; color: Palette.muted; font-size: 11px; font-weight: 600; }
+        property <bool> named: self.width >= 460px;
+        // Without room, the buttons of the session stand in a menu.
+        property <bool> folded: self.width < 420px;
+        if self.named: PaneTitle { x: 12px; text: "TERMINAL"; lit: Model.active-pane == 3; }
         tabs := Flickable {
-            x: 84px;
-            width: max(0px, min(parent.width - 84px - 176px, row.preferred-width));
+            x: head.named ? 90px : 12px;
+            width: Model.terminal-tabs.length < 2 ? 0px : max(0px, min(parent.width - self.x - (head.folded ? 170px : 222px), row.preferred-width));
+            visible: Model.terminal-tabs.length > 1;
             interactive: false;
             content-width: row.preferred-width;
             row := HorizontalLayout {
                 alignment: start;
                 height: 100%;
-                for tab[i] in Model.terminal-tabs: Tab {
+                for tab[i] in Model.terminal-tabs: TerminalTab {
                     info: tab;
-                    active-background: Palette.terminal-background;
-                    active-foreground: Palette.terminal-foreground;
+                    property <bool> shown: tab.active;
+                    changed shown => {
+                        if (tab.active) {
+                            if (self.x + tabs.content-x < 0px) { tabs.content-x = -self.x; }
+                            else if (self.x + self.width + tabs.content-x > tabs.width) { tabs.content-x = min(0px, tabs.width - self.x - self.width); }
+                        }
+                    }
                     pressed(b, x, y) => { Model.terminal-tab(i, b, x, y); }
                     closed => { Model.terminal-tab-close(i); }
                 }
             }
         }
         HorizontalLayout {
-            x: tabs.x + tabs.width + 4px;
+            x: tabs.x + tabs.width + 2px;
             width: self.preferred-width;
-            VerticalLayout { alignment: center; IconButton { icon: Icons.plus; tip: "New Terminal"; clicked => { Model.command("terminal.newTab"); } } }
+            spacing: 2px;
+            VerticalLayout { alignment: center; IconButton { icon: Icons.plus; tip: "New Terminal (Ctrl+Shift+`)"; clicked => { Model.command("terminal.newTab"); } } }
             VerticalLayout {
                 alignment: center;
-                more := IconButton { width: 20px; icon: Icons.chevron-down; icon-size: 14px; tip: "Choose a Shell"; clicked => { Model.terminal-profiles(self.absolute-position.x, self.absolute-position.y + self.height + 2px); } }
+                more := IconButton { width: 18px; icon: Icons.chevron-down; icon-size: 14px; tip: "New Terminal with a Profile"; clicked => { Model.terminal-profiles(self.absolute-position.x, self.absolute-position.y + self.height); } }
             }
         }
         HorizontalLayout {
             x: parent.width - self.width - 6px;
             width: self.preferred-width;
-            VerticalLayout { alignment: center; IconButton { icon: Icons.restart; tip: "Restart"; clicked => { Model.command("terminal.restart"); } } }
-            VerticalLayout { alignment: center; IconButton { icon: Icons.list-x; tip: "Clear"; clicked => { Model.command("terminal.clear"); } } }
+            spacing: 2px;
+            if !head.folded: VerticalLayout { alignment: center; IconButton { icon: Model.terminal-running ? Icons.square : Icons.play; tip: Model.terminal-running ? "Stop" : "Start"; clicked => { Model.command(Model.terminal-running ? "terminal.stop" : "terminal.restart"); } } }
+            if !head.folded: VerticalLayout { alignment: center; IconButton { icon: Icons.restart; tip: "Restart"; clicked => { Model.command("terminal.restart"); } } }
+            if !head.folded: VerticalLayout { alignment: center; IconButton { icon: Icons.list-x; tip: "Clear"; clicked => { Model.command("terminal.clear"); } } }
+            if head.folded: VerticalLayout { alignment: center; IconButton { icon: Icons.ellipsis; tip: "More"; clicked => { Model.terminal-more(self.absolute-position.x, self.absolute-position.y + self.height); } } }
+            VerticalLayout { alignment: center; padding-left: 4px; padding-right: 4px; Rectangle { width: 1px; height: 16px; background: Palette.separator; } }
             VerticalLayout { alignment: center; IconButton { icon: Model.terminal-right ? Icons.panel-bottom : Icons.panel-right; tip: Model.terminal-right ? "Move Panel to the Bottom" : "Move Panel to the Right"; clicked => { Model.command("terminal.togglePlacement"); } } }
             VerticalLayout { alignment: center; IconButton { icon: Model.terminal-maximized ? Icons.minimize : Icons.maximize; tip: Model.terminal-maximized ? "Restore Panel Size" : "Maximize Panel"; clicked => { Model.command("terminal.toggleMaximized"); } } }
             VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Close Panel"; clicked => { Model.command("view.toggleTerminal"); } } }
@@ -554,7 +763,7 @@ export component TerminalPane inherits Rectangle {
         value: Model.terminal-scroll.value;
         moved(v) => { Model.terminal-scrolled(v); }
     }
-    if Model.find-group == 3: FindBar { y: head.height; width: min(400px, root.width - 24px); x: root.width - self.width - 18px; }
+    if Model.find-group == 3: FindBar { y: head.height; width: min(400px, max(min(360px, root.width - 8px), root.width - 24px)); x: max(4px, root.width - self.width - 18px); }
 }
 
 component CompareSide inherits Rectangle {
@@ -612,14 +821,14 @@ export component ComparePane inherits Rectangle {
             Rectangle {
                 width: option.preferred-width;
                 accessible-role: switch;
-                accessible-label: "Ignore spaces at line ends";
+                accessible-label: "Ignore trailing whitespace";
                 accessible-checked: Model.compare.ignore-spaces;
                 option := HorizontalLayout {
                     padding-left: 8px;
                     padding-right: 10px;
                     spacing: 8px;
-                    VerticalLayout { alignment: center; Switch { on: Model.compare.ignore-spaces; } }
-                    Text { text: "Ignore spaces at line ends"; color: Palette.muted; font-size: 12px; vertical-alignment: center; }
+                    VerticalLayout { alignment: center; Check { on: Model.compare.ignore-spaces; } }
+                    Text { text: "Ignore trailing whitespace"; color: Palette.foreground; font-size: 13px; vertical-alignment: center; }
                 }
                 TouchArea { clicked => { Model.compare-act(3); } }
             }

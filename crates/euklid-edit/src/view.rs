@@ -657,6 +657,28 @@ impl View {
         let cell = (x - self.text_x() + self.scroll_x) / self.cell.width;
         self.position_at(row, cell)
     }
+    /// Whether text or a caret stands right of `x` between two heights.
+    pub fn text_left(&self) -> f32 {
+        self.gutter().width()
+    }
+    pub fn text_reaches(&mut self, x: f32, top: f32, bottom: f32) -> bool {
+        self.sync();
+        let row = |y: f32| ((y as f64 + self.scroll_y) / self.line_height as f64).max(0.0) as usize;
+        for r in row(top)..=row(bottom).min(self.rows.total().saturating_sub(1)) {
+            let line = self.rows.line_at(r).0;
+            let (from, to) = (self.doc.borrow().buffer().line_start(line), self.doc.borrow().buffer().line_end(line));
+            // Such a line is not laid out for this.
+            if to - from > 65536 {
+                return true;
+            }
+            let end = self.position_at(r, f32::MAX);
+            let (_, cell) = self.place(end);
+            if self.text_x() + cell * self.cell.width - self.scroll_x >= x {
+                return true;
+            }
+        }
+        self.visible_carets().iter().any(|c| c.x + c.w >= x && c.bottom() > top && c.y <= bottom)
+    }
     pub fn hit(&mut self, x: f32, y: f32) -> Hit {
         self.sync();
         let g = self.gutter();

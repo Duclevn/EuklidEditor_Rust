@@ -121,6 +121,7 @@ struct Shop {
     k: f32,
     /// For paper: nothing scrolls sideways, and there is nothing to press.
     print: bool,
+    look: Look,
     folder: Option<PathBuf>,
     formulas: HashMap<(String, bool, u32, Color), Result<Formula, String>>,
     images: HashMap<String, Option<Drawn>>,
@@ -140,6 +141,17 @@ enum Drawn {
 pub struct Place {
     block: usize,
     at: usize,
+}
+
+/// The original draws a Markdown document without diagrams and formulas with Qt's own text view, every other document
+/// with a browser. The two do not look the same, and neither do these.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Look {
+    Plain,
+    /// Markdown with a bar over it that holds the button of the contents.
+    Reader,
+    #[default]
+    Page,
 }
 
 pub struct Page {
@@ -258,6 +270,13 @@ impl Flow<'_> {
         let pane = self.pane;
         self.out.items.push(Item { rect, shape, pane });
     }
+    fn plain(&self) -> bool {
+        self.shop.look == Look::Plain && !self.shop.print
+    }
+    /// The height of a line of text, as a part of its size: Qt rounds the font's own height up first.
+    fn line(&self) -> f32 {
+        if self.plain() { 1.554 } else { 1.5 }
+    }
     fn base(&self, size: f32) -> SpanStyle {
         SpanStyle::new(FontKind::Ui, self.px(size), self.color)
     }
@@ -301,7 +320,10 @@ impl Flow<'_> {
                         s.size *= 0.75;
                     }
                     Mark::Color(c) => s.color = *c,
-                    Mark::Link(_) => s.color = theme.link,
+                    Mark::Link(_) => {
+                        s.color = theme.link;
+                        s.underline |= self.shop.look == Look::Plain;
+                    }
                     Mark::Scale(v) => s.size *= v,
                     Mark::Muted => s.color = theme.muted,
                 }
@@ -383,6 +405,13 @@ impl Flow<'_> {
             };
             let key = *m == Mark::Keyboard;
             let (pad, k) = (if matches!(m, Mark::Code | Mark::Keyboard) { self.px(3.0) } else { 0.0 }, self.shop.k);
+            if self.plain() && *m == Mark::Code {
+                for b in boxes(&l, g.clone()) {
+                    let h = self.px(22.0).min(b.h);
+                    self.item(Rect::new(x + b.x, y + b.y + b.h - h, b.w, h), Shape::Fill { radius: 0.0, color });
+                }
+                continue;
+            }
             for b in boxes(&l, g.clone()) {
                 let rect = Rect::new(x + b.x - pad, y + b.y + self.px(1.0), b.w + 2.0 * pad, b.h - self.px(2.0));
                 self.item(rect, Shape::Fill { radius: 4.0 * k, color });
@@ -463,7 +492,7 @@ impl Flow<'_> {
         let theme = self.shop.theme.clone();
         match &b.kind {
             Kind::Paragraph(r, a) => {
-                let (_, h) = self.text(r, self.base(BASE), x, Some(width), *a, 1.5);
+                let (_, h) = self.text(r, self.base(BASE), x, Some(width), *a, self.line());
                 self.y += h;
             }
             Kind::Heading(n, r, a) => {
@@ -472,8 +501,29 @@ impl Flow<'_> {
                 if *n == 6 {
                     base.color = theme.muted;
                 }
+                // Qt puts the letters lower within their line, and takes what is over from under them.
+                let (lower, less) = match (self.plain(), n) {
+                    (false, _) => (0.0, 0.0),
+                    (_, 1) => (self.px(1.5), self.px(1.5)),
+                    _ => (self.px(2.5), self.px(0.5)),
+                };
+                self.y += lower;
                 let (_, h) = self.text(r, base, x, Some(width), *a, 1.25);
-                self.y += h;
+                self.y += h - lower - less;
+            }
+            Kind::Rule if self.plain() => {
+                self.item(Rect::new(x, self.y + self.px(12.0), width, k), Shape::Fill { radius: 0.0, color: theme.border });
+                self.y += self.px(25.0);
+            }
+            Kind::Quote(v, None) if self.plain() => {
+                let old = (self.x, self.width);
+                let (top, at) = (self.y, self.out.items.len());
+                self.x += self.px(44.0);
+                self.width -= self.px(84.0);
+                self.blocks(v, 16.0 * k);
+                (self.x, self.width) = old;
+                let r = Rect::new(x + self.px(44.0), top, width - self.px(84.0), self.y - top);
+                self.out.items.insert(at, Item { rect: r, shape: Shape::Fill { radius: 0.0, color: theme.subtle }, pane: None });
             }
             Kind::Rule => {
                 self.item(Rect::new(x, self.y + self.px(8.0), width, self.px(3.0)), Shape::Fill { radius: 0.0, color: theme.rule });
@@ -511,27 +561,29 @@ impl Flow<'_> {
             }
             Kind::List { start, loose, items } => {
                 let old = (self.x, self.width);
-                let indent = self.px(32.0);
+                let plain = self.plain();
+                let indent = self.px(if plain { 22.0 } else { 32.0 });
                 self.x += indent;
                 self.width -= indent;
                 for (i, item) in items.iter().enumerate() {
                     if i > 0 {
                         self.y += if *loose { self.px(16.0) } else { self.px(4.0) };
                     }
-                    let line = self.px(BASE * 1.5);
+                    let line = self.px(BASE * self.line());
                     match (item.task, start) {
                         (Some(on), _) => self.item(Rect::new(self.x - self.px(22.0), self.y + (line - self.px(14.0)) / 2.0, self.px(14.0), self.px(14.0)), Shape::Check(on)),
                         (_, Some(s)) => {
                             let base = self.base(BASE);
                             let own = format!("{}.", s + i as u64);
-                            let l = with_text(|t| t.paragraph(&own, base, &[], &[], None, TextAlign::Start, 1.5));
+                            let height = self.line();
+                            let l = with_text(|t| t.paragraph(&own, base, &[], &[], None, TextAlign::Start, height));
                             let w = l.width();
-                            self.item(Rect::new(self.x - w - self.px(6.0), self.y, w, l.height()), label(l, &own));
+                            self.item(Rect::new(self.x - w - self.px(if plain { 4.4 } else { 6.0 }), self.y, w, l.height()), label(l, &own));
                         }
                         _ => {
-                            let d = self.px(5.0);
+                            let d = self.px(if plain { 7.0 } else { 5.0 });
                             let c = self.color;
-                            self.item(Rect::new(self.x - self.px(16.0), self.y + (line - d) / 2.0, d, d), Shape::Fill { radius: d / 2.0, color: c });
+                            self.item(Rect::new(self.x - self.px(if plain { 11.4 } else { 16.0 }), self.y + (line - d) / 2.0, d, d), Shape::Fill { radius: d / 2.0, color: c });
                         }
                     }
                     if item.blocks.is_empty() {
@@ -569,14 +621,9 @@ impl Flow<'_> {
                         let (w, h) = (d.width * k, d.height * k);
                         let fit = (rw / w).min(1.0);
                         let (w, h) = (w * fit, h * fit);
-                        let pad = self.px(12.0);
-                        // Mermaid is drawn in the colours of the theme; the others bring colours for a white sheet.
-                        let (paper, edge) = if language == "mermaid" { (theme.background, theme.border) } else { (theme.paper, theme.paper_border) };
-                        let sheet = Rect::new((rx + (rw - w) / 2.0 - pad).max(rx).round(), self.y, (w + 2.0 * pad).min(rw).round(), h + 2.0 * pad);
-                        self.item(sheet, Shape::Fill { radius: 6.0 * k, color: paper });
-                        self.item(sheet, Shape::Edge { radius: 6.0 * k, width: k, color: edge });
-                        self.item(Rect::new((rx + (rw - w) / 2.0).round(), (self.y + pad).round(), w, h), Shape::Diagram(d));
-                        self.y += h + 2.0 * pad;
+                        self.item(Rect::new((rx + (rw - w) / 2.0).round(), self.y.round(), w, h), Shape::Diagram(d));
+                        // A picture stands on the line, over the room for the tails of letters.
+                        self.y += h + self.px(6.0);
                     }
                     Work::Failed(e) => {
                         let e = e.clone();
@@ -695,6 +742,26 @@ impl Flow<'_> {
                 at += line.len();
             }
         }
+        if self.plain() {
+            // One rounded shape, 8 over and under its lines and with nothing on it.
+            let text = text.trim_end_matches('\n');
+            let l = Rc::new(with_text(|t| t.paragraph(text, base, &spans.iter().filter(|s| s.range.end <= text.len()).cloned().collect::<Vec<_>>(), &[], None, TextAlign::Start, 1.45)));
+            let (w, h, pad) = (l.width(), l.height(), self.px(8.0));
+            let sheet = Rect::new(rx, self.y - pad, rw, h + 2.0 * pad);
+            self.item(sheet, Shape::Fill { radius: 6.0 * k, color: theme.code_background });
+            let side = self.px(14.0);
+            if w + 2.0 * side > rw {
+                self.pane = Some(self.out.panes.len());
+                self.out.panes.push(Pane { rect: sheet, content: w + 2.0 * side, offset: 0.0 });
+            }
+            let start = self.out.text.len();
+            self.item(Rect::new(rx + side, self.y, w, h), Shape::Text { layout: l, range: start..start + text.len(), own: None });
+            self.pane = None;
+            self.out.text.push_str(text);
+            self.out.text.push('\n');
+            self.y += h;
+            return;
+        }
         let pad = self.px(16.0);
         let wrap = self.shop.print.then_some(rw - 2.0 * pad);
         let l = Rc::new(with_text(|t| t.paragraph(text, base, &spans, &[], wrap, TextAlign::Start, 1.45)));
@@ -734,7 +801,10 @@ impl Flow<'_> {
         let k = self.shop.k;
         let theme = self.shop.theme.clone();
         let base = self.base(BASE);
-        let (px, py) = (self.px(13.0), self.px(6.0));
+        let plain = self.plain();
+        // In the plain look each cell has a border of its own; in the other two cells share one.
+        let (px, py, over) = if plain { (self.px(14.0), self.px(6.0), self.px(1.0)) } else { (self.px(13.5), self.px(6.0), self.px(1.0)) };
+        let leading = if plain { 1.375 } else { 1.5 };
         // The grid: where each cell starts when cells span rows and columns.
         let mut taken: HashMap<(usize, usize), ()> = HashMap::new();
         let mut places = vec![];
@@ -757,7 +827,7 @@ impl Flow<'_> {
         }
         let (mut least, mut most) = (vec![0f32; columns], vec![0f32; columns]);
         for &(_, c, cell) in &places {
-            let l = self.shape(&cell.rich, base, None, Align::Start, 1.5);
+            let l = self.shape(&cell.rich, base, Some(f32::INFINITY), Align::Start, leading);
             let w = l.calculate_content_widths();
             let n = cell.columns as f32;
             for i in c..(c + cell.columns).min(columns) {
@@ -773,6 +843,21 @@ impl Flow<'_> {
             most.clone()
         } else if total_least >= room {
             least.clone()
+        } else if plain {
+            // Qt's way: every column its longest word, then the same share of what is left until its text fits.
+            let mut widths = least.clone();
+            let mut spare = room - total_least;
+            loop {
+                let before = spare;
+                for i in 0..widths.len() {
+                    let more = (most[i] - widths[i]).min(spare / (widths.len() - i) as f32).max(0.0);
+                    widths[i] += more;
+                    spare -= more;
+                }
+                if spare <= 0.5 || before - spare < 0.5 {
+                    break widths;
+                }
+            }
         } else {
             let spare = room - total_least;
             let want: f32 = total_most - total_least;
@@ -807,7 +892,7 @@ impl Flow<'_> {
         for &(r, c, cell) in &places {
             let end = (c + cell.columns).min(columns);
             let w = xs[end] - xs[c] - 2.0 * px;
-            let h = self.shape(&cell.rich, base, Some(w), cell.align, 1.5).height() + 2.0 * py;
+            let h = self.shape(&cell.rich, base, Some(w), cell.align, leading).height() + 2.0 * py + over;
             if cell.rows == 1 {
                 heights[r] = heights[r].max(h);
             }
@@ -833,10 +918,10 @@ impl Flow<'_> {
             self.pane = Some(self.out.panes.len());
             self.out.panes.push(Pane { rect: Rect::new(left, top, shown, bottom - top + k), content: table_width + k, offset: 0.0 });
         }
-        for r in (0..rows.len()).filter(|r| r % 2 == 1 || rows[*r].iter().all(|c| c.head)) {
-            // The header and every second row under it.
+        for r in 0..rows.len() {
+            // Every second row under the header, and in the plain look the header itself.
             let r2 = if rows[0].iter().all(|c| c.head) { r } else { r + 1 };
-            if r == 0 || r2 % 2 == 0 {
+            if (r > 0 || plain) && r2 % 2 == 0 {
                 self.item(Rect::new(left, ys[r], table_width, heights[r]), Shape::Fill { radius: 0.0, color: theme.subtle });
             }
         }
@@ -844,8 +929,8 @@ impl Flow<'_> {
             let last = (r + cell.rows).min(rows.len());
             let rect = Rect::new(xs[c].round(), ys[r].round(), (xs[end] - xs[c]).round() + k, (ys[last] - ys[r]).round() + k);
             self.item(rect, Shape::Edge { radius: 0.0, width: k, color: theme.border });
-            self.y = ys[r] + py + if cell.rows > 1 { ((ys[last] - ys[r]) - h).max(0.0) / 2.0 } else { 0.0 };
-            self.text(&cell.rich, base, xs[c] + px, Some(w), cell.align, 1.5);
+            self.y = ys[r] + py + over + if cell.rows > 1 { ((ys[last] - ys[r]) - h).max(0.0) / 2.0 } else { 0.0 };
+            self.text(&cell.rich, base, xs[c] + px, Some(w), cell.align, leading);
         }
         self.pane = None;
         self.y = bottom;
@@ -888,6 +973,7 @@ impl Page {
                 theme,
                 k: 1.0,
                 print: false,
+                look: Look::Page,
                 folder: None,
                 formulas: HashMap::new(),
                 images: HashMap::new(),
@@ -918,6 +1004,25 @@ impl Page {
             self.shop.diagrams.clear();
             self.relayout();
         }
+    }
+    pub fn set_look(&mut self, look: Look) {
+        if look != self.shop.look {
+            self.shop.look = look;
+            self.relayout();
+        }
+    }
+    pub fn look(&self) -> Look {
+        self.shop.look
+    }
+    /// The headings: how deep, their words, and their names for `go_to_anchor`.
+    pub fn headings(&self) -> Vec<(u8, String, String)> {
+        self.slots
+            .iter()
+            .filter_map(|s| match &s.block.kind {
+                Kind::Heading(n, r, _) if !r.is_blank() => Some((*n, r.text.clone(), s.block.id.clone())),
+                _ => None,
+            })
+            .collect()
     }
     pub fn set_folder(&mut self, f: Option<PathBuf>) {
         if f != self.shop.folder {
@@ -1010,15 +1115,21 @@ impl Page {
         if self.shop.print {
             return (0.0, self.width);
         }
+        // The bar for scrolling has its own room.
+        let shown = self.width - self.shop.px(12.0);
+        if self.shop.look == Look::Plain {
+            let side = self.shop.px(16.0);
+            return (side, (shown - 2.0 * side - self.shop.px(2.0)).max(self.shop.px(80.0)));
+        }
         let side = (self.width * 0.04).clamp(self.shop.px(16.0), self.shop.px(48.0));
-        let room = (self.width - 2.0 * side).max(self.shop.px(80.0));
-        (side, room)
+        let room = (shown - 2.0 * side).clamp(self.shop.px(80.0), self.shop.px(1100.0));
+        ((shown - room) / 2.0, room)
     }
 
     fn lay(&mut self, i: usize) {
         self.start_worker();
         let (side, room) = self.margins();
-        let width = if self.shop.print { room } else { room.min(self.shop.px(MEASURE)) };
+        let width = if self.shop.print || self.shop.look == Look::Plain { room } else { room.min(self.shop.px(MEASURE)) };
         let x = side + ((room - width) / 2.0).max(0.0);
         let color = self.shop.theme.foreground;
         let mut f = Flow {
@@ -1043,7 +1154,8 @@ impl Page {
     /// Where each block stands, by what is known so far.
     fn place(&mut self) {
         let k = self.shop.k;
-        let mut y = 16.0 * k;
+        // Under the bar with the button of the contents.
+        let mut y = if self.shop.look == Look::Reader { 64.0 } else { 16.0 } * k;
         let columns = (self.margins().1.min(MEASURE * k) / (8.0 * k)).max(10.0);
         for (i, s) in self.slots.iter_mut().enumerate() {
             s.top = match &s.block.kind {
@@ -1062,7 +1174,7 @@ impl Page {
         }
     }
     fn total(&self) -> f64 {
-        self.slots.last().map_or(0.0, |s| (s.y + s.height) as f64) + 64.0 * self.shop.k as f64
+        self.slots.last().map_or(0.0, |s| (s.y + s.height) as f64) + if self.shop.look == Look::Plain { 16.0 } else { 64.0 } * self.shop.k as f64
     }
     fn first_visible(&self) -> usize {
         self.slots.partition_point(|s| ((s.y + s.height) as f64) < self.scroll)

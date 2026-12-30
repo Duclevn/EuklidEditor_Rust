@@ -17,9 +17,9 @@ component Edge inherits Rectangle {
     callback dragged(length);
     private property <length> start;
     Rectangle {
-        width: root.across ? root.width : 2px;
-        height: root.across ? 2px : root.height;
-        background: area.pressed || area.has-hover ? Palette.accent : transparent;
+        width: root.across ? root.width : 1px;
+        height: root.across ? 1px : root.height;
+        background: area.pressed || area.has-hover ? Palette.focus : transparent;
         animate background { delay: 120ms; duration: 80ms; }
     }
     area := TouchArea {
@@ -27,6 +27,25 @@ component Edge inherits Rectangle {
         pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.start = root.size; } }
         // The area moves with the edge, so each step is measured from where it was pressed.
         moved => { root.dragged(root.across ? self.mouse-y - self.pressed-y : self.mouse-x - self.pressed-x); }
+    }
+}
+
+component StatusLabel inherits Rectangle {
+    in property <string> text;
+    in property <string> tip;
+    in property <bool> on;
+    callback clicked;
+    preferred-width: label.preferred-width + 16px;
+    accessible-role: button;
+    accessible-enabled: on;
+    accessible-label: tip == "" ? text : tip + ": " + text;
+    accessible-action-default => { root.clicked(); }
+    Rectangle { height: 18px; border-radius: Shape.control; background: root.on && area.has-hover ? Palette.hover : transparent; }
+    label := Text { x: 8px; width: parent.width - 16px; text: root.text; color: root.on && area.has-hover ? Palette.foreground : Palette.status-foreground; font-size: 12px; overflow: elide; accessible-role: none; }
+    area := TouchArea {
+        enabled: root.on;
+        clicked => { Tips.show("", 0px, 0px); root.clicked(); }
+        changed has-hover => { Tips.show(self.has-hover ? root.tip : "", root.absolute-position.x + root.width / 2, root.absolute-position.y - 30px); }
     }
 }
 
@@ -38,10 +57,10 @@ export component MainWindow inherits Window {
     icon: @image-url("../assets/app/euklid-editor.svg");
     no-frame: Model.custom-frame;
     resize-border-width: 5px;
-    preferred-width: 1280px;
-    preferred-height: 860px;
-    min-width: 480px;
-    min-height: 320px;
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 365px;
+    min-height: 300px;
     background: Palette.title-background;
     default-font-family: Palette.ui-font;
     default-font-size: 13px;
@@ -52,33 +71,32 @@ export component MainWindow inherits Window {
         height: Model.document-only ? 0px : Shape.status-height;
         visible: !Model.document-only;
         background: Palette.status-background;
-        Text {
-            x: 12px;
+        // The folder at the left, or a word on what was just done.
+        note := StatusLabel {
+            x: 4px;
             text: Model.status-message;
-            color: Palette.status-foreground;
-            font-size: 12px;
-            width: parent.width - items.preferred-width - 24px;
-            overflow: elide;
+            on: Model.status-folder;
+            tip: "Workspace folder";
+            width: min(self.preferred-width, parent.width - items.preferred-width - 24px);
+            clicked => { Model.command("status.folder"); }
         }
         items := HorizontalLayout {
             x: parent.width - self.width - 4px;
             width: self.preferred-width;
-            for item in Model.status-items: Rectangle {
-                width: label.preferred-width + 20px;
-                background: item.id != "" && area.has-hover ? Palette.hover : transparent;
-                accessible-role: button;
-                accessible-enabled: item.id != "";
-                accessible-label: item.tip == "" ? item.text : item.tip + ": " + item.text;
-                label := Text { text: item.text; color: Palette.status-foreground; font-size: 12px; }
-                area := TouchArea { enabled: item.id != ""; clicked => { Model.status-click(item.id, self.absolute-position.x, self.absolute-position.y); } }
+            spacing: 12px;
+            for item in Model.status-items: StatusLabel {
+                text: item.text;
+                on: item.id != "";
+                tip: item.tip;
+                clicked => { Model.status-click(item.id, self.absolute-position.x, self.absolute-position.y); }
             }
         }
     }
     body := Rectangle {
         y: bar.height;
-        height: status.y - self.y;
-        x: 4px;
-        width: root.width - 8px;
+        height: status.y - self.y - (Model.document-only ? 0px : Shape.margin);
+        x: Model.document-only ? 0px : Shape.margin;
+        width: root.width - 2 * self.x;
 
         rail := Rail { x: 0; visible: !Model.document-only; }
         property <bool> side: Model.show-side && !Model.document-only;

@@ -96,8 +96,6 @@ impl App {
             "view.toggleLineEndings" => s.show_line_endings,
             "view.layoutSingle" => self.groups.len() == 1,
             "view.layoutTwoColumns" => self.groups.len() == 2,
-            "terminal.toggleMaximized" => m.get_terminal_maximized(),
-            "terminal.togglePlacement" => m.get_terminal_right(),
             "edit.convertLineEndingsToCrlf" => doc.as_ref().is_some_and(|d| d.eol == Eol::CrLf),
             "edit.convertLineEndingsToLf" => doc.as_ref().is_some_and(|d| d.eol == Eol::Lf),
             "edit.convertLineEndingsToCr" => doc.as_ref().is_some_and(|d| d.eol == Eol::Cr),
@@ -115,13 +113,17 @@ impl App {
             "file.exportPdf" => self.can_export(),
             "edit.goToSymbol" => tab.is_some(),
             "tools.compareBeforeReload" => tab.is_some_and(|t| t.file.borrow().before_reload.is_some()),
+            "edit.delete" => tab.is_some_and(|t| t.view.has_selection()),
             "edit.undo" => doc.is_some_and(|d| d.can_undo()),
             "edit.redo" => doc.is_some_and(|d| d.can_redo()),
             "edit.cut" | "edit.paste" => tab.is_some() || self.place == Place::Terminal || matches!(self.place, Place::Field(_)),
             "file.save" | "file.saveAs" | "file.close" | "file.closeOthers" | "file.closeAll" => tab.is_some(),
+            "file.closeRight" => tab.is_some() && self.groups[self.active].current + 1 < self.groups[self.active].tabs.len(),
+            "file.closeSaved" => tab.is_some(),
+            "view.backToReading" => self.could_read(self.active),
             "file.saveAll" => !self.unsaved().is_empty(),
             "edit.formatDocument" => doc.is_some_and(|d| euklid_core::formatting::kind_of(d.language().id).is_some()),
-            "file.revert" | "file.reopenWithEncoding" | "file.copyPath" | "terminal.openActiveFileFolder" => has_path,
+            "file.revert" | "file.reopenWithEncoding" | "file.copyPath" | "file.revealInSystem" | "terminal.openActiveFileFolder" => has_path,
             "file.saveWithEncoding" => tab.is_some(),
             "file.reopenClosed" => !self.closed.is_empty(),
             "workspace.closeFolder" | "workspace.newFile" | "workspace.newFolder" | "workspace.collapse" => self.explorer.root().is_some(),
@@ -160,7 +162,7 @@ impl App {
     pub fn editor_menu(&mut self, _g: usize, x: f32, y: f32) {
         // The surface tells places inside itself; the menu wants the window's.
         let (dx, dy) = self.surface_origin();
-        let mut items: Vec<Item> = "edit.cut edit.copy edit.paste edit.selectAll - edit.toggleLineComment edit.formatDocument - edit.goToSymbol edit.toggleBookmark - file.copyPath workspace.revealActiveFile"
+        let mut items: Vec<Item> = "edit.undo edit.redo - edit.cut edit.copy edit.paste edit.delete - edit.selectAll - edit.formatDocument"
             .split(' ')
             .map(|w| if w == "-" { Item::Line } else { Item::Command(w.into()) })
             .collect();
@@ -168,18 +170,30 @@ impl App {
         self.open_menu(items, x + dx, y + dy);
     }
     pub fn tab_menu(&mut self, x: f32, y: f32) {
-        let items = "file.close file.closeOthers file.closeAll file.reopenClosed - file.copyPath workspace.revealActiveFile terminal.openActiveFileFolder - view.splitEditor view.moveEditorToOtherGroup"
-            .split(' ')
-            .map(|w| if w == "-" { Item::Line } else { Item::Command(w.into()) })
-            .chain(self.agent_items("tab"))
-            .collect();
+        let short = |id: &str, text: &str| Item::Short(id.into(), text.into());
+        let mut items = vec![
+            short("file.close", "Close"),
+            short("file.closeOthers", "Close Others"),
+            short("file.closeRight", "Close to the Right"),
+            short("file.closeSaved", "Close Saved"),
+            Item::Line,
+            short("file.copyPath", "Copy Path"),
+            short("workspace.revealActiveFile", "Reveal in Explorer"),
+            short("file.revealInSystem", "Reveal in File Manager"),
+        ];
+        items.extend(self.agent_items("tab"));
         self.open_menu(items, x, y);
     }
     pub fn terminal_menu(&mut self, x: f32, y: f32) {
-        let items = "terminal.newTab terminal.duplicateTab terminal.renameTab terminal.restart - terminal.closeTab terminal.closeOtherTabs terminal.closeAllTabs"
-            .split(' ')
-            .map(|w| if w == "-" { Item::Line } else { Item::Command(w.into()) })
-            .collect();
+        let short = |id: &str, text: &str| Item::Short(id.into(), text.into());
+        let items = vec![
+            short("terminal.renameTab", "Rename"),
+            short("terminal.duplicateTab", "Duplicate"),
+            Item::Line,
+            short("terminal.closeTab", "Close"),
+            short("terminal.closeOtherTabs", "Close Others"),
+            short("terminal.closeAllTabs", "Close All"),
+        ];
         self.open_menu(items, x, y);
     }
 
@@ -342,6 +356,24 @@ impl App {
                 let list = self.files().into_iter().filter(|f| !Rc::ptr_eq(f, &keep)).collect();
                 self.close_tabs(list);
             }
+            "file.closeRight" => {
+                let g = &self.groups[self.active];
+                let list = g.tabs.iter().skip(g.current + 1).map(|t| t.file.clone()).collect();
+                self.close_tabs(list);
+            }
+            "file.closeSaved" => {
+                let list = self.groups[self.active].tabs.iter().map(|t| t.file.clone()).filter(|f| !f.borrow().modified()).collect();
+                self.close_tabs(list);
+            }
+            "status.folder" => {
+                if self.explorer.root().is_none() {
+                    self.run("workspace.openFolder");
+                } else {
+                    self.model().set_side_view(0);
+                    self.run("view.focusExplorer");
+                }
+            }
+            "terminal.stop" => self.stop_terminal(),
             "file.closeAll" => {
                 let list = self.files();
                 self.close_tabs(list);
@@ -356,6 +388,14 @@ impl App {
                 if let Some(p) = p {
                     self.copy_text(p.to_string_lossy().into_owned());
                 }
+            }
+            "file.revealInSystem" => {
+                if let Some(p) = self.active_tab().and_then(|t| t.file.borrow().path.clone()) {
+                    show_in_system(&p);
+                }
+            }
+            "edit.delete" => {
+                self.on_view(|v| v.delete());
             }
             "file.exit" => self.request_close(),
             "settings.openKeybindings" => {
@@ -589,6 +629,11 @@ impl App {
             "workspace.newFile" => self.tree_new(false),
             "workspace.newFolder" => self.tree_new(true),
             "workspace.collapse" => self.tree_collapse(),
+            "tree.open" => {
+                if let Some(p) = self.tree_path() {
+                    self.open_file(&p, None);
+                }
+            }
             "tree.rename" => self.tree_rename(),
             "tree.delete" => self.tree_delete(),
             "tree.reload" => {

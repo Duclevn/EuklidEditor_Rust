@@ -332,6 +332,12 @@ impl App {
             _ => i.get_terminal(),
         }
     }
+    /// The icon of a line of the menu beside the plus.
+    pub fn shell_menu_icon(&self, n: usize) -> slint::Image {
+        let (list, _) = self.profiles();
+        let agents = crate::terminal_tools::agent_shells(&list);
+        self.shell_icon(list.iter().chain(&agents).nth(n).map_or("", |s| &s.icon))
+    }
     pub fn refresh_terminal_tabs(&mut self) {
         let infos = self
             .terminals
@@ -354,6 +360,7 @@ impl App {
             })
             .collect();
         update_tabs(&self.term_tabs, infos);
+        self.model().set_terminal_running(self.terminals.get(self.terminal).is_some_and(|t| t.term.is_running()));
     }
 
     pub fn select_terminal(&mut self, i: usize) {
@@ -409,6 +416,20 @@ impl App {
             self.show_terminal(false);
         }
         self.touch_chrome();
+    }
+    /// Ends the shell and keeps the tab with what it wrote.
+    pub fn stop_terminal(&mut self) {
+        if let Some(t) = self.terminals.get_mut(self.terminal) {
+            t.term.stop();
+            self.term_dirty = true;
+            self.touch_chrome();
+        }
+    }
+    pub fn terminal_more(&mut self, x: f32, y: f32) {
+        let on = self.terminals.get(self.terminal).is_some_and(|t| t.term.is_running());
+        let short = |id: &str, text: &str| Item::Short(id.into(), text.into());
+        let first = if on { short("terminal.stop", "Stop") } else { short("terminal.restart", "Start") };
+        self.open_menu(vec![first, short("terminal.restart", "Restart"), short("terminal.clear", "Clear")], x, y);
     }
     pub fn restart_terminal(&mut self) {
         let i = self.terminal;

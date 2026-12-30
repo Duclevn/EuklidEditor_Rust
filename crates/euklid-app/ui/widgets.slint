@@ -7,18 +7,25 @@ export component IconButton inherits Rectangle {
     in property <string> tip;
     in property <color> ink: Palette.icon;
     in property <color> hover-color: Palette.foreground;
-    in property <color> hover-background: Palette.touched;
-    in property <color> pressed-background: Palette.held;
+    in property <color> hover-background: Palette.hover;
+    in property <color> pressed-background: Palette.pressed;
     in property <color> checked-background: Palette.selected;
     in property <bool> checked;
     in property <bool> enabled: true;
     in property <length> icon-size: 16px;
     callback clicked;
     callback tip-changed(string, length, length);
-    width: 26px;
-    height: 26px;
+    in property <color> checked-ink: self.option ? self.option-border : self.hover-color;
+    // An option that is on: the soft accent, with the accent around it.
+    in property <bool> option;
+    in property <color> option-border: Palette.accent;
+    in property <color> option-fill: Palette.accent-soft;
+    width: 24px;
+    height: 24px;
     border-radius: Shape.control;
-    background: touch.pressed ? pressed-background : touch.has-hover && enabled ? hover-background : checked ? checked-background : transparent;
+    border-width: checked && option ? 1px : 0px;
+    border-color: option-border;
+    background: touch.pressed ? pressed-background : touch.has-hover && enabled ? hover-background : checked ? (option ? option-fill : checked-background) : transparent;
     accessible-role: button;
     accessible-label: tip;
     accessible-action-default => { root.clicked(); }
@@ -26,13 +33,13 @@ export component IconButton inherits Rectangle {
         source: root.icon;
         width: root.icon-size;
         height: root.icon-size;
-        colorize: !root.enabled ? Palette.disabled : touch.has-hover || root.checked ? root.hover-color : root.ink;
+        colorize: !root.enabled ? Palette.disabled : root.checked ? root.checked-ink : touch.has-hover ? root.hover-color : root.ink;
     }
     if root.letters != "": Text {
         text: root.letters;
         font-size: 11px;
         font-weight: 600;
-        color: !root.enabled ? Palette.disabled : touch.has-hover || root.checked ? root.hover-color : root.ink;
+        color: !root.enabled ? Palette.disabled : root.checked ? root.checked-ink : touch.has-hover ? root.hover-color : root.ink;
         accessible-role: none;
     }
     touch := TouchArea {
@@ -64,17 +71,20 @@ export component PushButton inherits Rectangle {
     // Whether Tab stops here. A dialog moves between its buttons itself.
     in property <bool> tabbed;
     callback clicked;
-    height: 28px;
-    min-width: max(72px, label.preferred-width + 28px);
+    property <bool> ringed: focused || scope.has-focus;
+    height: 30px;
+    min-width: label.preferred-width + 30px;
     horizontal-stretch: 0;
     border-radius: Shape.control;
     border-width: 1px;
-    border-color: focused || scope.has-focus ? (primary ? Palette.foreground : Palette.focus) : primary ? self.background : Palette.control-border.with-alpha(0.55);
+    border-color: ringed ? Palette.focus : self.background;
     background: primary ? (touch.pressed ? Palette.accent-pressed : touch.has-hover ? Palette.accent-hover : Palette.accent)
-        : (touch.pressed ? Palette.held : touch.has-hover ? Palette.touched : transparent);
+        : (touch.pressed ? Palette.selected : touch.has-hover ? Palette.pressed : Palette.hover);
     accessible-role: button;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
+    // On the accent an accent border is lost: the ring stands inside.
+    if ringed && primary: Rectangle { width: parent.width - 4px; height: parent.height - 4px; border-radius: 2px; border-width: 1px; border-color: Palette.accent-foreground; }
     label := Text {
         text: root.text;
         color: !root.enabled ? Palette.disabled : root.primary ? Palette.accent-foreground : Palette.foreground;
@@ -95,21 +105,51 @@ export component PushButton inherits Rectangle {
     }
 }
 
+// The switch of the title bar.
 export component Switch inherits Rectangle {
     in property <bool> on;
     border-width: on ? 0px : 1px;
-    border-color: Palette.control-border.with-alpha(0.7);
+    border-color: Palette.title-inactive;
     width: 30px;
     height: 16px;
     border-radius: 8px;
-    background: on ? Palette.accent : Palette.pressed;
+    background: on ? Palette.accent : transparent;
     Rectangle {
-        x: root.on ? 16px : 3px;
-        width: root.on ? 12px : 10px;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: root.on ? Palette.accent-foreground : Palette.icon;
-        animate x { duration: 100ms; }
+        x: root.on ? 16px : 2px;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: root.on ? Palette.accent-foreground : Palette.title-inactive;
+    }
+}
+
+// The box of a line that is on or off.
+export component Check inherits Rectangle {
+    in property <bool> on;
+    in property <bool> ringed;
+    in property <bool> hovered;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border-width: ringed ? 1px : 0px;
+    border-color: Palette.focus;
+    Rectangle {
+        width: 16px;
+        height: 16px;
+        border-radius: Shape.control;
+        border-width: 1px;
+        border-color: root.on ? Palette.accent : root.hovered ? Palette.muted : Palette.control-border;
+        background: root.on ? Palette.accent : Palette.surface;
+        if root.on: Path {
+            width: 16px;
+            height: 16px;
+            viewbox-width: 16;
+            viewbox-height: 16;
+            stroke: Palette.accent-foreground;
+            stroke-width: 1.8px;
+            stroke-line-cap: round;
+            commands: "M4 8.4L6.8 11L12 5.2";
+        }
     }
 }
 
@@ -133,7 +173,7 @@ component Bar inherits Rectangle {
         y: root.horizontal ? edge : root.offset + 2px;
         width: root.horizontal ? root.length - 4px : root.width - 2 * edge;
         height: root.horizontal ? root.height - 2 * edge : root.length - 4px;
-        border-radius: 4px;
+        border-radius: 5px - edge;
         background: touch.has-hover || touch.pressed ? root.thumb-hover : root.thumb;
     }
     touch := TouchArea {
@@ -164,6 +204,13 @@ export component LineInput inherits Rectangle {
     in property <color> faint: Palette.muted;
     in property <length> font-size: 13px;
     in property <bool> error;
+    in property <color> ring: Palette.focus;
+    in property <color> wrong: Palette.error;
+    in property <color> chosen: Palette.selected;
+    in property <color> chosen-ink: Palette.foreground;
+    // Before the text, and what stands in the field at its right.
+    in property <length> inset: 8px;
+    in property <length> room: 8px;
     out property <bool> has-focus: input.has-focus;
     callback edited(string);
     callback key(KeyEvent) -> EventResult;
@@ -173,15 +220,15 @@ export component LineInput inherits Rectangle {
     height: 28px;
     border-radius: Shape.control;
     border-width: 1px;
-    border-color: error ? Palette.error : input.has-focus ? Palette.focus : border;
+    border-color: error ? wrong : input.has-focus ? ring : border;
     background: field;
     accessible-role: text-input;
     accessible-label: placeholder;
     accessible-value: text;
     clip: true;
     Text {
-        x: 8px;
-        width: root.width - 16px;
+        x: root.inset;
+        width: root.width - root.inset - root.room;
         vertical-alignment: center;
         height: 100%;
         text: root.placeholder;
@@ -191,8 +238,8 @@ export component LineInput inherits Rectangle {
         overflow: elide;
     }
     Rectangle {
-        x: 8px;
-        width: root.width - 16px;
+        x: root.inset;
+        width: root.width - root.inset - root.room;
         clip: true;
         input := TextInput {
             // The field around it speaks for it.
@@ -204,8 +251,8 @@ export component LineInput inherits Rectangle {
             single-line: true;
             font-size: root.font-size;
             color: root.ink;
-            selection-background-color: Palette.selected;
-            selection-foreground-color: Palette.foreground;
+            selection-background-color: root.chosen;
+            selection-foreground-color: root.chosen-ink;
             text-cursor-width: 1px;
             edited => { root.edited(self.text); }
             key-pressed(e) => { return root.key(e); }

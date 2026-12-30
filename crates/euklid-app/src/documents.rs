@@ -254,6 +254,7 @@ impl App {
         let Some(mut info) = model.row_data(i) else { return };
         let reads = self.reads(i);
         let waits = !reads && self.could_read(i);
+        let drawn = i == self.active && !self.only() && !self.model().get_show_preview() && self.groups[i].current().is_some_and(|t| crate::previews::format_of(&t.file.borrow()).is_some());
         let g = &mut self.groups[i];
         let (w, h) = ((g.size.0 * k).round() as u32, (g.size.1 * k).round() as u32);
         let Some(t) = g.tabs.get_mut(g.current) else {
@@ -276,6 +277,7 @@ impl App {
             info.vertical = bar;
             info.horizontal = across;
             info.kind = 2;
+            info.badge = "".into();
             info.notice = "".into();
             self.groups[i].carets.set_vec(vec![]);
             model.set_row_data(i, info);
@@ -295,6 +297,11 @@ impl App {
         info.vertical = Scroller { total: (ch / k as f64) as f32, page: h as f32 / k, value: (sy / k as f64) as f32 };
         info.horizontal = Scroller { total: cw / k, page: w as f32 / k, value: sx / k };
         info.kind = 0;
+        // Where no text stands under it.
+        let offers = waits || drawn;
+        let label = if waits { "Back to reading" } else { "Live preview" };
+        let from = w as f32 - (22.0 + 44.0 + 78.0) * k;
+        info.badge = if offers && from > v.text_left() && !v.text_reaches(from, 8.0 * k, 34.0 * k) { label.into() } else { "".into() };
         // A very long line is not something to listen to.
         let (line, _) = v.caret_line_column();
         let spoken = {
@@ -317,7 +324,6 @@ impl App {
                 };
                 (text.into(), "Reopen with Encoding…", "")
             }
-            _ if waits => ("The text is shown for now.".into(), "Back to Reading", ""),
             _ => Default::default(),
         };
         info.notice = notice.into();
@@ -330,14 +336,18 @@ impl App {
     pub fn refresh_tabs(&mut self) {
         let root = self.explorer.root().map(Path::to_owned);
         for g in 0..self.groups.len() {
+            let reads = self.reads(g);
+            let reader = self.icons.reader();
             let infos: Vec<TabInfo> = (0..self.groups[g].tabs.len())
                 .map(|i| {
                     let t = &self.groups[g].tabs[i];
                     let f = t.file.borrow();
                     let name = f.name();
+                    // A document that is read carries the reader's sign.
+                    let read = reads && i == self.groups[g].current && f.binary.is_none() && !f.help;
                     TabInfo {
-                        line_icon: false,
-                        icon: self.icons.file(&name),
+                        line_icon: read,
+                        icon: if read { reader.clone() } else { self.icons.file(&name) },
                         has_icon: true,
                         active: i == self.groups[g].current,
                         modified: f.modified(),
@@ -1212,10 +1222,17 @@ impl App {
                 place: path.parent().map_or(String::new(), |p| p.to_string_lossy().into_owned()).into(),
             }
         };
-        let folders: Vec<_> = self.settings.recent_folders.clone().iter().take(5).map(|p| row(self, p, true)).collect();
+        let folders: Vec<_> = self.settings.recent_folders.clone().iter().take(3).map(|p| row(self, p, true)).collect();
         let files: Vec<_> = self.settings.recent_files.clone().iter().take(5).map(|p| row(self, p, false)).collect();
         self.model().set_recent_folders(ModelRc::new(VecModel::from(folders)));
         self.model().set_recent_files(ModelRc::new(VecModel::from(files)));
+        let key = |id: &str, what: &str| Some(self.keys.shown_key(id)).filter(|k| !k.is_empty()).map(|k| format!("{k} {what}"));
+        let hints = if self.only() {
+            vec![Some("Or drop a file here".to_owned()), key("file.open", "to open"), key("view.toggleViewOnly", "to return")]
+        } else {
+            vec![Some("Start typing for a new file".to_owned()), key("workspace.quickOpen", "to go to a file"), key("commandPalette.open", "for all commands")]
+        };
+        self.model().set_start_hint(hints.into_iter().flatten().collect::<Vec<_>>().join("  ·  ").into());
     }
 }
 

@@ -14,7 +14,7 @@ use euklid_preview::format::{self, Format};
 use euklid_preview::pdf::{self, view::PdfView};
 use euklid_preview::stage::{Source, Stage};
 use euklid_preview::viewer::{Back, Colors, Pointer, Viewer, Wake};
-use euklid_preview::{html, markdown, structured, Action, Page};
+use euklid_preview::{html, markdown, structured, Action, Look, Page};
 use slint::private_unstable_api::re_exports::KeyboardModifiers;
 use slint::{Timer, TimerMode};
 use std::path::PathBuf;
@@ -282,8 +282,8 @@ impl Pane {
     }
     pub fn stage(&self) -> StageInfo {
         match self.now.stage.as_ref().and_then(|s| s.stage()) {
-            Some((scale, fits, back)) => StageInfo { shown: true, scale: if scale > 0.0 { slint::format!("{:.0} %", scale * 100.0) } else { "".into() }, fits, actual: (scale - 1.0).abs() < 0.001, back: back as i32 },
-            None => Default::default(),
+            Some((scale, fits, back)) => StageInfo { shown: true, scale: if scale > 0.0 { slint::format!("{:.0} %", scale * 100.0) } else { "".into() }, fits, actual: (scale - 1.0).abs() < 0.001, back: back as i32, contents: false },
+            None => StageInfo { contents: self.now.pdf.is_none() && self.now.stage.is_none() && self.now.page.look() == Look::Reader && !self.now.page.headings().is_empty(), ..Default::default() },
         }
     }
 }
@@ -398,6 +398,23 @@ impl App {
         }
     }
 
+    pub fn contents_toggle(&mut self, p: usize) {
+        let m = self.model();
+        if m.get_contents_pane() == p as i32 {
+            return m.set_contents_pane(-1);
+        }
+        let rows: Vec<_> = self.panes[p].now.page.headings().into_iter().map(|(level, text, _)| crate::ContentsRow { text: text.into(), level: level as i32 }).collect();
+        m.set_contents_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+        m.set_contents_pane(p as i32);
+    }
+    pub fn contents_pick(&mut self, i: usize) {
+        let p = self.model().get_contents_pane();
+        let Some(pane) = usize::try_from(p).ok().and_then(|p| self.panes.get_mut(p)) else { return };
+        if let Some((_, _, id)) = pane.now.page.headings().into_iter().nth(i) {
+            pane.now.page.go_to_anchor(&id);
+        }
+        self.pane_changed(p as usize);
+    }
     pub fn refill_pane(&mut self, p: usize) {
         if self.panes[p].now.file.is_some() {
             self.fill_pane(p);
@@ -405,10 +422,10 @@ impl App {
     }
     fn fill_pane(&mut self, p: usize) {
         let Some(file) = self.panes[p].now.file.clone() else { return };
-        let (what, revision, folder) = {
+        let (what, revision, format, folder) = {
             let f = file.borrow();
             let revision = f.doc.borrow().revision();
-            (contents(&f, &self.theme), revision, f.path.as_ref().and_then(|p| p.parent().map(|p| p.to_owned())))
+            (contents(&f, &self.theme), revision, format_of(&f), f.path.as_ref().and_then(|p| p.parent().map(|p| p.to_owned())))
         };
         let colors = viewer_colors(&self.theme);
         let now = &mut self.panes[p].now;
@@ -435,6 +452,11 @@ impl App {
             Some(Contents::Blocks(b)) => {
                 now.stage = None;
                 now.page.set_folder(folder);
+                now.page.set_look(match format {
+                    Some(Format::Markdown) if euklid_preview::flow::draws(&b) => Look::Reader,
+                    Some(Format::Markdown) => Look::Plain,
+                    _ => Look::Page,
+                });
                 now.page.set_blocks(b);
             }
             _ => {}

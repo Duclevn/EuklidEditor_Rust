@@ -88,10 +88,12 @@ pub struct Dialog {
     pub answer: Answer,
 }
 
+#[derive(Clone)]
 pub struct OpenMenu {
     title: Option<usize>,
     levels: Vec<Level>,
 }
+#[derive(Clone)]
 struct Level {
     items: Vec<Item>,
     x: f32,
@@ -188,7 +190,7 @@ pub struct App {
     pub find_range: Option<std::ops::Range<usize>>,
 }
 
-pub const MENU_ROW: f32 = 27.0;
+pub const MENU_ROW: f32 = 29.0;
 
 impl App {
     pub fn new(ui: MainWindow, config: PathBuf) -> Self {
@@ -403,6 +405,7 @@ impl App {
         self.theme = Theme::load(&self.settings.theme_name);
         self.editor_theme = Rc::new(self.theme.editor());
         self.term_theme = Rc::new(self.theme.terminal(&self.settings.terminal_color_scheme));
+        self.icons.stand_on(self.theme.color("editor.background"), self.theme.color("explorer.background"));
         self.theme.apply(&self.ui, &self.term_theme);
         for g in &mut self.groups {
             for t in &mut g.tabs {
@@ -447,6 +450,7 @@ impl App {
         let (mut name, mut items) = (String::new(), vec![]);
         let mut can_read = false;
         let active = self.active;
+        let reading = self.reads(active);
         'items: {
             let Some(t) = self.groups[active].current_mut() else { break 'items };
             let file = t.file.borrow();
@@ -473,18 +477,19 @@ impl App {
             let (line, column) = t.view.caret_line_column();
             let n = t.view.selections().len();
             let chosen: usize = t.view.selected_chars();
-            let mut place = if n > 1 { format!("{n} cursors") } else { format!("Ln {}, Col {}", line + 1, column + 1) };
+            let mut place = if reading { "Reading".to_owned() } else if n > 1 { format!("{n} cursors") } else { format!("Ln {}, Col {}", line + 1, column + 1) };
             if chosen > 0 {
                 place += &format!(" ({chosen} selected)");
             }
             let (width, spaces) = t.view.indentation();
             let doc = t.view.document().borrow();
             add("edit.goToLine", place, "Go to Line");
-            add("edit.selectIndentation", if spaces { format!("Spaces: {width}") } else { format!("Tab Size: {width}") }, "Indentation");
+            add("edit.selectIndentation", if spaces { format!("Spaces: {width}") } else { format!("Tabs: {width}") }, "Indentation");
             add("encoding", format, "Encoding");
             add("eol", doc.eol.label().into(), "Line Endings");
             add("language.select", language.label.into(), "Language Mode");
         }
+        let center_icon = if self.only() && !name.is_empty() { self.icons.file(&name) } else { Default::default() };
         let m = self.model();
         m.set_can_read(can_read);
         m.set_reading(self.settings.read_mode);
@@ -496,10 +501,18 @@ impl App {
             _ => "Euklid Editor".into(),
         };
         m.set_window_title(if center == "Euklid Editor" { center.as_str().into() } else { slint::format!("{center} — Euklid Editor") });
+        // In place of a name on the start page: what the field does.
+        let blank = self.groups[active].current().is_none();
+        m.set_can_export(self.can_export());
+        m.set_center_icon(center_icon);
+        m.set_center_keys(if blank { self.keys.shown_key("workspace.quickOpen").into() } else { "".into() });
+        let center = if self.only() { if name.is_empty() { "Document Only".into() } else { name } } else if blank { "Search files and commands".into() } else { center };
         m.set_center_text(center.into());
         if let Some(new) = put_rows(&m.get_status_items(), items) {
             m.set_status_items(new);
         }
+        m.set_status_folder(self.message_text.is_empty());
+        let folder = if folder.is_empty() { "No folder".to_owned() } else { folder };
         m.set_status_message(if self.message_text.is_empty() { folder.into() } else { self.message_text.as_str().into() });
     }
 
@@ -602,6 +615,16 @@ impl App {
     }
     pub fn focus_changed(&mut self, p: Place, on: bool) {
         log(&format!("focus: {p:?} {on}"));
+        if on {
+            // The Explorer and the fields leave the accent where it was.
+            let pane = match p {
+                Place::Editor(g) => g as i32,
+                Place::Preview => 2,
+                Place::Terminal => 3,
+                _ => self.model().get_active_pane(),
+            };
+            self.model().set_active_pane(pane);
+        }
         match p {
             Place::Editor(g) if g < self.groups.len() => {
                 if on {
@@ -800,7 +823,7 @@ impl App {
         self.model().get_menu_titles().row_data(i).map_or((40.0, 40.0), |t| (t.x, t.width))
     }
     pub fn make_titles(&mut self) {
-        let mut x = 38.0;
+        let mut x = 34.0;
         let family = euklid_paint::SpanStyle::new(euklid_paint::FontKind::Ui, 13.0, euklid_paint::Color::BLACK);
         let titles: Vec<_> = commands::TITLES
             .iter()
@@ -840,7 +863,7 @@ impl App {
         }
     }
 
-    fn row(&self, item: &Item) -> MenuRow {
+    fn row(&mut self, item: &Item) -> MenuRow {
         let mut r = MenuRow { enabled: true, ..Default::default() };
         match item {
             Item::Line => r.separator = true,
@@ -848,8 +871,26 @@ impl App {
                 r.text = t.as_str().into();
                 r.enabled = false;
             }
-            Item::Text { text, checked, .. } => {
+            Item::Text { id, text, checked } => {
                 r.text = text.as_str().into();
+                match id.split_once(':') {
+                    Some(("shell", n)) => {
+                        r.has_icon = true;
+                        r.line_icon = true;
+                        r.icon = self.shell_menu_icon(n.parse().unwrap_or(0));
+                    }
+                    Some((kind @ ("folder" | "open"), path)) => {
+                        let name = std::path::Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned();
+                        r.has_icon = true;
+                        r.icon = if kind == "folder" { self.icons.folder(&name) } else { self.icons.file(&name) };
+                        let n = path.chars().count();
+                        if n > 80 {
+                            let cut: Vec<char> = path.chars().collect();
+                            r.text = format!("{}…{}", cut[..30].iter().collect::<String>(), cut[n - 48..].iter().collect::<String>()).into();
+                        }
+                    }
+                    _ => {}
+                }
                 r.checked = *checked;
             }
             Item::Sub(t, inner) => {
@@ -859,8 +900,20 @@ impl App {
             }
             Item::Command(id) => {
                 r.text = commands::find(id).map_or(id.as_str(), |c| c.name).into();
-                r.keys = self.keys.first_key(id).into();
+                r.keys = self.keys.shown_key(id).into();
                 (r.enabled, r.checked) = self.state_of(id);
+                match id.as_str() {
+                    "terminal.togglePlacement" if self.model().get_terminal_right() => r.text = "Move Terminal to the Bottom".into(),
+                    "terminal.toggleMaximized" if self.model().get_terminal_maximized() => r.text = "Restore Terminal Size".into(),
+                    _ => {}
+                }
+            }
+            Item::Short(id, t) => {
+                r.text = t.as_str().into();
+                r.enabled = self.state_of(id).0;
+                if id == "file.close" {
+                    r.keys = self.keys.shown_key(id).into();
+                }
             }
         }
         r
@@ -868,12 +921,13 @@ impl App {
 
     /// Hands the open menu to the window, each level inside its edges.
     fn show_menu(&mut self) {
-        let m = self.ui.global::<Model>();
+        let ui = self.ui.clone_strong();
+        let m = ui.global::<Model>();
         let k = self.scale();
         let size = self.ui.window().size().to_logical(k);
         let style = |s| euklid_paint::SpanStyle::new(euklid_paint::FontKind::Ui, s, euklid_paint::Color::BLACK);
         let mut out: Vec<MenuLevel> = vec![];
-        let Some(menu) = &self.menu else {
+        let Some(menu) = self.menu.clone() else {
             m.set_open_menu(-1);
             m.set_menu_levels(ModelRc::default());
             return;
@@ -881,7 +935,11 @@ impl App {
         for (n, l) in menu.levels.iter().enumerate() {
             let rows: Vec<MenuRow> = l.items.iter().map(|i| self.row(i)).collect();
             let wide = |s: &str, size| euklid_paint::with_text(|e| e.line(s, &[], style(size)).width());
-            let w = rows.iter().map(|r| 28.0 + wide(&r.text, 13.0) + 28.0 + wide(&r.keys, 12.0) + if r.submenu { 28.0 } else { 14.0 }).fold(180.0, f32::max) + 14.0;
+            // As Qt lays a menu out: the names, then the keys in a column of their own.
+            let from = if rows.iter().any(|r| r.has_icon) { 32.0 } else if rows.iter().any(|r| r.checked) { 26.0 } else { 12.0 };
+            let names = rows.iter().map(|r| wide(&r.text, 13.0).ceil() + if r.keys.is_empty() { 0.0 } else { 14.0 }).fold(0.0, f32::max);
+            let keys = rows.iter().map(|r| wide(&r.keys, 13.0).ceil()).fold(0.0, f32::max);
+            let w = from + names + keys + 28.0 + 10.0;
             let h = 10.0 + rows.iter().map(|r| if r.separator { 9.0 } else { MENU_ROW }).sum::<f32>();
             let (mut x, mut y) = (l.x, l.y);
             if n > 0 {
@@ -897,7 +955,7 @@ impl App {
             }
             x = x.min(size.width - w - 4.0).max(4.0);
             y = y.min(size.height - h - 4.0).max(4.0);
-            out.push(MenuLevel { x, y, width: w, height: h.min(size.height - 8.0), current: l.current, rows: ModelRc::new(VecModel::from(rows)) });
+            out.push(MenuLevel { x, y, width: w, height: h.min(size.height - 8.0), current: l.current, keys: from + names, text: from, rows: ModelRc::new(VecModel::from(rows)) });
         }
         m.set_open_menu(menu.title.map_or(-1, |t| t as i32));
         m.set_menu_levels(ModelRc::new(VecModel::from(out)));
@@ -925,7 +983,7 @@ impl App {
         let Some(item) = self.menu.as_ref().and_then(|m| m.levels.get(level)).and_then(|l| l.items.get(row)).cloned() else { return };
         let id = match item {
             Item::Command(id) if self.state_of(&id).0 => id,
-            Item::Text { id, .. } => id,
+            Item::Text { id, .. } | Item::Short(id, _) => id,
             Item::Sub(..) => return self.menu_hover(level, row),
             _ => return,
         };
@@ -983,7 +1041,7 @@ impl App {
             None => {
                 // The next line that starts with the letter.
                 let want = e.text.to_lowercase();
-                let texts: Vec<String> = self.menu.as_ref().unwrap().levels[depth - 1].items.iter().map(|i| self.row(i).text.to_lowercase()).collect();
+                let texts: Vec<String> = self.menu.as_ref().unwrap().levels[depth - 1].items.clone().iter().map(|i| self.row(i).text.to_lowercase()).collect();
                 let k = texts.len();
                 if let Some(i) = (1..=k).map(|d| (current.max(-1) + d as i32).rem_euclid(k as i32) as usize).find(|&i| texts[i].starts_with(want.as_str())) {
                     self.menu.as_mut().unwrap().levels[depth - 1].current = i as i32;

@@ -397,7 +397,10 @@ pub(crate) fn markdown(st: State, s: &mut Scan) -> State {
         }
         if c == b'#' && run <= 6 && matches!(t.get(run), None | Some(b' ' | b'\t')) {
             s.fold = run as i32;
-            s.rest(Class::Heading);
+            // The signs only: the words stay in the colour of the text, as in Scintilla.
+            s.i = indent + run;
+            s.take(indent, Class::Heading);
+            inline(s);
             return body;
         }
         if matches!(c, b'-' | b'*' | b'_') && t.iter().filter(|&&b| b == c).count() >= 3 && t.iter().all(|&b| b == c || b == b' ' || b == b'\t') {

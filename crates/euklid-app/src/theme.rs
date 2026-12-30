@@ -168,8 +168,8 @@ impl Theme {
             set_accent_pressed "application.accentPressed" set_accent_soft "application.accentSoft" set_accent_foreground "application.accentForeground"
             set_hover "application.hoverBackground" set_pressed "application.pressedBackground" set_selected "application.selectedBackground"
             set_focus "application.focusRing" set_shadow "application.shadow" set_scrollbar "application.scrollbar"
-            set_scrollbar_hover "application.scrollbarHover" set_error "application.errorForeground" set_warning "application.warningForeground"
-            set_information "application.informationForeground" set_title_background "titleBar.background" set_title_foreground "titleBar.foreground"
+            set_scrollbar_hover "application.scrollbarHover" set_added "diff.addedGutter" set_removed "diff.removedGutter" set_error "application.errorForeground" set_warning "application.warningForeground"
+            set_information "application.informationForeground" set_title_background "titleBar.background" set_title_foreground "titleBar.foreground" set_title_inactive "titleBar.inactiveForeground"
             set_close_hover "titleBar.closeHoverBackground" set_close_hover_foreground "titleBar.closeHoverForeground"
             set_rail_background "activityBar.background" set_rail_icon "activityBar.iconForeground" set_rail_active "activityBar.iconActiveForeground"
             set_rail_accent "activityBar.accent" set_side_background "explorer.background" set_side_foreground "explorer.foreground"
@@ -177,11 +177,17 @@ impl Theme {
             set_side_row_selected_foreground "explorer.rowSelectedForeground" set_side_icon "explorer.iconForeground"
             set_side_icon_active "explorer.iconActiveForeground" set_side_accent "explorer.accent" set_side_scrollbar "explorer.scrollbar"
             set_side_scrollbar_hover "explorer.scrollbarHover" set_side_control_hover "explorer.controlHover" set_side_control_pressed "explorer.controlPressed"
-            set_side_input "explorer.inputBackground" set_side_input_border "explorer.inputBorder" set_side_error "explorer.errorForeground"
+            set_side_accent_soft "explorer.accentSoft" set_side_input "explorer.inputBackground" set_side_input_border "explorer.inputBorder" set_side_error "explorer.errorForeground"
             set_tabs_background "tabs.background" set_tabs_active "tabs.activeBackground" set_tabs_active_foreground "tabs.activeForeground"
             set_tabs_foreground "tabs.inactiveForeground" set_tabs_dot "tabs.modifiedDot" set_tabs_hover "tabs.hoverBackground"
             set_editor_background "editor.background" set_status_background "status.background" set_status_foreground "status.foreground"
         }
+        p.set_preview_foreground(slint_color(self.document("preview.foreground")));
+        p.set_preview_muted(slint_color(self.document("preview.mutedForeground")));
+        p.set_preview_border(slint_color(self.document("preview.border")));
+        p.set_preview_link(slint_color(self.document("preview.link")));
+        p.set_preview_hover(slint_color(self.document("preview.controlHoverBackground")));
+        p.set_preview_selected(slint_color(self.document("preview.selectedBackground")));
         p.set_preview_background(slint_color(self.document("preview.background")));
         p.set_terminal_background(slint_color(terminal.background));
     }

@@ -110,8 +110,8 @@ impl App {
                     if id == "commandPalette.open" || !self.state_of(id).0 {
                         continue;
                     }
-                    let mut e = entry(What::Command(id.into()), crate::commands::find(id).unwrap().name);
-                    e.keys = self.keys.first_key(id).into();
+                    let mut e = entry(What::Command(id.into()), crate::commands::palette_name(id));
+                    e.keys = self.keys.shown_key(id);
                     e.checked = self.state_of(id).1;
                     v.push(e);
                 }

@@ -255,6 +255,8 @@ fn wire(ui: &MainWindow) {
     m.on_editor_scroll(|g, across, v| with(move |a| a.editor_scroll(g as usize, across, v)));
     m.on_notice_action(|g, i| with(move |a| a.notice_action(g as usize, i == 1)));
 
+    m.on_contents_toggle(|p| with(move |a| a.contents_toggle(p as usize)));
+    m.on_contents_pick(|i| with(move |a| a.contents_pick(i as usize)));
     m.on_preview_key(move |e| used(ask(false, |a| a.key(Place::Preview, &e))));
     m.on_preview_pointer(|k, b, x, y, _| {
         with(move |a| {
@@ -293,6 +295,7 @@ fn wire(ui: &MainWindow) {
     m.on_terminal_composing(|t| with(move |a| a.terminal_composing(&t)));
     m.on_terminal_focus(|on| with(move |a| a.focus_changed(Place::Terminal, on)));
     m.on_terminal_scrolled(|v| with(move |a| a.terminal_scrolled(v)));
+    m.on_terminal_more(|x, y| with(move |a| a.terminal_more(x, y)));
     m.on_terminal_profiles(|x, y| with(move |a| a.terminal_profiles(x, y)));
 
     m.on_status_click(|id, x, y| with(move |a| a.status_click(&id, x, y)));

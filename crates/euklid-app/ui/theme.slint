@@ -22,11 +22,15 @@ export global Palette {
     in-out property <color> shadow: #161A1E;
     in-out property <color> scrollbar: #67727D;
     in-out property <color> scrollbar-hover: #7D8994;
+    in-out property <color> added: #3FB950;
+    in-out property <color> removed: #F85149;
     in-out property <color> error: #F58282;
     in-out property <color> warning: #F9AE58;
     in-out property <color> information: #5FB4B4;
     in-out property <color> title-background: #20262D;
     in-out property <color> title-foreground: #D8DEE9;
+    // The buttons at the right while another window is in use, and the outline of the switch that is off.
+    in-out property <color> title-inactive: #8A96A3;
     in-out property <color> close-hover: #C42B1C;
     in-out property <color> close-hover-foreground: white;
     in-out property <color> rail-background: #2A3038;
@@ -46,6 +50,7 @@ export global Palette {
     in-out property <color> side-scrollbar-hover: #B0A8A3;
     in-out property <color> side-control-hover: #E3DBD6;
     in-out property <color> side-control-pressed: #D8CFC9;
+    in-out property <color> side-accent-soft: #F6E3CD;
     in-out property <color> side-input: white;
     in-out property <color> side-input-border: #8A8580;
     in-out property <color> side-error: #C0392B;
@@ -57,16 +62,18 @@ export global Palette {
     in-out property <color> tabs-hover: #303841;
     in-out property <color> editor-background: #303841;
     in-out property <color> preview-background: #FDF9F7;
+    // Of what stands over a document: its own colours, light in the default theme.
+    in-out property <color> preview-foreground: #2C292D;
+    in-out property <color> preview-muted: #625C5F;
+    in-out property <color> preview-border: #D3C9C4;
+    in-out property <color> preview-link: #0B63B0;
+    in-out property <color> preview-hover: #EFE8E4;
+    in-out property <color> preview-selected: #E0D7D2;
     in-out property <color> terminal-background: #300A24;
     in-out property <color> terminal-foreground: #EEEEEC;
-    // Lines in and around what stands over the window; the separator is lost on the raised colour.
-    // Under the mouse and pressed, over any surface: the theme's own hover colour is lost on the raised one.
-    out property <color> touched: self.foreground.with-alpha(0.09);
-    out property <color> held: self.foreground.with-alpha(0.17);
-    out property <color> edge: self.control-border.with-alpha(0.35);
     in-out property <color> status-background: #20262D;
     in-out property <color> status-foreground: #ADB3BF;
-    in-out property <string> ui-font: "";
+    in-out property <string> ui-font: "Segoe UI";
 }
 
 // The radii of the original's ui/Shape.h and the heights of ui/ChromeMetrics.h.
@@ -78,6 +85,8 @@ export global Shape {
     out property <length> header-height: 34px;
     out property <length> status-height: 24px;
     out property <length> gap: 5px;
+    // Around the panes, at the left, the right and the bottom of the window.
+    out property <length> margin: 4px;
 }
 
 export global Icons {
@@ -123,6 +132,10 @@ export global Icons {
     out property <image> regex: @image-url("../assets/lucide/icons/regex.svg");
     out property <image> in-selection: @image-url("../assets/lucide/icons/square-dashed-text.svg");
     out property <image> bookmark-plus: @image-url("../assets/lucide/icons/bookmark-plus.svg");
+    out property <image> file-down: @image-url("../assets/lucide/icons/file-down.svg");
+    out property <image> play: @image-url("../assets/lucide/icons/play.svg");
+    out property <image> pencil: @image-url("../assets/lucide/icons/pencil.svg");
+    out property <image> contents: @image-url("../assets/app/table-of-contents.svg");
     out property <image> restart: @image-url("../assets/lucide/icons/rotate-ccw.svg");
     out property <image> search: @image-url("../assets/lucide/icons/search.svg");
     out property <image> settings: @image-url("../assets/lucide/icons/settings.svg");
