@@ -561,7 +561,7 @@ pub fn apply_tool(tool: LineTool, lines: &[String]) -> Vec<String> {
         TrimBoth => v.iter_mut().for_each(|l| *l = l.trim_matches(TRIM).into()),
         Join => {
             let mut out = v.first().cloned().unwrap_or_default();
-            for l in &v[1..] {
+            for l in v.iter().skip(1) {
                 let piece = l.trim_start_matches(TRIM);
                 if !out.is_empty() && !piece.is_empty() && !out.ends_with(TRIM) {
                     out.push(' ');

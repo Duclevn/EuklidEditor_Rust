@@ -69,7 +69,7 @@ impl Writer<'_> {
     fn line(&mut self, depth: usize) {
         if self.fits(self.eol.len() + depth * self.indent.len()) {
             self.out.push_str(self.eol);
-            for _ in 0..depth {
+            for _ in 0..if self.indent.is_empty() { 0 } else { depth } {
                 self.out.push_str(self.indent);
             }
         }
