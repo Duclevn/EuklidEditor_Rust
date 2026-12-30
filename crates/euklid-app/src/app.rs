@@ -111,6 +111,8 @@ pub struct App {
     pub editor_theme: Rc<EditorTheme>,
     pub term_theme: Rc<TermTheme>,
     pub keys: KeyMap,
+    /// Ctrl, Alt and Shift as the window system has them.
+    pub held: (bool, bool, bool),
     pub raw: Raw,
     chord: String,
     pub place: Place,
@@ -179,6 +181,7 @@ impl App {
             editor_theme,
             term_theme,
             keys,
+            held: (false, false, false),
             raw: Raw::default(),
             chord: String::new(),
             place: Place::Editor(0),
@@ -480,6 +483,7 @@ impl App {
     // ---- Focus ----
 
     pub fn focus(&mut self, p: Place) {
+        log(&format!("focus goes to {p:?}"));
         let target = match p {
             Place::Editor(g) => {
                 self.active = g.min(self.groups.len().saturating_sub(1));
@@ -500,6 +504,7 @@ impl App {
     }
 
     pub fn focus_changed(&mut self, p: Place, on: bool) {
+        log(&format!("focus: {p:?} {on}"));
         match p {
             Place::Editor(g) if g < self.groups.len() => {
                 if on {
@@ -538,6 +543,15 @@ impl App {
         if keys::is_modifier(&e.text) {
             return false;
         }
+        // An input method on X11 keeps the press of Ctrl for itself while a word is being composed.
+        let mut e = e.clone();
+        if cfg!(target_os = "linux") {
+            e.modifiers.control |= self.held.0;
+            e.modifiers.alt |= self.held.1;
+            e.modifiers.shift |= self.held.2;
+        }
+        let e = &e;
+        log(&format!("key {:?} in {place:?}, {:?}", e.text, self.raw));
         self.ui.global::<crate::Tips>().set_text("".into());
         self.wake_caret();
         if self.menu.is_some() {
@@ -546,11 +560,15 @@ impl App {
         }
         let raw = self.raw.clone();
         let Some(name) = keys::name(e, &raw) else { return false };
+        // In the tree F2 renames; elsewhere it goes to the next bookmark.
+        if place == Place::Tree && self.chord.is_empty() && name == "F2" {
+            return self.tree_key(&name);
+        }
         let asks = matches!(place, Place::Field(Field::Dialog | Field::Palette));
         if !keys::is_alt_gr(e, &raw) && !(asks && self.chord.is_empty() && !name.contains("Ctrl+")) && !(place == Place::Terminal && self.terminal_keeps(&name)) {
             let whole = if self.chord.is_empty() { name.clone() } else { format!("{} {name}", self.chord) };
             match self.keys.look_up(&whole) {
-                Found::Command(id) if matches!(place, Place::Field(_)) && Self::field_keeps(&id) => return false,
+                Found::Command(id) if matches!(place, Place::Field(_) | Place::Tree) && Self::field_keeps(&id) => return false,
                 Found::Command(id) => {
                     self.chord.clear();
                     if place == Place::Field(Field::Dialog) {
@@ -936,6 +954,10 @@ impl App {
         match e {
             E::Ime(i) if std::env::var_os("EUKLID_LOG").is_some() => eprintln!("{i:?}"),
             E::KeyboardInput { event, .. } => self.raw = keys::raw(event),
+            E::ModifiersChanged(m) => {
+                let m = m.state();
+                self.held = (m.control_key(), m.alt_key(), m.shift_key());
+            }
             E::Focused(on) => {
                 self.model().set_active(*on);
                 if *on {
@@ -990,13 +1012,16 @@ impl App {
         });
     }
     fn quit(&mut self) {
+        log("quit");
         self.closing = true;
         self.keep_later.stop();
         if self.settings.hot_exit {
             let _ = self.keep_session();
         }
         self.save_settings();
+        log("saved");
         let _ = self.ui.hide();
+        log("hidden");
         let _ = slint::quit_event_loop();
     }
 }
@@ -1011,3 +1036,13 @@ pub enum Pick {
 
 #[allow(dead_code)]
 pub type Mods = KeyboardModifiers;
+
+/// With `EUKLID_LOG` set, says on the error output when something happened.
+pub fn log(what: &str) {
+    use std::sync::LazyLock;
+    use std::time::Instant;
+    static START: LazyLock<Option<Instant>> = LazyLock::new(|| std::env::var_os("EUKLID_LOG").map(|_| Instant::now()));
+    if let Some(t) = *START {
+        eprintln!("{:>8} ms  {what}", t.elapsed().as_millis());
+    }
+}

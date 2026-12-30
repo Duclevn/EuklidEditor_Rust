@@ -9,7 +9,8 @@ What the Qt version does, and where the Rust version stands. Read from the 1.1.1
 - **No**: not started.
 - **Choice**: needs a decision, see the end.
 
-Nothing here has been tried on Windows yet unless a line says so. **Draft: the "Yes" lines still have to be tried in the running window.**
+"Tried" means Linux unless a line says otherwise. On Windows only Wine has been used so far: opening, typing, saving,
+closing and Markdown work there; the terminal does not run in Wine.
 
 ## Files and windows
 
@@ -25,23 +26,23 @@ Nothing here has been tried on Windows yet unless a line says so. **Draft: the "
 | Line endings: shown, converted | Yes | |
 | Tabs: move, close, reopen, close others, modified dot | Yes | |
 | Two editor groups on the same or other files | Yes | |
-| Unsaved work and tabs come back after a restart (hot exit) | No | |
+| Unsaved work and tabs come back after a restart (hot exit) | Yes | |
 | One window per profile; files handed to the open window; `--profile`, `--new-window`, `--wait` | No | |
 | Own title bar with menus, command centre, window buttons | Yes | snapping on Windows not tried |
-| Closing by X, File > Exit and Alt+F4 | Yes | |
+| Closing by X, File > Exit and Alt+F4 | Yes | tried in Wine too |
 | Export as PDF | No | |
 
 ## Editing
 
 | Feature | State | Notes |
 |---|---|---|
-| Large files | Yes | 87 MB and a million lines tried; the original stops at 64 MiB |
+| Large files | Yes | a million lines (38 MB) in the window, 87 MB in the test program; the original stops at 64 MiB |
 | Several cursors, rectangular selection, next occurrence, all occurrences | Yes | |
 | Undo in steps, shared by both groups | Yes | |
 | Line commands (move, copy, delete, sort, duplicates, trim, join, reverse) | Yes | |
 | Upper, lower, title, sentence and inverted case | Yes | |
 | Smart indentation, Tab and Shift+Tab, guessed indentation | Yes | |
-| Brackets and quotes that close themselves | Yes | |
+| Brackets and quotes that close themselves | Yes | off at first, as in 1.1.1 |
 | Toggle comment by language | Yes | |
 | Folding, fold levels | Yes | |
 | Bracket matching, Go to Bracket | Yes | |
@@ -49,7 +50,7 @@ Nothing here has been tried on Windows yet unless a line says so. **Draft: the "
 | Bookmarks | Yes | |
 | Syntax colours for 46 languages | Yes | own lexers with the original's word lists |
 | Markdown: lists go on, tables, tasks, headings | Yes | |
-| Format JSON, XML and SVG | No | |
+| Format JSON, XML and SVG | Yes | the original's tests carried over |
 | Input methods (Vietnamese) | Yes | see [proofs](proofs/README.md) |
 | Base64 and URL encoding | Yes | |
 | Compare files, compare with the version before a reload | No | |
@@ -61,7 +62,7 @@ Nothing here has been tried on Windows yet unless a line says so. **Draft: the "
 | Find and replace with case, whole word, regular expressions, in the selection | Yes | |
 | Bookmark matching lines | Yes | |
 | Preserve case when replacing | Core | |
-| Find and replace in files | No | |
+| Find and replace in files | Yes | not carried over: Preserve case, undo of the whole replacement |
 | Go to File, Command Palette, Go to Line | Yes | `name:12` in Go to File is missing |
 | Go to Symbol | No | |
 | Back and Forward | Yes | |
@@ -71,7 +72,7 @@ Nothing here has been tried on Windows yet unless a line says so. **Draft: the "
 | Feature | State | Notes |
 |---|---|---|
 | Tree with the original's symbols, keys, natural order | Yes | |
-| New file, new folder, rename, delete to the recycle bin | Yes | |
+| New file, new folder, rename, delete to the recycle bin | Yes | recycle bin on Windows not tried |
 | Drag into another folder, cut, copy and paste of files | No | |
 | Follows changes on disk by itself | No | Refresh in its menu |
 
@@ -100,19 +101,20 @@ Nothing here has been tried on Windows yet unless a line says so. **Draft: the "
 
 | Feature | State | Notes |
 |---|---|---|
-| Markdown beside the text | Proof | own layout, see [proofs](proofs/README.md) |
-| Mermaid | Proof | |
-| PlantUML | Proof | a few faults are listed with the proof |
-| Formulas (KaTeX's language) | Proof | |
-| Alerts, footnotes, front matter, tasks, raw HTML | Proof | |
-| OpenAPI | No | Swagger UI is JavaScript; a reader of our own is planned |
-| HTML pages, scripts off | Choice | |
-| CSV and TSV as a table | No | |
-| Pictures, SVG | No | |
-| PDF | No | |
-| Read mode, Document Only | Partly | Document Only shows the text |
-| Scrolls with the text; double click goes to the line | Core | |
-| Zoom, find, selection, copy | Core | |
+| Markdown beside the text (Live preview), for each tab | Yes | own layout, see [proofs](proofs/README.md) |
+| Mermaid, PlantUML, formulas | Yes | PlantUML can place things differently from the Java program |
+| Alerts, footnotes, front matter, tasks, raw HTML | Yes | front matter not tried |
+| OpenAPI and Swagger | Yes | a reader of our own in place of Swagger UI |
+| YAML as a tree | Yes | no filter, no copy of a path yet |
+| HTML pages, scripts off | Choice | works in the reduced form |
+| CSV and TSV as a table | Yes | |
+| Pictures, SVG | Partly | no background choice, no fit button |
+| PDF | Partly | no text selection, search or links yet |
+| Read mode, Back to Reading | Yes | |
+| Document Only | Partly | |
+| Scrolls with the text; double click goes to the line | Yes | |
+| Zoom, selection, copy | Yes | |
+| Find in a preview | Core | |
 
 ## Settings and help
 

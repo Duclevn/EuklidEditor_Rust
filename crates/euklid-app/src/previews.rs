@@ -144,7 +144,7 @@ impl App {
     pub fn reads(&self, g: usize) -> bool {
         let Some(t) = self.groups.get(g).and_then(|g| g.current()) else { return false };
         let f = t.file.borrow();
-        f.binary.is_some() || (self.settings.open_in_reading && !t.as_text && format_of(&f).is_some())
+        f.binary.is_some() || (self.settings.open_in_reading && !t.as_text && f.path.is_some() && format_of(&f).is_some())
     }
     /// The pane that has the keys.
     pub fn pane_in_use(&self) -> Option<usize> {

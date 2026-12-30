@@ -204,6 +204,7 @@ component SearchPane inherits Rectangle {
                 key(e) => { return Model.search-key(e); }
                 property <int> serial: Model.search-serial;
                 changed serial => { self.take-focus(); }
+                init => { if (Model.search-serial > 0) { self.take-focus(); } }
             }
             HorizontalLayout {
                 x: parent.width - self.width - 3px;
@@ -283,8 +284,10 @@ component SearchPane inherits Rectangle {
                 width: max(parent.width, self.preferred-width);
                 Text { text: Model.search-rows[i].before; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; }
                 Rectangle {
+                    horizontal-stretch: 0;
+                    width: hit-text.preferred-width;
                     background: Palette.side-accent.with-alpha(0.35);
-                    Text { text: Model.search-rows[i].hit; color: Palette.side-foreground; font-size: 12px; }
+                    hit-text := Text { text: Model.search-rows[i].hit; color: Palette.side-foreground; font-size: 12px; }
                 }
                 Text { text: Model.search-rows[i].replacement; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; font-weight: 600; }
                 Text { text: Model.search-rows[i].after; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; }

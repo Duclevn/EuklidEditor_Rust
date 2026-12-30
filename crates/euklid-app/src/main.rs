@@ -63,6 +63,7 @@ fn target(arg: &str) -> (PathBuf, Option<(usize, usize)>) {
 }
 
 fn main() {
+    app::log("start");
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     for a in &arguments {
         match a.as_str() {
@@ -121,9 +122,15 @@ fn main() {
         })
     });
     ui.show().expect("the window could not be shown");
+    app::log("shown");
     slint::run_event_loop_until_quit().expect("the event loop failed");
     // Shells end with the window.
+    app::log("event loop over");
     drop(app::remove());
+    app::log("app dropped");
+    // Everything is saved and the shells are gone. Taking the caches and the window system apart
+    // piece by piece would only keep the process around for another second.
+    std::process::exit(0);
 }
 
 fn wire(ui: &MainWindow) {

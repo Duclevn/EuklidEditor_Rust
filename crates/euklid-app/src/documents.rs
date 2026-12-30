@@ -410,7 +410,9 @@ impl App {
         let mut view = View::new(file.borrow().doc.clone(), self.options(), self.editor_theme.clone());
         let g = &mut self.groups[self.active];
         view.set_focused(self.place == Place::Editor(self.active));
-        let tab = Tab { file, view, passing, live: false, as_text: false };
+        // An empty file waits to be written, not read.
+        let as_text = file.borrow().doc.borrow().buffer().len() == 0;
+        let tab = Tab { file, view, passing, live: false, as_text };
         let old = g.tabs.iter().position(|t| t.passing && !t.file.borrow().modified());
         // An untouched new file gives way too.
         let blank = (g.tabs.len() == 1).then_some(0).filter(|_| {
