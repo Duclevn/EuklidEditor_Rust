@@ -66,6 +66,14 @@ impl App {
         let turn = self.next_turn();
         write(&self.session_store(), turn, self.session())
     }
+    /// The system is about to end the program: nothing may wait for a timer.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn keep_everything(&mut self) {
+        if self.remembers() && self.restored {
+            let _ = self.keep_session();
+        }
+        self.save_settings();
+    }
     fn next_turn(&mut self) -> u64 {
         self.kept += 1;
         self.kept
