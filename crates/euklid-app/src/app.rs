@@ -206,6 +206,8 @@ pub struct App {
     save_later: Timer,
     pub focus_serial: i32,
     pub closing: bool,
+    /// The line at the top of the text, for the preview beside it.
+    followed: Option<f64>,
     pub icons: crate::icons::Icons,
     pub palette: Option<crate::palette::Palette>,
     pub panes: Vec<crate::previews::Pane>,
@@ -319,6 +321,7 @@ impl App {
             save_later: Timer::default(),
             focus_serial: 0,
             closing: false,
+            followed: None,
             icons: Default::default(),
             palette: None,
             panes,
@@ -405,6 +408,11 @@ impl App {
             self.update_previews();
             self.sync_watches();
             self.keep_session_soon();
+        }
+        // However the text was scrolled: by the wheel, by the caret, by a search.
+        let top = self.active_view().map(|v| v.top_fraction());
+        if std::mem::replace(&mut self.followed, top) != top {
+            self.follow_text();
         }
         if std::mem::take(&mut self.panes[0].dirty) {
             self.paint_preview();

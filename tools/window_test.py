@@ -628,6 +628,27 @@ def a_page_with_its_styles(w):
     w.key("ctrl+a", "ctrl+c")
     assert w.clipboard().startswith("Đi tiếp"), w.clipboard()
 
+def the_preview_goes_along(w):
+    """Beside the text, the preview shows the part that the text shows, however that was reached."""
+    w.file("long.md", "".join(f"## Section {i}\n\nWords of it.\n\n" + ("Dark block\n\n" * 6 if i % 2 else "") for i in range(80)))
+    w.start()
+    w.open("long.md")
+    w.key("ctrl+shift+b")
+    time.sleep(1)
+
+    def preview():
+        out = subprocess.run(["import", "-window", "root", "-crop", "300x600+900+120", "-depth", "8", "rgb:-"], env={**os.environ, "DISPLAY": SCREEN}, capture_output=True).stdout
+        return out
+
+    last = preview()
+    for keys in (["ctrl+End"], ["Prior", "Prior"], ["ctrl+Home"], ["Next", "Next", "Next"]):
+        w.click(500, 500)
+        w.key(*keys)
+        w.until(lambda: preview() != last, f"the preview to move after {keys}")
+        time.sleep(0.4)
+        last = preview()
+
+
 def another_start(w):
     """Files of a later start go to the window that is open; one that is closing or hangs loses none of them."""
     w.file("a.txt", "một\nhai\nba\n")

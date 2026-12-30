@@ -1384,7 +1384,6 @@ impl App {
             let (dx, dy) = if m.shift && dx == 0.0 { (dy, 0.0) } else { (dx, dy) };
             v.scroll_by(-dx * k, -dy * k);
             self.groups[g].dirty = true;
-            self.follow_text();
             self.touch();
         }
     }
@@ -1397,7 +1396,6 @@ impl App {
             let (x, y) = v.scroll();
             if across { v.scroll_to(value * k, y) } else { v.scroll_to(x, value as f64 * k as f64) }
             self.groups[g].dirty = true;
-            self.follow_text();
             self.touch();
         }
     }
