@@ -411,10 +411,12 @@ impl Flow<'_> {
         edges.sort_unstable();
         edges.dedup();
         let theme = &self.shop.theme;
+        let mut marks = Open::new(r.marks.iter().map(|m| &m.0));
+        let mut rooms = Open::new(room.iter().map(|m| &m.0));
         for w in edges.windows(2) {
             let mut s = base;
-            s.after = room.iter().filter(|(g, _)| g.start <= w[0] && g.end >= w[1]).map(|r| r.1).sum();
-            for (_, m) in r.marks.iter().filter(|(g, _)| g.start <= w[0] && g.end >= w[1]) {
+            s.after = rooms.at(w[0]).map(|n| room[n].1).sum();
+            for m in marks.at(w[0]).map(|n| &r.marks[n].1) {
                 match m {
                     Mark::Bold => s.weight = 700,
                     Mark::Italic => s.italic = true,
@@ -531,6 +533,7 @@ impl Flow<'_> {
         };
         let y = self.y - lift;
         // Behind the letters: code, keys, marked text.
+        let mut places = Boxes::new(&l);
         for (g, m) in &r.marks {
             let theme = &self.shop.theme;
             let color = match m {
@@ -544,13 +547,13 @@ impl Flow<'_> {
             let (pad, k) = (if self.plain() { 0.0 } else { self.code_room(m, &base) }, self.shop.k);
             let inset = self.px(if base.font == FontKind::Sans { 2.0 } else { 1.0 });
             if self.plain() && *m == Mark::Code {
-                for b in boxes(&l, g.clone()) {
+                for b in places.of(g.clone()) {
                     let h = self.px(22.0).min(b.h);
                     self.item(Rect::new(x + b.x, y + b.y + b.h - h, b.w, h), Shape::Fill { radius: 0.0, color });
                 }
                 continue;
             }
-            for b in boxes(&l, g.clone()) {
+            for b in places.of(g.clone()) {
                 // The room behind the last letter is a part of the text.
                 let rect = Rect::new(x + b.x - pad, y + b.y + inset, b.w + pad, b.h - 2.0 * inset);
                 self.item(rect, Shape::Fill { radius: 4.0 * k, color });
@@ -1158,6 +1161,87 @@ pub(crate) fn boxes(l: &Layout, g: Range<usize>) -> Vec<Rect> {
         .map(|(b, _)| Rect::new(b.x0 as f32, b.y0 as f32, (b.x1 - b.x0) as f32, (b.y1 - b.y0) as f32))
         .filter(|r| r.w > 0.0)
         .collect()
+}
+
+/// Which of many ranges hold a place, for places in order: a text with a hundred thousand marks is read once.
+struct Open {
+    /// Where a range starts and ends, and its number, by the start.
+    waiting: std::iter::Peekable<std::vec::IntoIter<(usize, usize, usize)>>,
+    /// The number and the end of those that started.
+    open: std::collections::BTreeMap<usize, usize>,
+}
+impl Open {
+    fn new<'a>(ranges: impl Iterator<Item = &'a Range<usize>>) -> Self {
+        let mut all: Vec<_> = ranges.enumerate().filter(|(_, g)| !g.is_empty()).map(|(n, g)| (g.start, g.end, n)).collect();
+        all.sort_unstable();
+        Self { waiting: all.into_iter().peekable(), open: Default::default() }
+    }
+    /// Their numbers, the smallest first.
+    fn at(&mut self, place: usize) -> impl Iterator<Item = usize> + '_ {
+        while let Some((_, end, n)) = self.waiting.next_if(|r| r.0 <= place) {
+            self.open.insert(n, end);
+        }
+        self.open.retain(|_, end| *end > place);
+        self.open.keys().copied()
+    }
+}
+
+/// [`boxes`] for many ranges of one text: a line is measured once for all that lie in it.
+pub(crate) struct Boxes<'a> {
+    l: &'a Layout,
+    line: usize,
+    /// Of the line: where each letter ends in the text, and from where to where it stands.
+    letters: Vec<(usize, f64, f64)>,
+}
+impl<'a> Boxes<'a> {
+    pub(crate) fn new(l: &'a Layout) -> Self {
+        Self { l, line: usize::MAX, letters: vec![] }
+    }
+    fn measure(&mut self, i: usize, line: &parley::Line<'a, Color>) {
+        (self.line, self.letters) = (i, vec![]);
+        let m = line.metrics();
+        let mut x = m.offset as f64 + m.inline_min_coord as f64;
+        // The width of a picture counts to the letter after it.
+        let (mut wide, mut run) = (0.0, None);
+        for item in line.items() {
+            match item {
+                parley::PositionedLayoutItem::InlineBox(b) if run.is_none() => x += b.width as f64,
+                parley::PositionedLayoutItem::InlineBox(b) => wide += b.width as f64,
+                parley::PositionedLayoutItem::GlyphRun(r) if run != Some(r.run().index()) => {
+                    run = Some(r.run().index());
+                    for c in r.run().visual_clusters() {
+                        let to = x + c.advance() as f64 + std::mem::take(&mut wide);
+                        self.letters.push((c.text_range().end, x, to));
+                        x = to;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    pub(crate) fn of(&mut self, g: Range<usize>) -> Vec<Rect> {
+        let l = self.l;
+        // The line that holds the start.
+        let (mut i, mut end) = (0, l.len());
+        while i < end {
+            let mid = (i + end) / 2;
+            if l.get(mid).is_some_and(|n| n.text_range().end <= g.start) { i = mid + 1 } else { end = mid }
+        }
+        let Some(line) = l.get(i).filter(|n| n.text_range().contains(&g.start) && g.end < n.text_range().end) else { return boxes(l, g) };
+        if self.line != i {
+            self.measure(i, &line);
+        }
+        let m = line.metrics();
+        let (top, bottom) = (m.block_min_coord.min(m.content_block_min_coord), m.block_max_coord.max(m.content_block_max_coord));
+        let mut found: Vec<(f64, f64)> = vec![];
+        for &(_, from, to) in self.letters.iter().filter(|c| c.0 > g.start && c.0 <= g.end) {
+            match found.last_mut().filter(|f| f.1 == from) {
+                Some(f) => f.1 = to,
+                None => found.push((from, to)),
+            }
+        }
+        found.into_iter().map(|(a, b)| Rect::new(a as f32, top, (b - a) as f32, bottom - top)).filter(|r| r.w > 0.0).collect()
+    }
 }
 
 pub(crate) fn hit(l: &Layout, x: f32, y: f32) -> usize {
@@ -1979,10 +2063,11 @@ impl Page {
                     Shape::Edge { width, color, .. } => c.stroke_rect(r, width.round().max(1.0), *color),
                     Shape::Text { layout, range, .. } => {
                         let cut = |g: &Range<usize>| (g.start.max(range.start) < g.end.min(range.end)).then(|| g.start.max(range.start) - range.start..g.end.min(range.end) - range.start);
+                        let mut places = Boxes::new(layout);
                         // In order, so that the ones in this text stand together.
                         let first = self.found.partition_point(|f| f.0 < i || f.0 == i && f.1.end <= range.start);
                         for (n, (_, g)) in self.found.iter().enumerate().skip(first).take_while(|(_, f)| f.0 == i && f.1.start < range.end) {
-                            for b in cut(g).into_iter().flat_map(|g| boxes(layout, g)) {
+                            for b in cut(g).map(|g| places.of(g)).unwrap_or_default() {
                                 let color = theme.accent.mix(under, if n == self.found_at { 0.35 } else { 0.7 });
                                 c.fill_rect(Rect::new(r.x + b.x, r.y + b.y, b.w, b.h), color);
                             }

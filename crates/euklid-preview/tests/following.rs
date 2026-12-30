@@ -101,3 +101,33 @@ fn a_long_document_is_followed_fast() {
     let took = began.elapsed();
     assert!(took < Duration::from_millis(500), "200 steps took {took:?}");
 }
+
+/// 1 MiB of the same small thing. 1.1.1 shows a text of more than 20,000 lines without a layout, since that took minutes.
+#[test]
+fn a_mebibyte_of_small_things() {
+    let kinds = [
+        "# a\n", "a\n\n", "- a\n", "> a\n", "|a|b|\n|-|-|\n|1|2|\n\n", "```\na\n```\n", "    a\n", "[a](b) ", "`a` ", "**a** ", "![a](b)\n", "a\\\n", "$a$ ", "$$a$$\n\n",
+        "[^1]\n\n[^1]: a\n\n", "---\n", "<b>a</b> ", "<div>\n\na\n\n</div>\n\n", "~~a~~ ", "> > > a\n\n", "- a\n  - b\n    - c\n", "&amp; ", "https://a.b/c ", "\u{1F600}**a**", "| a ", "*a_ ",
+    ];
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..3 {
+            s.spawn(|| {
+                while let Some(k) = kinds.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                    let text = k.repeat((1 << 20) / k.len());
+                    let began = Instant::now();
+                    let blocks = euklid_preview::markdown::parse(&text);
+                    let read = began.elapsed();
+                    let mut p = Page::new(Theme::plain(), || {});
+                    p.set_blocks(blocks);
+                    p.resize(700, 500, 1.0);
+                    // What is in view comes first, and the rest while nothing else is to be done.
+                    p.work(Duration::from_millis(100));
+                    let seen = began.elapsed();
+                    println!("{k:28?} read {read:9.2?} seen {seen:9.2?}");
+                    assert!(seen < Duration::from_secs(20), "{k:?} took {seen:?}");
+                }
+            });
+        }
+    });
+}

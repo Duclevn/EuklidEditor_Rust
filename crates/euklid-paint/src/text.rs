@@ -206,6 +206,9 @@ pub fn with_text<R>(f: impl FnOnce(&mut TextEngine) -> R) -> R {
     ENGINE.with(|e| f(e.borrow_mut().get_or_insert_with(TextEngine::new)))
 }
 
+/// Parley counts the styles of a text in 16 bits; each stretch may need one of its own and one after it.
+const MOST_STYLES: usize = 15_000;
+
 impl TextEngine {
     fn new() -> Self {
         Self {
@@ -327,10 +330,17 @@ impl TextEngine {
         let base_family = self.family(base.font);
         let families: Vec<Option<FontFamily<'static>>> =
             spans.iter().map(|s| (s.style.font != base.font).then(|| self.family(s.style.font))).collect();
+        // One after the other, as they mostly are, they need not all be asked for each picture.
+        let in_order = spans.windows(2).all(|w| w[0].range.end <= w[1].range.start);
+        let around = |at: usize| match in_order {
+            true => spans.get(spans.partition_point(|s| s.range.end <= at)).filter(|s| s.range.contains(&at)),
+            false => spans.iter().rev().find(|s| s.range.contains(&at)),
+        };
         let pictures: Vec<_> = emoji(text)
             .into_iter()
+            .take(MOST_STYLES)
             .filter_map(|r| {
-                let around = spans.iter().rev().find(|s| s.range.contains(&r.start)).map_or(base.font, |s| s.style.font);
+                let around = around(r.start).map_or(base.font, |s| s.style.font);
                 let FontFamily::Source(list) = self.family(around) else { return None };
                 Some((r, FontFamily::Source(format!("{EMOJI_FONTS}, {list}").into())))
             })
@@ -364,7 +374,7 @@ impl TextEngine {
             None => b.push_default(StyleProperty::TextWrapMode(TextWrapMode::NoWrap)),
         }
         let width = width.filter(|w| w.is_finite());
-        for (s, fam) in spans.iter().zip(families) {
+        for (s, fam) in spans.iter().zip(families).take(MOST_STYLES) {
             let r = s.range.start.min(text.len())..s.range.end.min(text.len());
             if r.is_empty() {
                 continue;
