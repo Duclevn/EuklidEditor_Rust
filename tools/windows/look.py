@@ -404,6 +404,15 @@ def documents(p):
     time.sleep(3)
     key("f11", wait=2)
     p.shot("08-formulas")
+    p.close()
+    p.start(WORK / "docs" / "status.html", settings={**DARK_BLUE, "readMode": True})
+    time.sleep(4)
+    key("f11", wait=2)
+    p.shot("08-page")
+    p.close()
+    p.start(WORK / "docs" / "signs.md", settings=DARK_BLUE)
+    time.sleep(3)
+    p.shot("08-signs")
 
 
 @scene
