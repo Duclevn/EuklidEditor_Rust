@@ -7,56 +7,101 @@ component WindowButton inherits Rectangle {
     in property <string> label;
     callback clicked;
     width: 46px;
-    background: touch.has-hover ? (kind == 3 ? Palette.close-hover : touch.pressed ? Palette.pressed : Palette.hover) : transparent;
-    property <color> ink: touch.has-hover && kind == 3 ? Palette.close-hover-foreground : Palette.title-foreground;
+    y: 0;
+    height: 35px;
+    background: touch.has-hover ? (kind == 3 ? (touch.pressed ? Palette.close-hover.darker(15%) : Palette.close-hover) : touch.pressed ? Palette.pressed : Palette.hover) : transparent;
+    property <color> ink: touch.has-hover && kind == 3 ? Palette.close-hover-foreground : Model.active ? Palette.title-foreground : Palette.title-inactive;
     accessible-role: button;
     accessible-label: label;
     accessible-action-default => { root.clicked(); }
-    if kind == 0: Rectangle { width: 10px; height: 1px; background: ink; }
-    if kind == 1: Rectangle { width: 10px; height: 10px; border-width: 1px; border-color: ink; }
+    if kind == 0: Rectangle { width: 11px; height: 1phx; background: ink; }
+    if kind == 1: Rectangle { width: 11px; height: 11px; border-width: 1phx; border-color: ink; }
     if kind == 2: Rectangle {
-        width: 10px;
-        height: 10px;
-        Rectangle { x: 2px; y: 0; width: 8px; height: 1px; background: ink; }
-        Rectangle { x: 9px; y: 0; width: 1px; height: 8px; background: ink; }
-        Rectangle { x: 0; y: 2px; width: 8px; height: 8px; border-width: 1px; border-color: ink; }
+        width: 11px;
+        height: 11px;
+        Rectangle { x: 2px; y: 0; width: 9px; height: 1phx; background: ink; }
+        Rectangle { x: 10px; y: 0; width: 1phx; height: 9px; background: ink; }
+        Rectangle { x: 2px; y: 0; width: 1phx; height: 2px; background: ink; }
+        Rectangle { x: 8px; y: 8px; width: 2px; height: 1phx; background: ink; }
+        Rectangle { x: 0; y: 2px; width: 9px; height: 9px; border-width: 1phx; border-color: ink; }
     }
     if kind == 3: Path {
-        width: 10px;
-        height: 10px;
-        viewbox-width: 10;
-        viewbox-height: 10;
+        width: 12px;
+        height: 12px;
+        viewbox-width: 12;
+        viewbox-height: 12;
         stroke: ink;
-        stroke-width: 1px;
-        commands: "M0.5 0.5L9.5 9.5M9.5 0.5L0.5 9.5";
+        stroke-width: 1.25px;
+        commands: "M1 1L11 11M11 1L1 11";
     }
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
-component TitleChoice inherits Rectangle {
-    in property <string> text;
-    in property <string> tip;
-    callback clicked;
-    width: label.preferred-width + 24px;
+// The zoom of a document shown alone.
+component ZoomButton inherits Rectangle {
+    width: label.preferred-width + 16px;
     accessible-role: button;
-    accessible-label: text;
-    accessible-action-default => { root.clicked(); }
-    Rectangle {
-        width: label.preferred-width + 16px;
-        height: 24px;
-        border-radius: Shape.control;
-        background: touch.pressed ? Palette.pressed : touch.has-hover ? Palette.hover : transparent;
-    }
-    label := Text { text: root.text; color: Palette.title-foreground; font-size: 12px; font-weight: 600; accessible-role: none; }
+    accessible-label: "Reset Zoom";
+    accessible-action-default => { Model.command("view.zoomReset"); }
+    Rectangle { height: 24px; border-radius: Shape.control; background: touch.pressed ? Palette.pressed : touch.has-hover ? Palette.hover : transparent; }
+    label := Text { text: Model.zoom-text; color: touch.has-hover ? Palette.foreground : Palette.muted; font-size: 12px; accessible-role: none; }
     touch := TouchArea {
-        clicked => { Tips.show("", 0px, 0px); root.clicked(); }
-        changed has-hover => { Tips.show(self.has-hover ? root.tip : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height); }
+        clicked => { Tips.show("", 0px, 0px); Model.command("view.zoomReset"); }
+        changed has-hover => { Tips.show(self.has-hover ? "Reset Zoom (Ctrl+0)" : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height); }
+    }
+}
+
+component BackButton inherits Rectangle {
+    in property <bool> compact;
+    width: compact ? 28px : 42px + label.preferred-width;
+    accessible-role: button;
+    accessible-label: "Back to Workspace";
+    accessible-action-default => { Model.command("view.toggleViewOnly"); }
+    Rectangle {
+        height: 24px;
+        border-radius: 12px;
+        background: touch.has-hover ? Palette.accent : Palette.accent-soft;
+        Image { x: root.compact ? 7px : 10px; width: 14px; height: 14px; source: Icons.minimize; colorize: touch.has-hover ? Palette.accent-foreground : Palette.accent; }
+        label := Text { x: 30px; visible: !root.compact; text: "Back to Workspace"; color: touch.has-hover ? Palette.accent-foreground : Palette.foreground; font-size: 12px; font-weight: 600; accessible-role: none; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Tips.show("", 0px, 0px); Model.command("view.toggleViewOnly"); }
+        changed has-hover => { Tips.show(self.has-hover ? "Back to Workspace (Esc)" : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height); }
+    }
+}
+
+component ReadSwitch inherits Rectangle {
+    in property <bool> compact;
+    width: compact ? 69px : 75px + label.preferred-width;
+    opacity: Model.can-read ? 1 : 0.45;
+    accessible-role: switch;
+    accessible-label: "Read mode";
+    accessible-checked: Model.reading;
+    accessible-action-default => { Model.command("view.toggleReading"); }
+    Rectangle {
+        height: 24px;
+        border-radius: Shape.surface;
+        background: touch.has-hover ? Palette.hover : transparent;
+        Image { x: 8px; source: Icons.reader; width: 15px; height: 15px; colorize: Palette.foreground; }
+        label := Text { x: 29px; visible: !root.compact; text: "Read mode"; color: Palette.foreground; font-size: 12px; font-weight: 600; accessible-role: none; }
+        Switch { x: parent.width - 38px; on: Model.reading; }
+    }
+    touch := TouchArea {
+        enabled: Model.can-read;
+        mouse-cursor: pointer;
+        clicked => { Model.command("view.toggleReading"); }
+        changed has-hover => { Tips.show(self.has-hover ? "Read mode (Ctrl+Alt+R)" : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height); }
     }
 }
 
 export component TitleBar inherits Rectangle {
     height: Shape.title-height;
     background: Palette.title-background;
+    property <length> menus-end: Model.menu-titles.length > 0 ? Model.menu-titles[Model.menu-titles.length - 1].x + Model.menu-titles[Model.menu-titles.length - 1].width : 34px;
+    // Without room for the words beside the switch, and without room for the switch: the View menu has it too.
+    property <bool> narrow: self.width < max(560px, menus-end + 300px);
+    property <bool> tight: self.width < menus-end + 232px;
     TouchArea {
         // Presses on nothing else move the window.
         pointer-event(e) => {
@@ -66,25 +111,28 @@ export component TitleBar inherits Rectangle {
     }
     Image {
         x: 12px;
-        width: 18px;
-        height: 18px;
+        width: 16px;
+        height: 16px;
         source: Icons.app;
         TouchArea { double-clicked => { Model.close(); } }
     }
-    if Model.document-only: HorizontalLayout {
-        x: 40px;
-        width: self.preferred-width;
-        VerticalLayout { alignment: center; IconButton { icon: Icons.folder-open; tip: "Open File (Ctrl+O)"; ink: Palette.title-foreground; clicked => { Model.command("file.open"); } } }
+    if Model.document-only: IconButton {
+        x: 34px;
+        width: 28px;
+        height: 28px;
+        icon: Icons.folder-open;
+        tip: "Open File… (Ctrl+O)";
+        clicked => { Model.command("file.open"); }
     }
     for title[i] in Model.document-only ? [] : Model.menu-titles: Rectangle {
         x: title.x;
         width: title.width;
-        height: 28px;
+        height: 26px;
         border-radius: Shape.control;
-        background: Model.open-menu == i ? Palette.pressed : area.has-hover ? Palette.hover : transparent;
+        background: Model.open-menu == i || area.has-hover ? Palette.hover : transparent;
         accessible-role: button;
         accessible-label: title.text;
-        Text { text: title.text; color: Palette.title-foreground; font-size: 13px; }
+        Text { text: title.text; color: Palette.foreground; font-size: 13px; }
         area := TouchArea {
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { Model.menu-title(i, true); }
@@ -92,75 +140,60 @@ export component TitleBar inherits Rectangle {
             changed has-hover => { if (self.has-hover) { Model.menu-title(i, false); } }
         }
     }
-    // No room for the words beside the switch.
-    property <bool> narrow: self.width < menus-end + 310px;
-    // Nor for the switch; the View menu has it too.
-    property <bool> tight: self.width < menus-end + 232px;
-    property <length> menus-end: Model.menu-titles.length > 0 ? Model.menu-titles[Model.menu-titles.length - 1].x + Model.menu-titles[Model.menu-titles.length - 1].width : 60px;
     middle := Rectangle {
-        property <length> left: Model.document-only ? 82px : root.menus-end + 16px;
+        property <length> left: Model.document-only ? 78px : root.menus-end + 16px;
         property <length> right: root.width - buttons.width - 16px;
-        width: max(0px, min(440px, right - left));
+        width: max(0px, min(min(440px, max(160px, root.width * 0.38)), right - left));
         x: max(left, min((root.width - self.width) / 2, right - self.width));
         height: 24px;
         visible: self.width > 90px;
-        clip: true;
-        border-radius: Shape.control;
-        border-width: 1px;
-        border-color: find-area.has-hover ? Palette.muted : Palette.separator;
-        background: find-area.has-hover ? Palette.hover : Palette.background;
+        border-radius: Shape.surface;
+        border-width: Model.document-only ? 0px : 1px;
+        border-color: Palette.separator;
+        background: find-area.has-hover ? Palette.hover : Model.document-only ? transparent : Palette.surface;
         accessible-role: button;
-        accessible-label: "Search files and commands";
+        accessible-label: Model.document-only ? "Viewing commands" : "Search files and commands";
         HorizontalLayout {
             alignment: center;
             spacing: 8px;
-            padding-left: 8px;
-            padding-right: 8px;
-            VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            if !Model.document-only: VerticalLayout {
                 alignment: center;
-                Image { source: Icons.search; width: 14px; height: 14px; colorize: Palette.muted; }
+                Image { source: Icons.search; width: 14px; height: 14px; colorize: Palette.icon; }
+            }
+            if Model.document-only && Model.center-icon.width > 0: VerticalLayout {
+                alignment: center;
+                Image { source: Model.center-icon; width: 16px; height: 16px; }
             }
             Text {
                 text: Model.center-text;
-                color: Palette.muted;
+                color: Model.document-only ? Palette.foreground : Palette.muted;
                 font-size: 12px;
+                font-weight: Model.document-only ? 600 : 400;
                 vertical-alignment: center;
                 overflow: elide;
             }
         }
-        find-area := TouchArea { clicked => { Model.command(Model.document-only ? "commandPalette.open" : "workspace.quickOpen"); } }
+        if !Model.document-only && Model.center-keys != "" && self.width > 330px: Text { x: parent.width - self.width - 12px; text: Model.center-keys; color: Palette.muted; font-size: 12px; }
+        find-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Model.command(Model.document-only ? "commandPalette.open" : "workspace.quickOpen"); }
+            changed has-hover => { Tips.show(self.has-hover ? (Model.document-only ? "Viewing commands" : "Go to File · Command Palette") : "", middle.absolute-position.x + middle.width / 2, root.height); }
+        }
     }
     buttons := HorizontalLayout {
         x: root.width - self.width;
         width: self.preferred-width;
         height: 100%;
-        if Model.document-only && Model.zoom-text != "": TitleChoice { text: Model.zoom-text; tip: "Reset Zoom (Ctrl+0)"; clicked => { Model.command("view.zoomReset"); } }
-        if Model.document-only: TitleChoice { text: "Back to Workspace"; tip: "Leave Document Only (Esc)"; clicked => { Model.command("view.toggleViewOnly"); } }
-        if !Model.document-only && !root.tight: Rectangle {
-            width: reading-row.preferred-width + 20px;
-            reading-row := HorizontalLayout {
-                spacing: 7px;
-                padding-left: 10px;
-                padding-right: 10px;
-                opacity: Model.can-read ? 1 : 0.45;
-                VerticalLayout {
-                    alignment: center;
-                    Image { source: Icons.reader; width: 14px; height: 14px; colorize: Palette.title-foreground; }
-                }
-                if !root.narrow: Text { text: "Read mode"; color: Palette.title-foreground; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                VerticalLayout { alignment: center; Switch { on: Model.reading; } }
-            }
-            accessible-role: switch;
-            accessible-label: "Read mode";
-            accessible-checked: Model.reading;
-            TouchArea {
-                enabled: Model.can-read;
-                clicked => { Model.command("view.toggleReading"); }
-                changed has-hover => { Tips.show(self.has-hover && root.narrow ? "Read mode" : "", root.x + buttons.x + parent.width / 2, root.height); }
-            }
-        }
+        if Model.document-only && Model.zoom-text != "": ZoomButton { }
+        if Model.document-only: Rectangle { width: 12px; }
+        if Model.document-only: BackButton { compact: root.width < 560px; }
+        if !Model.document-only && !root.tight: ReadSwitch { compact: root.narrow; }
+        Rectangle { width: 12px; }
         WindowButton { kind: 0; label: "Minimize"; clicked => { Model.minimize(); } }
         WindowButton { kind: Model.maximized ? 2 : 1; label: Model.maximized ? "Restore" : "Maximize"; clicked => { Model.toggle-maximize(); } }
         WindowButton { kind: 3; label: "Close"; clicked => { Model.close(); } }
     }
+    if Model.document-only: Rectangle { y: parent.height - 1px; height: 1px; background: Palette.separator; }
 }

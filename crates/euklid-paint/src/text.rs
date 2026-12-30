@@ -279,11 +279,13 @@ impl TextEngine {
         if line_height > 0.0 {
             b.push_default(LineHeight::FontSizeRelative(line_height));
         }
-        if width.is_some() {
-            b.push_default(StyleProperty::OverflowWrap(OverflowWrap::Anywhere));
-        } else {
-            b.push_default(StyleProperty::TextWrapMode(TextWrapMode::NoWrap));
+        match width {
+            Some(w) if w.is_finite() => b.push_default(StyleProperty::OverflowWrap(OverflowWrap::Anywhere)),
+            // Endless: to ask how narrow the text may get before a word breaks.
+            Some(_) => {}
+            None => b.push_default(StyleProperty::TextWrapMode(TextWrapMode::NoWrap)),
         }
+        let width = width.filter(|w| w.is_finite());
         for (s, fam) in spans.iter().zip(families) {
             let r = s.range.start.min(text.len())..s.range.end.min(text.len());
             if r.is_empty() {

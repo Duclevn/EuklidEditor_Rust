@@ -13,7 +13,7 @@ serde.workspace = true
 serde_json.workspace = true
 serde_yaml_ng = "0.10"
 regex = "1"
-merman = { version = "0.14", features = ["parity-svg"] }
+merman = { version = "0.14", features = ["parity-svg", "layout-dagre"] }
 plantuml-little = { version = "=1.2026.2-4", default-features = false, features = ["metrics-ttf-parser"] }
 ratex-parser = "0.1.16"
 ratex-layout = "0.1.16"

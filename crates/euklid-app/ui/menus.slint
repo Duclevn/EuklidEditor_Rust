@@ -15,13 +15,13 @@ export component Menus inherits Rectangle {
         y: level.y;
         width: level.width;
         height: level.height;
-        border-radius: Shape.surface;
+        border-radius: 8px;
         border-width: 1px;
-        border-color: Palette.edge;
+        border-color: Palette.separator;
         background: Palette.raised;
-        drop-shadow-color: Palette.shadow;
-        drop-shadow-blur: 8px;
-        drop-shadow-offset-y: 2px;
+        drop-shadow-color: Palette.shadow.with-alpha(0.5);
+        drop-shadow-blur: 16px;
+        drop-shadow-offset-y: 6px;
         clip: true;
         TouchArea { }
         list := Flickable {
@@ -31,35 +31,36 @@ export component Menus inherits Rectangle {
             // The keyboard brings its line into view, in a list longer than the window.
             changed current => {
                 if (self.current >= 0 && self.content-height > self.height) {
-                    if (self.current * 27px < -self.content-y) { self.content-y = -self.current * 27px; }
-                    if (self.current * 27px + 40px > self.height - self.content-y) { self.content-y = self.height - 40px - self.current * 27px; }
+                    if (self.current * 29px < -self.content-y) { self.content-y = -self.current * 29px; }
+                    if (self.current * 29px + 42px > self.height - self.content-y) { self.content-y = self.height - 42px - self.current * 29px; }
                 }
             }
             lines := VerticalLayout {
                 padding: 5px;
                 for row[i] in level.rows: Rectangle {
-                    height: row.separator ? 9px : 27px;
-                    border-radius: Shape.inner;
+                    height: row.separator ? 9px : 29px;
+                    border-radius: Shape.control;
                     background: level.current == i && !row.separator && row.enabled ? Palette.selected : transparent;
                     accessible-role: list-item;
                     accessible-label: row.text;
-                    if row.separator: Rectangle { height: 1px; width: parent.width - 12px; background: Palette.edge; }
-                    if row.checked: Image { x: 8px; width: 14px; height: 14px; source: Icons.check; colorize: Palette.accent; }
+                    if row.separator: Rectangle { height: 1px; width: parent.width - 16px; background: Palette.selected; }
+                    if row.checked: Image { x: 6px; width: 14px; height: 14px; source: Icons.check; colorize: Palette.foreground; }
+                    if row.has-icon: Image { x: 8px; width: 16px; height: 16px; source: row.icon; colorize: row.line-icon ? Palette.icon : transparent; }
                     if !row.separator: Text {
-                        x: 28px;
-                        width: parent.width - 28px - keys.width - 20px;
+                        x: level.text;
+                        width: (row.keys != "" ? level.keys : parent.width - 12px) - self.x;
                         text: row.text;
                         color: row.enabled ? Palette.foreground : Palette.disabled;
                         font-size: 13px;
                         overflow: elide;
                     }
-                    keys := Text {
-                        x: parent.width - self.width - (row.submenu ? 28px : 12px);
+                    if row.keys != "": Text {
+                        x: level.keys;
                         text: row.keys;
-                        color: row.enabled ? Palette.muted : Palette.disabled;
-                        font-size: 12px;
+                        color: row.enabled ? Palette.foreground : Palette.disabled;
+                        font-size: 13px;
                     }
-                    if row.submenu: Image { x: parent.width - 22px; width: 14px; height: 14px; source: Icons.chevron-right; colorize: Palette.muted; }
+                    if row.submenu: Image { x: parent.width - 22px; width: 14px; height: 14px; source: Icons.chevron-right; colorize: row.enabled ? Palette.foreground : Palette.disabled; }
                     TouchArea {
                         changed has-hover => { if (self.has-hover) { Model.menu-hover(l, i); } }
                         clicked => { Model.menu-pick(l, i); }

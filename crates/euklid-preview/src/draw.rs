@@ -115,18 +115,38 @@ fn with_theme(source: &str, c: &DiagramColors) -> String {
         "primaryTextColor": text, "textColor": text, "mainBkg": fill, "secondBkg": fill, "tertiaryColor": fill,
         "clusterBkg": fill, "clusterBorder": c.stroke.to_hex(), "edgeLabelBackground": fill,
     });
-    let directive = format!("%%{{init: {}}}%%\n", serde_json::json!({ "theme": "base", "htmlLabels": false, "themeVariables": variables }));
+    let mut init = serde_json::json!({ "theme": "base", "look": "neo", "htmlLabels": false, "themeVariables": variables });
+    // Graphs are laid out as Mermaid does it; other kinds have ways of their own and refuse a named one.
+    let kind = source.lines().map(str::trim).find(|l| ["graph", "flowchart", "stateDiagram", "classDiagram", "erDiagram", "requirementDiagram"].iter().any(|k| l.starts_with(k)));
+    if kind.is_some() && !source.contains("layout") {
+        init["layout"] = "dagre".into();
+    }
+    let directive = format!("%%{{init: {init}}}%%\n");
     // Front matter stays first.
     let text = source.trim_start();
     let at = text.strip_prefix("---").and_then(|r| r.find("\n---")).and_then(|n| text[n + 7..].find('\n').map(|m| n + 7 + m + 1)).unwrap_or(0);
     format!("{}{directive}{}", &text[..at], &text[at..])
 }
 
+static MERMAID: std::sync::LazyLock<merman::Renderer> = std::sync::LazyLock::new(|| {
+    let whole = merman::Renderer::builder().with_output_profile(merman::render::SvgOutputProfile::MermaidV12Parity);
+    whole.build().unwrap_or_else(|_| merman::Renderer::new())
+});
+
+/// The original keeps no paint that is a reference and no filter: shapes of the new look have neither edge nor shadow.
+fn plain(svg: &str) -> String {
+    use std::sync::LazyLock;
+    use regex::Regex;
+    static EDGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"stroke:\s*url\([^)]*\)").unwrap());
+    static FILTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([;{\s])filter:[^;}]*;").unwrap());
+    FILTER.replace_all(&EDGE.replace_all(svg, "stroke:none"), "$1").into_owned()
+}
+
 /// Runs the engine for a language. Slow; meant for a thread of its own with a large stack.
 pub fn diagram(language: &str, source: &str, colors: &DiagramColors) -> Result<Drawing, String> {
     let svg = std::panic::catch_unwind(|| match language {
         "svg" => Ok(source.to_owned()),
-        "mermaid" => merman::Renderer::new().render_svg(&with_theme(source, colors)).map(|o| o.svg().replace("sans-serif", SANS)).map_err(|e| e.to_string()),
+        "mermaid" => MERMAID.render_svg(&with_theme(source, colors)).map(|o| plain(&o.svg().replace("sans-serif", SANS))).map_err(|e| e.to_string()),
         _ => {
             let text = if source.contains("@start") { source.to_owned() } else { format!("@startuml\n{source}\n@enduml\n") };
             plantuml_little::font_metrics::set_measure(measure);

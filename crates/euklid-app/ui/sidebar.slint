@@ -1,6 +1,6 @@
 import { Palette, Shape, Icons } from "theme.slint";
-import { Model } from "model.slint";
-import { IconButton, ScrollBar, LineInput, PushButton } from "widgets.slint";
+import { Model, SearchRow } from "model.slint";
+import { IconButton, ScrollBar, LineInput, PushButton, Tips } from "widgets.slint";
 
 component RailButton inherits Rectangle {
     in property <image> icon;
@@ -8,29 +8,37 @@ component RailButton inherits Rectangle {
     in property <bool> current;
     in property <string> command;
     width: 44px;
-    height: 42px;
+    height: 40px;
     accessible-role: tab;
     accessible-label: tip;
     accessible-item-selected: current;
+    accessible-action-default => { Model.command(root.command); }
     Rectangle { x: 0; width: 2px; background: Palette.rail-accent; visible: root.current; }
-    button := IconButton {
-        width: 40px;
-        height: 36px;
-        x: 3px;
-        icon: root.icon;
-        icon-size: 20px;
-        tip: root.tip;
-        ink: root.current ? Palette.rail-active : Palette.rail-icon;
-        hover-color: Palette.rail-active;
+    Image {
+        x: 12px;
+        width: 22px;
+        height: 22px;
+        source: root.icon;
+        colorize: root.current || touch.has-hover ? Palette.rail-active : Palette.rail-icon;
+    }
+    touch := TouchArea {
         clicked => { Model.command(root.command); }
+        changed has-hover => { Tips.show(self.has-hover ? root.tip : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height); }
     }
 }
 
+// The rail and the open side bar are one shape: the rail has its left corners.
 export component Rail inherits Rectangle {
     width: 44px;
     background: Palette.rail-background;
+    border-top-left-radius: Shape.surface;
+    border-bottom-left-radius: Shape.surface;
+    border-top-right-radius: Model.show-side ? 0px : Shape.surface;
+    border-bottom-right-radius: Model.show-side ? 0px : Shape.surface;
     VerticalLayout {
         padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 2px;
         RailButton { icon: Icons.files; tip: "Explorer"; command: "rail.explorer"; current: Model.show-side && Model.side-view == 0; }
         RailButton { icon: Icons.search; tip: "Search"; command: "rail.search"; current: Model.show-side && Model.side-view == 1; }
         RailButton { icon: Icons.terminal; tip: "Terminal"; command: "view.toggleTerminal"; current: Model.show-terminal; }
@@ -45,6 +53,8 @@ component SideButton inherits IconButton {
     hover-background: Palette.side-control-hover;
     pressed-background: Palette.side-control-pressed;
     checked-background: Palette.side-control-pressed;
+    option-border: Palette.side-accent;
+    option-fill: Palette.side-accent-soft;
 }
 
 component Explorer inherits Rectangle {
@@ -52,31 +62,35 @@ component Explorer inherits Rectangle {
         height: Shape.header-height;
         y: 0;
         padding-left: 14px;
-        padding-right: 8px;
+        padding-right: 6px;
+        spacing: 2px;
         Text {
             text: Model.folder-name == "" ? "EXPLORER" : Model.folder-name.to-uppercase();
             color: Palette.side-muted;
-            font-size: 11px;
+            font-size: 12px;
             font-weight: 600;
-            letter-spacing: 0.3px;
             vertical-alignment: center;
             overflow: elide;
             horizontal-stretch: 1;
         }
-        if Model.folder-name != "": VerticalLayout { alignment: center; SideButton { icon: Icons.file-plus; tip: "New File"; clicked => { Model.command("workspace.newFile"); } } }
-        if Model.folder-name != "": VerticalLayout { alignment: center; SideButton { icon: Icons.folder-plus; tip: "New Folder"; clicked => { Model.command("workspace.newFolder"); } } }
+        if Model.folder-name != "": VerticalLayout { alignment: center; SideButton { icon: Icons.file-plus; tip: "New File…"; clicked => { Model.command("workspace.newFile"); } } }
+        if Model.folder-name != "": VerticalLayout { alignment: center; SideButton { icon: Icons.folder-plus; tip: "New Folder…"; clicked => { Model.command("workspace.newFolder"); } } }
         if Model.folder-name != "": VerticalLayout { alignment: center; SideButton { icon: Icons.list-collapse; tip: "Collapse Folders"; clicked => { Model.command("workspace.collapse"); } } }
         VerticalLayout { alignment: center; SideButton { icon: Icons.folder-open; tip: "Open Folder"; clicked => { Model.command("workspace.openFolder"); } } }
     }
     if Model.folder-name == "": VerticalLayout {
-        y: Shape.header-height + 12px;
-        padding: 14px;
-        spacing: 12px;
+        y: Shape.header-height;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 10px;
         height: self.preferred-height;
-        Text { text: "No folder is open."; color: Palette.side-muted; font-size: 13px; wrap: word-wrap; }
+        Text { text: "No folder opened"; color: Palette.side-foreground; font-size: 12px; font-weight: 600; wrap: word-wrap; }
+        Text { text: "Open a folder to browse, search and preview its files. You can also drop a folder or files onto the window."; color: Palette.side-muted; font-size: 12px; wrap: word-wrap; }
         HorizontalLayout {
             alignment: start;
-            PushButton { text: "Open Folder"; primary: true; clicked => { Model.command("workspace.openFolder"); } }
+            PushButton { text: "Open Folder…"; primary: true; clicked => { Model.command("workspace.openFolder"); } }
         }
     }
     scope := FocusScope {
@@ -111,8 +125,8 @@ component Explorer inherits Rectangle {
                 x: 8px;
                 y: i * 22px;
                 width: list.width - 16px;
-                height: 22px;
-                border-radius: Shape.inner;
+                height: 21px;
+                border-radius: Shape.control;
                 border-width: chosen && scope.has-focus && Model.tree-current == i ? 1px : 0px;
                 border-color: Palette.side-accent;
                 background: Model.tree-drop == i ? Palette.side-accent.with-alpha(0.3) : chosen ? Palette.side-row-selected : row.has-hover ? Palette.side-row-hover : transparent;
@@ -125,7 +139,7 @@ component Explorer inherits Rectangle {
                     width: 12px;
                     height: 12px;
                     source: Model.tree[i].expanded ? Icons.chevron-down : Icons.chevron-right;
-                    colorize: Palette.side-muted;
+                    colorize: chosen ? Palette.side-icon-active : Palette.side-icon;
                 }
                 Image { x: 19px + Model.tree[i].depth * 14px; width: 16px; height: 16px; source: Model.tree[i].icon; }
                 if Model.tree-editing != i: Text {
@@ -170,7 +184,9 @@ component Explorer inherits Rectangle {
                     height: 22px;
                     field: Palette.side-input;
                     border: Palette.side-input-border;
+                    ring: Palette.side-accent;
                     ink: Palette.side-foreground;
+                    inset: 4px;
                     init => { self.text = Model.tree-edit-text; self.take-focus(); }
                     key(e) => {
                         if (e.text == Key.Return) { Model.tree-commit(self.text, true); return accept; }
@@ -193,140 +209,177 @@ component Explorer inherits Rectangle {
     }
 }
 
+component SideField inherits LineInput {
+    height: 26px;
+    inset: 6px;
+    field: Palette.side-input;
+    border: Palette.side-input-border;
+    ring: Palette.side-accent;
+    wrong: Palette.side-error;
+    ink: Palette.side-foreground;
+    faint: Palette.side-muted;
+    chosen: Palette.side-row-selected;
+    chosen-ink: Palette.side-row-selected-foreground;
+}
+
 component SearchPane inherits Rectangle {
     head := HorizontalLayout {
         height: Shape.header-height;
         y: 0;
         padding-left: 14px;
-        padding-right: 8px;
-        Text { text: "SEARCH"; color: Palette.side-muted; font-size: 11px; font-weight: 600; letter-spacing: 0.3px; vertical-alignment: center; horizontal-stretch: 1; }
-        VerticalLayout { alignment: center; SideButton { icon: Icons.replace; tip: "Replace in Files"; checked: Model.search-show-replace; clicked => { Model.search-toggle(3); } } }
-        VerticalLayout { alignment: center; SideButton { icon: Icons.ellipsis; tip: "Files to include and exclude"; checked: Model.search-show-files; clicked => { Model.search-toggle(4); } } }
+        padding-right: 6px;
+        spacing: 2px;
+        Text { text: "SEARCH"; color: Palette.side-muted; font-size: 12px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        VerticalLayout { alignment: center; SideButton { icon: Icons.list-collapse; tip: "Collapse All"; clicked => { Model.search-toggle(6); } } }
+        VerticalLayout { alignment: center; SideButton { icon: Icons.list-x; tip: "Clear Search Results"; clicked => { Model.search-toggle(7); } } }
     }
     form := VerticalLayout {
         y: Shape.header-height;
         height: self.preferred-height;
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-top: 2px;
+        padding-bottom: 6px;
+        padding-left: 10px;
+        padding-right: 10px;
         spacing: 6px;
-        Rectangle {
-            height: 28px;
-            query := LineInput {
-                width: 100%;
-                field: Palette.side-input;
-                border: Palette.side-input-border;
-                ink: Palette.side-foreground;
-                faint: Palette.side-muted;
-                placeholder: "Search";
-                text <=> Model.search-text;
-                edited => { Model.search-edited(); }
-                key(e) => { return Model.search-key(e); }
-                property <int> serial: Model.search-serial;
-                changed serial => { self.take-focus(); }
-                init => { if (Model.search-serial > 0) { self.take-focus(); } }
+        HorizontalLayout {
+            spacing: 2px;
+            VerticalLayout {
+                alignment: start;
+                padding-top: 1px;
+                SideButton { width: 18px; icon-size: 14px; icon: Model.search-show-replace ? Icons.chevron-down : Icons.chevron-right; tip: "Toggle Replace"; clicked => { Model.search-toggle(3); } }
             }
-            HorizontalLayout {
-                x: parent.width - self.width - 3px;
-                width: self.preferred-width;
-                VerticalLayout { alignment: center; SideButton { width: 22px; height: 22px; icon: Icons.case-sensitive; tip: "Match Case"; checked: Model.search-case; clicked => { Model.search-toggle(0); } } }
-                VerticalLayout { alignment: center; SideButton { width: 22px; height: 22px; icon: Icons.whole-word; tip: "Match Whole Word"; checked: Model.search-word; clicked => { Model.search-toggle(1); } } }
-                VerticalLayout { alignment: center; SideButton { width: 22px; height: 22px; icon: Icons.regex; tip: "Use Regular Expression"; checked: Model.search-regex; clicked => { Model.search-toggle(2); } } }
+            VerticalLayout {
+                spacing: 4px;
+                Rectangle {
+                    height: 26px;
+                    query := SideField {
+                        width: 100%;
+                        room: 81px;
+                        placeholder: "Search";
+                        error: Model.search-error;
+                        text <=> Model.search-text;
+                        edited => { Model.search-edited(); }
+                        key(e) => { return Model.search-key(e); }
+                        property <int> serial: Model.search-serial;
+                        changed serial => { self.take-focus(); }
+                        init => { if (Model.search-serial > 0) { self.take-focus(); } }
+                    }
+                    HorizontalLayout {
+                        x: parent.width - self.width - 4px;
+                        width: self.preferred-width;
+                        spacing: 1px;
+                        VerticalLayout { alignment: center; SideButton { option: true; icon-size: 14px; icon: Icons.case-sensitive; tip: "Match Case"; checked: Model.search-case; clicked => { Model.search-toggle(0); } } }
+                        VerticalLayout { alignment: center; SideButton { option: true; icon-size: 14px; icon: Icons.whole-word; tip: "Match Whole Word"; checked: Model.search-word; clicked => { Model.search-toggle(1); } } }
+                        VerticalLayout { alignment: center; SideButton { option: true; icon-size: 14px; icon: Icons.regex; tip: "Use Regular Expression"; checked: Model.search-regex; clicked => { Model.search-toggle(2); } } }
+                    }
+                }
+                if Model.search-show-replace: Rectangle {
+                    height: 26px;
+                    SideField {
+                        width: 100%;
+                        room: 56px;
+                        placeholder: "Replace";
+                        text <=> Model.search-replace;
+                        edited => { Model.search-replace-edited(); }
+                        key(e) => { return Model.search-key(e); }
+                    }
+                    HorizontalLayout {
+                        x: parent.width - self.width - 4px;
+                        width: self.preferred-width;
+                        spacing: 1px;
+                        VerticalLayout { alignment: center; SideButton { option: true; letters: "AB"; tip: "Preserve Case: the replacement takes the case of each match"; checked: Model.search-keep-case; clicked => { Model.search-toggle(5); } } }
+                        VerticalLayout { alignment: center; SideButton { icon-size: 14px; icon: Icons.replace-all; tip: "Replace All (Ctrl+Alt+Enter)"; clicked => { Model.search-replace-all(); } } }
+                    }
+                }
             }
         }
-        if Model.search-show-replace: HorizontalLayout {
-            spacing: 4px;
-            LineInput {
-                horizontal-stretch: 1;
-                field: Palette.side-input;
-                border: Palette.side-input-border;
-                ink: Palette.side-foreground;
-                faint: Palette.side-muted;
-                placeholder: "Replace";
-                text <=> Model.search-replace;
-                edited => { Model.search-replace-edited(); }
-                key(e) => { return Model.search-key(e); }
-            }
-            VerticalLayout { alignment: center; SideButton { letters: "AB"; tip: "Preserve Case: the replacement takes the case of each match"; checked: Model.search-keep-case; clicked => { Model.search-toggle(5); } } }
-            VerticalLayout { alignment: center; SideButton { icon: Icons.replace-all; tip: "Replace All"; clicked => { Model.search-replace-all(); } } }
+        HorizontalLayout {
+            alignment: end;
+            SideButton { height: 16px; icon-size: 14px; icon: Icons.ellipsis; tip: "Toggle Search Details"; checked: Model.search-show-files; clicked => { Model.search-toggle(4); } }
         }
-        if Model.search-show-files: LineInput {
-            field: Palette.side-input;
-            border: Palette.side-input-border;
-            ink: Palette.side-foreground;
-            faint: Palette.side-muted;
-            placeholder: "Files to include, e.g. *.md, src/**";
-            text <=> Model.search-include;
-            edited => { Model.search-edited(); }
-            key(e) => { return Model.search-key(e); }
+        if Model.search-show-files: VerticalLayout {
+            padding-left: 20px;
+            spacing: 2px;
+            Text { text: "Files to include"; color: Palette.side-muted; font-size: 12px; }
+            SideField { placeholder: "e.g. *.md, src/**"; text <=> Model.search-include; edited => { Model.search-edited(); } key(e) => { return Model.search-key(e); } }
+            Rectangle { height: 0px; }
+            Text { text: "Files to exclude"; color: Palette.side-muted; font-size: 12px; }
+            SideField { placeholder: "e.g. *.min.js, docs/"; text <=> Model.search-exclude; edited => { Model.search-edited(); } key(e) => { return Model.search-key(e); } }
+            Rectangle { height: 0px; }
         }
-        if Model.search-show-files: LineInput {
-            field: Palette.side-input;
-            border: Palette.side-input-border;
-            ink: Palette.side-foreground;
-            faint: Palette.side-muted;
-            placeholder: "Files to exclude";
-            text <=> Model.search-exclude;
-            edited => { Model.search-edited(); }
-            key(e) => { return Model.search-key(e); }
-        }
-        Text { text: Model.search-message; color: Palette.side-muted; font-size: 12px; wrap: word-wrap; visible: self.text != ""; }
+        if Model.search-message != "": Text { text: Model.search-message; color: Model.search-error ? Palette.side-error : Palette.side-muted; font-size: 12px; wrap: word-wrap; }
     }
+    // As wide as the widest line number.
+    digits := Text { text: Model.search-gutter; font-size: 13px; visible: false; }
     results := Flickable {
-        y: form.y + form.height + 6px;
+        y: form.y + form.height;
         height: root.height - self.y;
         interactive: false;
         content-height: Model.search-rows.length * 22px + 12px;
         property <int> first: max(0, floor(-self.content-y / 22px));
         for n in min(max(0, Model.search-rows.length - results.first), ceil(self.height / 22px) + 1): Rectangle {
             property <int> i: results.first + n;
+            property <SearchRow> entry: Model.search-rows[i];
+            property <color> ink: entry.selected ? Palette.side-row-selected-foreground : Palette.side-foreground;
+            property <bool> crossed: hit.has-hover && Model.search-show-replace;
             x: 8px;
             y: i * 22px;
             width: results.width - 16px;
             height: 22px;
-            border-radius: Shape.inner;
-            background: Model.search-rows[i].selected ? Palette.side-row-selected : hit.has-hover ? Palette.side-row-hover : transparent;
+            border-radius: Shape.control;
+            background: entry.selected ? Palette.side-row-selected : hit.has-hover ? Palette.side-row-hover : transparent;
             clip: true;
             hit := TouchArea {
                 clicked => { Model.search-click(i, 0); }
                 double-clicked => { Model.search-click(i, 2); }
             }
-            if Model.search-rows[i].file: Image { x: 4px; width: 12px; height: 12px; source: Model.search-rows[i].expanded ? Icons.chevron-down : Icons.chevron-right; colorize: Palette.side-muted; }
-            if Model.search-rows[i].file: Image { x: 19px; width: 16px; height: 16px; source: Model.search-rows[i].icon; }
-            if Model.search-rows[i].file: HorizontalLayout {
-                x: 41px;
-                width: parent.width - 45px;
+            if entry.file: Image { x: 4px; width: 12px; height: 12px; source: entry.expanded ? Icons.chevron-down : Icons.chevron-right; colorize: entry.selected ? Palette.side-icon-active : Palette.side-icon; }
+            if entry.file: Image { x: 18px; width: 16px; height: 16px; source: entry.icon; }
+            if entry.file: HorizontalLayout {
+                x: 40px;
+                width: parent.width - 46px;
                 spacing: 6px;
-                Text { text: Model.search-rows[i].name; color: Palette.side-foreground; font-size: 13px; vertical-alignment: center; }
-                Text { text: Model.search-rows[i].detail; color: Palette.side-muted; font-size: 11px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                Text { text: entry.name; color: ink; font-size: 13px; vertical-alignment: center; }
+                Text { text: entry.detail; color: Palette.side-muted; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                Text { text: crossed ? "" : entry.number; color: Palette.side-muted; font-size: 13px; vertical-alignment: center; }
             }
-            if !Model.search-rows[i].file: HorizontalLayout {
-                x: 26px;
-                width: max(parent.width, self.preferred-width);
-                // An empty text would still take some room.
-                if Model.search-rows[i].before != "": Text { text: Model.search-rows[i].before; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; }
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        horizontal-stretch: 0;
-                        width: hit-text.preferred-width;
-                        height: 18px;
-                        border-radius: 2px;
-                        background: Palette.side-accent.with-alpha(0.35);
-                        hit-text := Text { text: Model.search-rows[i].hit; color: Palette.side-foreground; font-size: 12px; }
+            if !entry.file: Text { x: 32px; width: digits.preferred-width; text: entry.number; horizontal-alignment: right; color: entry.selected ? ink : Palette.side-muted; font-size: 13px; }
+            if !entry.file: Rectangle {
+                x: 40px + digits.preferred-width;
+                width: parent.width - self.x - 6px;
+                clip: true;
+                HorizontalLayout {
+                    x: 0;
+                    width: self.preferred-width;
+                    // An empty text would still take some room.
+                    if entry.before != "": Text { text: entry.before; color: ink; font-size: 13px; vertical-alignment: center; }
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            horizontal-stretch: 0;
+                            width: hit-text.preferred-width;
+                            height: 16px;
+                            Rectangle { x: -1px; width: parent.width + 2px; border-radius: 3px; border-width: entry.replacing ? 0px : 1px; border-color: Palette.side-accent; background: entry.replacing ? Palette.removed.with-alpha(0.3) : Palette.side-accent-soft; }
+                            hit-text := Text { text: entry.hit; color: ink; font-size: 13px; }
+                            if entry.replacing: Rectangle { height: 1px; background: ink; }
+                        }
                     }
+                    if entry.replacing && entry.replacement != "": VerticalLayout {
+                        alignment: center;
+                        padding-left: 2px;
+                        Rectangle {
+                            height: 16px;
+                            width: new-text.preferred-width + 2px;
+                            border-radius: 3px;
+                            background: Palette.added.with-alpha(0.34);
+                            new-text := Text { text: entry.replacement; color: ink; font-size: 13px; }
+                        }
+                    }
+                    if entry.after != "": Text { text: entry.after; color: ink; font-size: 13px; vertical-alignment: center; }
                 }
-                if Model.search-rows[i].replacement != "": Text { text: Model.search-rows[i].replacement; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; font-weight: 600; }
-                Text { text: Model.search-rows[i].after; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; }
-                Rectangle { }
             }
-            if Model.search-show-replace && hit.has-hover: SideButton {
-                x: parent.width - 26px;
-                width: 22px;
-                height: 20px;
-                icon: Model.search-rows[i].file ? Icons.replace-all : Icons.replace;
-                tip: Model.search-rows[i].file ? "Replace All in File" : "Replace";
-                clicked => { Model.search-replace-row(i); }
-            }
+            if crossed: SideButton { x: parent.width - 48px; width: 20px; height: 20px; icon-size: 14px; icon: entry.file ? Icons.replace-all : Icons.replace; tip: entry.file ? "Replace All in File" : "Replace"; clicked => { Model.search-replace-row(i); } }
+            if crossed: SideButton { x: parent.width - 26px; width: 20px; height: 20px; icon-size: 14px; icon: Icons.x; tip: "Take Out of the Replacement"; clicked => { Model.search-click(i, 3); } }
         }
     }
     ScrollBar {
@@ -344,7 +397,8 @@ component SearchPane inherits Rectangle {
 
 export component SideBar inherits Rectangle {
     background: Palette.side-background;
-    border-radius: Shape.surface;
+    border-top-right-radius: Shape.surface;
+    border-bottom-right-radius: Shape.surface;
     clip: true;
     if Model.side-view == 0: Explorer { }
     if Model.side-view == 1: SearchPane { }

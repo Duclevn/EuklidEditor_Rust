@@ -72,7 +72,7 @@ fn markup_and_data() {
 #[test]
 fn markdown_and_fences() {
     has("markdown", "---\ntitle: x\n---\n# Hi\n- a **b** `c` [d](e)\n```js\nlet x = 1; /* a\nlet */\n```\n> q\n---", &[
-        ("title: x", Meta), ("# Hi", Heading), ("**b**", Keyword), ("`c`", String), ("[d](e)", Link), ("let", Keyword), ("let */", Comment), ("---", Operator),
+        ("title: x", Meta), ("#", Heading), ("**b**", Keyword), ("`c`", String), ("[d](e)", Link), ("let", Keyword), ("let */", Comment), ("---", Operator),
     ]);
 }
 

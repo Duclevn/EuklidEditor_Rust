@@ -64,6 +64,12 @@ impl App {
                 m.set_search_show_replace(!m.get_search_show_replace());
                 return self.show_results();
             }
+            // Collapse All, then Clear Search Results.
+            6 => {
+                self.search.results.iter_mut().for_each(|f| f.closed = true);
+                return self.show_results();
+            }
+            7 => m.set_search_text("".into()),
             5 => {
                 m.set_search_keep_case(!m.get_search_keep_case());
                 return self.show_results();
@@ -178,7 +184,7 @@ impl App {
         let regex = m.get_search_regex();
         let mut rows = vec![];
         let mut index = vec![];
-        let (mut files, mut matches) = (0, 0);
+        let (mut files, mut matches, mut widest) = (0, 0, 1);
         let finder = self.search.finder.as_ref();
         for (i, f) in self.search.results.iter().enumerate() {
             let left = f.file.matches.len() - f.out.len();
@@ -190,11 +196,11 @@ impl App {
             let (folder, name) = f.file.path.rsplit_once('/').unwrap_or(("", &f.file.path));
             rows.push(SearchRow {
                 file: true,
-                icon: self.icons.file(name),
+                icon: self.icons.side_file(name),
                 name: name.into(),
                 detail: folder.into(),
                 expanded: !f.closed,
-                hit: left.to_string().into(),
+                number: left.to_string().into(),
                 selected: self.search.current == Some(rows.len()),
                 ..Default::default()
             });
@@ -220,7 +226,10 @@ impl App {
                         }
                     }
                 }
+                widest = widest.max(x.line + 1);
                 rows.push(SearchRow {
+                    number: (x.line + 1).to_string().into(),
+                    replacing,
                     before: x.preview[..x.shown.start].into(),
                     hit: hit.into(),
                     after: x.preview[x.shown.end..].into(),
@@ -232,10 +241,11 @@ impl App {
             }
         }
         self.search.rows = index;
+        m.set_search_gutter("0".repeat(widest.to_string().len()).into());
         m.set_search_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
         if let Some(s) = &self.search.summary {
             let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-            let mut t = if matches == 0 { "No results.".to_owned() } else { format!("{} in {}", plural(matches, "result", "results"), plural(files, "file", "files")) };
+            let mut t = if matches == 0 { format!("No results in {}", plural(s.files, "file", "files")) } else { format!("{} in {}", plural(matches, "result", "results"), plural(files, "file", "files")) };
             if s.result_limit {
                 t += &format!(". Only the first {} are listed.", search::MAX_RESULTS);
             }
@@ -253,6 +263,10 @@ impl App {
         let Some(&(i, n)) = self.search.rows.get(row as usize) else { return };
         self.search.current = Some(row as usize);
         match n {
+            // The x of a line takes it out of the replacement.
+            _ if kind == 3 => {
+                self.search_key("Delete");
+            }
             None if kind == 0 => {
                 self.search.results[i].closed ^= true;
                 self.show_results();

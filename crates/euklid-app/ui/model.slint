@@ -8,6 +8,10 @@ export struct MenuRow {
     checked: bool,
     separator: bool,
     submenu: bool,
+    icon: image,
+    has-icon: bool,
+    // An icon of one color, drawn in the color of icons.
+    line-icon: bool,
 }
 export struct MenuLevel {
     x: length,
@@ -15,6 +19,10 @@ export struct MenuLevel {
     width: length,
     height: length,
     current: int,
+    // Where the shortcuts begin.
+    keys: length,
+    // Where the names begin: further in where some lines carry a mark.
+    text: length,
     rows: [MenuRow],
 }
 export struct TabInfo {
@@ -47,6 +55,10 @@ export struct SearchRow {
     before: string,
     hit: string,
     after: string,
+    // The number of the line, or of the matches in the file.
+    number: string,
+    // A replacement stands beside what it takes the place of, also when it is empty.
+    replacing: bool,
     replacement: string,
     selected: bool,
 }
@@ -68,7 +80,10 @@ export struct StageInfo {
     fits: bool,
     actual: bool,
     back: int,
+    // A document with a button for its contents.
+    contents: bool,
 }
+export struct ContentsRow { text: string, level: int }
 export struct GroupInfo {
     tabs: [TabInfo],
     picture: image,
@@ -84,6 +99,8 @@ export struct GroupInfo {
     // The line with the caret, for screen readers.
     line: string,
     stage: StageInfo,
+    // Offers the preview over the text, where no text stands under it.
+    badge: string,
     notice: string,
     notice-action: string,
     notice-second: string,
@@ -107,6 +124,8 @@ export struct CompareInfo {
 // Where a difference is, from 0 to 1.
 export struct MapMark { at: float }
 export struct StatusItem { id: string, text: string, tip: string }
+// One key of a shortcut, drawn as a cap; `apart` when it begins another chord.
+export struct KeyCap { text: string, apart: bool }
 export struct PaletteRow {
     text: string,
     detail: string,
@@ -122,6 +141,9 @@ export struct RecentRow { icon: image, name: string, place: string }
 export global Model {
     in property <string> window-title;
     in property <string> center-text;
+    // The kind of the document shown alone, and the keys beside the words that stand in place of a name.
+    in property <image> center-icon;
+    in property <string> center-keys;
     in property <bool> maximized;
     in property <bool> active: true;
     in property <bool> custom-frame: true;
@@ -168,6 +190,9 @@ export global Model {
     callback tree-key(KeyEvent) -> EventResult;
     callback tree-commit(string, bool);
 
+    // The pane whose title carries the accent: 0 and 1 the groups, 2 the preview, 3 the terminal
+    in property <int> active-pane;
+
     // Editors
     in property <[GroupInfo]> groups;
     // Counted up to give a group's text (or the preview, the tree, the terminal) the keyboard.
@@ -189,6 +214,7 @@ export global Model {
 
     // Preview
     in property <string> preview-title;
+    in property <bool> can-export;
     in property <image> preview-picture;
     in property <Scroller> preview-vertical;
     in property <Scroller> preview-horizontal;
@@ -196,6 +222,11 @@ export global Model {
     in property <StageInfo> preview-stage;
     // The pane (0 beside the text, 1 and 2 the groups) and the button.
     callback stage-action(int, int);
+    // The table of contents: over which pane it is open (-1 none), and its lines.
+    in property <int> contents-pane: -1;
+    in property <[ContentsRow]> contents-rows;
+    callback contents-toggle(int);
+    callback contents-pick(int);
     callback preview-pointer(int, int, length, length, KeyboardModifiers);
     callback preview-wheel(length, length, KeyboardModifiers);
     callback preview-size(length, length);
@@ -230,9 +261,12 @@ export global Model {
     callback terminal-focus(bool);
     callback terminal-scrolled(float);
     callback terminal-profiles(length, length);
+    callback terminal-more(length, length);
 
     // Status bar
     in property <string> status-message;
+    // The message is the name of the open folder.
+    in property <bool> status-folder;
     in property <bool> status-busy;
     in property <[StatusItem]> status-items;
     callback status-click(string, length, length);
@@ -271,7 +305,10 @@ export global Model {
     in property <bool> search-show-files;
     in property <string> search-message;
     in property <bool> search-busy;
+    in property <bool> search-error;
     in property <[SearchRow]> search-rows;
+    // The widest line number.
+    in property <string> search-gutter: "0";
     in property <int> search-serial;
     callback search-edited();
     callback search-replace-edited();
@@ -310,6 +347,7 @@ export global Model {
     // Start page
     in property <[RecentRow]> recent-folders;
     in property <[RecentRow]> recent-files;
+    in property <string> start-hint;
     callback recent(bool, int);
 
     // Window

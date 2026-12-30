@@ -12,4 +12,4 @@ pub mod stage;
 pub mod structured;
 pub mod viewer;
 
-pub use page::{Action, Page, Theme};
+pub use page::{Action, Look, Page, Theme};
