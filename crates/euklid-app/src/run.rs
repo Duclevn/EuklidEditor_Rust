@@ -685,6 +685,7 @@ impl App {
                     buttons: vec!["Rename".into(), "Cancel".into()],
                     input: Some(now),
                     warning: false,
+                    links: vec![],
                     answer: Box::new(move |a, i, text| {
                         if let (Some(0), Some(t)) = (i, a.terminals.iter_mut().find(|t| t.id == id)) {
                             t.custom_title = text.trim().chars().take(100).collect();
@@ -744,15 +745,7 @@ impl App {
                 let text = crate::commands::shortcuts_page(&self.keys);
                 self.open_help("Keyboard Shortcuts", &text);
             }
-            "help.about" => self.confirm(
-                "Euklid Editor",
-                &format!(
-                    "Version {} in Rust, a port of Euklid Editor 1.1.1.\nFree software under the GNU General Public License, version 3 or later.\nNo browser engine inside.",
-                    env!("CARGO_PKG_VERSION")
-                ),
-                &["OK"],
-                |_, _| {},
-            ),
+            "help.about" => self.about(),
             _ => {}
         }
     }

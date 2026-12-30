@@ -461,6 +461,7 @@ impl App {
             buttons: vec!["Add Note".into(), "Cancel".into()],
             input: Some(String::new()),
             warning: false,
+            links: vec![],
             answer: Box::new(move |app, i, text| {
                 if i == Some(0) {
                     app.write_at_prompt(typing::note(&path, &root, a, b, &text));

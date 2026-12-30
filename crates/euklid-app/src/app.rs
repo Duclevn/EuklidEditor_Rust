@@ -85,6 +85,8 @@ pub struct Dialog {
     pub buttons: Vec<String>,
     pub input: Option<String>,
     pub warning: bool,
+    /// Names and addresses under the text. A box that has some tells about the app and shows its icon.
+    pub links: Vec<(String, String)>,
     pub answer: Answer,
 }
 
@@ -182,6 +184,8 @@ pub struct App {
     /// The files of the open folder as Go to File found them last, and whether it looks for them now.
     /// Files opened from Go to File, the newest first.
     pub picked: Vec<PathBuf>,
+    /// The scale that the menus' titles were measured at.
+    titled: f32,
     pub listed: Option<(PathBuf, Vec<PathBuf>)>,
     pub listing: bool,
     pub keep_later: Timer,
@@ -267,6 +271,7 @@ impl App {
             search: Default::default(),
             restored: false,
             picked: vec![],
+            titled: 0.0,
             listed: None,
             listing: false,
             keep_later: Timer::default(),
@@ -832,7 +837,11 @@ impl App {
         use slint::Model as _;
         self.model().get_menu_titles().row_data(i).map_or((40.0, 40.0), |t| (t.x, t.width))
     }
+    /// The titles of the menus, as wide as their words: again when the window comes to a screen of another scale.
     pub fn make_titles(&mut self) {
+        self.titled = self.scale();
+        // Qt rounds the middle of a row's text down the screen where it draws on whole pixels.
+        self.model().set_text_drop(if self.titled == 1.0 { 1.0 } else { 0.0 });
         let mut x = 34.0;
         let family = euklid_paint::SpanStyle::new(euklid_paint::FontKind::Ui, 13.0, euklid_paint::Color::BLACK);
         let titles: Vec<_> = commands::TITLES
@@ -964,8 +973,9 @@ impl App {
                 }
             }
             x = x.min(size.width - w - 4.0).max(4.0);
-            y = y.min(size.height - h - 4.0).max(4.0);
-            out.push(MenuLevel { x, y, width: w, height: h.min(size.height - 8.0), current: l.current, keys: from + names - 2.0, text: from, rows: ModelRc::new(VecModel::from(rows)) });
+            // Under the bar, whatever the window's height: a longer menu is scrolled.
+            y = y.min(size.height - h - 4.0).max(36.0);
+            out.push(MenuLevel { x, y, width: w, height: h.min(size.height - y - 4.0), current: l.current, keys: from + names - 2.0, text: from, rows: ModelRc::new(VecModel::from(rows)) });
         }
         m.set_open_menu(menu.title.map_or(-1, |t| t as i32));
         m.set_menu_levels(ModelRc::new(VecModel::from(out)));
@@ -1077,8 +1087,45 @@ impl App {
             buttons: buttons.iter().map(|b| b.to_string()).collect(),
             input: None,
             warning: true,
+            links: vec![],
             answer: Box::new(move |a, i, _| answer(a, i)),
         });
+    }
+    /// What the app is, and where it comes from.
+    pub fn about(&mut self) {
+        let site = env!("CARGO_PKG_REPOSITORY");
+        let mut links = vec![("Website and source".to_owned(), site.to_owned()), ("Report an issue".into(), format!("{site}/issues"))];
+        let notices = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("THIRD-PARTY-NOTICES.txt")));
+        if let Some(n) = notices.filter(|n| n.is_file()) {
+            links.push(("Third-party licenses".into(), n.to_string_lossy().into_owned()));
+        }
+        self.dialog(Dialog {
+            title: format!("Euklid Editor {} — Edit. Preview. Run.", env!("CARGO_PKG_VERSION")),
+            text: format!(
+                "A lightweight native editor built with Rust and Slint, without a browser inside.\n\nA port of Euklid Editor 1.1.1\n{}, {}\n\nCopyright © 2026 Duclevn.\nLicensed under the GNU General Public License v3.0 or later.",
+                match std::env::consts::OS {
+                    "windows" => "Windows",
+                    "macos" => "macOS",
+                    _ => "Linux",
+                },
+                std::env::consts::ARCH
+            ),
+            buttons: vec!["OK".into()],
+            input: None,
+            warning: false,
+            links,
+            answer: Box::new(|_, _, _| {}),
+        });
+    }
+    /// Follows a link of the box that is open: an address outside, a file of the app inside.
+    pub fn dialog_link(&mut self, i: usize) {
+        let Some((_, to)) = self.dialogs.last().and_then(|d| d.links.get(i)).cloned() else { return };
+        if !to.starts_with("https://") {
+            self.answer_dialog(None);
+            self.open_file(std::path::Path::new(&to), None);
+        } else if let Err(e) = open::that_detached(&to) {
+            self.tell("The link could not be opened", &e.to_string());
+        }
     }
     pub fn tell(&mut self, title: &str, text: &str) {
         self.confirm(title, text, &["OK"], |_, _| {});
@@ -1092,6 +1139,8 @@ impl App {
         m.set_dialog_title(d.title.as_str().into());
         m.set_dialog_text(d.text.as_str().into());
         m.set_dialog_warning(d.warning);
+        m.set_dialog_caption(if d.links.is_empty() { "Euklid Editor" } else { "About Euklid Editor" }.into());
+        m.set_dialog_links(ModelRc::new(VecModel::from(d.links.iter().map(|l| SharedString::from(&l.0)).collect::<Vec<_>>())));
         m.set_dialog_has_input(d.input.is_some());
         m.set_dialog_input(d.input.as_deref().unwrap_or("").into());
         m.set_dialog_default(0);
@@ -1145,6 +1194,9 @@ impl App {
 
     pub fn on_winit(&mut self, e: &winit::event::WindowEvent) {
         use winit::event::WindowEvent as E;
+        if self.titled != self.scale() {
+            self.make_titles();
+        }
         match e {
             E::Ime(i) if std::env::var_os("EUKLID_LOG").is_some() => eprintln!("{i:?}"),
             E::KeyboardInput { event, .. } => {

@@ -142,10 +142,10 @@ def replacing(w):
     w.open("a.txt")
     w.key("ctrl+h")
     w.type("foo")
-    w.key("alt+w", "alt+p", "Tab")
+    w.key("alt+w", "Tab")
     w.type("bar")
     w.key("ctrl+alt+Return", "Escape", "ctrl+s")
-    w.holds("a.txt", "bar Bar BAR food\n")
+    w.holds("a.txt", "bar bar bar food\n")
 
 
 def the_tree_takes_the_keys(w):

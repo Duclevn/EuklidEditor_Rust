@@ -32,7 +32,7 @@ fn main() {
                 let p = out.join(format!("{n:02}-{lang}.png"));
                 let r = match lang.as_str() {
                     "mermaid" => merman::Renderer::new().render_svg(&body).map_err(|e| e.to_string())
-                        .and_then(|o| { fs::write(p.with_extension("svg"), o.svg()).unwrap(); svg_png(&o.svg(), &p) }),
+                        .and_then(|o| { fs::write(p.with_extension("svg"), o.svg()).unwrap(); svg_png(o.svg(), &p) }),
                     "plantuml" | "puml" => std::panic::catch_unwind(|| plantuml_little::convert(&body)).map_err(|_| "panic".to_string()).and_then(|r| r.map_err(|e| e.to_string())).map_err(|e| e.to_string())
                         .and_then(|s| { fs::write(p.with_extension("svg"), &s).unwrap(); svg_png(&s, &p) }),
                     "math" => ratex_parser::parse(&body).map_err(|e| format!("{e:?}")).and_then(|ast| {

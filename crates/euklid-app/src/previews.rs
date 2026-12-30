@@ -90,6 +90,8 @@ pub fn page_theme(t: &Theme) -> euklid_preview::Theme {
         subtle: c("preview.subtleBackground"),
         paper: c("preview.paperBackground"),
         paper_border: c("preview.paperBorder"),
+        api_paper: c("preview.openApiPaperBackground"),
+        api_border: c("preview.openApiPaperBorder"),
         selection: c("preview.selectedBackground").mix(c("preview.accent"), 0.18),
         error: c("preview.errorForeground"),
         alert_note: c("preview.link"),

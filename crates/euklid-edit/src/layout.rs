@@ -227,8 +227,8 @@ mod tests {
 
     #[test]
     fn rows() {
-        let mut r = Rows::default();
-        r.rows = (0..1000).map(|i| if i % 3 == 0 { 0 } else { (i % 3) as u32 }).collect();
+        let rows = (0..1000).map(|i| if i % 3 == 0 { 0 } else { (i % 3) as u32 }).collect();
+        let mut r = Rows { rows, ..Default::default() };
         r.rebuild(0);
         assert_eq!(r.total(), 999);
         for row in 0..999 {
