@@ -313,12 +313,7 @@ impl App {
                 "open" => return self.open_file(Path::new(rest), None),
                 "folder" => return self.open_folder(PathBuf::from(rest)),
                 "setting" => return self.settings_chosen(rest),
-                "shell" => {
-                    let (list, _) = self.profiles();
-                    let agents = crate::terminal_tools::agent_shells(&list);
-                    let s = list.into_iter().chain(agents).nth(rest.parse().unwrap_or(0));
-                    return self.new_terminal(s, None);
-                }
+                "shell" => return self.profile_chosen(rest.parse().unwrap_or(0)),
                 "agent" => return self.agent_chosen(rest),
                 _ => {}
             }
@@ -695,13 +690,13 @@ impl App {
             "terminal.previousTab" => self.select_terminal((self.terminal + self.terminals.len() - 1) % self.terminals.len()),
             "terminal.duplicateTab" => {
                 let t = &self.terminals[self.terminal];
-                let (s, f) = (t.shell.clone(), t.folder.clone());
+                let (s, f) = (t.shell.clone(), t.here().cloned());
                 self.new_terminal(Some(s), f);
             }
             "terminal.renameTab" => {
                 let t = &self.terminals[self.terminal];
                 let id = t.id;
-                let now = if t.custom_title.is_empty() { t.title.clone() } else { t.custom_title.clone() };
+                let now = if t.custom_title.is_empty() { self.terminal_label(self.terminal) } else { t.custom_title.clone() };
                 self.dialog(crate::app::Dialog {
                     default: 0,
                     title: "Rename the terminal".into(),
@@ -712,7 +707,7 @@ impl App {
                     links: vec![],
                     answer: Box::new(move |a, i, text| {
                         if let (Some(0), Some(t)) = (i, a.terminals.iter_mut().find(|t| t.id == id)) {
-                            t.custom_title = text.trim().chars().take(100).collect();
+                            t.custom_title = text.trim().chars().take(28).collect();
                         }
                         a.touch_chrome();
                         a.focus(Place::Terminal);
@@ -729,7 +724,7 @@ impl App {
                 self.focus(Place::Terminal);
             }
             "terminal.previousCommand" | "terminal.nextCommand" => {
-                self.terminals[self.terminal].term.scroll_to_mark(id == "terminal.nextCommand");
+                self.terminals[self.terminal].term.walk_marks(id == "terminal.nextCommand");
                 self.term_dirty = true;
                 self.touch();
             }
@@ -789,8 +784,11 @@ impl App {
             self.say(if problems.is_empty() { "The keyboard shortcuts are in use.".into() } else { problems.join(" ") });
         }
         if path == tidy(&self.config.join("profiles.json")) {
-            let problems = self.profiles().1;
-            self.say(if problems.is_empty() { "The Terminal's profiles are in use.".into() } else { problems.join(". ") });
+            match self.profiles().1.as_slice() {
+                [] => self.say("Terminal profiles updated"),
+                [first] => self.say(format!("profiles.json: {first}")),
+                [first, more @ ..] => self.say(format!("profiles.json: {first} (and {} more)", more.len())),
+            }
         }
         let known = self.explorer.nodes.iter().any(|n| n.path == path);
         if !known && self.explorer.root().is_some_and(|r| path.starts_with(r)) {

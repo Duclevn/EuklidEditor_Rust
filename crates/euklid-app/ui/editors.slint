@@ -682,8 +682,8 @@ export component TerminalPane inherits Rectangle {
         if self.named: PaneTitle { x: 12px; text: "TERMINAL"; lit: Model.active-pane == 3; }
         tabs := Flickable {
             x: head.named ? 90px : 12px;
-            width: Model.terminal-tabs.length < 2 ? 0px : max(0px, min(parent.width - self.x - (head.folded ? 170px : 222px), row.preferred-width));
-            visible: Model.terminal-tabs.length > 1;
+            width: !self.visible ? 0px : max(0px, min(parent.width - self.x - (head.folded ? 170px : 222px), row.preferred-width));
+            visible: Model.terminal-tabs.length > 1 || Model.terminal-named;
             interactive: false;
             content-width: row.preferred-width;
             row := HorizontalLayout {
@@ -691,8 +691,9 @@ export component TerminalPane inherits Rectangle {
                 height: 100%;
                 for tab[i] in Model.terminal-tabs: TerminalTab {
                     info: tab;
-                    property <bool> shown: tab.active;
-                    changed shown => {
+                    // The tab in use is in sight, also after its name or the room for the tabs has changed.
+                    property <[length]> place: [tab.active ? self.x : -1px, self.width, tabs.width];
+                    changed place => {
                         if (tab.active) {
                             if (self.x + tabs.content-x < 0px) { tabs.content-x = -self.x; }
                             else if (self.x + self.width + tabs.content-x > tabs.width) { tabs.content-x = min(0px, tabs.width - self.x - self.width); }
@@ -707,24 +708,24 @@ export component TerminalPane inherits Rectangle {
             x: tabs.x + tabs.width + 2px;
             width: self.preferred-width;
             spacing: 2px;
-            VerticalLayout { alignment: center; IconButton { icon: Icons.plus; tip: "New Terminal (Ctrl+Shift+`)"; clicked => { Model.command("terminal.newTab"); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.plus; tip: "New terminal tab (Ctrl+Shift+`)"; enabled: !Model.terminal-full; clicked => { Model.command("terminal.newTab"); } } }
             VerticalLayout {
                 alignment: center;
-                more := IconButton { width: 18px; icon: Icons.chevron-down; icon-size: 14px; tip: "New Terminal with a Profile"; clicked => { Model.terminal-profiles(self.absolute-position.x, self.absolute-position.y + self.height); } }
+                more := IconButton { width: 18px; icon: Icons.chevron-down; icon-size: 14px; tip: "New tab with a profile"; enabled: !Model.terminal-full; clicked => { Model.terminal-profiles(self.absolute-position.x, self.absolute-position.y + self.height); } }
             }
         }
         HorizontalLayout {
             x: parent.width - self.width - 6px;
             width: self.preferred-width;
             spacing: 2px;
-            if !head.folded: VerticalLayout { alignment: center; IconButton { icon: Model.terminal-running ? Icons.square : Icons.play; tip: Model.terminal-running ? "Stop" : "Start"; clicked => { Model.command(Model.terminal-running ? "terminal.stop" : "terminal.restart"); } } }
-            if !head.folded: VerticalLayout { alignment: center; IconButton { icon: Icons.restart; tip: "Restart"; clicked => { Model.command("terminal.restart"); } } }
-            if !head.folded: VerticalLayout { alignment: center; IconButton { icon: Icons.list-x; tip: "Clear"; clicked => { Model.command("terminal.clear"); } } }
-            if head.folded: VerticalLayout { alignment: center; IconButton { icon: Icons.ellipsis; tip: "More"; clicked => { Model.terminal-more(self.absolute-position.x, self.absolute-position.y + self.height); } } }
+            if !head.folded: VerticalLayout { alignment: center; IconButton { icon: Model.terminal-running ? Icons.square : Icons.play; tip: Model.terminal-running ? "Stop Terminal" : "Start Terminal"; clicked => { Model.command(Model.terminal-running ? "terminal.stop" : "terminal.restart"); } } }
+            if !head.folded: VerticalLayout { alignment: center; IconButton { icon: Icons.restart; tip: "Restart Terminal"; clicked => { Model.command("terminal.restart"); } } }
+            if !head.folded: VerticalLayout { alignment: center; IconButton { icon: Icons.list-x; tip: "Clear Terminal Output"; clicked => { Model.command("terminal.clear"); } } }
+            if head.folded: VerticalLayout { alignment: center; IconButton { icon: Icons.ellipsis; tip: "Start, stop, restart and clear"; clicked => { Model.terminal-more(self.absolute-position.x, self.absolute-position.y + self.height); } } }
             VerticalLayout { alignment: center; padding-left: 4px; padding-right: 4px; Rectangle { width: 1px; height: 16px; background: Palette.separator; } }
-            VerticalLayout { alignment: center; IconButton { icon: Model.terminal-right ? Icons.panel-bottom : Icons.panel-right; tip: Model.terminal-right ? "Move Panel to the Bottom" : "Move Panel to the Right"; clicked => { Model.command("terminal.togglePlacement"); } } }
-            VerticalLayout { alignment: center; IconButton { icon: Model.terminal-maximized ? Icons.minimize : Icons.maximize; tip: Model.terminal-maximized ? "Restore Panel Size" : "Maximize Panel"; clicked => { Model.command("terminal.toggleMaximized"); } } }
-            VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Close Panel"; clicked => { Model.command("view.toggleTerminal"); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Model.terminal-right ? Icons.panel-bottom : Icons.panel-right; tip: Model.terminal-right ? "Move Terminal to the Bottom" : "Move Terminal to the Right"; clicked => { Model.command("terminal.togglePlacement"); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Model.terminal-maximized ? Icons.minimize : Icons.maximize; tip: Model.terminal-maximized ? "Restore Terminal Size" : "Maximize Terminal"; clicked => { Model.command("terminal.toggleMaximized"); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Hide panel"; clicked => { Model.command("view.toggleTerminal"); } } }
         }
     }
     offer := Rectangle {
@@ -778,6 +779,15 @@ export component TerminalPane inherits Rectangle {
         page: Model.terminal-scroll.page;
         value: Model.terminal-scroll.value;
         moved(v) => { Model.terminal-scrolled(v); }
+    }
+    if Model.terminal-notice != "": Rectangle {
+        x: 16px;
+        y: surface.y + 8px;
+        width: root.width - 24px;
+        height: notice.preferred-height + 12px;
+        border-radius: Shape.control;
+        background: Palette.status-background;
+        notice := Text { x: 10px; width: parent.width - 20px; text: Model.terminal-notice; color: Palette.status-foreground; font-size: 12px; wrap: word-wrap; accessible-role: text; }
     }
     if Model.find-group == 3: FindBar { y: head.height; width: min(400px, max(min(360px, root.width - 8px), root.width - 24px)); x: max(4px, root.width - self.width - 18px); }
 }

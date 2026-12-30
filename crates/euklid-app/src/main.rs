@@ -17,8 +17,10 @@ mod previews;
 mod run;
 mod searching;
 mod sessions;
+mod shells;
 mod settings_window;
 mod single;
+mod taskbar;
 mod terminal_tools;
 mod terminals;
 mod theme;
@@ -202,6 +204,9 @@ fn main() {
     app::log("event loop over");
     drop(app::remove());
     app::log("app dropped");
+    // Programs in the terminals are asked to end and have a moment for it.
+    euklid_term::wait_for_closed(std::time::Duration::from_secs(5));
+    app::log("shells closed");
     // Everything is saved and the shells are gone. Taking the caches and the window system apart
     // piece by piece would only keep the process around for another second.
     std::process::exit(0);

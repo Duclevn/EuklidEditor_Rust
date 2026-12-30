@@ -1546,6 +1546,7 @@ dependencies = [
  "alacritty_terminal",
  "euklid-core",
  "euklid-paint",
+ "libc",
  "portable-pty",
  "windows-sys 0.61.2",
 ]

@@ -209,15 +209,17 @@ pub fn write_commands(config: &Path) -> Option<PathBuf> {
     for (name, wait) in [("euklid", ""), ("euklid-wait", " --wait")] {
         let (file, text) = if cfg!(windows) {
             // No ( ) block: a `)` in a file name would end it. No delayed expansion, so that `!` stays a character.
+            // The terminal names the program: cmd.exe reads this file in an old code page, which has no `ề` for a folder's name.
             let program = program.replace('%', "%%");
             let lines = [
                 "@echo off".to_owned(),
                 "setlocal DisableDelayedExpansion".to_owned(),
+                format!("if not defined EUKLID_PROGRAM set \"EUKLID_PROGRAM={program}\""),
                 "if defined EUKLID_PROFILE goto :withprofile".to_owned(),
-                format!("\"{program}\"{wait} %*"),
+                format!("\"%EUKLID_PROGRAM%\"{wait} %*"),
                 "exit /b %ERRORLEVEL%".to_owned(),
                 ":withprofile".to_owned(),
-                format!("\"{program}\" --profile \"%EUKLID_PROFILE%\"{wait} %*"),
+                format!("\"%EUKLID_PROGRAM%\" --profile \"%EUKLID_PROFILE%\"{wait} %*"),
                 "exit /b %ERRORLEVEL%".to_owned(),
             ];
             (folder.join(format!("{name}.cmd")), lines.join("\r\n") + "\r\n")

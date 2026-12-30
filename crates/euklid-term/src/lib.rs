@@ -10,9 +10,9 @@ mod terminal;
 
 pub use keys::{Key, KeyEvent, Mods, NamedKey};
 pub use paint::TermTheme;
-pub use pty::{Pty, PtyEvent, ShellCommand};
+pub use pty::{wait_for_closed, Pty, PtyEvent, ShellCommand};
 pub use alacritty_terminal::index::Point;
-pub use terminal::{OutputLine, Appearance, CursorStyle, MarkKind, Notice, Scroll, Terminal};
+pub use terminal::{OutputLine, Appearance, CursorStyle, MarkKind, Notice, Scroll, Terminal, MOST_PASTED};
 
 #[cfg(test)]
 mod tests;

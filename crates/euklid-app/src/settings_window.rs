@@ -267,6 +267,7 @@ impl App {
     }
     /// The list under a line of choices, or the system's window for a folder.
     pub fn settings_choose(&mut self, id: &str, x: f32, y: f32) {
+        let shells = if id == "terminalProfile" { self.profiles().0 } else { vec![] };
         let Some(d) = &self.draft else { return };
         if id == "terminalFolder" {
             let mut w = rfd::FileDialog::new().set_title("Default Terminal Folder");
@@ -287,7 +288,6 @@ impl App {
             }
             "terminalProfile" => {
                 add("", AUTOMATIC_PROFILE);
-                let shells = self.profiles().0;
                 shells.iter().for_each(|t| add(&t.name, &t.name));
                 let now = &d.s.terminal_default_profile;
                 if !now.is_empty() && !shells.iter().any(|t| t.name.eq_ignore_ascii_case(now)) {

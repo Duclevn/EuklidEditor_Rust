@@ -477,7 +477,10 @@ impl App {
 
     pub fn new_file(&mut self, text: &str) {
         self.untitled += 1;
-        let untitled = format!("Untitled-{}", self.untitled);
+        self.new_file_named(text, &format!("Untitled-{}", self.untitled));
+    }
+    pub fn new_file_named(&mut self, text: &str, name: &str) {
+        let untitled = name.to_owned();
         let file = Rc::new(RefCell::new(OpenFile { untitled, doc: Document::new(text).shared(), ..self.empty_file() }));
         if !text.is_empty() {
             file.borrow().doc.borrow_mut().mark_unsaved();

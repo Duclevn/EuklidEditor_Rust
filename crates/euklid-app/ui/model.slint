@@ -254,6 +254,11 @@ export global Model {
     in property <SurfaceBox> terminal-spot;
     in property <Scroller> terminal-scroll;
     in property <bool> terminal-running;
+    // A tab has a name of the user's; there are as many as there may be.
+    in property <bool> terminal-named;
+    in property <bool> terminal-full;
+    // A line over the terminal, for a few seconds.
+    in property <string> terminal-notice;
     in property <bool> terminal-link;
     callback terminal-tab(int, int, length, length);
     callback terminal-tab-close(int);
