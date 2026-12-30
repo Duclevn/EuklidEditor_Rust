@@ -15,11 +15,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Programs that are let in at once, and those that have not shown the token yet.
-const CLIENTS: usize = 8;
+const CLIENTS: usize = 4;
 const KNOCKING: usize = 8;
+/// How long a program may take to show the token.
+const PATIENCE: Duration = Duration::from_secs(5);
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Event {
@@ -27,6 +29,9 @@ pub enum Event {
     Message(u64, String),
     Closed(u64),
 }
+
+/// Connections that have not shown the token, the oldest first.
+type Knocking = Arc<Mutex<Vec<(u64, TcpStream)>>>;
 
 struct Client {
     id: u64,
@@ -40,6 +45,7 @@ pub struct Server {
     lock: Lock,
     folders: Vec<PathBuf>,
     clients: Arc<Mutex<Vec<Client>>>,
+    knocking: Knocking,
     stop: Arc<AtomicBool>,
 }
 
@@ -55,30 +61,37 @@ impl Server {
         let lock = Lock::write(folder, port, name, &folders, &token)?;
         let clients: Arc<Mutex<Vec<Client>>> = Arc::default();
         let stop = Arc::new(AtomicBool::new(false));
-        let (c, s, t) = (clients.clone(), stop.clone(), token.clone());
+        let knocking = Knocking::default();
+        let (c, s, t, waiting) = (clients.clone(), stop.clone(), token.clone(), knocking.clone());
         let event = Arc::new(event);
         std::thread::Builder::new()
             .name("Claude Code".into())
             .spawn(move || {
                 static NEXT: AtomicU64 = AtomicU64::new(1);
-                let knocking = Arc::new(());
                 for stream in listener.incoming() {
                     if s.load(Ordering::Relaxed) {
                         break;
                     }
                     let Ok(stream) = stream else { continue };
-                    let local = stream.peer_addr().is_ok_and(|a| a.ip().is_loopback());
-                    // The count of this Arc is the number of connections without a token.
-                    if !local || Arc::strong_count(&knocking) > KNOCKING {
+                    if !stream.peer_addr().is_ok_and(|a| a.ip().is_loopback()) {
                         continue;
                     }
-                    let (c, t, e, k) = (c.clone(), t.clone(), event.clone(), knocking.clone());
+                    let Ok(copy) = stream.try_clone() else { continue };
                     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-                    let _ = std::thread::Builder::new().name("Claude Code client".into()).spawn(move || serve(stream, id, port, &t, &c, k, &*e));
+                    {
+                        // The oldest go first, so that a few that say nothing do not keep a real one out.
+                        let mut w = waiting.lock().unwrap();
+                        while w.len() >= KNOCKING {
+                            let _ = w.remove(0).1.shutdown(Shutdown::Both);
+                        }
+                        w.push((id, copy));
+                    }
+                    let (c, t, e, k) = (c.clone(), t.clone(), event.clone(), waiting.clone());
+                    let _ = std::thread::Builder::new().name("Claude Code client".into()).spawn(move || serve(stream, id, port, &t, &c, &k, &*e));
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(Self { port, token, lock, folders, clients, stop })
+        Ok(Self { port, token, lock, folders, clients, knocking, stop })
     }
     pub fn port(&self) -> u16 {
         self.port
@@ -106,17 +119,18 @@ impl Drop for Server {
         self.stop.store(true, Ordering::Relaxed);
         // Wakes the listener, so that it sees the end.
         let _ = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, self.port).into(), Duration::from_millis(200));
+        for (_, s) in self.knocking.lock().unwrap().drain(..) {
+            let _ = s.shutdown(Shutdown::Both);
+        }
         for c in self.clients.lock().unwrap().drain(..) {
             let _ = c.out.send(socket::close(1000));
         }
     }
 }
 
-fn serve(mut stream: TcpStream, id: u64, port: u16, token: &str, clients: &Mutex<Vec<Client>>, knocking: Arc<()>, event: &dyn Fn(Event)) {
-    let _ = stream.set_nodelay(true);
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
-    // The request for the connection, and nothing after it is lost.
+/// Reads the request for the connection and answers a wrong one. What came after it is given back as well.
+fn knock(stream: &mut TcpStream, port: u16, token: &str) -> Option<(String, Vec<u8>)> {
+    let until = Instant::now() + PATIENCE;
     let mut head = vec![];
     let mut piece = [0u8; 4096];
     let end = loop {
@@ -125,21 +139,35 @@ fn serve(mut stream: TcpStream, id: u64, port: u16, token: &str, clients: &Mutex
         }
         if head.len() > socket::LONGEST_HEAD {
             let _ = stream.write_all(socket::refusal(431, "Request Header Fields Too Large").as_bytes());
-            return;
+            return None;
         }
+        // For all of it: a letter now and then keeps nothing open.
+        let left = until.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())?;
+        stream.set_read_timeout(Some(left)).ok()?;
         match stream.read(&mut piece) {
             Ok(n) if n > 0 => head.extend_from_slice(&piece[..n]),
-            _ => return,
+            _ => return None,
         }
     };
-    let answer = match socket::handshake(&head[..end], token, port) {
-        Ok(a) => a,
+    match socket::handshake(&head[..end], token, port) {
+        Ok(answer) => Some((answer, head.split_off(end))),
         Err(refusal) => {
             let _ = stream.write_all(refusal.as_bytes());
-            return;
+            None
         }
-    };
-    drop(knocking);
+    }
+}
+
+fn serve(mut stream: TcpStream, id: u64, port: u16, token: &str, clients: &Mutex<Vec<Client>>, knocking: &Knocking, event: &dyn Fn(Event)) {
+    let _ = stream.set_nodelay(true);
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+    let known = knock(&mut stream, port, token);
+    {
+        let mut k = knocking.lock().unwrap();
+        let Some(i) = k.iter().position(|k| k.0 == id) else { return };
+        k.remove(i);
+    }
+    let Some((answer, rest)) = known else { return };
     let (out, written) = channel::<Vec<u8>>();
     {
         let mut c = clients.lock().unwrap();
@@ -162,7 +190,8 @@ fn serve(mut stream: TcpStream, id: u64, port: u16, token: &str, clients: &Mutex
     });
     let _ = stream.set_read_timeout(None);
     event(Event::Opened(id));
-    let mut reader = Reader::new(head.split_off(end));
+    let mut reader = Reader::new(rest);
+    let mut piece = [0u8; 4096];
     'open: loop {
         loop {
             match reader.next() {
@@ -257,6 +286,63 @@ mod tests {
         let token = s.token.clone();
         assert!(connect(&s, &token, "Origin: https://example.com\r\n").1.starts_with("HTTP/1.1 403"));
         assert!(connect(&s, &token, "Upgrade: websocket\r\n").1.starts_with("HTTP/1.1 400"));
+        assert!(connect(&s, &token, &format!("X: {}\r\n", "a".repeat(17_000))).1.starts_with("HTTP/1.1 431"));
         assert!(s.clients().is_empty());
+    }
+
+    #[test]
+    fn those_that_say_nothing_keep_nobody_out() {
+        let (_d, s, events) = started();
+        let mut idle: Vec<TcpStream> = (0..20).map(|_| TcpStream::connect((Ipv4Addr::LOCALHOST, s.port())).unwrap()).collect();
+        let token = s.token.clone();
+        // A few letters of a request are no better than none.
+        for c in &mut idle {
+            let _ = c.write_all(b"GET / ");
+        }
+        let (mut c, hello) = connect(&s, &token, "");
+        assert!(hello.starts_with("HTTP/1.1 101"), "{hello}");
+        assert!(matches!(events.recv().unwrap(), Event::Opened(_)));
+        assert!(s.knocking.lock().unwrap().len() <= KNOCKING);
+        // The first ones were closed, and the last ones are after a while.
+        let mut b = [0];
+        idle[0].set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        assert!(!matches!(idle[0].read(&mut b), Ok(1..)));
+        let from = Instant::now();
+        idle[19].set_read_timeout(Some(PATIENCE * 2)).unwrap();
+        while from.elapsed() < PATIENCE * 2 {
+            let _ = idle[19].write_all(b"x");
+            idle[19].set_read_timeout(Some(Duration::from_millis(300))).unwrap();
+            match idle[19].read(&mut b) {
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+                _ => break,
+            }
+        }
+        assert!(from.elapsed() < PATIENCE + Duration::from_secs(1), "{:?}", from.elapsed());
+        // The one with the token is still served.
+        c.write_all(&socket::masked(9, b"still there")).unwrap();
+        let mut b = [0; 13];
+        c.read_exact(&mut b).unwrap();
+        assert_eq!(&b[2..], b"still there");
+        // Only so many are.
+        let more: Vec<_> = (0..CLIENTS).map(|_| connect(&s, &token, "")).collect();
+        assert_eq!(more.iter().filter(|m| m.1.starts_with("HTTP/1.1 101")).count(), CLIENTS - 1);
+        assert!(more[CLIENTS - 1].1.starts_with("HTTP/1.1 503"));
+    }
+
+    #[test]
+    fn everyone_hears_of_the_end() {
+        let (_d, s, events) = started();
+        let token = s.token.clone();
+        let (mut c, _) = connect(&s, &token, "");
+        assert!(matches!(events.recv().unwrap(), Event::Opened(_)));
+        let port = s.port();
+        let mut idle = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        drop(s);
+        let mut rest = vec![];
+        c.read_to_end(&mut rest).unwrap();
+        assert_eq!(rest, b"\x88\x02\x03\xe8");
+        idle.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        assert!(!matches!(idle.read(&mut [0]), Ok(1..)));
+        assert!(TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), Duration::from_millis(300)).is_err());
     }
 }

@@ -18,6 +18,8 @@ const NAME: &str = "Euklid Editor";
 const LONGEST_SELECTION: usize = 64 * 1024;
 /// Reviews that wait at once.
 const REVIEWS: usize = 16;
+/// And from one Claude Code.
+const REVIEWS_OF_ONE: usize = 8;
 /// A review opens by itself, perhaps while something is typed in the terminal: for this long no key answers it.
 const FRESH: Duration = Duration::from_millis(500);
 
@@ -272,6 +274,9 @@ impl App {
     fn review_asked(&mut self, client: u64, id: Value, a: &Value) {
         let text = |k: &str| a[k].as_str().unwrap_or("").to_owned();
         let (old, new, tab, proposed) = (text("old_file_path"), text("new_file_path"), text("tab_name"), text("new_file_contents"));
+        if self.claude.reviews.iter().filter(|r| r.client == client).count() >= REVIEWS_OF_ONE {
+            return self.claude_send(client, &ide::wrong(&id, -32000, "Too many reviews are waiting for an answer"));
+        }
         match self.review_of(client, id.clone(), &old, &new, tab.clone(), proposed) {
             Ok(r) => {
                 self.claude.aside = false;
