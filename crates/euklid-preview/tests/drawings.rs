@@ -168,7 +168,7 @@ fn html_inside() {
         ("a row without cells", r#"style="display:table"><i style="display:table-row">Kho hàng</i>"#.into()),
         ("as draw.io centres it", r#"style="display:flex;align-items:unsafe center;justify-content:unsafe center;width:38px;height:1px;padding-top:20px"><span style="display:inline-block;font-size:12px">Kho hàng</span>"#.into()),
     ] {
-        let ink = Drawing::of_file(&page(&html("", &inside))).unwrap().paint(2.0).unwrap().data.chunks_exact(4).filter(|p| p[3] > 100).count();
+        let ink = Drawing::of_file(&page(&html("", &inside))).unwrap().paint(2.0).unwrap().data.as_chunks::<4>().0.iter().filter(|p| p[3] > 100).count();
         assert!(ink > 100, "{what}: {ink}");
     }
 }

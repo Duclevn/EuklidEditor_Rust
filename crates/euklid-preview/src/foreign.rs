@@ -49,7 +49,7 @@ fn shapes(page: &str, view: (f32, f32), places: &[Place]) -> Option<Vec<String>>
         let _ = write!(own, "[data-euklid-box='{i}'] {{ width: {}px !important; height: {}px !important; }}", p.size.0, p.size.1);
     }
     let paper = Paper { ground: Color::rgb(255, 255, 255), text: Color::rgb(0, 0, 0) };
-    let mut d = crate::site::inside_a_drawing(page, (view.0.clamp(1.0, 8000.0) as u32, view.1.clamp(1.0, 8000.0) as u32), paper, &own)?;
+    let d = crate::site::inside_a_drawing(page, (view.0.clamp(1.0, 8000.0) as u32, view.1.clamp(1.0, 8000.0) as u32), paper, &own)?;
     let mut nodes = vec![None; places.len()];
     let mut open = vec![d.root_element().id];
     while let Some(id) = open.pop() {
@@ -65,7 +65,7 @@ fn shapes(page: &str, view: (f32, f32), places: &[Place]) -> Option<Vec<String>>
     for (i, id) in nodes.into_iter().enumerate() {
         let mut p = Pen { number: i, ..Default::default() };
         if let Some(id) = id {
-            blitz_paint::paint_element(&mut p, &mut d, id);
+            blitz_paint::paint_element(&mut p, &d, id);
         }
         while !p.open.is_empty() {
             p.pop_layer();
@@ -157,7 +157,7 @@ impl Pen {
         let (pw, ph) = ((w * k).ceil().max(1.0) as u32, (h * k).ceil().max(1.0) as u32);
         let to = Affine::scale(k) * Affine::translate((-over.x0, -over.y0));
         let mut data = anyrender::render_to_buffer::<anyrender_vello_cpu::VelloCpuImageRenderer, _>(|s| draw(s, to), pw, ph);
-        for p in data.chunks_exact_mut(4) {
+        for p in data.as_chunks_mut::<4>().0 {
             let a = u32::from(p[3]);
             if a > 0 && a < 255 {
                 p[..3].iter_mut().for_each(|c| *c = (u32::from(*c) * 255 / a).min(255) as u8);
@@ -244,7 +244,7 @@ impl PaintScene for Pen {
     fn fill<'a>(&mut self, style: Fill, t: Affine, brush: impl Into<PaintRef<'a>>, moved: Option<Affine>, shape: &impl Shape, aa: AntiAliasing) {
         let brush = brush.into();
         match self.paint(&brush, moved) {
-            Some((_, a)) if a == 0.0 => {}
+            Some((_, 0.0)) => {}
             Some((c, a)) => {
                 let rule = if style == Fill::EvenOdd { " fill-rule=\"evenodd\"" } else { "" };
                 let _ = write!(self.out, "<path transform=\"{}\" fill=\"{c}\" fill-opacity=\"{a}\"{rule} d=\"{}\"/>", matrix(t), path(shape.path_elements(0.01)));
