@@ -102,7 +102,7 @@ impl Value {
             _ => &[],
         }
     }
-    fn scalar(&self) -> String {
+    pub fn scalar(&self) -> String {
         match self {
             Value::Null => "null".into(),
             Value::Bool(b) => b.to_string(),
@@ -132,8 +132,8 @@ fn parse(text: &str) -> Result<Value, String> {
             return Ok(v);
         }
     }
-    let first = serde_yaml_ng::Deserializer::from_str(text).next().ok_or("The document is empty.")?;
-    Value::deserialize(first).map_err(|e| e.to_string())
+    let mut all = crate::yaml::load(text, crate::yaml::Schema::Core)?;
+    Ok(if all.len() > 1 { Value::List(all) } else { all.pop().unwrap_or(Value::Null) })
 }
 
 fn problem(text: &str, message: String) -> Vec<Block> {
@@ -396,15 +396,7 @@ fn about_text(v: &Value) -> String {
 
 /// Lines inside a description are not lines of the document.
 fn unlined(mut b: Block) -> Block {
-    fn strip(b: &mut Block) {
-        b.line = None;
-        match &mut b.kind {
-            Kind::Quote(v, _) | Kind::Definition(_, v) | Kind::Details { blocks: v, .. } | Kind::Group { blocks: v, .. } => v.iter_mut().for_each(strip),
-            Kind::List { items, .. } => items.iter_mut().flat_map(|i| &mut i.blocks).for_each(strip),
-            _ => {}
-        }
-    }
-    strip(&mut b);
+    b.set_lines(&|_| None);
     b
 }
 

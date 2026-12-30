@@ -6,9 +6,9 @@ use crate::documents::{FileRef, OpenFile};
 use crate::commands::Item;
 use crate::theme::Theme;
 use crate::{Scroller, StageInfo};
-use euklid_paint::Color;
 use euklid_preview::draw::DiagramColors;
 use euklid_core::line_commands::TextView;
+use euklid_core::preview_links;
 use euklid_core::find::Finder;
 use euklid_preview::flow::{Align, Block, Kind, Rich};
 use euklid_preview::format::{self, Format};
@@ -18,7 +18,6 @@ use euklid_preview::viewer::{Back, Colors, Pointer, Viewer, Wake};
 use euklid_preview::{html, markdown, structured, Action, Look, Page};
 use slint::private_unstable_api::re_exports::KeyboardModifiers;
 use slint::{Timer, TimerMode};
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -97,10 +96,9 @@ pub fn page_theme(t: &Theme) -> euklid_preview::Theme {
         selection: c("preview.selectedBackground").mix(c("preview.accent"), 0.18),
         error: c("preview.errorForeground"),
         alert_note: c("preview.link"),
-        alert_tip: c("preview.admonitionSuccess"),
-        alert_important: Color::hex("#6A4DB8").unwrap(),
-        alert_warning: c("preview.admonitionWarning"),
-        alert_caution: c("preview.admonitionDanger"),
+        alert_good: c("preview.admonitionSuccess"),
+        alert_careful: c("preview.admonitionWarning"),
+        alert_danger: c("preview.admonitionDanger"),
         syntax: code.syntax,
         diagram: DiagramColors {
             background: c("preview.background"),
@@ -113,7 +111,14 @@ pub fn page_theme(t: &Theme) -> euklid_preview::Theme {
     }
 }
 
+/// What a reader makes of a document. A mistake in the reader costs the preview, not the window with the text in it.
 pub fn blocks(f: Format, text: &str) -> Vec<Block> {
+    std::panic::catch_unwind(|| read(f, text)).unwrap_or_else(|_| {
+        let source = Kind::Code { language: String::new(), text: text.chars().take(64 << 10).collect() };
+        vec![Block::new(Kind::Problem("This document could not be shown. This is its text.".into())), Block::new(source)]
+    })
+}
+fn read(f: Format, text: &str) -> Vec<Block> {
     let diagram = |language: &str| vec![Block::new(Kind::Diagram { language: language.into(), source: text.into() })];
     match f {
         Format::Markdown => markdown::parse(text),
@@ -769,12 +774,12 @@ impl App {
         }
         self.pane_changed(p);
     }
-    /// A page or a mail address opens in the program of the system for it, once the user agrees.
+    /// A page opens in the browser of the system, once the user agrees.
     pub fn ask_open_address(&mut self, url: &str) {
-        let u = url.to_owned();
-        self.confirm_first("Open this link outside Euklid Editor?", url, &["Open", "Cancel"], move |a, i| {
+        let Some(u) = preview_links::external_url(url) else { return self.say("Links of this kind are not opened.") };
+        self.confirm_first("Open External Link", &preview_links::confirmation(&u), &["Open", "Cancel"], move |a, i| {
             if i == Some(0) {
-                if let Err(e) = open::that_detached(&u) {
+                if let Err(e) = open::that_detached(u.as_str()) {
                     a.tell("The link could not be opened", &e.to_string());
                 }
             }
@@ -787,20 +792,15 @@ impl App {
             }
             return;
         }
-        let web = url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:");
-        if web {
+        if preview_links::has_scheme(url) {
             return self.ask_open_address(url);
         }
-        if url.contains("://") {
-            return self.say("Links of this kind are not opened.");
-        }
-        let (path, anchor) = url.split_once('#').map_or((url, None), |(p, a)| (p, Some(a.to_owned())));
+        let anchor = url.split_once('#').map(|(_, a)| a.to_owned());
         let folder = self.panes[p].now.file.as_ref().and_then(|f| f.borrow().path.as_ref()?.parent().map(|p| p.to_owned()));
-        let path = PathBuf::from(euklid_core::terminal::links::percent_decode(path));
-        let path = if path.is_absolute() { path } else { folder.unwrap_or_default().join(path) };
-        if !path.is_file() {
-            return self.say(format!("{} was not found.", path.display()));
-        }
+        // Only what lies below the document's own folder, and nothing through a link.
+        let Some(path) = folder.and_then(|f| preview_links::local_file(&f, url)) else {
+            return self.say(format!("{} is no file below the folder of this document.", url.split('#').next().unwrap_or("")));
+        };
         self.open_file(&path, None);
         if let Some(a) = anchor {
             self.update_previews();

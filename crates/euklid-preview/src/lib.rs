@@ -10,6 +10,7 @@ pub mod page;
 pub mod pdf;
 pub mod stage;
 pub mod structured;
+pub mod yaml;
 pub mod viewer;
 
 pub use page::{Action, Look, Page, Theme};

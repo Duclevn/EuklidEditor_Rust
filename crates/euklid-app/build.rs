@@ -17,6 +17,13 @@ fn main() {
     std::fs::write(std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("symbols.rs"), out).unwrap();
     println!("cargo:rerun-if-changed=assets");
 
+    // Documents and code nest, and Windows gives a program's first thread one megabyte: as much as elsewhere instead.
+    match (std::env::var("CARGO_CFG_WINDOWS").is_ok(), std::env::var("CARGO_CFG_TARGET_ENV").as_deref()) {
+        (true, Ok("msvc")) => println!("cargo:rustc-link-arg-bins=/STACK:8388608"),
+        (true, _) => println!("cargo:rustc-link-arg-bins=-Wl,--stack,8388608"),
+        _ => {}
+    }
+
     // The icon and the version that Explorer shows.
     if std::env::var("CARGO_CFG_WINDOWS").is_ok() {
         let mut r = winresource::WindowsResource::new();

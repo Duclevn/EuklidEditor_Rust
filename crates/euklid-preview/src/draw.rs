@@ -2,6 +2,7 @@
 use euklid_paint::{Color, FontKind};
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 use usvg::fontdb::Database;
 
@@ -212,6 +213,37 @@ fn plain(svg: &str) -> String {
 /// Runs the engine for a language. Slow; meant for a thread of its own with a large stack.
 pub fn diagram(language: &str, source: &str, colors: &DiagramColors) -> Result<Drawing, String> {
     Drawing::new(&diagram_svg(language, source, colors)?)
+}
+
+/// How long a document waits for one diagram.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(20);
+/// Threads whose diagram had no end yet. They cannot be stopped, so there are never many.
+static STUCK: AtomicUsize = AtomicUsize::new(0);
+
+/// The same on a thread of its own with the stack it needs, and with an end: a source that keeps the engine busy for ever
+/// costs its own picture and not the ones after it.
+pub fn diagram_in_time(language: &str, source: &str, colors: &DiagramColors) -> Result<Drawing, String> {
+    if STUCK.load(Ordering::Relaxed) >= 4 {
+        return Err("Other diagrams are still being drawn and take too long.".into());
+    }
+    let (say, hear) = std::sync::mpsc::sync_channel(1);
+    // Whoever comes second, the end of the work or the end of the patience, knows of the other.
+    let over = Arc::new(AtomicBool::new(false));
+    let (l, s, c, ends) = (language.to_owned(), source.to_owned(), colors.clone(), over.clone());
+    let run = move || {
+        let _ = say.send(diagram(&l, &s, &c));
+        if ends.swap(true, Ordering::SeqCst) {
+            STUCK.fetch_sub(1, Ordering::Relaxed);
+        }
+    };
+    std::thread::Builder::new().name("diagram".into()).stack_size(64 << 20).spawn(run).map_err(|e| e.to_string())?;
+    hear.recv_timeout(PATIENCE).unwrap_or_else(|_| {
+        STUCK.fetch_add(1, Ordering::Relaxed);
+        if over.swap(true, Ordering::SeqCst) {
+            STUCK.fetch_sub(1, Ordering::Relaxed);
+        }
+        Err("The diagram took more than 20 seconds to draw, so it was given up.".into())
+    })
 }
 
 /// The same as text, as the engine wrote it.

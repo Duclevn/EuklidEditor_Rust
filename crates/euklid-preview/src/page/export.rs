@@ -556,10 +556,9 @@ mod tests {
             selection: grey,
             error: c("#C00000"),
             alert_note: grey,
-            alert_tip: grey,
-            alert_important: grey,
-            alert_warning: grey,
-            alert_caution: grey,
+            alert_good: grey,
+            alert_careful: grey,
+            alert_danger: grey,
             syntax: [black; Class::COUNT],
             diagram: DiagramColors { background: white, text: black, fill: white, stroke: grey, accent: grey, line: grey },
         }

@@ -22,7 +22,12 @@ struct Marks {
     align: Align,
     pre: bool,
     line: Option<usize>,
+    depth: u32,
 }
+
+/// Elements in elements in elements: what lies deeper is only words. Reading and drawing go down into them, and a stack
+/// has an end.
+const DEEP: u32 = 60;
 
 #[derive(Default)]
 struct Builder {
@@ -117,21 +122,21 @@ impl Builder {
         b.flush();
         b.out
     }
+    /// The words of an element, and its blocks when they are more than lines of text.
     fn rich(e: ElementRef, m: &Marks) -> (Rich, Vec<Block>) {
-        let mut b = Builder::default();
+        let mut b = Builder { line: m.line, ..Default::default() };
         b.children(e, m);
-        trim(&mut b.rich);
-        let rest = std::mem::take(&mut b.out);
-        if rest.is_empty() {
-            return (b.rich, rest);
+        if b.out.is_empty() {
+            trim(&mut b.rich);
+            return (b.rich, vec![]);
         }
-        // Blocks in a cell: their text, line by line.
         b.flush();
         let mut r = Rich::default();
-        for block in rest.into_iter().chain(b.out) {
-            flatten(block, &mut r);
+        for block in &b.out {
+            flatten(block.clone(), &mut r);
         }
-        (r, vec![])
+        let lines = b.out.iter().all(|b| matches!(b.kind, Kind::Paragraph(..)) && b.id.is_empty());
+        (r, if lines { vec![] } else { b.out })
     }
 
     fn put(&mut self, kind: Kind, line: Option<usize>, id: &str) {
@@ -219,6 +224,10 @@ impl Builder {
         let name = v.name();
         let mut m = outer.clone();
         m.line = line_of(v).or(outer.line);
+        m.depth += 1;
+        if m.depth > DEEP {
+            return self.text(&text_of(e), outer);
+        }
         if !style(v, &mut m) {
             return;
         }
@@ -226,7 +235,9 @@ impl Builder {
         match name {
             "script" | "style" | "head" | "template" | "noscript" | "iframe" | "object" | "embed" | "canvas" | "video" | "audio" | "svg" | "select" | "button" | "textarea" | "form" => {}
             "br" => {
-                while self.rich.text.ends_with(' ') {
+                // Not the room between two pictures.
+                let least = self.rich.insets.last().map_or(0, |i| i.0);
+                while self.rich.text.len() > least && self.rich.text.ends_with(' ') {
                     self.rich.text.pop();
                 }
                 self.rich.text.push('\n');
@@ -307,25 +318,10 @@ impl Builder {
             }
             "div" | "section" | "article" | "main" | "header" | "footer" | "nav" | "aside" | "center" | "figure" | "figcaption" | "address" | "fieldset" | "hgroup" => {
                 let class = v.attr("class").unwrap_or("");
-                if class.split(' ').any(|c| c == "markdown-alert") {
-                    let kind = class.split(' ').find_map(|c| {
-                        Some(match c.strip_prefix("markdown-alert-")? {
-                            "note" => Alert::Note,
-                            "tip" => Alert::Tip,
-                            "important" => Alert::Important,
-                            "warning" => Alert::Warning,
-                            "caution" => Alert::Caution,
-                            _ => return None,
-                        })
-                    });
-                    let mut b = Builder { line: m.line, ..Default::default() };
-                    for c in e.children().filter_map(ElementRef::wrap) {
-                        if !c.value().classes().any(|c| c == "markdown-alert-title") {
-                            b.element(c, &m);
-                        }
-                    }
-                    b.flush();
-                    return self.put(Kind::Quote(b.out, kind), m.line, id);
+                if let Some(words) = class.strip_prefix(crate::markdown::CALL_OUT) {
+                    let alert = crate::markdown::alert_of(words);
+                    let b = self.sub(e, &m);
+                    return self.put(Kind::Quote(b, Some(alert)), m.line, id);
                 }
                 if name == "center" {
                     m.align = Align::Center;
@@ -404,7 +400,8 @@ impl Builder {
                         }
                         style(c.value(), &mut cm);
                         let span = |k: &str| c.value().attr(k).and_then(|s| s.parse::<usize>().ok()).unwrap_or(1).clamp(1, 100);
-                        row.push(Cell { rich: Self::rich(c, &cm).0, align: cm.align, head, columns: span("colspan"), rows: span("rowspan") });
+                        let (rich, blocks) = Self::rich(c, &cm);
+                        row.push(Cell { rich, blocks, align: cm.align, head, columns: span("colspan"), rows: span("rowspan") });
                     }
                     if !row.is_empty() {
                         rows.push(row);
@@ -499,7 +496,25 @@ fn flatten(b: Block, r: &mut Rich) {
                 flatten(Block::new(Kind::Paragraph(whole, Align::Start)), r);
             }
         }
-        Kind::Table(_) | Kind::Rule | Kind::Problem(_) => {}
+        Kind::Table(rows) => {
+            for row in rows {
+                let mut o = Rich::default();
+                for (i, c) in row.into_iter().enumerate() {
+                    let at = o.text.len() + if i > 0 { 3 } else { 0 };
+                    if i > 0 {
+                        o.text.push_str(" | ");
+                    }
+                    let links = o.links.len();
+                    o.text += &c.rich.text;
+                    o.links.extend(c.rich.links);
+                    o.marks.extend(c.rich.marks.into_iter().map(|(g, m)| (g.start + at..g.end + at, if let Mark::Link(i) = m { Mark::Link(i + links) } else { m })));
+                    o.insets.extend(c.rich.insets.into_iter().map(|(i, x)| (i + at, x)));
+                }
+                flatten(Block::new(Kind::Paragraph(o, Align::Start)), r);
+            }
+        }
+        Kind::Problem(t) => flatten(Block::new(Kind::Paragraph(Rich::plain(&t), Align::Start)), r),
+        Kind::Rule => {}
     }
 }
 

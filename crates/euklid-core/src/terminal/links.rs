@@ -248,6 +248,7 @@ pub fn resolve(text: &str, folders: &Folders) -> Option<PathBuf> {
         let base = [&folders.shell, &folders.start, &folders.workspace]
             .into_iter()
             .flatten()
+            .map(|d| crate::files::plain(d.clone()))
             .find(|d| d.is_absolute() && !is_remote(&d.to_string_lossy()) && d.is_dir())?;
         base.join(if cfg!(windows) { p.to_owned() } else { p.replace('\\', "/") })
     };
@@ -386,7 +387,7 @@ mod tests {
     #[test]
     fn resolves_only_local_files() {
         let d = tempfile::tempdir().unwrap();
-        let root = d.path().canonicalize().unwrap();
+        let root = crate::files::plain(d.path().canonicalize().unwrap());
         let w = root.join("workspace");
         for f in ["workspace/top.txt", "workspace/shell/in-shell.txt", "workspace/start/in-start.txt", "workspace/src/main.cpp", "outside/secret.txt"] {
             std::fs::create_dir_all(root.join(f).parent().unwrap()).unwrap();
