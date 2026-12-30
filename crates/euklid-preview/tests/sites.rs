@@ -1,0 +1,267 @@
+//! HTML pages laid out with their styles: what stands where, what may be read, and what must never stop or end the app.
+use euklid_paint::Color;
+use euklid_preview::site::{whole, Paper, SiteView};
+use euklid_preview::viewer::{Colors, Pointer, Viewer};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const PAPER: Paper = Paper { ground: Color::rgb(255, 255, 255), text: Color::rgb(0, 0, 0) };
+
+struct Seen {
+    wide: usize,
+    pixels: Arc<Vec<u8>>,
+    text: String,
+}
+impl Seen {
+    fn at(&self, x: usize, y: usize) -> [u8; 3] {
+        let i = (y * self.wide + x) * 4;
+        self.pixels[i..i + 3].try_into().unwrap()
+    }
+    /// The box around everything of a colour.
+    fn place(&self, c: [u8; 3]) -> Option<(usize, usize, usize, usize)> {
+        let mut b: Option<(usize, usize, usize, usize)> = None;
+        for (i, p) in self.pixels.chunks_exact(4).enumerate().filter(|(_, p)| p[..3].iter().zip(c).all(|(a, b)| a.abs_diff(b) < 3)) {
+            let (x, y, _) = (i % self.wide, i / self.wide, p);
+            b = Some(b.map_or((x, y, x, y), |b| (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y))));
+        }
+        b.map(|b| (b.0, b.1, b.2 + 1 - b.0, b.3 + 1 - b.1))
+    }
+}
+fn seen_in(html: &str, folder: Option<PathBuf>) -> Seen {
+    let (p, text) = whole(html, folder, PAPER, (600, 400), 4000);
+    Seen { wide: p.width as usize, pixels: p.data, text }
+}
+fn seen(html: &str) -> Seen {
+    seen_in(html, None)
+}
+
+#[test]
+fn styles_of_the_page_are_followed() {
+    let s = seen("<style>body{margin:0;background:#102030}p{color:#f00}.a{width:100px;height:50px;background:#0f0}</style><div class=a></div><p>x");
+    assert_eq!(s.place([0, 255, 0]), Some((0, 0, 100, 50)));
+    assert_eq!(s.at(500, 390), [0x10, 0x20, 0x30]);
+    let s = seen("<style>body{margin:0}.f{display:flex;gap:20px}.f div{flex:1;height:40px}.x{background:#00f}</style><div class=f><div></div><div class=x></div></div>");
+    assert_eq!(s.place([0, 0, 255]), Some((310, 0, 290, 40)));
+    let s = seen("<style>body{margin:0}.g{display:grid;grid-template-columns:100px 1fr 100px}.g i{height:30px}.x{background:#00f}</style><div class=g><i></i><i class=x></i><i></i></div>");
+    assert_eq!(s.place([0, 0, 255]), Some((100, 0, 400, 30)));
+    let s = seen("<style>:root{--c:#00f}body{margin:0}@media(max-width:700px){.a{background:var(--c);width:calc(50% - 10px);height:9px}}</style><div class=a></div>");
+    assert_eq!(s.place([0, 0, 255]), Some((0, 0, 290, 9)));
+}
+
+#[test]
+fn lines_of_a_table_join() {
+    // One line between two cells, half of it in each.
+    let s = seen("<style>body{margin:0}table{border-collapse:collapse}td{border:4px solid #00f;padding:0;width:50px;height:20px}</style><table><tr><td><td><tr><td><td></table>");
+    assert_eq!(s.place([0, 0, 255]), Some((0, 0, 4 + 50 + 4 + 50 + 4, 4 + 20 + 4 + 20 + 4)));
+    // The wider line wins, and a row has lines of its own.
+    let s = seen("<style>body{margin:0}table{border-collapse:collapse;width:200px}tr{border-bottom:3px solid #f00}td{border-bottom:1px solid #00f;height:20px;padding:0}</style><table><tr><td><td></table>");
+    let (_, _, wide, tall) = s.place([255, 0, 0]).unwrap();
+    assert_eq!((wide, tall), (200, 3));
+    assert_eq!(s.place([0, 0, 255]), None);
+    // `hidden` takes every other line away.
+    let s = seen("<style>body{margin:0}table{border-collapse:collapse}td{border:4px solid #00f;width:20px;height:20px}.h{border-right:4px hidden}</style><table><tr><td class=h><td></table>");
+    assert_eq!(s.at(27, 14), [255, 255, 255]);
+}
+
+#[test]
+fn what_an_older_engine_left_out_is_there() {
+    for (html, words) in [
+        ("<table><caption>Bảng một</caption><tr><td>a</table>", &["Bảng một", "a"][..]),
+        ("<ol style='counter-reset:n;list-style:none'><li class=x>a<li class=x>b</ol><style>.x::before{counter-increment:n;content:counter(n) ') '}</style>", &["1) a", "2) b"]),
+        ("<q>lời</q>", &["\u{201c}lời\u{201d}"]),
+        ("<select><option>một<option selected>hai</select>", &["hai"]),
+        ("<input type=submit><input type=reset>", &["Submit", "Reset"]),
+        ("<p>Trước <img src=none.png alt='Con mèo'> sau", &["Trước Con mèo sau"]),
+        ("<pre>a\tb</pre>", &["a       b"]),
+        ("<noscript>Không có script</noscript>", &["Không có script"]),
+        ("<ol type=i start=3><li>x</ol><header>Đầu</header><footer>Cuối</footer>", &["x", "Đầu", "Cuối"]),
+    ] {
+        let t = seen(html).text;
+        for w in words {
+            assert!(t.contains(w), "{html}: {t:?}");
+        }
+    }
+}
+
+#[test]
+fn padding_and_border_of_a_word_take_room() {
+    let plain = seen("<style>body{margin:0;font:16px Arial}</style><span>a</span><b style='background:#0f0'>&nbsp;</b>").place([0, 255, 0]).unwrap();
+    let wide = seen("<style>body{margin:0;font:16px Arial}span{padding:0 10px;border:2px solid;margin:0 5px}</style><span>a</span><b style='background:#0f0'>&nbsp;</b>").place([0, 255, 0]).unwrap();
+    assert_eq!(wide.0 - plain.0, 2 * (10 + 2 + 5));
+    // White space at the edges stays outside, and a line may break before the box, not in it.
+    let s = seen("<div style='width:60px;font:16px Arial'>aaaaa <span style='padding:0 6px;background:#0f0'>bbbbb</span></div>");
+    let (_, _, w, h) = s.place([0, 255, 0]).unwrap();
+    assert!(w > 45 && h < 24, "{w} {h}");
+}
+
+#[test]
+fn nothing_is_asked_from_elsewhere() {
+    let d = tempfile::tempdir().unwrap();
+    let site = d.path().join("site");
+    std::fs::create_dir(&site).unwrap();
+    let png = |r: u8| {
+        let mut out = vec![];
+        image::RgbImage::from_pixel(40, 40, image::Rgb([r, 0, 255])).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+        out
+    };
+    std::fs::write(site.join("ảnh 1.png"), png(10)).unwrap();
+    std::fs::write(d.path().join("secret.png"), png(200)).unwrap();
+    std::fs::write(site.join("a.css"), "body{background:#ff0000}").unwrap();
+    std::fs::write(site.join("notes.txt"), "secret words").unwrap();
+    let folder = Some(site.clone());
+    for src in ["ảnh 1.png", "%E1%BA%A3nh%201.png", "./ảnh 1.png"] {
+        let s = seen_in(&format!("<meta charset=utf-8><img src='{src}'>"), folder.clone());
+        assert!(s.place([10, 0, 255]).is_some(), "{src}");
+    }
+    let up = d.path().join("secret.png").to_string_lossy().replace('\\', "/");
+    for src in ["../secret.png".to_string(), "x/../../secret.png".into(), "%2e%2e/secret.png".into(), up.clone(), format!("file:///{up}"), "..\\secret.png".into()] {
+        for html in [format!("<img src='{src}'>"), format!("<div style=\"width:50px;height:50px;background:url('{src}')\"></div>"), format!("<svg><image href='{src}' width=40 height=40 /></svg>")] {
+            assert!(seen_in(&html, folder.clone()).place([200, 0, 255]).is_none(), "{html}");
+        }
+    }
+    // Sheets, frames and scripts bring nothing, neither from the net nor from beside the file.
+    let s = seen_in("<base href='https://example.com/'><link rel=stylesheet href=a.css><style>@import 'a.css'; @import url(a.css);</style><iframe src=notes.txt></iframe><object data=notes.txt></object><embed src=notes.txt><script>document.write('ran')</script><p>end", folder);
+    assert_eq!(s.at(590, 390), [255, 255, 255]);
+    assert_eq!(s.text.trim(), "end");
+}
+
+struct Room {
+    v: SiteView,
+    size: (u32, u32),
+}
+impl Room {
+    fn new(html: &str) -> Self {
+        let mut v = SiteView::new(Colors::default(), Arc::new(|| {}));
+        v.show(html.into(), None, PAPER);
+        v.resize(600, 400, 1.0, 1.0);
+        let mut r = Self { v, size: (600, 400) };
+        r.wait();
+        r
+    }
+    fn paint(&mut self) {
+        let mut p = vec![0; (self.size.0 * self.size.1 * 4) as usize];
+        self.v.paint(&mut euklid_paint::Canvas::new(&mut p, self.size.0, self.size.1));
+    }
+    /// Until nothing is under way.
+    fn wait(&mut self) {
+        let from = Instant::now();
+        loop {
+            self.paint();
+            if self.v.again().is_none() && self.v.extent().height > 0.0 {
+                std::thread::sleep(Duration::from_millis(30));
+                self.paint();
+                if self.v.again().is_none() {
+                    return;
+                }
+            }
+            assert!(from.elapsed() < Duration::from_secs(30), "no end");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+#[test]
+fn a_page_is_read_like_the_others() {
+    let mut html = String::from("<style>body{margin:0;font:16px/20px Arial}p{margin:0;height:100px}</style><a href='#down'>go</a><a href='https://example.com/x'>away</a>");
+    for i in 0..60 {
+        html.push_str(&format!("<p id=p{i}>đoạn {i} chữ"));
+    }
+    html.push_str("<p id=down>cuối cùng");
+    let mut r = Room::new(&html);
+    assert_eq!(r.v.extent().height, 6120.0);
+    // Find.
+    let f = euklid_core::find::Finder::new("đoạn 5", euklid_core::find::Options { whole_word: true, ..Default::default() }).unwrap();
+    r.v.find(Some(&f));
+    assert_eq!(r.v.found(), (0, 1));
+    r.v.scroll_to(0.0, 0.0);
+    // A link in the page goes there; one that leads out is none, as in 1.1.1.
+    assert_eq!(r.v.pointer(5.0, 8.0), Pointer::Hand);
+    assert_ne!(r.v.pointer(40.0, 8.0), Pointer::Hand);
+    r.v.press(5.0, 8.0, 1);
+    assert!(r.v.release(5.0, 8.0).is_none());
+    assert_eq!(r.v.extent().y, 6120.0 - 400.0);
+    r.wait();
+    // Words are picked.
+    r.v.scroll_to(0.0, 0.0);
+    r.wait();
+    r.v.press(20.0, 30.0, 2);
+    assert_eq!(r.v.selected_text().as_deref(), Some("đoạn"));
+    r.v.select_all();
+    let all = r.v.selected_text().unwrap();
+    assert!(all.starts_with("goaway\nđoạn 0 chữ\nđoạn 1 chữ\n") && all.ends_with("cuối cùng"), "{}", &all[..60]);
+    // A new text keeps the place.
+    r.v.scroll_to(0.0, 2000.0);
+    r.v.show(html.replace("chữ", "câu"), None, PAPER);
+    r.wait();
+    assert_eq!(r.v.extent().y, 2000.0);
+    // Another size of letters keeps the part that is in view.
+    r.v.resize(600, 400, 1.0, 2.0);
+    r.wait();
+    assert_eq!(r.v.extent().height, 12240.0);
+    assert!((r.v.extent().y - 4000.0).abs() < 60.0, "{}", r.v.extent().y);
+}
+
+#[test]
+fn hostile_pages_end() {
+    let deep = |tag: &str, n: usize| format!("<{tag}>").repeat(n) + "x";
+    let pages = [
+        deep("div", 20_000),
+        deep("b", 5_000),
+        deep("table><tr><td", 300),
+        deep("ul><li", 1_500),
+        deep("div style='display:flex'", 200),
+        format!("<style>{}</style>x", ".a .b > .c:nth-child(2n+1):not(.d) ~ p,".repeat(20_000)),
+        format!("<style>:root{{--a0:x;{}}}p::before{{content:var(--a40)}}</style><p>x", (0..40).map(|i| format!("--a{}:var(--a{i}) var(--a{i});", i + 1)).collect::<String>()),
+        "<div style='width:1e30px;height:1e30px;border:1e20px solid;padding:99999999px'>x</div>".into(),
+        "<div style='width:NaNpx;margin:-1e30px;transform:scale(1e20) rotate(1e9deg)'>x</div>".into(),
+        "<table><tr><td colspan=99999999 rowspan=99999999>x<td></table>".into(),
+        "<ol start=999999999999><li>x</ol><ol start=-2147483648 reversed><li>x<li>y</ol>".into(),
+        format!("<p style='font-size:1e9px'>x</p><p style='letter-spacing:1e9px'>{}</p>", "a".repeat(5000)),
+        format!("<p>{}</p>", "chữ ".repeat(100_000)),
+        format!("<p>{}</p>", "a".repeat(200_000)),
+        "<svg width=1e9 height=1e9 viewBox='0 0 0 0'><use href='#a' id=a /></svg>".into(),
+        "<svg><defs><g id=a><use href='#b'/></g><g id=b><use href='#a'/></g></defs><use href='#a'/></svg>x".into(),
+        "<details><summary><details><summary>x".into(),
+        "<style>@media{@media{@media{*{color:red</style><!--".into(),
+        "<div style='display:grid;grid-template-columns:repeat(9999,1fr);grid-template-rows:repeat(9999,1px)'>x</div>".into(),
+        "\0\u{feff}<html\0><p\0>x</p\0></html>".into(),
+    ];
+    for (i, html) in pages.iter().enumerate() {
+        let mut v = SiteView::new(Colors::default(), Arc::new(|| {}));
+        let from = Instant::now();
+        v.show(html.clone(), None, PAPER);
+        v.resize(600, 400, 1.0, 1.0);
+        let mut p = vec![0; 600 * 400 * 4];
+        loop {
+            v.paint(&mut euklid_paint::Canvas::new(&mut p, 600, 400));
+            // Either it is there or it says why not; what waits for it never waits long.
+            if v.failed().is_some() || (v.again().is_none() && v.extent().height > 0.0) {
+                break;
+            }
+            assert!(from.elapsed() < Duration::from_secs(25), "page {i} has no end");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        println!("{i}: {} ms {:?}", from.elapsed().as_millis(), v.failed());
+        // The next page is not held up by the last one.
+        v.show("<p>next".into(), None, PAPER);
+        let from = Instant::now();
+        while v.selected_text().as_deref() != Some("next") {
+            v.paint(&mut euklid_paint::Canvas::new(&mut p, 600, 400));
+            v.select_all();
+            assert!(from.elapsed() < Duration::from_secs(25), "after page {i}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+#[test]
+fn a_report_in_vietnamese() {
+    let s = seen(include_str!("data/html/report.html"));
+    for w in ["Báo cáo quý 3: Trạm Mây Hồng", "1. Số liệu chính", "2. Công việc", "3. Biểu đồ", "Các việc trong tháng 9", "Đổi mẫu hoá đơn", "Số liệu trong trang này là bịa ra để thử."] {
+        assert!(s.text.contains(w), "{w}: {}", s.text);
+    }
+    assert!(!s.text.contains("scripts ran"));
+    // The bars of the chart, in a colour from the page's own variable.
+    assert!(s.place([0x0b, 0x6e, 0x4f]).is_some());
+}

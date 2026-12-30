@@ -230,6 +230,14 @@ fn markdown_documents() {
 fn html_documents() {
     survive("html", SMALL, |s| show(html::parse(s)));
 }
+/// With their styles.
+#[test]
+fn sites() {
+    survive("html", LARGE, |s| {
+        let paper = euklid_preview::site::Paper { ground: color("#FFFFFF"), text: color("#202020") };
+        euklid_preview::site::whole(s, None, paper, (500, 400), 800);
+    });
+}
 #[test]
 fn yaml_documents() {
     survive("yaml", SMALL, |s| Tree::new(s, Written::Yaml, Default::default()).map_or((), |mut t| try_out(&mut t)));

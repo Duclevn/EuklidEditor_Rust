@@ -12,7 +12,7 @@ use blitz_html::HtmlDocument;
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request};
 use blitz_traits::shell::{ColorScheme, Viewport};
 use euklid_core::find::Finder;
-use euklid_paint::{with_page_text, Canvas, Color, FontKind, Rect, SpanStyle};
+use euklid_paint::{Canvas, Color, Rect};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -59,6 +59,8 @@ struct Laid {
     anchors: HashMap<String, f32>,
     /// Something stays in place while the rest scrolls.
     fixed: bool,
+    /// What the page has that is not drawn as a browser does.
+    note: &'static str,
 }
 #[derive(Default)]
 struct Board {
@@ -205,7 +207,7 @@ fn complete(d: &mut BaseDocument, files: &Files) {
     let name = |local| QualName::new(None, ns!(html), local);
     let plain = |local, value: String| Attribute { name: QualName::new(None, ns!(), local), value };
     let mut open = vec![d.root_element().id];
-    let (mut found, mut bars, mut sources) = (vec![], vec![], vec![]);
+    let (mut found, mut bars, mut sources, mut dead) = (vec![], vec![], vec![], vec![]);
     while let Some(id) = open.pop() {
         let Some(n) = d.get_node(id) else { continue };
         open.extend(n.children.iter().rev());
@@ -220,6 +222,8 @@ fn complete(d: &mut BaseDocument, files: &Files) {
                 };
                 found.push((id, None, word.to_string()));
             }
+            // As in 1.1.1, only links to places in the page itself are links.
+            "a" if of("href").is_some_and(|h| !h.trim().starts_with('#')) => dead.push(id),
             "img" => {
                 let there = |s: &str| d.resolve_url(s.trim()).is_some_and(|u| files.has(&u));
                 let src = of("src").filter(|s| !s.trim().is_empty());
@@ -292,10 +296,13 @@ fn complete(d: &mut BaseDocument, files: &Files) {
             _ => {}
         }
     }
-    if found.is_empty() && bars.is_empty() && sources.is_empty() {
+    if found.is_empty() && bars.is_empty() && sources.is_empty() && dead.is_empty() {
         return;
     }
     let mut m = d.mutate();
+    for id in dead {
+        m.clear_attribute(id, QualName::new(None, ns!(), local_name!("href")));
+    }
     for (id, src) in sources {
         m.set_attribute(id, QualName::new(None, ns!(), local_name!("src")), &src);
     }
@@ -379,6 +386,9 @@ fn look(d: &BaseDocument, want: Want) -> Laid {
             }
             let position = n.primary_styles().map(|s| format!("{:?}", s.get_box().position));
             l.fixed |= position.is_some_and(|p| p == "Fixed" || p == "Sticky");
+            if &*e.name.local == "math" {
+                l.note = "Formulas in MathML are shown as plain text";
+            }
             letters(d, n, (at.x, at.y), &mut l, &mut links);
         }
         let first = open.len();
@@ -520,7 +530,7 @@ fn start(shared: &Shared, wake: &Wake) {
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&shared, &wake)));
         if r.is_err() {
             let mut b = shared.0.lock().unwrap_or_else(|e| e.into_inner());
-            b.failed = Some("This page could not be drawn as its styles say.".into());
+            b.failed = Some("This page could not be laid out with its styles, so it is shown without them.".into());
             drop(b);
             wake();
         }
@@ -547,6 +557,8 @@ pub struct SiteView {
     finder: Option<Finder>,
     found: Vec<Range<usize>>,
     current: usize,
+    /// Where to go once the page is laid out.
+    sought: Option<String>,
 }
 
 impl Drop for SiteView {
@@ -575,6 +587,7 @@ impl SiteView {
             finder: None,
             found: vec![],
             current: 0,
+            sought: None,
         }
     }
     fn close(&self) {
@@ -596,12 +609,14 @@ impl SiteView {
         self.ask();
     }
     /// Why it cannot be shown this way.
-    pub fn failed(&self) -> Option<String> {
-        let b = self.shared.0.lock().ok()?;
-        if b.failed.is_some() {
-            return b.failed.clone();
+    /// The second says that it took too long, as it would again.
+    pub fn failed(&self) -> Option<(String, bool)> {
+        let b = self.shared.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(why) = &b.failed {
+            return Some((why.clone(), false));
         }
-        b.busy.filter(|t| t.elapsed() > PATIENCE).map(|_| format!("This page took more than {} seconds to lay out, so it was given up.", PATIENCE.as_secs()))
+        let slow = b.busy.is_some_and(|t| t.elapsed() > PATIENCE);
+        slow.then(|| (format!("This page takes more than {} seconds to lay out, so it is shown without its styles.", PATIENCE.as_secs()), true))
     }
     fn total(&self) -> (f64, f64) {
         self.laid.as_ref().map_or((0.0, 0.0), |l| ((l.size.0 * self.scale) as f64, (l.size.1 * self.scale) as f64))
@@ -654,6 +669,9 @@ impl SiteView {
             if again {
                 self.selection = None;
                 self.search();
+            }
+            if let Some(name) = self.sought.take() {
+                self.go_to_anchor(&name);
             }
         }
         if let Some(p) = picture {
@@ -709,8 +727,14 @@ impl SiteView {
         self.laid.as_ref()?.links.iter().find(|(r, _)| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]).map(|l| &l.1)
     }
     pub fn go_to_anchor(&mut self, name: &str) -> bool {
-        let y = self.laid.as_ref().and_then(|l| l.anchors.get(name).copied());
-        let y = y.or_else(|| name.is_empty().then_some(0.0));
+        self.take();
+        let name = crate::page::percent(name);
+        let Some(l) = &self.laid else {
+            self.sought = Some(name);
+            return true;
+        };
+        let y = l.anchors.get(&name).copied();
+        let y = y.or_else(|| (name.is_empty() || name == "top").then_some(0.0));
         if let Some(y) = y {
             self.scroll_to(self.at.0, (y * self.scale) as f64);
         }
@@ -759,9 +783,6 @@ impl Viewer for SiteView {
                     c.fill_rect(self.on_screen(&b), Color { a: 80, ..Color::rgb(40, 110, 220) });
                 }
             }
-        } else if let Some(why) = self.failed() {
-            let l = with_page_text(|t| t.line(&why, &[], SpanStyle::new(FontKind::Ui, 13.0 * self.scale, self.colors.error)));
-            euklid_paint::draw_layout(c, &l, 24.0 * self.scale, 24.0 * self.scale);
         }
         self.ask();
     }
@@ -818,10 +839,9 @@ impl Viewer for SiteView {
         }
         let to = self.link(x, y)?.clone();
         if let Some(name) = to.strip_prefix('#') {
-            self.go_to_anchor(&crate::page::percent(name));
-            return None;
+            self.go_to_anchor(name);
         }
-        Some(Action::Link(to))
+        None
     }
     fn pointer(&mut self, x: f32, y: f32) -> Pointer {
         if self.link(x, y).is_some() {
@@ -860,7 +880,7 @@ impl Viewer for SiteView {
         (self.current, self.found.len())
     }
     fn facts(&self) -> String {
-        String::new()
+        self.laid.as_ref().map(|l| l.note.to_string()).unwrap_or_default()
     }
 }
 
