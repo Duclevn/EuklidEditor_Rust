@@ -35,4 +35,13 @@ euklid-paint.workspace = true
 euklid-syntax = { path = "../euklid-syntax" }
 comrak = { version = "1.5", default-features = false }
 scraper = { version = "0.29", default-features = false }
+blitz-dom = { version = "=0.3.0-beta.8", default-features = false, features = ["system-fonts", "svg", "floats", "woff"] }
+blitz-html = "=0.3.0-beta.8"
+blitz-traits = "=0.3.0-beta.8"
+blitz-paint = "=0.3.0-beta.8"
+anyrender = "0.16"
+anyrender_vello_cpu = "0.20"
+parley = "0.14"
+peniko = "0.6"
+kurbo = "0.13"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "tiff", "ico"] }

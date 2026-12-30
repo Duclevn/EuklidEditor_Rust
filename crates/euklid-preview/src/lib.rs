@@ -11,6 +11,7 @@ pub mod markdown;
 pub mod openapi;
 pub mod page;
 pub mod pdf;
+pub mod site;
 pub mod stage;
 pub mod structured;
 pub mod tree;
