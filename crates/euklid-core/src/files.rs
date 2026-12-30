@@ -117,6 +117,17 @@ mod sys {
                 if !current(target) {
                     return Ok(false);
                 }
+                let more = (bytes.len() as u64).saturating_sub(m.len());
+                if m.is_file() && more > 0 {
+                    // Room for all of it first: on a full disk the old text stays whole.
+                    use std::os::fd::AsRawFd;
+                    // SAFETY: the file is open for the call.
+                    let e = unsafe { libc::posix_fallocate(f.as_raw_fd(), m.len() as _, more as _) };
+                    if e != 0 && e != libc::EOPNOTSUPP && e != libc::EINVAL && e != libc::ENODEV {
+                        let _ = f.set_len(m.len());
+                        return Err(io::Error::from_raw_os_error(e));
+                    }
+                }
                 f.write_all(bytes)?;
                 if m.is_file() {
                     f.set_len(bytes.len() as u64)?;
@@ -315,6 +326,14 @@ mod sys {
         })?;
         if !current(target) {
             return Ok(false);
+        }
+        // Room for all of it first: on a full disk the old text stays whole.
+        let old = f.metadata()?.len();
+        if bytes.len() as u64 > old {
+            if let Err(e) = f.set_len(bytes.len() as u64) {
+                let _ = f.set_len(old);
+                return Err(e);
+            }
         }
         f.write_all(bytes)?;
         f.set_len(bytes.len() as u64)?;
@@ -703,6 +722,26 @@ mod tests {
     }
 
     #[cfg(unix)]
+    /// `EUKLID_SMALL_DISK` names a folder on a disk of 64 KiB: `mount -t tmpfs -o size=64k tmpfs FOLDER`.
+    #[test]
+    fn the_old_text_outlives_a_full_disk() {
+        let Some(d) = std::env::var_os("EUKLID_SMALL_DISK").map(PathBuf::from) else { return };
+        let (a, b) = (d.join("a.txt"), d.join("b.txt"));
+        let old = "cũ ".repeat(1000).into_bytes();
+        for linked in [false, true] {
+            let _ = (fs::remove_file(&a), fs::remove_file(&b));
+            fs::write(&a, &old).unwrap();
+            if linked {
+                fs::hard_link(&a, &b).unwrap();
+            }
+            assert!(write_atomically(&a, &vec![b'x'; 200_000]).is_err());
+            assert_eq!(fs::read(&a).unwrap(), old, "linked: {linked}");
+            assert_eq!(fs::read_dir(&d).unwrap().count(), 1 + usize::from(linked));
+            write_atomically(&a, b"new").unwrap();
+            assert_eq!(fs::read(&a).unwrap(), b"new");
+        }
+    }
+
     #[test]
     fn keeps_rights_and_links() {
         use std::os::unix::fs::PermissionsExt;
