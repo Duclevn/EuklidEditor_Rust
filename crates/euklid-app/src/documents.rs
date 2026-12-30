@@ -1,5 +1,5 @@
 //! Open files, their tabs and the editor's own events.
-use crate::app::{App, Pick, Place};
+use crate::app::{with, App, Pick, Place};
 use crate::{keys, GroupInfo, Scroller, SurfaceBox, TabInfo};
 use euklid_core::diff;
 use euklid_core::encoding::{self, Format};
@@ -29,6 +29,8 @@ pub struct OpenFile {
     /// What the file on disk held when it was read or saved.
     pub disk: Option<Hash>,
     pub stamp: Option<(SystemTime, u64)>,
+    /// A long file that changed is being read.
+    pub reading: bool,
     /// The file on disk changed, or is gone, while the text here has changes of its own.
     pub conflict: Option<Conflict>,
     /// A picture or a PDF: it is shown and has no text.
@@ -149,6 +151,50 @@ fn changes_of(before: &str, after: &str) -> Option<(Vec<Edit>, Vec<(usize, Chang
         marks.extend((first..block.right.end.max(first + 1)).map(|l| (l, kind)));
     }
     Some((diff::as_edits(before, after, &a, &b, &blocks)?, marks))
+}
+
+/// What changed between the text of a document and a long new one, as one edit of whole lines: fast at any length.
+/// `None` when so much changed that the old text is not worth keeping for Undo.
+fn one_edit(b: &euklid_edit::Buffer, after: &str) -> Option<Edit> {
+    let new = after.as_bytes();
+    let same = |a: &[u8], b: &[u8]| a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let mut start = 0;
+    for c in b.rope().chunks() {
+        let c = c.as_bytes();
+        let rest = &new[start..];
+        let n = c.len().min(rest.len());
+        if c[..n] != rest[..n] {
+            start += same(&c[..n], &rest[..n]);
+            break;
+        }
+        start += n;
+        if n < c.len() {
+            break;
+        }
+    }
+    // A last line without a break may go on, and CR LF is not to be cut.
+    let start = b.line_start(b.line_at(start));
+    let most = b.len().min(new.len()) - start;
+    let mut tail = 0;
+    let mut chunks = b.rope().chunks_at_byte(b.len()).0;
+    while let Some(c) = chunks.prev() {
+        let c = c.as_bytes();
+        let n = c.len().min(most - tail);
+        let (x, y) = (&c[c.len() - n..], &new[new.len() - tail - n..new.len() - tail]);
+        if x != y {
+            tail += x.iter().rev().zip(y.iter().rev()).take_while(|(x, y)| x == y).count();
+            break;
+        }
+        tail += n;
+        if n < c.len() {
+            break;
+        }
+    }
+    let end = b.line_next(b.line_at(b.len() - tail)).max(start);
+    let to = (new.len() + end).checked_sub(b.len()).filter(|&t| t >= start)?;
+    let (end, to) = if after.is_char_boundary(to) && new[to..].len() == b.len() - end { (end, to) } else { (b.len(), new.len()) };
+    const MOST: usize = 32 << 20;
+    (end - start <= MOST && to - start <= MOST).then(|| Edit::new(start, end - start, &after[start..to]))
 }
 
 /// One text made into the other, with as little changed as can be.
@@ -351,6 +397,7 @@ impl App {
             format: Format::default(),
             disk: None,
             stamp: None,
+            reading: false,
             conflict: None,
             binary: None,
             before_reload: None,
@@ -381,6 +428,7 @@ impl App {
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         if matches!(euklid_preview::format::detect(&name, "", ""), Some(euklid_preview::format::Format::Image | euklid_preview::format::Format::Pdf)) {
             return Ok(OpenFile {
+                reading: false,
                 id: Self::next_id(),
                 doc: Document::new("").shared(),
                 path: Some(path.to_owned()),
@@ -400,6 +448,7 @@ impl App {
             doc.set_language(languages::shown_for_path(&path.to_string_lossy()));
         }
         Ok(OpenFile {
+                reading: false,
             id: Self::next_id(),
             doc: doc.shared(),
             path: Some(path.to_owned()),
@@ -750,7 +799,7 @@ impl App {
                 (p, file.stamp, file.format.is_chosen_only().then_some(file.format.kind))
             };
             let now = stamp(&path);
-            if now == old {
+            if now == old || f.borrow().reading {
                 continue;
             }
             f.borrow_mut().stamp = now;
@@ -760,23 +809,46 @@ impl App {
                 self.touch_all();
                 continue;
             }
-            let Ok(bytes) = std::fs::read(&path) else { continue };
-            let hash = files::hash(&bytes);
-            if f.borrow().disk == Some(hash) {
-                f.borrow_mut().conflict = None;
+            if now.is_some_and(|s| s.1 < 1 << 20) {
+                let Ok(bytes) = std::fs::read(&path) else { continue };
+                let hash = files::hash(&bytes);
+                self.disk_was_read(&f, bytes, hash, chosen);
                 continue;
             }
-            if f.borrow().modified() {
-                f.borrow_mut().conflict = Some(Conflict::Changed);
-            } else {
-                self.take_bytes(&f, bytes, chosen);
-            }
-            self.touch_all();
+            // A long log that grows is read beside the window, one time after the other.
+            f.borrow_mut().reading = true;
+            std::thread::spawn(move || {
+                let read = std::fs::read(&path).map(|b| (files::hash(&b), b));
+                let _ = slint::invoke_from_event_loop(move || {
+                    with(move |a| {
+                        let Some(f) = a.files().into_iter().find(|f| f.borrow().path.as_ref() == Some(&path)) else { return };
+                        f.borrow_mut().reading = false;
+                        // Another number: it was saved from here meanwhile.
+                        let current = f.borrow().stamp == now;
+                        if let (Ok((hash, bytes)), true) = (read, current) {
+                            a.disk_was_read(&f, bytes, hash, chosen);
+                        }
+                        a.check_disk();
+                    })
+                });
+            });
         }
     }
-    fn take_bytes(&mut self, f: &FileRef, bytes: Vec<u8>, chosen: Option<encoding::Kind>) {
+    fn disk_was_read(&mut self, f: &FileRef, bytes: Vec<u8>, hash: files::Hash, chosen: Option<encoding::Kind>) {
+        if f.borrow().disk == Some(hash) {
+            f.borrow_mut().conflict = None;
+            return;
+        }
+        if f.borrow().modified() {
+            f.borrow_mut().conflict = Some(Conflict::Changed);
+        } else {
+            self.take_bytes(f, bytes, hash, chosen);
+        }
+        self.touch_all();
+    }
+    fn take_bytes(&mut self, f: &FileRef, bytes: Vec<u8>, hash: files::Hash, chosen: Option<encoding::Kind>) {
         let mut file = f.borrow_mut();
-        file.disk = Some(files::hash(&bytes));
+        file.disk = Some(hash);
         if file.binary.is_some() {
             file.binary = Some(Arc::new(bytes));
             file.conflict = None;
@@ -808,7 +880,10 @@ impl App {
                 doc.reload(&edits);
                 doc.set_change_marks(marks);
             }
-            None => doc.reset(&text),
+            None => match one_edit(doc.buffer(), &text) {
+                Some(e) => doc.reload(&[e]),
+                None => doc.reset(&text),
+            },
         }
     }
     /// Reads the file again and drops the changes here.
@@ -817,7 +892,8 @@ impl App {
         match std::fs::read(&p) {
             Ok(b) => {
                 let format = f.borrow().format;
-                self.take_bytes(f, b, format.is_chosen_only().then_some(format.kind));
+                let hash = files::hash(&b);
+                self.take_bytes(f, b, hash, format.is_chosen_only().then_some(format.kind));
                 f.borrow_mut().stamp = stamp(&p);
                 self.touch_all();
             }
@@ -1140,5 +1216,43 @@ impl App {
         let files: Vec<_> = self.settings.recent_files.clone().iter().take(5).map(|p| row(self, p, false)).collect();
         self.model().set_recent_folders(ModelRc::new(VecModel::from(folders)));
         self.model().set_recent_files(ModelRc::new(VecModel::from(files)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_texts_change_in_one_place() {
+        let text: String = (0..4000).map(|i| format!("dòng {i} của tệp{}", ["\n", "\r\n", "\r"][i % 3])).collect();
+        let line = |n: usize| text.match_indices("dòng").nth(n).unwrap().0;
+        let with = |a: usize, b: usize, t: &str| format!("{}{t}{}", &text[..a], &text[b..]);
+        let cases = [
+            text.clone(),
+            format!("{text}thêm\nhai dòng"),
+            with(line(5), line(6), ""),
+            with(line(5), line(5), "mới\r\n"),
+            with(line(1500) + 8, line(1502) + 9, "x"),
+            with(0, 0, "đầu "),
+            with(line(3999), text.len(), ""),
+            with(line(3999) + 3, text.len(), "é"),
+            with(0, text.len() - 1, ""),
+            text.replace("\r\n", "\n"),
+            String::new(),
+            "é".into(),
+        ];
+        for (i, after) in cases.iter().enumerate() {
+            for (from, to) in [(&text, after), (after, &text)] {
+                let b = euklid_edit::Buffer::new(from);
+                let e = one_edit(&b, to).unwrap();
+                let mut got = from.clone();
+                got.replace_range(e.position..e.position + e.removed, &e.inserted);
+                assert!(got == *to, "case {i}");
+                if (1..5).contains(&i) {
+                    assert!(e.removed + e.inserted.len() < 200, "case {i}: {} {}", e.removed, e.inserted.len());
+                }
+            }
+        }
     }
 }
