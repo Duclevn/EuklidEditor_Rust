@@ -10,6 +10,7 @@ pub mod globs;
 pub mod search_files;
 pub mod formatting;
 pub mod fuzzy;
+pub mod ide;
 pub mod indentation;
 pub mod keybindings;
 pub mod languages;

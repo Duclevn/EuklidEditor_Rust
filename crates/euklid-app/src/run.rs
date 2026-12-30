@@ -69,15 +69,9 @@ fn text_tool(id: &str) -> Option<text_tools::Kind> {
     })
 }
 
-/// Commands of the original that this version does not do yet. They are shown but cannot be chosen.
-pub const LATER: &[&str] = &["terminal.sendSelectionToClaude"];
-
 impl App {
     /// Whether a command can run now, and whether it is on.
     pub fn state_of(&self, id: &str) -> (bool, bool) {
-        if LATER.contains(&id) {
-            return (false, false);
-        }
         let tab = self.active_tab();
         let doc = tab.map(|t| t.view.document().borrow());
         let s = &self.settings;
@@ -159,7 +153,6 @@ impl App {
             .split(' ')
             .map(|w| if w == "-" { Item::Line } else { Item::Command(w.into()) })
             .collect();
-        items.retain(|i| !matches!(i, Item::Command(c) if LATER.contains(&c.as_str())));
         items.extend(self.agent_items("editor"));
         self.open_menu(items, x + dx, y + dy);
     }
@@ -248,10 +241,6 @@ impl App {
     pub fn run(&mut self, id: &str) {
         self.close_menu();
         if !self.state_of(id).0 && crate::commands::find(id).is_some() {
-            if LATER.contains(&id) {
-                let name = crate::commands::find(id).map_or(id, |c| c.name);
-                self.say(format!("{name} is not in this version yet."));
-            }
             return;
         }
         if let Some((kind, rest)) = id.split_once(':') {
@@ -681,6 +670,7 @@ impl App {
             "terminal.insertFileReference" => self.insert_file_reference(),
             "terminal.addNote" => self.add_note(),
             "terminal.addToAgent" => self.add_to_agent(),
+            "terminal.sendSelectionToClaude" => self.send_selection_to_claude(),
             "help.documentation" => self.open_help("User Guide", include_str!("../assets/USER-GUIDE.md")),
             "help.keyboardShortcuts" => {
                 let text = crate::commands::shortcuts_page(&self.keys);

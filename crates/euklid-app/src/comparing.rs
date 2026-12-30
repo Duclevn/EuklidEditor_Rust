@@ -234,6 +234,7 @@ impl App {
     }
 
     fn compared(&mut self, stop: &Arc<AtomicBool>, out: Outcome) {
+        let review = self.reviews() > 0;
         let Some(c) = self.compare.as_mut().filter(|c| Arc::ptr_eq(&c.stop, stop)) else { return };
         if stop.load(Ordering::Relaxed) {
             return;
@@ -270,7 +271,7 @@ impl App {
                 if !l.note.is_empty() {
                     c.notice = format!("The files {}differ in their {}.", if l.count > 0 { "also " } else { "" }, l.note);
                 }
-                if c.sources[0].path.is_some() && c.sources[0].path == c.sources[1].path && !c.sources.iter().any(|s| s.unsaved) {
+                if !review && c.sources[0].path.is_some() && c.sources[0].path == c.sources[1].path && !c.sources.iter().any(|s| s.unsaved) {
                     c.notice = "Both sides are the same file.".into();
                 }
             }
@@ -287,6 +288,13 @@ impl App {
     }
 
     pub fn close_compare(&mut self) {
+        // To close a review is to reject it.
+        if self.reviews() > 0 {
+            return self.decide_review(false);
+        }
+        self.end_compare();
+    }
+    pub fn end_compare(&mut self) {
         if self.compare.take().is_some() {
             self.ui.global::<Model>().set_compare_open(false);
             if matches!(self.place, Place::Compare(_)) {
@@ -325,6 +333,7 @@ impl App {
 
     pub fn paint_compare(&mut self) {
         let k = self.scale();
+        let review = self.reviews() as i32;
         let Some(c) = &mut self.compare else { return };
         let mut pictures = vec![];
         for (v, size) in c.views.iter_mut().zip(c.size) {
@@ -358,6 +367,7 @@ impl App {
             summary: summary.into(),
             notice: c.notice.as_str().into(),
             ignore_spaces: c.ignore_spaces,
+            review,
             can_step: !c.starts.is_empty(),
             vertical: Scroller { total: (ch / k as f64) as f32, page: h as f32 / k, value: (sy / k as f64) as f32 },
             horizontal: Scroller { total: wide / k, page: w as f32 / k, value: sx / k },
@@ -445,6 +455,10 @@ impl App {
 
     pub fn compare_key(&mut self, side: usize, name: &str) -> bool {
         let Some((x, y)) = self.compare_place() else { return false };
+        if name == "Ctrl+Enter" && self.reviews() > 0 {
+            self.decide_review(true);
+            return true;
+        }
         let Some(c) = &mut self.compare else { return false };
         let v = &mut c.views[side.min(1)];
         let (line, page, end) = (v.line_height() as f64, v.view_size().1 as f64, v.content_size().1);

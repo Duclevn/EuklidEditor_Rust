@@ -151,6 +151,11 @@ fn changes_of(before: &str, after: &str) -> Option<(Vec<Edit>, Vec<(usize, Chang
     Some((diff::as_edits(before, after, &a, &b, &blocks)?, marks))
 }
 
+/// One text made into the other, with as little changed as can be.
+pub fn edits_between(before: &str, after: &str) -> Vec<Edit> {
+    changes_of(before, after).map_or_else(|| vec![Edit::new(0, before.len(), after)], |c| c.0)
+}
+
 impl App {
     pub fn options(&self) -> Options {
         let s = &self.settings;

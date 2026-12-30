@@ -88,6 +88,8 @@ export struct CompareInfo {
     notice: string,
     ignore-spaces: bool,
     can-step: bool,
+    // Changes that Claude Code proposes and that wait, this one included; 0 for a comparison.
+    review: int,
     vertical: Scroller,
     horizontal: Scroller,
 }

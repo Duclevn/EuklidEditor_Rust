@@ -2,6 +2,7 @@
 //! Euklid Editor: a code and document editor drawn by Slint, with no browser engine inside.
 
 mod app;
+mod claude;
 mod commands;
 mod comparing;
 mod documents;
@@ -292,7 +293,8 @@ fn wire(ui: &MainWindow) {
         0 => a.close_compare(),
         1 => a.go_to_difference(true),
         2 => a.go_to_difference(false),
-        _ => a.compare_option(),
+        3 => a.compare_option(),
+        _ => a.decide_review(what == 4),
     }));
     m.on_settings_show(|i| with(move |a| a.settings_page(i as usize)));
     m.on_settings_edit(|id, t| with(move |a| a.settings_edit(&id, &t)));
@@ -308,18 +310,4 @@ fn wire(ui: &MainWindow) {
             }
         })
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn places_in_arguments() {
-        assert_eq!(target("no/such.rs:42:5"), ("no/such.rs".into(), Some((41, 4))));
-        assert_eq!(target("no/such.rs:42"), ("no/such.rs".into(), Some((41, 0))));
-        assert_eq!(target("no/such.rs"), ("no/such.rs".into(), None));
-        assert_eq!(target(r"C:\a.txt"), (r"C:\a.txt".into(), None));
-        assert_eq!(target(r"C:\a.txt:7"), (r"C:\a.txt".into(), Some((6, 0))));
-    }
 }

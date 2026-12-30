@@ -320,6 +320,9 @@ impl App {
         euklid_paint::with_text(|t| t.set_code_family(&family));
         self.apply_theme();
         self.apply_options();
+        if !self.settings.claude_code_link {
+            self.stop_claude();
+        }
         self.apply_terminal_look();
         self.touch_all();
     }

@@ -201,12 +201,14 @@ impl Document {
         self.set_language(lang);
     }
 
-    /// The text that another program wrote, as `edits` of this one: carets, folds and bookmarks move along, and Undo brings
-    /// the text of before back.
+    /// Edits that no view made, as one step of Undo: carets, folds and bookmarks move along.
+    pub fn change(&mut self, edits: &[Edit]) {
+        self.apply(edits, (vec![], 0), (vec![], 0), EditKind::Step);
+    }
+    /// The text that another program wrote, as `edits` of this one. Undo brings the text of before back.
     pub fn reload(&mut self, edits: &[Edit]) {
         let read_only = std::mem::take(&mut self.read_only);
-        let sels = || (vec![], 0);
-        self.apply(edits, sels(), sels(), EditKind::Step);
+        self.change(edits);
         self.read_only = read_only;
         self.mark_saved();
     }
@@ -242,7 +244,7 @@ impl Document {
             .iter()
             .map(|e| Change { at: e.position, removed: self.buf.text(e.position, e.position + e.removed), inserted: e.inserted.clone() })
             .collect();
-        self.change(&edits);
+        self.change_text(&edits);
         self.redo.clear();
         if self.saved.is_some_and(|s| s > self.undo.len()) {
             self.saved = None;
@@ -282,7 +284,7 @@ impl Document {
                     e
                 })
                 .collect();
-            self.change(&edits);
+            self.change_text(&edits);
         }
         let sel = s.before.clone();
         self.redo.push(s);
@@ -296,7 +298,7 @@ impl Document {
         let s = self.redo.pop()?;
         for b in &s.batches {
             let edits: Vec<Edit> = b.iter().map(|c| Edit::new(c.at, c.removed.len(), c.inserted.clone())).collect();
-            self.change(&edits);
+            self.change_text(&edits);
         }
         let sel = s.after.clone();
         self.undo.push(Step { kind: EditKind::Step, ..s });
@@ -304,7 +306,7 @@ impl Document {
     }
 
     /// Changes the text and everything that hangs on it.
-    fn change(&mut self, edits: &[Edit]) {
+    fn change_text(&mut self, edits: &[Edit]) {
         let first = self.buf.line_at(edits[0].position);
         let before = self.buf.line_count();
         let last_edit = edits.last().unwrap();

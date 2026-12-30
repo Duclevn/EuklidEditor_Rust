@@ -95,7 +95,7 @@ closing and Markdown work there; the terminal does not run in Wine.
 | Written files offered in the preview | Yes | |
 | Change Folder after Open Folder | Yes | |
 | Add to Agent, notes, file references | Yes | tried with a stand-in for Claude Code |
-| Link to Claude Code (open files, review changes) | No | |
+| Link to Claude Code (open files, selection, review changes) | Yes | tried with a test client that speaks its protocol, not with Claude Code itself; the review stands over the editors |
 
 ## Preview
 

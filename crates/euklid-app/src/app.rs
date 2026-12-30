@@ -133,6 +133,7 @@ pub struct App {
     pub profile: String,
     /// Starts that wait for the tabs of their files.
     pub waiting: Vec<crate::single::Waiting>,
+    pub claude: crate::claude::Claude,
     pub watching: crate::watching::Watching,
     pub term_dirty: bool,
     /// The cell of the terminal whose link was looked for last.
@@ -214,6 +215,7 @@ impl App {
             beside: false,
             profile: String::new(),
             waiting: vec![],
+            claude: Default::default(),
             watching: Default::default(),
             term_dirty: false,
             term_hover: None,
@@ -1106,6 +1108,7 @@ impl App {
     fn quit(&mut self) {
         log("quit");
         self.closing = true;
+        self.stop_claude();
         self.keep_later.stop();
         if self.remembers() {
             let _ = self.keep_session();

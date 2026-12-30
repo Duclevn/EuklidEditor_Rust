@@ -138,7 +138,7 @@ impl App {
     }
 
     /// Where a new shell starts: the active file's folder, the open folder, the chosen folder, home.
-    fn terminal_folder(&self) -> Option<PathBuf> {
+    pub fn terminal_folder(&self) -> Option<PathBuf> {
         let file = self.active_tab().and_then(|t| t.file.borrow().path.as_ref()?.parent().map(Path::to_owned));
         let chosen = Some(PathBuf::from(&self.settings.terminal_default_directory)).filter(|p| !p.as_os_str().is_empty());
         let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
@@ -192,6 +192,7 @@ impl App {
         let marks = self.settings.terminal_shell_integration;
         let commands = crate::single::write_commands(&self.config);
         let profile = self.profile.clone();
+        let claude = self.claude_environment();
         let t = &mut self.terminals[i];
         (t.problem, t.wrote, t.ready) = (None, None, false);
         let id = t.id;
@@ -217,6 +218,7 @@ impl App {
         if !profile.is_empty() {
             environment.push(("EUKLID_PROFILE".into(), profile));
         }
+        environment.extend(claude);
         environment.extend(t.shell.environment.iter().cloned());
         let mut arguments = t.shell.arguments.clone();
         if marks {
@@ -283,6 +285,7 @@ impl App {
                     let text = format!("\r\n\x1b[2m[The shell ended with code {code}. Press Enter to start it again.]\x1b[0m\r\n");
                     t.term.feed(text.as_bytes(), &mut vec![]);
                     self.term_dirty |= shown;
+                    self.claude_may_rest();
                 }
                 Notice::Progress(..) | Notice::CommandEnded(_) => {}
             }
@@ -396,6 +399,7 @@ impl App {
         if self.terminal > i || self.terminal >= self.terminals.len() {
             self.terminal = self.terminal.saturating_sub(1);
         }
+        self.claude_may_rest();
         self.term_dirty = true;
         if self.terminals.is_empty() {
             self.show_terminal(false);

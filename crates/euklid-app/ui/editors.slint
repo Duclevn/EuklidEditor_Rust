@@ -512,7 +512,8 @@ export component ComparePane inherits Rectangle {
             padding-left: 12px;
             padding-right: 6px;
             spacing: 6px;
-            Text { text: Model.compare.summary; color: Palette.foreground; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; accessible-role: text; }
+            if Model.compare.review > 0: Text { text: Model.compare.review > 1 ? "Change from Claude Code, " + (Model.compare.review - 1) + " more waiting" : "Change from Claude Code"; color: Palette.foreground; font-size: 13px; font-weight: 600; vertical-alignment: center; accessible-role: text; }
+            Text { text: Model.compare.summary; color: Model.compare.review > 0 ? Palette.muted : Palette.foreground; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; accessible-role: text; }
             Rectangle {
                 width: option.preferred-width;
                 accessible-role: switch;
@@ -529,7 +530,9 @@ export component ComparePane inherits Rectangle {
             }
             VerticalLayout { alignment: center; IconButton { icon: Icons.chevron-up; tip: "Previous Difference (Shift+F7)"; enabled: Model.compare.can-step; clicked => { Model.compare-act(2); } } }
             VerticalLayout { alignment: center; IconButton { icon: Icons.chevron-down; tip: "Next Difference (F7)"; enabled: Model.compare.can-step; clicked => { Model.compare-act(1); } } }
-            VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Close (Esc)"; clicked => { Model.compare-act(0); } } }
+            if Model.compare.review == 0: VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Close (Esc)"; clicked => { Model.compare-act(0); } } }
+            if Model.compare.review > 0: VerticalLayout { alignment: center; PushButton { height: 24px; tabbed: true; text: "Reject"; clicked => { Model.compare-act(5); } } }
+            if Model.compare.review > 0: VerticalLayout { alignment: center; PushButton { height: 24px; tabbed: true; primary: true; text: "Accept"; clicked => { Model.compare-act(4); } } }
         }
     }
     note := Rectangle {
