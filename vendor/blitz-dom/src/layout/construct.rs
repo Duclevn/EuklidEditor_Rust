@@ -179,6 +179,57 @@ impl LayoutChildren {
     }
 }
 
+/// Euklid Editor: the children of a table or a row, with those that are no part of a table put together in boxes, each of
+/// which stands for a cell (CSS 2.2, 17.2.1). `None` when there are none such.
+pub(crate) fn with_cells_for_the_rest(
+    doc: &mut BaseDocument,
+    container: NodeId,
+    in_row: bool,
+    boxes: &mut ThinVec<NodeId>,
+) -> Option<ThinVec<NodeId>> {
+    // Some(true): needs a cell; Some(false): only space or nothing to see; None: a part of a table, or out of the flow.
+    let look = |doc: &BaseDocument, id: NodeId| -> Option<bool> {
+        let n = &doc.nodes[id];
+        if n.is_text_node() {
+            return Some(!n.is_collapsible_whitespace_node());
+        }
+        if !n.is_element() {
+            return Some(false);
+        }
+        let style = n.primary_styles()?;
+        let display = style.clone_display();
+        if display.outside() == DisplayOutside::None {
+            return Some(false);
+        }
+        if style.clone_position().is_absolutely_positioned()
+            || matches!(display.inside(), DisplayInside::Contents)
+            || matches!(display.outside(), DisplayOutside::InternalTable)
+            || display.outside() == DisplayOutside::TableCaption && !in_row
+        {
+            return None;
+        }
+        Some(true)
+    };
+    let children = doc.nodes[container].children.clone();
+    if !children.iter().any(|c| look(doc, *c) == Some(true)) {
+        return None;
+    }
+    let mut out = LayoutChildren::default();
+    for child in children {
+        match look(doc, child) {
+            Some(true) => out.push_wrapped(container, child, doc),
+            Some(false) if out.anonymous_block_id.is_some() => out.push_wrapped(container, child, doc),
+            Some(false) => {}
+            None => {
+                out.anonymous_block_id = None;
+                out.children.push(child);
+            }
+        }
+    }
+    boxes.extend(out.anonymous_blocks.iter().copied());
+    Some(out.children)
+}
+
 fn push_children_and_pseudos(layout_children: &mut ThinVec<NodeId>, node: &Node) {
     if let Some(before) = node.before() {
         layout_children.push(before);
@@ -439,7 +490,9 @@ fn collect_layout_children_with_wrap(
     if let Some(el) = doc.nodes[container_node_id].data.downcast_element() {
         // Handle text inputs
         let tag_name = el.name.local.as_ref();
-        if matches!(tag_name, "input" | "textarea") {
+        // Euklid Editor: a field that was given words to show is laid out as a box around them.
+        let has_words = !doc.nodes[container_node_id].children.is_empty();
+        if matches!(tag_name, "input" | "textarea") && !has_words {
             let type_attr: Option<&str> = doc.nodes[container_node_id]
                 .data
                 .downcast_element()
@@ -499,12 +552,9 @@ fn collect_layout_children_with_wrap(
 
         //Only ol tags have start and reversed attributes
         let (mut index, reversed) = if tag_name == "ol" {
-            (
-                el.attr_parsed(local_name!("start"))
-                    .map(|start: usize| start - 1)
-                    .unwrap_or(0),
-                el.attr_parsed(local_name!("reversed")).unwrap_or(false),
-            )
+            // Euklid Editor: the word alone turns the order round.
+            let reversed = el.attr(local_name!("reversed")).is_some();
+            (super::list::first_index(doc, container_node_id, reversed), reversed)
         } else {
             (0, false)
         };
@@ -514,7 +564,11 @@ fn collect_layout_children_with_wrap(
     // Skip further construction if the node has no children or psuedo-children
     {
         let node = &doc.nodes[container_node_id];
-        if node.children.is_empty() && node.before().is_none() && node.after().is_none() {
+        if node.children.is_empty()
+            && node.before().is_none()
+            && node.after().is_none()
+            && !node.has_a_sign_beside_it()
+        {
             return;
         }
     }
@@ -573,7 +627,7 @@ fn collect_layout_children_with_wrap(
         }
 
         DisplayInside::Table => {
-            let (table_context, tlayout_children) = build_table_context(doc, container_node_id);
+            let (table_context, tlayout_children) = build_table_context(doc, container_node_id, &mut out.anonymous_blocks);
             #[allow(clippy::arc_with_non_send_sync)]
             let data = SpecialElementData::TableRoot(Arc::new(table_context));
             doc.nodes[container_node_id]
@@ -617,7 +671,7 @@ fn collect_layout_children_with_wrap(
                     .insert(NodeFlags::IS_INLINE_WITH_ONLY_BLOCK_CHILDREN);
             }
 
-            if classification.all_out_of_flow {
+            if classification.all_out_of_flow && !doc.nodes[container_node_id].has_a_sign_beside_it() {
                 // Contents-transparent: a display:contents child may be
                 // holding the out-of-flow elements (otherwise the contents
                 // node itself would be pushed as a layout box).
@@ -1060,6 +1114,13 @@ fn collect_complex_layout_children(
                 });
                 collect_layout_children_with_wrap(doc, child_id, out, wrap)
             }
+        }
+        // Euklid Editor: what is not shown does not end the line of the words before it.
+        else if child_display.is_none()
+            && child_flow == ChildFlow::Block
+            && out.anonymous_block_id.is_some()
+        {
+            out.push_wrapped(container_node_id, child_id, doc);
         }
         // Push nodes that need wrapping into the current "anonymous block container".
         // If there is not an open one then we create one.

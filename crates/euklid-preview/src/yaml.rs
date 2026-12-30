@@ -130,7 +130,9 @@ fn word(s: &str) -> Value {
         "false" | "False" | "FALSE" => return Value::Bool(false),
         _ => {}
     }
-    if is_number(s) { Value::Number(s.to_owned()) } else { Value::Text(s.to_owned()) }
+    // More than any number can be is a word there: a colour like 95e666.
+    let endless = || s.contains(['e', 'E']) && s.parse::<f64>().is_ok_and(f64::is_infinite);
+    if is_number(s) && !endless() { Value::Number(s.to_owned()) } else { Value::Text(s.to_owned()) }
 }
 fn is_number(s: &str) -> bool {
     let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
@@ -175,6 +177,9 @@ mod tests {
     fn words_and_numbers() {
         for n in ["1", "-1", "+12", "012", "0o14", "0xFf", "1.10", "1.", ".5", "-1e3", "6.02E+23", ".inf", "-.INF", ".nan", "12345678901234567890"] {
             assert_eq!(get(&format!("a: {n}"), "a"), Value::Number(n.into()), "{n}");
+        }
+        for n in ["95e666", "-1E999"] {
+            assert_eq!(get(&format!("a: {n}"), "a"), Value::Text(n.into()), "{n}");
         }
         for w in ["yes", "No", "on", "1_000", "1:30", "2026-12-30", "0b11", "e3", ".", "-", "1.2.3", "+.nan", "Tiếng Việt", "1e", "0x"] {
             let text = if w == "-" { "'-'" } else { w };

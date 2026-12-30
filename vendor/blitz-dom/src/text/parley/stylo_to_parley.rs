@@ -545,8 +545,9 @@ pub(crate) fn style(
     };
     let line_break = match itext_styles.line_break {
         stylo::LineBreak::Loose => parley::LineBreak::Loose,
-        stylo::LineBreak::Normal => parley::LineBreak::Normal,
-        stylo::LineBreak::Auto | stylo::LineBreak::Strict => parley::LineBreak::Strict,
+        // Euklid Editor: `auto` is what a browser takes it for.
+        stylo::LineBreak::Auto | stylo::LineBreak::Normal => parley::LineBreak::Normal,
+        stylo::LineBreak::Strict => parley::LineBreak::Strict,
         stylo::LineBreak::Anywhere => parley::LineBreak::Anywhere,
     };
     // `word-break: break-word` implies `overflow-wrap: anywhere`
@@ -582,7 +583,7 @@ pub(crate) fn style(
         line_break,
 
         // Contains NodeId
-        brush: TextBrush::from_id(span_id),
+        brush: TextBrush { bold: font_weight.value() >= 600.0, ..TextBrush::from_id(span_id) },
 
         // We avoid sending these styles through Parley because they don't affect layout
         // and handling them separately allows us to update them without rebuilding the Parley layout.

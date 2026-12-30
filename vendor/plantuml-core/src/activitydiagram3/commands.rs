@@ -10,6 +10,7 @@ use crate::command::{Command, CommandExecutionResult, MultiLineCommand, SingleLi
 use crate::decoration::usymbol::USymbol;
 use crate::klimt::color::colors::ColorType;
 use crate::klimt::color::parser::ColorParser;
+use crate::klimt::color::HColor;
 use crate::klimt::creole::display::Display;
 use crate::regex::{IRegex, RegexResult};
 use crate::stereo;
@@ -1167,6 +1168,21 @@ pub fn commands() -> Vec<Cmd> {
     cmds.push(node_command("start", ActivityDiagram3::start));
     cmds.push(node_command("stop", ActivityDiagram3::stop));
     // CommandCircleSpot3
+    cmds.push(single(
+        vec![
+            IRegex::start(),
+            IRegex::named("COLOR", r"(?:(#\w+[-\\|/]?\w+);?)?"),
+            IRegex::named("SPOT", r"\((\S)\)"),
+            IRegex::leaf(";?"),
+            IRegex::end(),
+        ],
+        |d, arg| {
+            let letter = arg.get("SPOT", 0).and_then(|s| s.chars().next()).unwrap_or(' ');
+            let color = arg.get("COLOR", 0).and_then(HColor::parse);
+            d.spot(letter, crate::klimt::color::colors::Colors::empty().add(crate::klimt::color::colors::ColorType::Back, color));
+            CommandExecutionResult::ok()
+        },
+    ));
     cmds.push(backward());
     cmds.push(single(
         vec![

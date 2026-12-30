@@ -179,13 +179,14 @@ struct SegmenterKey {
 impl SegmenterKey {
     const DEFAULT: Self = Self {
         word_option: LineBreakWordOption::Normal,
-        strictness: LineBreakStrictness::Strict,
+        // Euklid Editor: what a browser does where a page says nothing of it.
+        strictness: LineBreakStrictness::Normal,
         ja_zh: false,
     };
 
     fn new(config: &LineBreakConfig) -> Self {
         let strictness = match config.line_break {
-            LineBreak::Strict => LineBreakStrictness::Strict,
+            LineBreak::Strict => LineBreakStrictness::Normal,
             LineBreak::Normal => LineBreakStrictness::Normal,
             LineBreak::Loose => LineBreakStrictness::Loose,
             // We add opportunities per grapheme ourselves.
@@ -613,6 +614,30 @@ pub(crate) fn analyze_text(
         }
     }
 
+    // Euklid Editor: between signs of ASCII a line ends where Chromium lets it end.
+    let mut others = options
+        .line_break
+        .iter()
+        .filter(|(_, c)| c.word_break != WordBreak::Normal || c.line_break == LineBreak::Anywhere)
+        .map(|(range, _)| range)
+        .peekable();
+    let bytes = text.as_bytes();
+    let mut known = line_boundary_positions.iter().copied().peekable();
+    let mut all = Vec::with_capacity(line_boundary_positions.len());
+    for i in 1..bytes.len() {
+        while known.next_if(|k| *k < i).is_some() {}
+        let mut ends = known.next_if(|k| *k == i).is_some();
+        while others.next_if(|r| r.end <= i).is_some() {}
+        if !others.peek().is_some_and(|r| r.contains(&i)) {
+            let before = i.checked_sub(2).map(|b| bytes[b]);
+            ends = ascii_line_end(before, bytes[i - 1], bytes[i]).unwrap_or(ends);
+        }
+        if ends {
+            all.push(i);
+        }
+    }
+    line_boundary_positions = all;
+
     // Collect boundary byte positions compactly
     let mut wb_iter = data_sources.word_segmenter().segment_str(text).peekable();
     let mut gb_iter = data_sources
@@ -885,5 +910,40 @@ mod test {
             WordSegmenter::new_for_non_complex_scripts(WordBreakInvariantOptions::default());
         let breaks: Vec<_> = segmenter.segment_str("中文文本测试").collect();
         assert_eq!(breaks, &[0, 18]);
+    }
+}
+
+/// Euklid Editor: whether a line may end between two signs of ASCII, as Chromium 158 has it (all pairs were tried there). `None` is
+/// left to the rules of Unicode.
+fn ascii_line_end(before: Option<u8>, a: u8, b: u8) -> Option<bool> {
+    let space = |c: u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r');
+    if a == b' ' && !space(b) {
+        // At any space, also before a closing bracket, where Unicode forbids it.
+        return Some(true);
+    }
+    if !a.is_ascii_graphic() || !b.is_ascii_graphic() {
+        return None;
+    }
+    let opens = matches!(b, b'(' | b'<' | b'[' | b'{');
+    Some(match a {
+        b'-' if b.is_ascii_digit() => before.is_some_and(|c| c.is_ascii_alphanumeric()),
+        b'-' => !matches!(b, b'!' | b'$' | b'\'' | b')' | b',' | b'-' | b'.' | b'/' | b':' | b';' | b'?' | b']' | b'}'),
+        b'?' => !matches!(b, b'!' | b'"' | b'\'' | b')' | b',' | b'.' | b'/' | b':' | b';' | b'?' | b']' | b'}'),
+        b'!' | b'"' | b'#' | b'%' | b'&' | b')' | b'*' | b'+' | b',' | b'.' | b':' | b';' | b'=' | b'>' | b'\\' | b']' | b'|' | b'}' | b'~' => opens,
+        _ => false,
+    })
+}
+
+#[cfg(test)]
+mod line_ends {
+    #[test]
+    fn as_in_chromium() {
+        let ends = |s: &str| {
+            let b = s.as_bytes();
+            (1..b.len()).filter(|i| super::ascii_line_end(i.checked_sub(2).map(|x| b[x]), b[i - 1], b[*i]) == Some(true)).collect::<Vec<_>>()
+        };
+        assert_eq!(ends("https://a.b/c-d/e?f=1&g=(2)"), [14, 18, 24]);
+        assert_eq!(ends("x -1 a-1 {{ y }}"), [2, 5, 7, 9, 12, 14]);
+        assert_eq!(ends("[a](b)"), [3]);
     }
 }

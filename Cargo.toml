@@ -16,7 +16,7 @@ euklid-paint = { path = "crates/euklid-paint" }
 euklid-edit = { path = "crates/euklid-edit" }
 euklid-term = { path = "crates/euklid-term" }
 euklid-preview = { path = "crates/euklid-preview" }
-slint = { version = "=1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "accessibility", "compat-1-2", "raw-window-handle-06", "unstable-winit-030"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "accessibility", "compat-1-2", "raw-window-handle-06", "unstable-winit-030", "unstable-fontique-012"] }
 slint-build = "=1.19.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -33,7 +33,9 @@ if_same_then_else = "allow"
 alacritty_terminal = { path = "vendor/alacritty_terminal" }
 # PlantUML's drawings, laid out by oxidot; its UPSTREAM.md lists the changes.
 plantuml-core = { path = "vendor/plantuml-core" }
-# Its layout engine; UPSTREAM.md lists the changes.
+# Mermaid's flowcharts; UPSTREAM.md lists the change.
+merman-core-flow = { path = "vendor/merman-core-flow" }
+# The layout engine of PlantUML; UPSTREAM.md lists the changes.
 oxidot = { path = "vendor/oxidot" }
 # Formulas, set as KaTeX sets them; UPSTREAM.md lists the changes.
 ratex-layout = { path = "vendor/ratex-layout" }
@@ -44,6 +46,7 @@ hayro-font = { path = "vendor/hayro-font" }
 hayro-interpret = { path = "vendor/hayro-interpret" }
 # Letters drawn by the system's rasterizer, with whole-pixel advances at 100 %; every change is marked "Euklid Editor".
 parley_engine = { path = "vendor/parley_engine" }
+parley_engine_014 = { package = "parley_engine", path = "vendor/parley_engine_014" }
 i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }
 i-slint-backend-winit = { path = "vendor/i-slint-backend-winit" }
 # HTML pages; UPSTREAM.md of each lists the changes.

@@ -286,6 +286,11 @@ pub(crate) fn draw_glyph_run(
 
     let embolden = if FONT_EMBOLDEN_ENABLED {
         font_embolden(font_size as f64, color, transform)
+    } else if made_bold(glyph_run) {
+        // Euklid Editor: a family without bold letters gets them made, as much as a browser makes them (Skia).
+        let part = (1.0 / 24.0) + ((font_size as f64 - 9.0) / 27.0).clamp(0.0, 1.0) * (1.0 / 32.0 - 1.0 / 24.0);
+        let more = font_size as f64 * part / 2.0;
+        kurbo::Vec2::new(more, more)
     } else {
         kurbo::Vec2::default()
     };
@@ -315,6 +320,72 @@ pub(crate) fn draw_glyph_run(
             x: glyph.x,
             y: glyph.y,
         }),
+        AntiAliasing::Enabled,
+    );
+}
+
+/// Euklid Editor: where a line is cut, and the `…` that stands there.
+pub(crate) struct LineEnd {
+    pub x: f32,
+    y: f32,
+    font: peniko::FontData,
+    size: f32,
+    glyph: u32,
+}
+
+/// Euklid Editor: where `line` ends so that `…` fits within `wide`: after its last letter that fits. Nothing where the
+/// whole line fits, unless `more` lines follow that are not shown.
+pub(crate) fn line_end(line: &Line<'_, TextBrush>, wide: f32, more: bool) -> Option<LineEnd> {
+    use skrifa::MetadataProvider as _;
+    let mut runs = glyph_runs(line).filter(|r| r.style().brush.edge == 0);
+    let first = runs.next()?;
+    let ends = line.items().map(|i| match i {
+        PositionedLayoutItem::GlyphRun(r) => r.offset() + r.advance(),
+        PositionedLayoutItem::InlineBox(b) => b.x + b.width,
+    });
+    let end = ends.fold(0.0, f32::max) - line.metrics().hanging_advance;
+    if !more && end <= wide + 0.5 {
+        return None;
+    }
+    let (font, size) = (first.run().font().clone(), first.run().font_size());
+    let f = skrifa::FontRef::from_index(font.data.data(), font.index).ok()?;
+    let glyph = f.charmap().map('…')?;
+    let own = f.glyph_metrics(skrifa::instance::Size::new(size), skrifa::instance::LocationRef::default()).advance_width(glyph)?;
+    let limit = wide - own;
+    let mut x = 0.0f32;
+    for item in line.items() {
+        match item {
+            PositionedLayoutItem::GlyphRun(r) => {
+                let mut at = r.offset();
+                for g in r.glyphs() {
+                    at += g.advance;
+                    if at <= limit {
+                        x = x.max(at);
+                    } else if x == 0.0 {
+                        x = at.min(wide);
+                    }
+                }
+            }
+            PositionedLayoutItem::InlineBox(b) if b.x + b.width <= limit => x = x.max(b.x + b.width),
+            PositionedLayoutItem::InlineBox(_) => {}
+        }
+    }
+    Some(LineEnd { x: x.min(end.max(0.0)), y: first.baseline(), font, size, glyph: glyph.to_u32() })
+}
+
+pub(crate) fn draw_line_end(scene: &mut impl PaintScene, end: &LineEnd, color: Color, transform: Affine) {
+    scene.draw_glyphs(
+        &end.font,
+        end.size,
+        GlyphPixelSnap::Hinted,
+        &[],
+        kurbo::Vec2::default(),
+        Fill::NonZero,
+        &anyrender::Paint::from(color),
+        1.0,
+        transform,
+        None,
+        std::iter::once(anyrender::Glyph { id: end.glyph, x: end.x, y: end.y }),
         AntiAliasing::Enabled,
     );
 }
@@ -393,4 +464,17 @@ fn embolden_scale(color: Color) -> f64 {
         prev = *point;
     }
     prev.1
+}
+
+/// Euklid Editor: as in a browser, letters asked for with a weight of 600 or more are made bold where the font has less.
+/// The font's list says so only from 200 above the font's own weight on.
+fn made_bold(glyph_run: &GlyphRun<'_, TextBrush>) -> bool {
+    let run = glyph_run.run();
+    run.synthesis().embolden() || (glyph_run.style().brush.bold && {
+        use skrifa::MetadataProvider as _;
+        let font = run.font();
+        skrifa::FontRef::from_index(font.data.data(), font.index).is_ok_and(|f| {
+            f.axes().get_by_tag(skrifa::Tag::new(b"wght")).is_none() && f.attributes().weight.value() < 600.0
+        })
+    })
 }

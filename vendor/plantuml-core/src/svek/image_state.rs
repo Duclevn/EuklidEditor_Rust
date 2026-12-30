@@ -905,6 +905,8 @@ pub fn state_image(
         LeafType::StateTransitionLabel => {
             Rc::new(EntityImageTransitionLabel::new(entity, cuca, skin))
         }
+        // Euklid Editor: a `json` among states.
+        LeafType::Json => Rc::new(super::image_object::EntityImageObject::new(entity.clone(), cuca, skin)),
         _ => return None,
     };
     Some(image)

@@ -12,14 +12,16 @@ use super::reference::ReferenceTile;
 use super::self_tile::CommunicationTileSelf;
 use super::simple::{DelayTile, DividerTile, HSpaceTile, NewpageTile};
 use super::{Bordered, Model, Tile, TileArguments, YGauge};
-use crate::klimt::drawing::ugraphic::{find_limits, UGraphic, UTranslate};
+use crate::klimt::creole::display::Display;
+use crate::klimt::drawing::ugraphic::{find_limits, UGraphic, ULine, UPolygon, UTranslate};
 use crate::klimt::font::{Dimension, StringBounder};
-use crate::klimt::geom::VerticalAlignment;
+use crate::klimt::geom::{HorizontalAlignment, VerticalAlignment};
 use crate::klimt::shape::TextBlock;
 use crate::real::{self, Real};
 use crate::sequencediagram::model::{Event, GroupingType, NotePosition};
 use crate::sequencediagram::SequenceDiagram;
 use crate::skin::SkinParam;
+use crate::style::{queries, PName};
 use std::rc::Rc;
 
 /// Builds the tile of one event (`TileBuilder.buildOne`); unsupported events are skipped.
@@ -294,9 +296,65 @@ impl PlayingSpace {
         None
     }
 
+    /// Euklid Editor: the tile that an anchor names, `{name} A -> B`.
+    fn anchored<'a>(tiles: &'a [Rc<dyn Tile>], name: &str) -> Option<&'a Rc<dyn Tile>> {
+        tiles.iter().find_map(|t| {
+            if t.match_anchor(name) {
+                return Some(t);
+            }
+            Self::anchored(t.as_grouping()?.tiles(), name)
+        })
+    }
+
+    /// Euklid Editor: `{a} <-> {b} : text`, the time between two messages (`LinkAnchor.drawAnchor`): where it stands, from
+    /// where to where it goes, and its text.
+    fn link_anchors(&self) -> Vec<(f64, f64, f64, Rc<dyn TextBlock>)> {
+        let y = |t: &Rc<dyn Tile>| t.y_gauge().min().value() + t.contact_point_relative();
+        let all = self.args.model.link_anchors.iter().filter_map(|l| {
+            let one = Self::anchored(&self.tiles, &l.anchor1)?;
+            let two = Self::anchored(&self.tiles, &l.anchor2)?;
+            let style = self.args.skin_param.style_builder().merged_style(&queries::SEQUENCEDIAG_ARROW)?;
+            let text = Display::with_newlines(Some(&l.message)).create_simple_block(
+                &style.font_configuration(None),
+                HorizontalAlignment::Left,
+                &self.args.skin_param.skin_simple(),
+            );
+            let x = (one.middle_x() + two.middle_x()) / 2.0;
+            Some((x, y(one).min(y(two)) + 2.0, y(one).max(y(two)) - 2.0, text))
+        });
+        all.collect()
+    }
+
+    /// How far to the right their texts go.
+    fn anchors_right(&self) -> f64 {
+        let sb = self.args.sb();
+        let right = |(x, _, _, t): (f64, f64, f64, Rc<dyn TextBlock>)| x + 4.0 + t.calculate_dimension(sb).width;
+        self.link_anchors().into_iter().map(right).fold(f64::MIN, f64::max)
+    }
+
+    fn draw_link_anchors(&self, ug: &UGraphic) {
+        let Some(style) = self.args.skin_param.style_builder().merged_style(&queries::SEQUENCEDIAG_ARROW) else {
+            return;
+        };
+        let color = style.value(PName::LineColor).as_color();
+        for (x, from, to, text) in self.link_anchors() {
+            let height = text.calculate_dimension(ug.string_bounder()).height;
+            text.draw(&ug.apply_translate(UTranslate::new(x + 4.0, (from + to - height) / 2.0)));
+            let ug = ug.apply_color(color.clone()).apply_back_color(color.clone());
+            ug.apply_translate(UTranslate::new(x, from)).draw(ULine::vline(to - from));
+            for (at, down) in [(from, 1.0), (to, -1.0)] {
+                let head = [(-4.0, 10.0), (0.0, 0.0), (4.0, 10.0), (0.0, 6.0)].map(|(a, b)| (a, b * down));
+                ug.apply_translate(UTranslate::new(x, at)).draw(UPolygon::new(head.to_vec()));
+            }
+        }
+    }
+
     fn draw_internal(&self, ug: &UGraphic) -> f64 {
         for tile in &self.tiles {
             tile.draw(ug);
+        }
+        if !ug.is_background_layer() {
+            self.draw_link_anchors(ug);
         }
         match self.tiles.last() {
             None => STARTING_Y,
@@ -383,7 +441,7 @@ impl PlayingSpaceWithParticipants {
 impl TextBlock for PlayingSpaceWithParticipants {
     fn calculate_dimension(&self, sb: &dyn StringBounder) -> Dimension {
         let ps = &self.playing_space;
-        let width = ps.max_x().value() - ps.min_x().value();
+        let width = ps.max_x().value().max(ps.anchors_right()) - ps.min_x().value();
         let full_height = ps.preferred_height(self.string_bounder.clone());
         let page_height = self.page_height(full_height);
         let factor = if ps.is_show_footbox() { 2.0 } else { 1.0 };
@@ -425,6 +483,19 @@ pub struct SequenceBlock {
 
 impl SequenceBlock {
     pub fn new(diagram: &SequenceDiagram, sb: Rc<dyn StringBounder>, skin: Rc<SkinParam>) -> Self {
+        // Euklid Editor: notes in a `par2` can ask for places that contradict each other.
+        use crate::sequencediagram::model::ONE_BY_ONE;
+        ONE_BY_ONE.set(false);
+        let (block, fits) = Self::laid(diagram, sb.clone(), skin.clone());
+        if fits {
+            return block;
+        }
+        ONE_BY_ONE.set(true);
+        let (block, _) = Self::laid(diagram, sb, skin);
+        block
+    }
+
+    fn laid(diagram: &SequenceDiagram, sb: Rc<dyn StringBounder>, skin: Rc<SkinParam>) -> (Self, bool) {
         let model = Rc::new(Model {
             participants: diagram
                 .participants()
@@ -465,22 +536,22 @@ impl SequenceBlock {
         let main = Rc::new(PlayingSpace::new(&args, &dolls));
         living_spaces.add_constraints(sb.as_ref());
         main.add_constraints();
-        xorigin.compile_now();
-        yorigin.compile_now();
+        let fits = xorigin.compile_now() & yorigin.compile_now();
         args.set_bordered(main.clone());
         main.on_gauge_resolved();
         let body = PlayingSpaceWithParticipants::new(main, sb.clone());
         let min1 = body.min_x();
         let height_englober1 = dolls.offset_for_englobers();
         let height_englober2 = if height_englober1 == 0.0 { 0.0 } else { 10.0 };
-        SequenceBlock {
+        let block = SequenceBlock {
             body,
             min1,
             dolls,
             height_englober1,
             height_englober2,
             string_bounder: sb,
-        }
+        };
+        (block, fits)
     }
 }
 

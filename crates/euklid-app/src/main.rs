@@ -155,6 +155,7 @@ fn main() {
         single::listen(&config);
     }
     let ui = MainWindow::new().expect("the window could not be made");
+    euklid_paint::signs_have_a_font!(slint::fontique_012::fontique, &mut slint::fontique_012::shared_collection());
     wire(&ui);
     let mut app = App::new(ui.clone_strong(), config);
     app.beside = lock.is_none();

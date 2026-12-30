@@ -117,8 +117,8 @@ impl EntityImageDescription {
                 0.0,
             )
         };
-        // Euklid Editor: a package has its title in the tab and nothing below it.
-        let in_tab = symbol.snames().first() == Some(&SName::Package);
+        // Euklid Editor: a package has its name in the tab, and nothing below it when that says it all.
+        let in_tab = symbol.snames().first() == Some(&SName::Package) && lines == [entity.name()];
         let desc: Rc<dyn TextBlock> = if in_tab { empty_block() } else { desc };
         let name = if in_tab { entity.display().clone() } else { Display::with_newlines(Some(&entity.name())) };
         let name = name.create_block(

@@ -1,6 +1,5 @@
 use blitz_traits::node_id::NodeId;
 use markup5ever::local_name;
-use parley::FontFamily;
 use parley_web::{CaseTransform, InlineBuilder};
 use style::computed_values::list_style_type::T as ListStyleType;
 use style::{
@@ -16,21 +15,36 @@ use crate::{
 
 pub(super) const BULLET_FONT_FAMILY: &str = "Bullet, monospace, sans-serif";
 
+impl crate::node::Node {
+    /// Euklid Editor: an item of a list whose sign stands outside of it.
+    pub(crate) fn has_a_sign_beside_it(&self) -> bool {
+        self.element_data()
+            .and_then(|e| e.list_item_data.as_ref())
+            .is_some_and(|l| matches!(l.position, ListItemLayoutPosition::Outside(_)))
+    }
+}
+
 pub(super) fn collect_list_item_children(
     doc: &mut BaseDocument,
-    index: &mut usize,
+    index: &mut i64,
     reversed: bool,
     node_id: NodeId,
 ) {
-    let mut children = doc.nodes[node_id].children.clone();
-    if reversed {
-        children.reverse();
-    }
+    let children = doc.nodes[node_id].children.clone();
     for child in children.into_iter() {
+        // Euklid Editor: an item may name its number, and the next ones count on from there.
+        if let Some(own) = doc.nodes[child]
+            .element_data()
+            .filter(|e| e.name.local == local_name!("li"))
+            .and_then(|e| e.attr(local_name!("value")))
+            .and_then(whole_number)
+        {
+            *index = own - 1;
+        }
         if let Some(layout) = node_list_item_child(doc, child, *index) {
             let node = &mut doc.nodes[child];
             node.element_data_mut().unwrap().list_item_data = Some(Box::new(layout));
-            *index += 1;
+            *index += if reversed { -1 } else { 1 };
             collect_list_item_children(doc, index, reversed, child);
         } else {
             // Unset marker in case it was previously set
@@ -42,11 +56,40 @@ pub(super) fn collect_list_item_children(
     }
 }
 
+/// Euklid Editor: a number as an attribute of a list holds it.
+pub(super) fn whole_number(s: &str) -> Option<i64> {
+    let s = s.trim_start();
+    let digits = s.strip_prefix(['-', '+']).unwrap_or(s);
+    let end = digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len());
+    let n = digits[..end].parse::<i32>().ok()? as i64;
+    Some(if s.starts_with('-') { -n } else { n })
+}
+
+/// Euklid Editor: what the first item of an `ol` counts as, less one.
+pub(super) fn first_index(doc: &BaseDocument, list: NodeId, reversed: bool) -> i64 {
+    let node = &doc.nodes[list];
+    let start = node
+        .element_data()
+        .and_then(|e| e.attr(local_name!("start")))
+        .and_then(whole_number);
+    start.map(|n| n - 1).unwrap_or_else(|| {
+        if !reversed {
+            return 0;
+        }
+        let items = node.children.iter().filter(|c| {
+            doc.nodes[**c]
+                .element_data()
+                .is_some_and(|e| e.name.local == local_name!("li"))
+        });
+        items.count() as i64 - 1
+    })
+}
+
 // Return a child node which is of display: list-item
 fn node_list_item_child(
     doc: &mut BaseDocument,
     child_id: NodeId,
-    index: usize,
+    index: i64,
 ) -> Option<ListItemLayout> {
     let node = &doc.nodes[child_id];
 
@@ -86,10 +129,6 @@ fn node_list_item_child(
             // "1. " away and an outside marker ends flush against the item text.
             parley_style.white_space_collapse = parley::WhiteSpaceCollapse::Preserve;
 
-            if let Some(font_family) = font_for_bullet_style(list_style_type) {
-                parley_style.font_family = font_family;
-            }
-
             let mut font_ctx = doc.font_ctx.lock().unwrap();
             let runs = doc
                 .layout_ctx
@@ -103,10 +142,8 @@ fn node_list_item_child(
             );
             let marker_id = child_id.as_u64();
             match &marker {
-                Marker::Char(char) => {
-                    let mut buf = [0u8; 4];
-                    builder.push_generated_text(marker_id, char.encode_utf8(&mut buf));
-                }
+                // Euklid Editor: signs are painted as shapes. Only the size of the item's letters counts here.
+                Marker::Char(_) => builder.push_generated_text(marker_id, "x"),
                 Marker::String(str) => builder.push_generated_text(marker_id, str),
             };
 
@@ -127,7 +164,15 @@ fn node_list_item_child(
 }
 
 // Determine the marker to render for a given list style type
-fn marker_for_style(list_style_type: &ListStyleType, index: usize) -> Option<Marker> {
+fn marker_for_style(list_style_type: &ListStyleType, number: i64) -> Option<Marker> {
+    // Euklid Editor: letters and Roman numbers begin at one; before that there are plain numbers.
+    let index = number.max(0) as usize;
+    if number < 0
+        && let CounterStyle::Name(name) = &list_style_type.0
+        && !matches!(&*name.0, "disc" | "circle" | "square" | "disclosure-open" | "disclosure-closed")
+    {
+        return Some(Marker::String(format!("{}. ", number + 1)));
+    }
     Some(match &list_style_type.0 {
         CounterStyle::None => return None,
         CounterStyle::Name(name) => match &*name.0 {
@@ -197,7 +242,7 @@ pub(super) fn counter(style: &CounterStyle, n: i32) -> String {
         "circle" => return "◦".into(),
         "square" => return "▪".into(),
         "decimal-leading-zero" => return format!("{n:02}"),
-        _ => (n > 0).then(|| marker_for_style(&ListStyleType(style.clone()), n as usize - 1)).flatten(),
+        _ => (n > 0).then(|| marker_for_style(&ListStyleType(style.clone()), n as i64 - 1)).flatten(),
     };
     match sign {
         Some(Marker::String(s)) => s.trim_end_matches(". ").to_string(),
@@ -251,15 +296,6 @@ fn cjk_decimal_marker(ordinal: usize) -> String {
     }
     marker.push('、');
     marker
-}
-
-// Override the font to our specific bullet font when rendering bullets
-fn font_for_bullet_style(list_style_type: &ListStyleType) -> Option<FontFamily<'static>> {
-    if list_style_type.0.is_bullet() {
-        return Some(BULLET_FONT_FAMILY.into());
-    }
-
-    None
 }
 
 const ALPHABET: [char; 26] = [

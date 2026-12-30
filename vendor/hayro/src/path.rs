@@ -7,10 +7,11 @@ const MIN_DASH_PERIOD: f32 = 0.1;
 
 impl Renderer<'_> {
     pub(super) fn set_stroke_properties(&mut self, stroke_props: &StrokeProps, is_text: bool) {
-        // Euklid Editor: a line without a width is one pixel wide, also around letters.
-        let threshold = if is_text && stroke_props.line_width > 0.0 { 0.25 } else { 1.0 };
+        // Euklid Editor: no line is thinner than a pixel, also around letters, as PDFium has it: the bold letters that
+        // word processors make of a font without bold ones are such lines.
+        let threshold = 1.0;
+        let _ = is_text;
 
-        // Text gets a lower minimum width, since 1.0 makes it look bold at low resolutions.
         let min_factor = max_factor(self.ctx.transform());
         let mut line_width = stroke_props.line_width.max(0.01 / min_factor);
         let transformed_width = line_width * min_factor;

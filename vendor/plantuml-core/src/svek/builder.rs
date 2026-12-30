@@ -73,7 +73,7 @@ pub(crate) fn create_entity_image(
         Some(crate::abel::LeafType::Branch | crate::abel::LeafType::StateChoice) => {
             super::image_state::state_image(entity, cuca, skin).unwrap_or(Rc::new(EntityImageSimpleEmpty))
         }
-        Some(crate::abel::LeafType::Object | crate::abel::LeafType::Map) => Rc::new(
+        Some(crate::abel::LeafType::Object | crate::abel::LeafType::Map | crate::abel::LeafType::Json) => Rc::new(
             super::image_object::EntityImageObject::new(entity.clone(), cuca, skin),
         ),
         Some(t) if t.is_like_class() => Rc::new(EntityImageClass::new(entity.clone(), cuca, skin)),
@@ -94,6 +94,9 @@ pub(crate) fn create_entity_image(
             cuca,
             skin,
         )),
+        Some(crate::abel::LeafType::LollipopFull) => Rc::new(
+            super::image_misc::EntityImageLollipop::new(entity, cuca, skin),
+        ),
         Some(crate::abel::LeafType::PointForAssociation) => Rc::new(
             super::image_misc::EntityImageAssociationPoint::new(entity, cuca, skin),
         ),

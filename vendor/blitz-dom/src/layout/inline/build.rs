@@ -261,13 +261,20 @@ pub(crate) fn build_inline_layout_into(
                 if keeps {
                     edges.content(builder);
                     if data.content.contains('\t') {
-                        // Euklid Editor: a tab goes to the next eighth column.
+                        // Euklid Editor: a tab goes to the next eighth column, or as `tab-size` says.
+                        let every = node.parent.and_then(|p| nodes[p].primary_styles()).map_or(8, |s| match s.slow_clone_tab_size() {
+                            style::values::generics::length::GenericLengthOrNumber::Number(n) => n.0.round() as usize,
+                            style::values::generics::length::GenericLengthOrNumber::Length(l) => {
+                                (l.0.px() / (s.get_font().slow_clone_font_size().computed_size().px() * 0.6).max(1.0)).round() as usize
+                            }
+                        });
+                        let every = every.min(64);
                         let mut column = builder.text().rsplit('\n').next().map_or(0, |l| l.chars().count());
                         let mut text = String::with_capacity(data.content.len() + 32);
                         for c in data.content.chars() {
                             match c {
                                 '\t' => {
-                                    let wide = 8 - column % 8;
+                                    let wide = if every == 0 { 0 } else { every - column % every };
                                     text.extend(std::iter::repeat_n(' ', wide));
                                     column += wide;
                                 }

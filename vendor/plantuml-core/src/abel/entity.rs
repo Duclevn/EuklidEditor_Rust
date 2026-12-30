@@ -525,6 +525,10 @@ impl Entity {
         self.get().quark.count_children()
     }
 
+    pub fn set_json(&self, value: crate::json::JsonValue) {
+        self.0.borrow_mut().bodier.set_json(value);
+    }
+
     pub fn add_field_or_method(&self, s: &str) -> bool {
         self.get_mut().bodier.add_field_or_method(s)
     }

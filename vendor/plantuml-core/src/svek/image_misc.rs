@@ -58,6 +58,59 @@ impl IEntityImage for EntityImageAssociationPoint {
     }
 }
 
+/// Euklid Editor: an interface as a ring with its name below (`EntityImageLollipopInterface`).
+pub struct EntityImageLollipop {
+    name: std::rc::Rc<dyn TextBlock>,
+    style: crate::style::Style,
+    hidden: bool,
+}
+
+const RING: f64 = 10.0;
+
+impl EntityImageLollipop {
+    pub fn new(entity: &Entity, cuca: &CucaDiagram, skin: &SkinParam) -> Self {
+        let style = skin.style_builder().merged_style(&queries::CIRCLE).expect("circle style");
+        let name = entity.display().create_simple_block(
+            &style.font_configuration(None),
+            crate::klimt::geom::HorizontalAlignment::Center,
+            &skin.skin_simple(),
+        );
+        Self { name, style, hidden: cuca.is_entity_hidden(entity) }
+    }
+}
+
+impl TextBlock for EntityImageLollipop {
+    fn calculate_dimension(&self, sb: &dyn StringBounder) -> Dimension {
+        // The name may be wider; lines end near the ring.
+        Dimension::new(RING + 6.0, RING + self.name.calculate_dimension(sb).height)
+    }
+
+    fn draw(&self, ug: &UGraphic) {
+        let color = |p| self.style.value(p).as_color();
+        ug.apply_color(color(PName::LineColor))
+            .apply_back_color(color(PName::BackGroundColor))
+            .apply_stroke(crate::klimt::drawing::ugraphic::UStroke::with_thickness(1.5))
+            .draw(UEllipse::build(RING, RING));
+        let width = self.name.calculate_dimension(ug.string_bounder()).width;
+        let at = crate::klimt::drawing::ugraphic::UTranslate::new((RING - width) / 2.0, RING);
+        self.name.draw(&ug.apply_translate(at));
+    }
+}
+
+impl IEntityImage for EntityImageLollipop {
+    fn shape_type(&self) -> ShapeType {
+        ShapeType::Rectangle
+    }
+
+    fn is_hidden(&self) -> bool {
+        self.hidden
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
 /// The diamond of a diamond association.
 pub struct EntityImageAssociation {
     style: crate::style::Style,

@@ -489,6 +489,7 @@ impl LayoutPassState<'_> {
             && aspect_ratio.is_none()
             && inline_layout.text.is_empty()
             && inline_layout.boxes.is_empty()
+            && !self.nodes[node_id].has_a_sign_beside_it()
         {
             // Put layout back
             self.nodes[node_id]
@@ -527,6 +528,7 @@ impl LayoutPassState<'_> {
                 }),
         };
 
+        // Euklid Editor: edges in percent, above and below too, are parts of the width of this box (CSS 2 §8.3).
         // Compute size of inline boxes
         let child_inputs = taffy::tree::LayoutInput {
             known_dimensions: Size::NONE,
@@ -590,7 +592,7 @@ impl LayoutPassState<'_> {
                 let style = self.child_layout_style(&self.nodes[NodeId::from_u64(ibox.id)]);
                 let margin = style
                     .margin()
-                    .resolve_or_zero(inputs.parent_size, resolve_calc_value);
+                    .resolve_or_zero(child_inputs.parent_size.width, resolve_calc_value);
 
                 // `baseline-source: auto` selects the last baseline for inline-blocks and the first
                 // for other atomic inlines. A block-axis scroll-container inline-block (except buttons)
@@ -697,7 +699,7 @@ impl LayoutPassState<'_> {
                                     style.size().width,
                                     style
                                         .margin()
-                                        .resolve_or_zero(inputs.parent_size, resolve_calc_value),
+                                        .resolve_or_zero(child_inputs.parent_size.width, resolve_calc_value),
                                 )
                             };
 
@@ -734,7 +736,7 @@ impl LayoutPassState<'_> {
                                     style.size().width,
                                     style
                                         .margin()
-                                        .resolve_or_zero(inputs.parent_size, resolve_calc_value),
+                                        .resolve_or_zero(child_inputs.parent_size.width, resolve_calc_value),
                                 )
                             };
 
@@ -1010,7 +1012,7 @@ impl LayoutPassState<'_> {
                                 style.size().width,
                                 style
                                     .margin()
-                                    .resolve_or_zero(inputs.parent_size, resolve_calc_value),
+                                    .resolve_or_zero(child_inputs.parent_size.width, resolve_calc_value),
                             )
                         };
 
@@ -1078,7 +1080,9 @@ impl LayoutPassState<'_> {
         // but a line box containing no text, inline boxes or other in-flow content is a
         // zero-height line box in CSS (CSS2 §9.4.2).
         let has_inline_content =
-            !inline_layout.text.is_empty() || inline_layout.layout.inline_boxes().len() > 0;
+            !inline_layout.text.is_empty() || inline_layout.layout.inline_boxes().len() > 0
+                // Euklid Editor: the sign of a list's item has a line, also where the item has no words.
+                || self.nodes[node_id].has_a_sign_beside_it();
 
         let mut height = if has_inline_content {
             inline_layout.layout.height()
@@ -1125,6 +1129,16 @@ impl LayoutPassState<'_> {
         }
 
         let height = height / scale;
+        // Euklid Editor: `line-clamp` shows the first lines only.
+        let most_lines = self.nodes[node_id].primary_styles().and_then(|s| {
+            let lines = s.slow_clone_line_clamp().max_lines.lines;
+            lines.into_rust().map(|n| (n.0 as usize).max(1))
+        });
+        let shown_lines = most_lines.filter(|&n| n < trailing_empty_line.unwrap_or(line_count));
+        let height = match shown_lines.and_then(|n| inline_layout.layout.get(n - 1)) {
+            Some(last) => height.min(last.metrics().block_max_coord / scale),
+            None => height,
+        };
         #[cfg(feature = "floats")]
         let height = if is_bfc_root {
             height.max(float_height_contribution)
@@ -1174,6 +1188,14 @@ impl LayoutPassState<'_> {
         };
         if perform_layout {
             inline_layout.block_offset = block_offset;
+            let cuts = self.nodes[node_id].primary_styles().is_some_and(|s| {
+                use style::values::specified::text::TextOverflowSide;
+                matches!(s.get_text().text_overflow.second, TextOverflowSide::Ellipsis)
+                    && s.clone_overflow_x() != style::values::computed::Overflow::Visible
+            });
+            inline_layout.shown_lines = shown_lines;
+            inline_layout.cut_at = (cuts || shown_lines.is_some())
+                .then(|| (final_size.width - content_box_inset.horizontal_axis_sum()) * scale);
         }
         let line_box_top = container_pb.top + block_offset;
 
@@ -1191,13 +1213,13 @@ impl LayoutPassState<'_> {
                         let style = self.child_layout_style(node);
                         let padding = style
                             .padding()
-                            .resolve_or_zero(child_inputs.parent_size, resolve_calc_value);
+                            .resolve_or_zero(child_inputs.parent_size.width, resolve_calc_value);
                         let border = style
                             .border()
-                            .resolve_or_zero(child_inputs.parent_size, resolve_calc_value);
+                            .resolve_or_zero(child_inputs.parent_size.width, resolve_calc_value);
                         let margin = style
                             .margin()
-                            .resolve_or_zero(child_inputs.parent_size, resolve_calc_value);
+                            .resolve_or_zero(child_inputs.parent_size.width, resolve_calc_value);
 
                         let position = style.position();
 
@@ -1286,13 +1308,13 @@ impl LayoutPassState<'_> {
                 if inline_box.kind == InlineLayoutBoxKind::Floated {
                     let padding = style
                         .padding()
-                        .resolve_or_zero(child_inputs.parent_size, resolve_calc_value);
+                        .resolve_or_zero(child_inputs.parent_size.width, resolve_calc_value);
                     let border = style
                         .border()
-                        .resolve_or_zero(child_inputs.parent_size, resolve_calc_value);
+                        .resolve_or_zero(child_inputs.parent_size.width, resolve_calc_value);
                     let margin = style
                         .margin()
-                        .resolve_or_zero(child_inputs.parent_size, resolve_calc_value);
+                        .resolve_or_zero(child_inputs.parent_size.width, resolve_calc_value);
                     drop(style);
                     let layout = self.nodes[inline_box.node_id].unrounded_layout_mut();
                     layout.padding = padding;

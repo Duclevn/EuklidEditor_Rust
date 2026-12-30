@@ -447,6 +447,38 @@ fn make_glyph_stack_delim(
     }
 }
 
+/// Euklid Editor: how high KaTeX makes it: the ends, and as many whole pieces between them as it takes (`makeStackedDelim`).
+fn whole_pieces(kind: StackDelimKind, wanted: f64) -> f64 {
+    use StackDelimKind::*;
+    let (font, top, middle, bottom, piece) = match kind {
+        Brace { open: true } => (FontId::Size4Regular, 0x23a7u32, Some(0x23a8u32), 0x23a9u32, 0x23aau32),
+        Brace { open: false } => (FontId::Size4Regular, 0x23ab, Some(0x23ac), 0x23ad, 0x23aa),
+        Bracket { open: true } => (FontId::Size4Regular, 0x23a1, None, 0x23a3, 0x23a2),
+        Bracket { open: false } => (FontId::Size4Regular, 0x23a4, None, 0x23a6, 0x23a5),
+        Paren { open: true } => (FontId::Size4Regular, 0x239b, None, 0x239d, 0x239c),
+        Paren { open: false } => (FontId::Size4Regular, 0x239e, None, 0x23a0, 0x239f),
+        LFloor => (FontId::Size4Regular, 0x23a2, None, 0x23a3, 0x23a2),
+        RFloor => (FontId::Size4Regular, 0x23a5, None, 0x23a6, 0x23a5),
+        LCeil => (FontId::Size4Regular, 0x23a1, None, 0x23a2, 0x23a2),
+        RCeil => (FontId::Size4Regular, 0x23a4, None, 0x23a5, 0x23a5),
+        Group { open: true } => (FontId::Size4Regular, 0x23a7, None, 0x23a9, 0x23aa),
+        Group { open: false } => (FontId::Size4Regular, 0x23ab, None, 0x23ad, 0x23aa),
+        Moustache { left: true } => (FontId::Size4Regular, 0x23a7, None, 0x23ad, 0x23aa),
+        Moustache { left: false } => (FontId::Size4Regular, 0x23ab, None, 0x23a9, 0x23aa),
+        Arrow { up, down, double } => {
+            let (shaft, more) = if double { (0x2016, 0x40) } else { (0x23d0, 0) };
+            let end = |there: bool, arrow: u32| if there { arrow + more } else { shaft };
+            (FontId::Size1Regular, end(up, 0x2191), None, end(down, 0x2193), shaft)
+        }
+    };
+    let tall = |c: u32| get_char_metrics(font, c).map_or(0.0, |m| height_depth(&m));
+    let (ends, one) = (tall(top) + tall(bottom) + middle.map_or(0.0, tall), tall(piece) * if middle.is_some() { 2.0 } else { 1.0 });
+    if one <= 0.0 {
+        return wanted.max(ends);
+    }
+    ends + ((wanted - ends) / one - 1e-9).ceil().max(0.0) * one
+}
+
 /// If fixed-size glyphs cannot reach `total_height`, build a stacked / SVG delimiter.
 pub(crate) fn make_stacked_delim_if_needed(
     delim: &str,
@@ -461,6 +493,7 @@ pub(crate) fn make_stacked_delim_if_needed(
         return None;
     }
     let kind = classify_stackable(delim)?;
+    let total_height = whole_pieces(kind, total_height);
 
     match kind {
         StackDelimKind::Brace { .. }

@@ -10,13 +10,15 @@ pub(crate) fn init_stylo_prefs() {
         style_config::set_pref!("layout.css.background-clip.text.enabled", true);
         style_config::set_pref!("layout.css.webkit-text-fill-color.enabled", true);
         style_config::set_pref!("layout.css.columns.enabled", true);
+        // Euklid Editor: a page that draws its own arrow or tick says so with this.
+        style_config::set_pref!("layout.css.appearance.enabled", true);
         style_config::set_pref!("layout.css.basic-shape-shape.enabled", true);
         style_config::set_pref!("layout.css.tree-counting-functions.enabled", true);
         style_config::set_pref!("layout.css.progress-function.enabled", true);
         style_config::set_pref!("layout.css.font-variations.enabled", true);
         style_config::set_pref!("layout.css.text-indent-keywords.enabled", true);
         style_config::set_pref!("layout.css.word-break.break-word.enabled", true);
-        #[cfg(feature = "writing-mode")]
+        // Euklid Editor: read also where it is not laid out, so that the app can say so.
         {
             style_config::set_pref!("layout.css.writing-mode.enabled", true);
             style_config::set_pref!("layout.css.writing-mode.sideways.enabled", true);
@@ -47,6 +49,7 @@ pub(crate) fn init_stylo_prefs() {
         // Euklid Editor: SVG in a page takes its colours from the page's sheets.
         style_config::set_pref!("layout.css.svg-properties.enabled", true);
         // Euklid Editor: selectors a browser knows.
+        style_config::set_pref!("layout.css.line-clamp.enabled", true);
         style_config::set_pref!("layout.css.has-selector.enabled", true);
         style_config::set_pref!("layout.css.nth-child-of.enabled", true);
         style_config::set_pref!("layout.threads", -1);

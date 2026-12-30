@@ -137,14 +137,61 @@ fn letters_from_css() {
     assert_eq!(point(other, 4, 4), GREEN);
 }
 
-/// Labels in HTML, as Mermaid exports them, are not drawn, and that is said.
+/// Labels in HTML, as Mermaid, draw.io and Figma export them, stand in the drawing with the style of its rules.
 #[test]
-fn text_in_html_is_told_of() {
-    let html = r#"<foreignObject width="50" height="20"><div xmlns="http://www.w3.org/1999/xhtml">Kho hàng</div></foreignObject>"#;
-    let lacks = |s: &str| Drawing::of_file(&page(s)).unwrap().lacks_text;
-    assert!(lacks(html) && lacks(&format!("<g>{html}</g>")));
-    assert!(!lacks(&format!("<switch>{html}<text>Kho</text></switch>")));
-    assert!(!lacks("<foreignObject/>") && !lacks("<text>foreignObject</text>"));
+fn html_inside() {
+    let html = |own: &str, inside: &str| format!(r#"<foreignObject x="20" y="20" width="40" height="40" {own}><div xmlns="http://www.w3.org/1999/xhtml" {inside}</div></foreignObject>"#);
+    let green = r#"style="height:100%;background:#0a0">"#;
+    let none = [0, 0, 0, 0];
+    for (what, svg, at, want) in [
+        ("its place", html("", green), (30, 30), GREEN),
+        ("outside of it", html("", green), (15, 30), none),
+        ("cut at its edge", html("", r#"style="height:80px;width:80px;background:#0a0">"#), (65, 30), none),
+        ("shown beyond its edge", html(r#"style="overflow:visible""#, r#"style="height:80px;width:80px;background:#0a0">"#), (65, 30), GREEN),
+        ("in the first place of a switch", format!("<switch>{}<rect width='100' height='100' fill='red'/></switch>", html(r#"requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility""#, green)), (30, 30), GREEN),
+        ("moved with its group", format!(r#"<g transform="translate(30 0)">{}</g>"#, html("", green)), (80, 30), GREEN),
+        ("by a rule on what is around it", format!(r#"<style>#a .n > g div{{background:#0a0;height:40px}}</style><g id="a"><g class="n"><g>{}</g></g></g>"#, html("", ">")), (30, 30), GREEN),
+        ("hidden with its group", format!(r#"<g display="none">{}</g>"#, html("", green)), (30, 30), none),
+        ("no lines from outside", format!(r#"<g stroke="red" stroke-width="30">{}</g>"#, html("", r#"style="height:20px;margin-top:20px;background:#0a0">"#)), (30, 30), none),
+        ("a colour that turns", html("", r#"style="height:100%;background:conic-gradient(#0a0,#0a0)">"#), (30, 30), GREEN),
+        ("without the name of HTML", r##"<foreignObject width="100" height="100"><div style="height:100px;background:red"/></foreignObject>"##.into(), (30, 30), none),
+        ("no size", r##"<foreignObject><div xmlns="http://www.w3.org/1999/xhtml" style="height:100px;background:red"/></foreignObject>"##.into(), (30, 30), none),
+    ] {
+        assert_eq!(point(&page(&svg), at.0, at.1), want, "{what}");
+        assert!(!Drawing::of_file(&page(&svg)).unwrap().lacks_text, "{what}");
+    }
+    // Letters: with a cell of a table, and with none, which stands for one.
+    for (what, inside) in [
+        ("plain", ">Kho hàng".to_string()),
+        ("a cell", r#"style="display:table-cell">Kho hàng"#.into()),
+        ("a table without cells", r#"style="display:table"><span>Kho hàng</span>"#.into()),
+        ("a row without cells", r#"style="display:table"><i style="display:table-row">Kho hàng</i>"#.into()),
+        ("as draw.io centres it", r#"style="display:flex;align-items:unsafe center;justify-content:unsafe center;width:38px;height:1px;padding-top:20px"><span style="display:inline-block;font-size:12px">Kho hàng</span>"#.into()),
+    ] {
+        let ink = Drawing::of_file(&page(&html("", &inside))).unwrap().paint(2.0).unwrap().data.as_chunks::<4>().0.iter().filter(|p| p[3] > 100).count();
+        assert!(ink > 100, "{what}: {ink}");
+    }
+}
+
+/// HTML in a drawing that nobody can lay out is left out, that is said, and it takes no time.
+#[test]
+fn html_inside_without_end() {
+    let holds = |s: &str| page(&format!(r#"<foreignObject width="90" height="90"><div xmlns="http://www.w3.org/1999/xhtml">{s}</div></foreignObject>"#));
+    let begin = std::time::Instant::now();
+    let deep = holds(&format!("{}x{}", "<b>".repeat(900), "</b>".repeat(900)));
+    assert!(Drawing::of_file(&deep).is_ok_and(|d| d.lacks_text));
+    // Only the first is drawn; what is in HTML in a drawing in HTML is not.
+    let mut within = "<b>x</b>".to_string();
+    for _ in 0..40 {
+        within = format!(r#"<svg xmlns="http://www.w3.org/2000/svg"><foreignObject width="90" height="90"><div xmlns="http://www.w3.org/1999/xhtml">{within}</div></foreignObject></svg>"#);
+    }
+    let _ = Drawing::of_file(&holds(&within)).unwrap().paint(1.0);
+    let many: String = (0..2000).map(|i| format!(r#"<g transform="translate({} {})"><foreignObject width="90" height="20"><p xmlns="http://www.w3.org/1999/xhtml">Kho {i}</p></foreignObject></g>"#, i % 40 * 90, i / 40 * 20)).collect();
+    assert!(!Drawing::of_file(&page(&many)).unwrap().lacks_text);
+    for s in ["<script>x</script>", r#"<img src="http://127.0.0.1:1/a.png"/>"#, r#"<img src="file:///etc/passwd"/>"#, r#"<iframe src="data:text/html,x"/>"#, r#"<p style="width:1e39px;height:1e39px;font-size:1e30px">x</p>"#] {
+        let _ = Drawing::of_file(&holds(s)).unwrap().paint(1.0);
+    }
+    assert!(begin.elapsed().as_secs() < 20, "{:?}", begin.elapsed());
 }
 
 /// Variables that name each other, or that grow and grow, end.

@@ -339,3 +339,40 @@ macro_rules! matches_tag {
         ::core::matches!(*$tag, $($crate::local_name!($name))|+)
     };
 }
+
+/// Euklid Editor: Stylo knows `line-clamp` here only by its new name, and pages use the old one.
+pub(crate) fn names_it_knows(css: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    const OLD: &[u8] = b"-webkit-line-clamp";
+    const NEW: &[u8] = b"line-clamp";
+    if css.len() < OLD.len() || !css.windows(OLD.len()).any(|w| w == OLD) {
+        return css.into();
+    }
+    let mut new = Vec::with_capacity(css.len());
+    let mut rest = css;
+    while let Some((first, others)) = rest.split_first() {
+        if let Some(after) = rest.strip_prefix(OLD) {
+            new.extend_from_slice(NEW);
+            rest = after;
+        } else {
+            new.push(*first);
+            rest = others;
+        }
+    }
+    new.into()
+}
+
+/// Euklid Editor: what the page asks for at this node and is not drawn as a browser draws it, in words.
+pub fn not_drawn(node: &crate::Node) -> impl Iterator<Item = &'static str> {
+    use style::values::{generics::image::GenericImage, specified::font::FontVariantCaps};
+    let of = |s: &style::properties::ComputedValues| {
+        [
+            (s.writing_mode.is_vertical(), "vertical writing"),
+            (!s.get_effects().filter.0.is_empty(), "filters"),
+            (s.get_font().font_variant_caps != FontVariantCaps::Normal, "small capitals"),
+            (!matches!(s.get_border().border_image_source, GenericImage::None), "pictures as borders"),
+            (s.get_column().is_multicol() && node.flags.is_inline_root(), "text in columns"),
+        ]
+    };
+    let found = node.primary_styles().map(|s| of(&s));
+    found.into_iter().flatten().filter(|f| f.0).map(|f| f.1)
+}

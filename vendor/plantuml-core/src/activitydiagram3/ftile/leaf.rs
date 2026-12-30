@@ -8,7 +8,7 @@ use crate::klimt::color::colors::Colors;
 use crate::klimt::color::HColor;
 use crate::klimt::creole::display::Display;
 use crate::klimt::creole::CreoleMode;
-use crate::klimt::drawing::ugraphic::{UEllipse, ULine, UStroke, UTranslate};
+use crate::klimt::drawing::ugraphic::{UEllipse, ULine, UShape, UStroke, UTranslate};
 use crate::klimt::font::StringBounder;
 use crate::klimt::geom::HorizontalAlignment;
 use crate::klimt::shape::TextBlock;
@@ -170,6 +170,7 @@ pub enum CircleKind {
     Start,
     Stop,
     EndCross,
+    Spot(char),
 }
 
 /// The start, stop and end nodes (`FtileCircleStart`, `FtileCircleStop`, `FtileCircleEndCross`).
@@ -196,6 +197,7 @@ impl FtileCircle {
             CircleKind::Start => &queries::ACTIVITYDIAG_CIRCLE_START,
             CircleKind::Stop => &queries::ACTIVITYDIAG_CIRCLE_STOP,
             CircleKind::EndCross => &queries::ACTIVITYDIAG_CIRCLE_END,
+            CircleKind::Spot(_) => &queries::ACTIVITYDIAG_CIRCLE_SPOT,
         };
         let style = skin
             .style_builder()
@@ -215,6 +217,7 @@ impl FtileCircle {
             CircleKind::Start => START_SIZE,
             CircleKind::Stop => STOP_SIZE,
             CircleKind::EndCross => END_SIZE,
+            CircleKind::Spot(_) => START_SIZE,
         }
     }
 }
@@ -239,7 +242,7 @@ impl Ftile for FtileCircle {
     fn calculate_dimension(&self, _sb: &dyn StringBounder) -> FtileGeometry {
         let s = self.size();
         match self.kind {
-            CircleKind::Start => FtileGeometry::with_out(s, s, s / 2.0, 0.0, s),
+            CircleKind::Start | CircleKind::Spot(_) => FtileGeometry::with_out(s, s, s / 2.0, 0.0, s),
             _ => FtileGeometry::new(s, s, s / 2.0, 0.0),
         }
     }
@@ -257,6 +260,15 @@ impl Ftile for FtileCircle {
                     .apply_back_color(back)
                     .apply_stroke(self.style.stroke())
                     .draw(circle);
+            }
+            CircleKind::Spot(c) => {
+                ug.apply_color(line)
+                    .apply_back_color(back)
+                    .apply_stroke(self.style.stroke())
+                    .draw(circle);
+                ug.apply_color(self.style.font_configuration(None).color().clone())
+                    .apply_translate(UTranslate::new(size / 2.0, size / 2.0))
+                    .draw(UShape::CenteredChar(c));
             }
             CircleKind::Stop => {
                 ug.apply_back_color(HColor::TRANSPARENT)

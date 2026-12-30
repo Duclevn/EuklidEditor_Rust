@@ -86,6 +86,13 @@ pub fn paint_scene(
     // );
 }
 
+// Euklid Editor: see `BlitzDomPainter::paint_element`.
+/// Paint one element of a laid out document, with its upper left corner at the origin.
+pub fn paint_element(scene: &mut impl PaintScene, doc: &BaseDocument, node: blitz_dom::NodeId) {
+    let none = HashMap::new();
+    BlitzDomPainter::new(doc, 1.0, 1 << 20, 1 << 20, 0.0, 0.0, &none).paint_element(scene, node);
+}
+
 #[cfg(feature = "custom-widget")]
 fn build_custom_widget_scenes(
     custom_widget_scenes: &mut CustomWidgetSceneMap,

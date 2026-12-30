@@ -1653,8 +1653,9 @@ impl BaseDocument {
     }
 
     pub fn make_stylesheet(&self, css: impl AsRef<str>, origin: Origin) -> DocumentStyleSheet {
+        let css = crate::util::names_it_knows(css.as_ref().as_bytes()).into_owned();
         let data = Stylesheet::from_str(
-            css.as_ref(),
+            std::str::from_utf8(&css).unwrap_or_default(),
             self.url.url_extra_data(),
             origin,
             ServoArc::new(self.guard.wrap(MediaList::empty())),

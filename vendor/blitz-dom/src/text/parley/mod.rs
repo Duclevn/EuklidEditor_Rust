@@ -17,11 +17,13 @@ pub struct TextBrush {
     /// Euklid Editor: what the span stands for: 0 text, 1 the left border and padding of an
     /// inline element, 2 the right ones, 3 a margin.
     pub edge: u8,
+    /// Euklid Editor: asked for with a weight of 600 or more.
+    pub bold: bool,
 }
 
 impl TextBrush {
     pub(crate) fn from_id(id: NodeId) -> Self {
-        Self { id, edge: 0 }
+        Self { id, edge: 0, bold: false }
     }
 }
 
@@ -92,7 +94,7 @@ impl Edges {
         }
         builder.push_modified_span(
             [
-                parley::StyleProperty::Brush(TextBrush { id, edge }),
+                parley::StyleProperty::Brush(TextBrush { id, edge, bold: false }),
                 parley::StyleProperty::LetterSpacing(width),
                 parley::StyleProperty::FontSize(0.01),
             ],

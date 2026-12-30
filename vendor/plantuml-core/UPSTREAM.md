@@ -28,7 +28,14 @@ Changed here, each marked "Euklid Editor" in the source:
   their own shape; the letter in a circle of a participant; `<<sdlreceive>>`; `circle` and `()`; hidden arrows of `split`;
   the words of `end fork {or}`; a warning is told once.
 - `src/tim/resolver.rs`: the clock is the real one. `src/abel/link.rs`: a length below 1 is no fault of the program.
+- `src/regex.rs`: the patterns of the commands are compiled once for the program and not for each thread.
+- `src/cucadiagram/json.rs`, `src/svek/image_object.rs`: `json` among classes, objects, components and states; the size of
+  a stereotype of an object; the name of a map.
+- `src/classdiagram/commands.rs`, `src/svek/image_misc.rs`: an interface as a ring at a class, `I ()- A`.
+- `src/activitydiagram3/`: a letter in a circle, `(A)`. `src/sequencediagram/`: the time between two messages,
+  `{a} <-> {b} : text`. `src/descdiagram/`: arrows of several colours, the alias of a package in its tab.
 - The examples and the tests of Graphviz itself are left out.
+- `src/sequencediagram/`, `src/real.rs`: a `par2` whose notes leave no place for each other is laid out like `par`.
 
 The changes were checked against PlantUML 1.2026.9: `crates/euklid-preview/tests/plantuml.rs` compares the
 size, the place of every word and the number of shapes of 293 samples with what the preview of 1.1.1 draws.

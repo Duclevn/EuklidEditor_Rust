@@ -250,6 +250,18 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         }
     }
 
+    // Euklid Editor: for the HTML inside an SVG, whose boxes are drawn one by one.
+    /// Paints one element and what is in it, with its upper left corner at the origin.
+    pub fn paint_element(&self, scene: &mut impl PaintScene, node_id: NodeId) {
+        let Some(node) = self.dom.get_node(node_id) else {
+            return;
+        };
+        let at = node.final_layout().location;
+        let back = Affine::translate(Vec2::new(-at.x as f64, -at.y as f64) * self.scale);
+        let all = Rect::new(-1e6, -1e6, 1e6, 1e6);
+        self.render_element(scene, node_id, back, all);
+    }
+
     fn node_transform(&self, node: &Node, parent: Affine) -> Affine {
         let location = node.final_layout().location;
         parent
@@ -307,6 +319,8 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         };
         let element = node.element_data();
         let clips_both_axes = element.and_then(|e| e.raster_image_data()).is_some()
+            // Euklid Editor: a drawing as a picture has round corners as well.
+            || element.is_some_and(|e| *e.name.local == *"img" && e.svg_data().is_some())
             || element.and_then(|e| e.sub_doc_data()).is_some()
             || element.and_then(|e| e.text_input_data()).is_some()
             || contain_paint;
@@ -769,6 +783,11 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         // Also! we can cache the bezpaths themselves, saving us a bunch of work
         let mut frame = create_css_rect(&style, &layout, scale);
         let element = node.element_data().unwrap();
+        // Euklid Editor: the border and the ground of a `fieldset` start at the middle of its title.
+        if let Some(title) = title_of(self.dom, node) {
+            let tall = title.final_layout().size.height as f64 * scale - (frame.padding_box().y0 - frame.border_box.y0);
+            frame.border_box.y0 += (tall / 2.0).max(0.0).floor();
+        }
         // Euklid Editor: a caption stands outside the border and the ground of its table.
         if let blitz_dom::node::SpecialElementData::TableRoot(table) = &element.special_data {
             for (i, cell) in table.cells.iter().enumerate().filter(|(_, c)| c.caption) {
@@ -1154,16 +1173,45 @@ impl ElementCx<'_, '_> {
 
             // Render text
             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
+            let options = TextPaintOptions {
+                scale: self.scale,
+                brush_override: None,
+                hint: self.visual_zoom == 1.0,
+            };
+            // Euklid Editor: lines that `line-clamp` hides are not drawn, and `…` stands for what does not fit.
+            if text_layout.cut_at.is_some() || text_layout.shown_lines.is_some() {
+                let shown = text_layout.shown_lines.unwrap_or(usize::MAX);
+                for (i, line) in text_layout.layout.lines().enumerate().take(shown) {
+                    let end = text_layout.cut_at.and_then(|wide| crate::text::line_end(&line, wide, i + 1 == shown));
+                    if let Some(end) = &end {
+                        let m = line.metrics();
+                        let tall = (m.block_max_coord - m.block_min_coord) as f64;
+                        let (top, bottom) = (m.block_min_coord as f64 - tall, m.block_max_coord as f64 + tall);
+                        scene.push_clip_layer(Fill::NonZero, transform, &Rect::new(-1.0e5, top, end.x as f64, bottom));
+                    }
+                    crate::text::stroke_text(
+                        scene,
+                        std::iter::once(line),
+                        self.context.dom,
+                        transform,
+                        options,
+                        self.node.id,
+                        &mut draw_text_context,
+                    );
+                    if let Some(end) = end {
+                        scene.pop_layer();
+                        let color = self.style.clone_color().as_srgb_color();
+                        crate::text::draw_line_end(scene, &end, color, transform);
+                    }
+                }
+                return;
+            }
             crate::text::stroke_text(
                 scene,
                 text_layout.layout.lines(),
                 self.context.dom,
                 transform,
-                TextPaintOptions {
-                    scale: self.scale,
-                    brush_override: None,
-                    hint: self.visual_zoom == 1.0,
-                },
+                options,
                 self.node.id,
                 &mut draw_text_context,
             );
@@ -1288,6 +1336,10 @@ impl ElementCx<'_, '_> {
             let transform =
                 self.transform * Affine::translate((pos.x * self.scale, pos.y * self.scale));
 
+            if let Marker::Char(sign) = marker {
+                return self.draw_sign(scene, *sign, layout, pos);
+            }
+
             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
             crate::text::stroke_text(
                 scene,
@@ -1302,6 +1354,65 @@ impl ElementCx<'_, '_> {
                 self.node.id,
                 &mut draw_text_context,
             );
+        }
+    }
+
+    /// Euklid Editor: the sign of a list's item as Chromium draws it: a shape with a size that comes from the height of the
+    /// letters, not a letter of its own. `pos` is where `layout`, a letter of the item's font, would go.
+    fn draw_sign(
+        &self,
+        scene: &mut impl PaintScene,
+        sign: char,
+        layout: &parley::Layout<blitz_dom::node::TextBrush>,
+        pos: Point,
+    ) {
+        let Some(line) = layout.lines().next() else { return };
+        let rtl = self.style.clone_direction() == Direction::Rtl;
+        let metrics = line.metrics();
+        let scale = layout.scale() as f64;
+        let Some(ascent) = line.runs().next().map(|r| r.font_metrics().ascent) else { return };
+        let ascent: f64 = (ascent as f64 / scale).round();
+        let baseline = pos.y + metrics.baseline as f64 / scale;
+        // The edge of the item's box that the sign stands beside.
+        let edge = if rtl { pos.x - 8.0 } else { pos.x + 8.0 + layout.full_width() as f64 / scale };
+        let part = (ascent * 2.0 / 3.0).floor();
+        let color = self.style.clone_color().as_srgb_color();
+        let place = |far: f64, size: f64| if rtl { edge + far - size } else { edge - far };
+        let transform = self.transform * Affine::scale(self.scale);
+        let whole = |r: Rect| {
+            let s = self.scale;
+            let (x, y) = ((r.x0 * s).round() / s, (r.y0 * s).round() / s);
+            Rect::new(x, y, x + r.width(), y + r.height())
+        };
+        match sign {
+            '▾' | '▸' => {
+                let size = self.style.clone_font().font_size.used_size().px() as f64 * 0.66;
+                let (x, y) = (place(8.0 + size, size), baseline - size);
+                let points = match (sign, rtl) {
+                    ('▾', _) => [(0.0, 0.07), (0.5, 0.93), (1.0, 0.07)],
+                    (_, false) => [(0.0, 0.0), (0.86, 0.5), (0.0, 1.0)],
+                    (_, true) => [(1.0, 0.0), (0.14, 0.5), (1.0, 1.0)],
+                };
+                let mut path = kurbo::BezPath::new();
+                for (i, (a, b)) in points.into_iter().enumerate() {
+                    let p = Point::new(x + a * size, y + b * size);
+                    if i == 0 { path.move_to(p) } else { path.line_to(p) }
+                }
+                path.close_path();
+                scene.fill(Fill::NonZero, transform, color, None, &path, Default::default());
+            }
+            _ => {
+                let size = ((part + 1.0) / 2.0).floor();
+                let x = place(part + 7.0, size);
+                let y = baseline - ascent + (3.0 * (ascent - part) / 2.0).floor();
+                let r = whole(Rect::new(x, y, x + size, y + size));
+                let round = kurbo::Ellipse::from_rect(r);
+                match sign {
+                    '▪' => scene.fill(Fill::NonZero, transform, color, None, &r, Default::default()),
+                    '◦' => scene.stroke(&kurbo::Stroke::new(1.0), transform, color, None, &round, Default::default()),
+                    _ => scene.fill(Fill::NonZero, transform, color, None, &round, Default::default()),
+                }
+            }
         }
     }
 
@@ -1635,6 +1746,15 @@ fn insets_from_taffy_rect(input: taffy::Rect<f64>) -> Insets {
 }
 
 /// Convert Stylo and Taffy types into Kurbo types
+/// Euklid Editor: the `legend` that a `fieldset` starts with.
+fn title_of<'a>(dom: &'a BaseDocument, node: &Node) -> Option<&'a Node> {
+    if node.element_data()?.name.local != blitz_dom::local_name!("fieldset") {
+        return None;
+    }
+    let first = node.children.iter().filter_map(|c| dom.get_node(*c)).find(|c| c.element_data().is_some())?;
+    (first.element_data()?.name.local == blitz_dom::local_name!("legend")).then_some(first)
+}
+
 fn create_css_rect(style: &ComputedValues, layout: &Layout, scale: f64) -> CssBox {
     // Resolve and rescale
     // We have to scale since document pixels are not same same as rendered pixels

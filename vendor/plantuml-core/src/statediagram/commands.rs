@@ -722,6 +722,7 @@ pub fn commands() -> Vec<Cmd> {
         add_field(),
         concurrent(),
     ];
+    cmds.extend(crate::cucadiagram::json::commands());
     cmds.extend(notes::on_entity_commands_for(
         r#"([%pLN_.]+|[%g][^%g]+[%g])"#,
         ParserPass::Three,

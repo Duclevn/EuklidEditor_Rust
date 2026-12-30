@@ -41,6 +41,8 @@ struct Page {
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 struct Want {
     page: u64,
+    /// How often a part of the page was opened or shut.
+    turns: u32,
     size: (u32, u32),
     /// Pixels per CSS pixel.
     scale: f32,
@@ -57,15 +59,19 @@ struct Laid {
     /// Where a link goes, by its number in `words`.
     links: Vec<([f32; 4], String)>,
     anchors: HashMap<String, f32>,
+    /// The headings of the parts that open and shut.
+    folds: Vec<([f32; 4], NodeId)>,
     /// Something stays in place while the rest scrolls.
     fixed: bool,
     /// What the page has that is not drawn as a browser does.
-    note: &'static str,
+    note: String,
 }
 #[derive(Default)]
 struct Board {
     page: Option<Arc<Page>>,
     want: Want,
+    /// Parts to open or shut, each with the page it is in.
+    turned: Vec<(u64, NodeId)>,
     /// Since when the thread has been at the same thing.
     busy: Option<Instant>,
     laid: Option<Arc<Laid>>,
@@ -109,7 +115,7 @@ impl NetProvider for Files {
     }
 }
 
-fn fonts() -> FontContext {
+pub(crate) fn fonts() -> FontContext {
     static ALL: std::sync::LazyLock<Mutex<FontContext>> = std::sync::LazyLock::new(|| Mutex::new(all_fonts()));
     ALL.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
@@ -117,6 +123,7 @@ fn fonts() -> FontContext {
 fn all_fonts() -> FontContext {
     use parley::fontique::FontInfoOverride;
     let mut c = FontContext::default();
+    euklid_paint::signs_have_a_font!(parley::fontique, &mut c.collection);
     // A name that is not installed stands for one that is, as Windows and a browser there have it.
     for (names, stand) in [
         (&["Helvetica", "Arial"][..], &["Arial", "Liberation Sans", "Nimbus Sans"][..]),
@@ -149,7 +156,7 @@ const LOST: &str = "\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 fn own_sheet(paper: Paper) -> String {
     let mut s = format!("body {{ background-color: {}; color: {}; }}", paper.ground.to_hex(), paper.text.to_hex());
     s.push_str(
-        "iframe, frame, frameset, object, embed, template, audio:not([controls]), dialog:not([open]) { display: none !important; }
+        "iframe, frame, frameset, object, embed, template, noscript, noembed, noframes, audio:not([controls]), dialog:not([open]) { display: none !important; }
         canvas { display: inline-block; } video { display: inline-block; width: 300px; height: 150px; background: black; } audio { display: inline-block; width: 300px; height: 54px; border-radius: 27px; background: #f1f3f4; } video > *, audio > *, canvas > * { display: none !important; }
         q::before { content: '\\201C'; } q::after { content: '\\201D'; }
         abbr[title], acronym[title] { text-decoration: underline dotted; }
@@ -160,42 +167,52 @@ fn own_sheet(paper: Paper) -> String {
         img[align=right i], object[align=right i], table[align=right i] { float: right; } img[align=left i], table[align=left i] { float: left; }
         img[align=middle i] { vertical-align: middle; } img[align=top i] { vertical-align: top; }
         table[align=center i] { margin-left: auto; margin-right: auto; }
-        table[border]:not([border='0']) > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 1px inset gray; }
+        table[border]:not([border='0']) > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 1px inset; }
         table[rules=all i], table[rules=rows i], table[rules=cols i] { border-collapse: collapse; }
         table[rules=all i] > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 1px solid gray; }
         table[rules=rows i] > :is(thead, tbody, tfoot) > tr { border-top: 1px solid gray; border-bottom: 1px solid gray; }
         table[rules=cols i] > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 0 solid gray; border-left-width: 1px; border-right-width: 1px; }
-        table[border]:not([border='0']) { border: 1px outset gray; }
-        input, button, .euklid-select { font: 13.333px Arial, sans-serif; border: 1px solid #767676; border-radius: 2px; }
-        input { width: 153px; padding: 1px 2px; } textarea { font-size: 13.333px; border: 1px solid #767676; }
-        input:is([type=submit i], [type=reset i], [type=button i], [type=image i], [type=file i]) { width: auto; }
-        input:is([type=submit i], [type=reset i], [type=button i]), button { padding: 1px 6px; border-radius: 3px; }
-        input:is([type=checkbox i], [type=radio i]) { width: 13px; height: 13px; border: none; } input[type=radio i] { border-radius: 13px; }
-        input[type=checkbox i] { border-radius: 2px; } input[type=color i] { width: 44px; } input[type=range i] { width: 129px; height: 16px; }
-        .euklid-select { display: inline-block; white-space: pre; padding: 1px 4px; background: white; color: black; }
-        .euklid-lost::before { content: ''; display: inline-block; width: 16px; height: 16px; vertical-align: text-bottom; background: url(LOST) center/contain no-repeat; }
+        table[border]:not([border='0']) { border: 1px outset; }
+        table[bordercolor] > *, table[bordercolor] > * > tr, table[bordercolor] > * > tr > :is(td, th) { border-color: inherit; }
+        *, *::before, *::after { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
+        .euklid-gone { display: inline-block; } .euklid-lost > span { display: inline-block; width: 16px; height: 16px; vertical-align: text-bottom; background: url(LOST) center/contain no-repeat; }
         .euklid-bar { display: inline-block; width: 160px; height: 16px; } .euklid-meter { width: 80px; }
         .euklid-bar > span { display: block; height: 8px; margin: 4px 0; border: 1px solid #b2b2b2; border-radius: 5px; background: #efefef; overflow: hidden; }
         .euklid-bar > span > span { display: block; height: 100%; background: #0075ff; } .euklid-meter > span > span { background: #107c10; }",
     );
     s = s.replace("LOST", LOST);
     for n in 2..=20 {
-        s.push_str(&format!("table[border='{n}'] {{ border-width: {n}px; }}"));
+        s.push_str(&format!("table[border='{n}'][border][border] {{ border-width: {n}px; }}"));
     }
     s
 }
 
-fn read(p: &Page, size: (u32, u32), scale: f32) -> HtmlDocument {
+/// The HTML of an SVG (`foreign.rs`), laid out; `more` are rules that come first. `None` when it is nested without end.
+pub(crate) fn inside_a_drawing(page: &str, size: (u32, u32), paper: Paper, more: &str) -> Option<HtmlDocument> {
+    let config = config(size, 1.0, &format!("{}{}{more}", own_sheet(paper), crate::fields::sheet(page)), None);
+    let mut d = HtmlDocument::from_xml(page, config);
+    if depth(&d) > 400 {
+        return None;
+    }
+    complete(&mut d, &Files(None));
+    settle(&mut d);
+    Some(d)
+}
+
+fn config(size: (u32, u32), scale: f32, sheet: &str, folder: Option<PathBuf>) -> DocumentConfig {
     let _ = blitz_dom::util::SVG_STYLES.set(crate::svg_style::settled);
-    let sheet = own_sheet(p.paper);
-    let config = DocumentConfig {
+    DocumentConfig {
         viewport: Some(Viewport::new(size.0, size.1, scale, ColorScheme::Light)),
         base_url: Some("page:///".into()),
-        ua_stylesheets: vec![UserAgentStylesheet::default_sheet(), UserAgentStylesheet::parse(&sheet)],
-        net_provider: Some(Arc::new(Files(p.folder.clone()))),
+        ua_stylesheets: vec![UserAgentStylesheet::default_sheet(), UserAgentStylesheet::parse(sheet)],
+        net_provider: Some(Arc::new(Files(folder))),
         font_ctx: Some(fonts()),
         ..Default::default()
-    };
+    }
+}
+
+fn read(p: &Page, size: (u32, u32), scale: f32) -> HtmlDocument {
+    let config = config(size, scale, &(own_sheet(p.paper) + &crate::fields::sheet(&p.html)), p.folder.clone());
     let mut d = HtmlDocument::from_html(&p.html, config);
     complete(&mut d, &Files(p.folder.clone()));
     d
@@ -213,31 +230,30 @@ fn depth(d: &BaseDocument) -> usize {
     most
 }
 
-/// Words where a picture or a button has none of its own.
 fn complete(d: &mut BaseDocument, files: &Files) {
+    pictures(d, files);
+    crate::fields::fill(d);
+}
+
+/// Words where a picture has none of its own, and links and bars as they are shown.
+fn pictures(d: &mut BaseDocument, files: &Files) {
     use blitz_dom::{local_name, ns, Attribute, QualName};
     let name = |local| QualName::new(None, ns!(html), local);
     let plain = |local, value: String| Attribute { name: QualName::new(None, ns!(), local), value };
     let mut open = vec![d.root_element().id];
     assert!(depth(d) < 1500, "elements in elements without an end");
-    let (mut found, mut bars, mut sources, mut dead) = (vec![], vec![], vec![], vec![]);
+    let (mut found, mut bars, mut sources, mut dead, mut bare) = (vec![], vec![], vec![], vec![], vec![]);
     while let Some(id) = open.pop() {
         let Some(n) = d.get_node(id) else { continue };
         open.extend(n.children.iter().rev());
         let Some(e) = n.element_data() else { continue };
         let of = |k: &str| e.attrs().iter().find(|a| &*a.name.local == k).map(|a| a.value.to_string());
         match &*e.name.local {
-            "input" if of("value").is_none() => {
-                let word = match of("type").unwrap_or_default().to_ascii_lowercase().as_str() {
-                    "submit" => "Submit",
-                    "reset" => "Reset",
-                    _ => continue,
-                };
-                found.push((id, None, word.to_string()));
-            }
             // As in 1.1.1, only links to places in the page itself are links.
+            // The sheet shuts elements away, not words.
+            "details" => bare.extend(n.children.iter().filter(|c| d.get_node(**c).is_some_and(|c| c.text_data().is_some() && !c.is_whitespace_node()))),
             "a" if of("href").is_some_and(|h| !h.trim().starts_with('#')) => dead.push(id),
-            "img" => {
+            "img" | "input" if &*e.name.local == "img" || of("type").is_some_and(|t| t.trim().eq_ignore_ascii_case("image")) => {
                 let there = |s: &str| d.resolve_url(s.trim()).is_some_and(|u| files.has(&u));
                 let src = of("src").filter(|s| !s.trim().is_empty());
                 if src.as_ref().is_some_and(|s| there(s)) {
@@ -250,132 +266,77 @@ fn complete(d: &mut BaseDocument, files: &Files) {
                     sources.push((id, one.to_string()));
                     continue;
                 }
-                // A size of its own holds only where no words stand in for the picture, as in a browser.
-                let words = of("alt");
-                let mut style = String::new();
-                let mut sized = 0;
-                for side in ["width", "height"] {
-                    let v = of(side).unwrap_or_default();
-                    let v = v.trim().trim_end_matches("px");
-                    if v.trim_end_matches('%').parse::<f32>().is_ok() {
-                        style.push_str(&format!("{side}: {v}{};", if v.ends_with('%') { "" } else { "px" }));
-                        sized += 1;
-                    }
-                }
-                let words = match words {
-                    Some(w) if !w.trim().is_empty() => {
-                        style.clear();
-                        w
-                    }
-                    _ if sized == 2 => {
-                        style.push_str("display: inline-block; box-sizing: border-box; border: 1px solid #c0c0c0;");
-                        String::new()
-                    }
-                    Some(_) => {
-                        style = "display: none;".into();
-                        String::new()
-                    }
-                    None => {
-                        if src.is_none() {
-                            style = "display: none;".into();
-                        }
-                        String::new()
-                    }
-                };
-                if let Some(own) = of("style") {
-                    style.push_str(&own);
-                }
-                let mut attrs = vec![plain(local_name!("style"), style)];
-                attrs.push(plain(local_name!("class"), format!("euklid-lost {}", of("class").unwrap_or_default())));
-                attrs.extend(of("id").map(|c| plain(local_name!("id"), c)));
-                found.push((id, Some(attrs), words));
-            }
-            "select" => {
-                let shown = options(d, id, of("multiple").is_some(), of("size").and_then(|s| s.trim().parse().ok()).unwrap_or(0));
-                let mut attrs = vec![plain(local_name!("class"), format!("euklid-select {}", of("class").unwrap_or_default()))];
-                attrs.extend(of("id").map(|c| plain(local_name!("id"), c)));
-                attrs.extend(of("style").map(|c| plain(local_name!("style"), c)));
-                found.push((id, Some(attrs), shown));
+                // Words stand in for it, or an empty box with the size that the page gives it.
+                let words = of("alt").filter(|w| !w.trim().is_empty());
+                let class = format!("{} {}", if words.is_some() { "euklid-lost" } else { "euklid-gone" }, of("class").unwrap_or_default());
+                found.push((id, class, words.unwrap_or_default()));
             }
             kind @ ("progress" | "meter") => {
                 let number = |k: &str, or: f32| of(k).and_then(|v| v.trim().parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(or);
                 let (least, most) = (number("min", 0.0), number("max", 1.0));
                 let part = ((number("value", least) - least) / (most - least)).clamp(0.0, 1.0);
                 let class = format!("euklid-bar euklid-{kind} {}", of("class").unwrap_or_default());
-                let mut attrs = vec![plain(local_name!("class"), class)];
-                attrs.extend(of("style").map(|c| plain(local_name!("style"), c)));
-                bars.push((id, attrs, if part.is_nan() { 0.0 } else { part * 100.0 }));
+                bars.push((id, class, if part.is_nan() { 0.0 } else { part * 100.0 }));
             }
             _ => {}
         }
     }
-    if found.is_empty() && bars.is_empty() && sources.is_empty() && dead.is_empty() {
+    if found.is_empty() && bars.is_empty() && sources.is_empty() && dead.is_empty() && bare.is_empty() {
         return;
     }
     let mut m = d.mutate();
+    for id in bare {
+        let around = m.create_element(name(local_name!("span")), vec![]);
+        m.replace_node_with(id, &[around]);
+        m.append_children(around, &[id]);
+    }
     for id in dead {
         m.clear_attribute(id, QualName::new(None, ns!(), local_name!("href")));
     }
     for (id, src) in sources {
         m.set_attribute(id, QualName::new(None, ns!(), local_name!("src")), &src);
     }
-    for (id, attrs, part) in bars {
-        let outer = m.create_element(name(local_name!("span")), attrs);
+    for (id, class, part) in bars {
+        m.remove_and_drop_all_children(id);
+        m.set_attribute(id, QualName::new(None, ns!(), local_name!("class")), class.trim());
         let frame = m.create_element(name(local_name!("span")), vec![]);
         let bar = m.create_element(name(local_name!("span")), vec![plain(local_name!("style"), format!("width: {part}%"))]);
         m.append_children(frame, &[bar]);
-        m.append_children(outer, &[frame]);
-        m.replace_node_with(id, &[outer]);
+        m.append_children(id, &[frame]);
     }
-    for (id, attrs, words) in found {
-        match attrs {
-            None => {
-                m.set_attribute(id, QualName::new(None, ns!(), local_name!("value")), &words);
-                let text = m.create_text_node(&words);
-                m.append_children(id, &[text]);
-            }
-            Some(attrs) => {
-                let span = m.create_element(name(local_name!("span")), attrs);
-                let text = m.create_text_node(&words);
-                m.append_children(span, &[text]);
-                m.replace_node_with(id, &[span]);
-            }
+    for (id, class, words) in found {
+        for from in [local_name!("src"), local_name!("srcset")] {
+            m.clear_attribute(id, QualName::new(None, ns!(), from));
+        }
+        m.set_attribute(id, QualName::new(None, ns!(), local_name!("class")), class.trim());
+        let inside = m.create_element(name(local_name!("span")), vec![]);
+        m.append_children(id, &[inside]);
+        if !words.is_empty() {
+            let text = m.create_text_node(&words);
+            m.append_children(id, &[text]);
         }
     }
 }
 
-/// What a list to choose from shows: the choice, or its first lines.
-fn options(d: &BaseDocument, list: NodeId, several: bool, lines: usize) -> String {
-    let mut open = vec![list];
-    let mut all: Vec<(String, bool)> = vec![];
-    while let Some(id) = open.pop() {
-        let Some(n) = d.get_node(id) else { continue };
-        if let Some(e) = n.element_data().filter(|e| &*e.name.local == "option") {
-            let text = n.text_content().split_whitespace().collect::<Vec<_>>().join(" ");
-            all.push((text, e.attrs().iter().any(|a| &*a.name.local == "selected")));
-            continue;
-        }
-        open.extend(n.children.iter().rev());
-    }
-    if several || lines > 1 {
-        let shown: Vec<_> = all.into_iter().take(if lines > 0 { lines.min(100) } else { 4 }).map(|o| o.0).collect();
-        return shown.join("\n");
-    }
-    let chosen = all.iter().rfind(|o| o.1).or(all.first()).map_or("", |o| &o.0);
-    format!("{chosen} \u{25be}")
+/// Each frame is long after the one before it, so whatever moves in a page has come to its end: what fades in is there.
+fn later() -> blitz_traits::time::Timestamp {
+    static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let n = FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    blitz_traits::time::Timestamp::default() + Duration::from_secs(n)
 }
 
 fn settle(d: &mut BaseDocument) {
     // Each round may ask for more pictures.
     for n in 0..8 {
         d.handle_messages();
-        d.resolve_frame(Default::default());
+        d.resolve_frame(later());
         if n > 1 && !d.has_pending_critical_resources() {
             break;
         }
     }
-    if d.count() {
-        d.resolve_frame(Default::default());
+    let moved = crate::fields::titles(d);
+    if d.count() || moved {
+        d.resolve_frame(later());
     }
 }
 
@@ -385,10 +346,48 @@ fn look(d: &BaseDocument, want: Want) -> Laid {
     let mut l = Laid { want, ..Default::default() };
     let wide = root.final_layout();
     let mut most = (wide.size.width.max(wide.scroll_width() + wide.size.width), wide.size.height.max(wide.scroll_height() + wide.size.height));
-    let mut links: HashMap<NodeId, Option<String>> = HashMap::new();
-    let mut open: Vec<NodeId> = vec![root.id];
+    let mut found = Found::default();
+    walk(d, root.id, &mut l, &mut found);
+    let mut open = vec![root.id];
+    while let Some(n) = open.pop().and_then(|id| d.get_node(id)) {
+        open.extend(n.children.iter());
+        let Some(e) = n.element_data() else { continue };
+        if &*e.name.local == "math" {
+            found.unlike.insert("formulas in MathML");
+        }
+        found.unlike.extend(blitz_dom::util::not_drawn(n));
+    }
+    let lost = found.lost;
+    if let Some(right) = l.words.letters.iter().map(|l| l.place[2]).max_by(f32::total_cmp) {
+        // A word that reaches out of its box to the right can be scrolled to, as in a browser.
+        most.0 = most.0.max(right.min(most.0 + 4000.0));
+    }
+    l.size = most;
+    let mut said = vec![];
+    if !found.unlike.is_empty() {
+        said.push(format!("Not drawn as in a browser: {}", found.unlike.iter().copied().collect::<Vec<_>>().join(", ")));
+    }
+    if lost > 0 {
+        said.push(format!("{lost} picture{} not shown: from the web, or not found", if lost == 1 { "" } else { "s" }));
+    }
+    l.note = said.join("; ");
+    l
+}
+
+#[derive(Default)]
+struct Found {
+    links: HashMap<NodeId, Option<String>>,
+    /// Boxes in a line whose text was read where they stand in it.
+    read: std::collections::HashSet<NodeId>,
+    lost: usize,
+    /// What the page asks for and is not drawn as a browser draws it.
+    unlike: std::collections::BTreeSet<&'static str>,
+}
+
+fn walk(d: &BaseDocument, from: NodeId, l: &mut Laid, found: &mut Found) {
+    let mut open: Vec<NodeId> = vec![from];
     while let Some(id) = open.pop() {
-        let Some(n) = d.get_node(id) else { continue };
+        let Some(n) = d.get_node(id).filter(|_| !found.read.contains(&id)) else { continue };
         let at = n.absolute_position(0.0, 0.0);
         if let Some(e) = n.element_data() {
             if let Some(name) = e.id.as_ref() {
@@ -397,12 +396,19 @@ fn look(d: &BaseDocument, want: Want) -> Laid {
             if let Some(name) = e.attrs().iter().find(|a| &*a.name.local == "name").filter(|_| &*e.name.local == "a") {
                 l.anchors.entry(name.value.to_string()).or_insert(at.y);
             }
+            if e.attrs().iter().any(|a| &*a.name.local == "class" && (a.value.starts_with("euklid-lost") || a.value.starts_with("euklid-gone"))) {
+                found.lost += 1;
+            }
+            if &*e.name.local == "summary" {
+                let whose = n.parent.and_then(|p| d.get_node(p)).filter(|p| p.element_data().is_some_and(|e| &*e.name.local == "details"));
+                let b = n.final_layout().size;
+                if let Some(p) = whose.filter(|_| b.height > 0.0) {
+                    l.folds.push(([at.x, at.y, at.x + b.width, at.y + b.height], p.id));
+                }
+            }
             let position = n.primary_styles().map(|s| format!("{:?}", s.get_box().position));
             l.fixed |= position.is_some_and(|p| p == "Fixed" || p == "Sticky");
-            if &*e.name.local == "math" {
-                l.note = "Formulas in MathML are shown as plain text";
-            }
-            letters(d, n, (at.x, at.y), &mut l, &mut links);
+            letters(d, n, (at.x, at.y), l, found);
         }
         let first = open.len();
         match n.layout_children.borrow().as_ref() {
@@ -411,17 +417,14 @@ fn look(d: &BaseDocument, want: Want) -> Laid {
         }
         open[first..].reverse();
     }
-    if let Some(right) = l.words.letters.iter().map(|l| l.place[2]).max_by(f32::total_cmp) {
-        // A word that reaches out of its box to the right can be scrolled to, as in a browser.
-        most.0 = most.0.max(right.min(most.0 + 4000.0));
-    }
-    l.size = most;
-    l
 }
 
-fn letters(d: &BaseDocument, n: &Node, (x, y): (f32, f32), l: &mut Laid, links: &mut HashMap<NodeId, Option<String>>) {
+fn letters(d: &BaseDocument, n: &Node, (x, y): (f32, f32), l: &mut Laid, all: &mut Found) {
     let Some(t) = n.element_data().and_then(|e| e.inline_layout_data.as_deref()) else { return };
-    if t.text.trim_matches(['\u{fffc}', ' ', '\n']).is_empty() {
+    if t.text.trim_matches(['\u{200b}', ' ', '\n']).is_empty() {
+        return;
+    }
+    if n.primary_styles().is_some_and(|s| format!("{:?}", s.get_inherited_box().visibility) != "Visible") {
         return;
     }
     let b = n.final_layout();
@@ -448,15 +451,28 @@ fn letters(d: &BaseDocument, n: &Node, (x, y): (f32, f32), l: &mut Laid, links: 
         }
     }
     found.sort_by_key(|f| f.0.start);
-    let words = &mut l.words;
     let mut last = None;
     for (g, place, node) in found {
-        let Some(s) = t.text.get(g).filter(|s| *s != "\u{fffc}") else { continue };
+        let from = g.start;
+        let Some(s) = t.text.get(g) else { continue };
+        if s == "\u{fffc}" {
+            // What is in a box in the line is read where the box stands.
+            if let Some(inside) = t.box_at(from) {
+                let before = l.words.text.len();
+                walk(d, inside, l, all);
+                all.read.insert(inside);
+                if l.words.text.len() > before && l.words.text.ends_with('\n') {
+                    l.words.text.pop();
+                }
+            }
+            continue;
+        }
+        let words = &mut l.words;
         // A line that broke by itself is one line of text.
         let start = words.text.len() as u32;
         words.text.push_str(s);
         words.letters.push(Letter { place, start, end: words.text.len() as u32 });
-        let to = links.entry(node).or_insert_with(|| target(d, node));
+        let to = all.links.entry(node).or_insert_with(|| target(d, node));
         if let Some(to) = to {
             match l.links.last_mut() {
                 Some((r, old)) if last == Some(node) && old == to && (r[1] - place[1]).abs() < 1.0 => *r = [r[0].min(place[0]), r[1], r[2].max(place[2]), r[3].max(place[3])],
@@ -465,8 +481,8 @@ fn letters(d: &BaseDocument, n: &Node, (x, y): (f32, f32), l: &mut Laid, links: 
         }
         last = Some(node);
     }
-    if !words.text.ends_with('\n') {
-        words.text.push('\n');
+    if !l.words.text.is_empty() && !l.words.text.ends_with('\n') {
+        l.words.text.push('\n');
     }
 }
 
@@ -507,7 +523,7 @@ fn work(shared: &Shared, wake: &Wake) {
     let mut laid: Option<Arc<Laid>> = None;
     let mut done = Want::default();
     loop {
-        let (page, mut want) = {
+        let (page, mut want, turned) = {
             let mut b = board.lock().unwrap();
             b.busy = None;
             loop {
@@ -520,7 +536,7 @@ fn work(shared: &Shared, wake: &Wake) {
                 b = bell.wait(b).unwrap();
             }
             b.busy = Some(Instant::now());
-            (b.page.clone().unwrap(), b.want)
+            (b.page.clone().unwrap(), b.want, std::mem::take(&mut b.turned))
         };
         done = want;
         let new = now.as_ref().is_none_or(|n| n.0 != want.page);
@@ -528,7 +544,10 @@ fn work(shared: &Shared, wake: &Wake) {
             now = Some((want.page, read(&page, want.size, want.scale), page.clone()));
         }
         let Some((_, d, _)) = &mut now else { continue };
-        if new || laid.as_ref().is_none_or(|l| (l.want.size, l.want.scale) != (want.size, want.scale)) {
+        for (_, id) in turned.iter().filter(|t| t.0 == want.page && !new) {
+            d.toggle_details_open(*id);
+        }
+        if new || !turned.is_empty() || laid.as_ref().is_none_or(|l| (l.want.size, l.want.scale) != (want.size, want.scale)) {
             d.set_viewport(Viewport::new(want.size.0, want.size.1, want.scale, ColorScheme::Light));
             settle(d);
             let l = Arc::new(look(d, want));
@@ -562,6 +581,7 @@ pub struct SiteView {
     wake: Wake,
     page: Option<Arc<Page>>,
     number: u64,
+    turns: u32,
     laid: Option<Arc<Laid>>,
     picture: Option<(Want, Picture)>,
     size: (u32, u32),
@@ -594,6 +614,7 @@ impl SiteView {
             wake,
             page: None,
             number: 0,
+            turns: 0,
             laid: None,
             picture: None,
             size: (0, 0),
@@ -654,7 +675,7 @@ impl SiteView {
         // More than is seen, so that scrolling finds it there. A part that stays in place is painted where it is now.
         let room = if self.laid.as_ref().is_some_and(|l| l.fixed) { 0 } else { h };
         let top = self.at.1 as u32;
-        let now = Want { page: self.number, size: self.size, scale: self.scale, top: 0, tall: 0 };
+        let now = Want { page: self.number, turns: self.turns, size: self.size, scale: self.scale, top: 0, tall: 0 };
         let covers = |w: &Want, room: u32| {
             let whole = self.total().1.ceil() as u32;
             (Want { top: 0, tall: 0, ..*w }) == now && w.top <= top.saturating_sub(room) && w.top + w.tall >= (top + h + room).min(whole.max(h))
@@ -679,13 +700,14 @@ impl SiteView {
         if let Some(l) = laid.filter(|l| self.laid.as_ref().is_none_or(|o| !Arc::ptr_eq(o, l))) {
             let again = self.laid.as_ref().is_none_or(|o| o.want.page != l.want.page);
             // The same part of the page stays in view when its width changes.
-            let share = self.laid.as_ref().filter(|o| o.want.page == l.want.page).map(|o| self.at.1 / (o.size.1 as f64).max(1.0));
+            let turned = self.laid.as_ref().is_some_and(|o| o.want.page == l.want.page && o.want.turns != l.want.turns);
+            let share = self.laid.as_ref().filter(|o| o.want.page == l.want.page && !turned).map(|o| self.at.1 / (o.size.1 as f64).max(1.0));
             self.laid = Some(l.clone());
             if let Some(s) = share.filter(|_| self.at.1 > 0.0) {
                 self.at.1 = s * l.size.1 as f64;
             }
             self.clamp();
-            if again {
+            if again || turned {
                 self.selection = None;
                 self.search(self.at.1);
             }
@@ -857,7 +879,14 @@ impl Viewer for SiteView {
         if self.pressed.take()?.3 {
             return None;
         }
-        let to = self.link(x, y)?.clone();
+        let Some(to) = self.link(x, y).cloned() else {
+            let ((px, py), l) = (self.on_page(x, y), self.laid.as_ref()?);
+            let fold = l.folds.iter().rfind(|(r, _)| px >= r[0] && px < r[2] && py >= r[1] && py < r[3])?;
+            self.turns += 1;
+            self.shared.0.lock().unwrap_or_else(|e| e.into_inner()).turned.push((self.number, fold.1));
+            self.ask();
+            return None;
+        };
         if let Some(name) = to.strip_prefix('#') {
             self.go_to_anchor(name);
         }
@@ -906,7 +935,7 @@ impl Viewer for SiteView {
         (self.current, self.found.len())
     }
     fn facts(&self) -> String {
-        self.laid.as_ref().map(|l| l.note.to_string()).unwrap_or_default()
+        self.laid.as_ref().map(|l| l.note.clone()).unwrap_or_default()
     }
 }
 
@@ -915,7 +944,7 @@ pub fn whole(html: &str, folder: Option<PathBuf>, paper: Paper, size: (u32, u32)
     let page = Page { html: html.into(), folder, paper };
     let mut d = read(&page, size, 1.0);
     settle(&mut d);
-    let mut want = Want { page: 1, size, scale: 1.0, top: 0, tall: tallest };
+    let mut want = Want { page: 1, turns: 0, size, scale: 1.0, top: 0, tall: tallest };
     let l = look(&d, want);
     let p = painted(&mut d, &mut want, &l, paper);
     (p, l.words.text)

@@ -54,6 +54,10 @@ pub trait FtileFactory {
         self.inner().end(swimlane, colors)
     }
 
+    fn spot(&self, swimlane: SwimlaneRef, colors: &Colors, letter: char) -> FtileRef {
+        self.inner().spot(swimlane, colors, letter)
+    }
+
     fn activity(
         &self,
         label: &Display,
@@ -118,6 +122,10 @@ impl FtileFactory for VCompactFactory {
 
     fn end(&self, swimlane: SwimlaneRef, colors: &Colors) -> FtileRef {
         FtileCircle::create(&self.skin, swimlane, CircleKind::EndCross, colors)
+    }
+
+    fn spot(&self, swimlane: SwimlaneRef, colors: &Colors, letter: char) -> FtileRef {
+        FtileCircle::create(&self.skin, swimlane, CircleKind::Spot(letter), colors)
     }
 
     fn activity(
