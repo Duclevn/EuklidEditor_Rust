@@ -672,6 +672,15 @@ impl App {
         if let Some((why, slow)) = self.panes[p].now.site.as_ref().and_then(|s| s.failed()) {
             self.show_plainly(p, why, slow);
         }
+        if let Some(why) = self.panes[p].now.stage.as_mut().and_then(|s| s.failed()) {
+            let now = &mut self.panes[p].now;
+            if let Some(file) = now.file.clone() {
+                now.stage = None;
+                now.page.set_folder(None);
+                now.page.set_look(Look::Page);
+                now.page.set_blocks(as_code("xml", &file.borrow().doc.borrow().text(), Some(why)));
+            }
+        }
         let pane = &mut self.panes[p];
         pane.dirty = false;
         let mut news = false;

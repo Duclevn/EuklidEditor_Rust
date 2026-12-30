@@ -583,6 +583,21 @@ def previews_of_every_kind(w):
     assert not (w.config / "crash.log").exists(), (w.config / "crash.log").read_text()
 
 
+def a_broken_drawing_shows_its_text(w):
+    p = w.file("d.svg", '<svg xmlns="http://www.w3.org/2000/svg"><g>chưa đóng</svg>')
+    w.settings["readMode"] = True
+    (w.config / "settings.json").write_text(json.dumps(w.settings))
+    w.start()
+    w.open("d.svg")
+    time.sleep(0.8)
+    w.click(700, 500)
+    w.key("ctrl+a", "ctrl+c")
+    w.until(lambda: "<g>chưa đóng" in w.clipboard(), "the text of the drawing")
+    # Once it is whole it is drawn: nothing is left to copy as text.
+    p.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="700"><rect width="900" height="700"/></svg>')
+    w.until(lambda: w.first_ink() != (0, 0) and w.first_ink()[0] < 140, "the drawing")
+
+
 def tables_and_trees(w):
     """A table is chosen by keys and the mouse and copied; a tree is filtered and its text copied."""
     w.file("a.csv", "Mã;Tên;Giá\n1;\"Bàn, gỗ\";1200000\n2;Ghế;350000\n")

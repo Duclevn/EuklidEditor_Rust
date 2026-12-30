@@ -125,6 +125,11 @@ impl Stage {
     pub fn refusal(&self) -> Option<(String, String)> {
         self.problem.clone().filter(|_| self.shown.is_none() && self.picture).map(|p| (String::new(), p))
     }
+    /// Why a drawing is not shown, when nothing stands in its place.
+    pub fn failed(&mut self) -> Option<String> {
+        self.take_done();
+        self.problem.clone().filter(|_| self.shown.is_none() && !self.picture && !self.busy)
+    }
     pub fn is_loading(&self) -> bool {
         self.busy
     }
