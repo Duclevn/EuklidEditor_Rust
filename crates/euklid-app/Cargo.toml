@@ -26,6 +26,7 @@ rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 
 [build-dependencies]
 slint-build.workspace = true
+winresource = "0.1"
 
 [dev-dependencies]
 tempfile = "3"

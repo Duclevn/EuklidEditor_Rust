@@ -116,7 +116,7 @@ fn with_theme(source: &str, c: &DiagramColors) -> String {
 pub fn diagram(language: &str, source: &str, colors: &DiagramColors) -> Result<Drawing, String> {
     let svg = std::panic::catch_unwind(|| match language {
         "svg" => Ok(source.to_owned()),
-        "mermaid" => merman::Renderer::new().render_svg(&with_theme(source, colors)).map(|o| o.svg().to_string()).map_err(|e| e.to_string()),
+        "mermaid" => merman::Renderer::new().render_svg(&with_theme(source, colors)).map(|o| o.svg().replace("sans-serif", SANS)).map_err(|e| e.to_string()),
         _ => {
             let text = if source.contains("@start") { source.to_owned() } else { format!("@startuml\n{source}\n@enduml\n") };
             plantuml_little::font_metrics::set_measure(measure);

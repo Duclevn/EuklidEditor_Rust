@@ -16,4 +16,14 @@ fn main() {
     out += "];\n";
     std::fs::write(std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("symbols.rs"), out).unwrap();
     println!("cargo:rerun-if-changed=assets");
+
+    // The icon and the version that Explorer shows.
+    if std::env::var("CARGO_CFG_WINDOWS").is_ok() {
+        let mut r = winresource::WindowsResource::new();
+        r.set_icon("assets/app/euklid-editor.ico");
+        r.set("ProductName", "Euklid Editor (Rust preview)");
+        r.set("FileDescription", "Euklid Editor (Rust preview)");
+        r.set("LegalCopyright", "GPL-3.0-or-later");
+        r.compile().unwrap();
+    }
 }
