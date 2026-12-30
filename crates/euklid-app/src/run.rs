@@ -781,7 +781,7 @@ impl App {
         }
     }
 
-    pub fn status_click(&mut self, id: &str, x: f32, y: f32) {
+    pub fn status_click(&mut self, id: &str) {
         match id {
             "export.open" | "export.show" => {
                 if let Some(p) = self.exporting.done.clone() {
@@ -792,11 +792,8 @@ impl App {
                     }
                 }
             }
-            "eol" => {
-                let items = ["edit.convertLineEndingsToCrlf", "edit.convertLineEndingsToLf", "edit.convertLineEndingsToCr"].map(|c| Item::Command(c.into())).into();
-                self.open_menu(items, x, y);
-            }
-            "encoding" => self.open_menu(vec![Item::Command("file.reopenWithEncoding".into()), Item::Command("file.saveWithEncoding".into())], x, y),
+            "eol" => self.open_palette(crate::palette::Kind::Ends),
+            "encoding" => self.open_palette(crate::palette::Kind::Encoding),
             _ => self.run(id),
         }
     }

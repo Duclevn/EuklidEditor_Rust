@@ -9,8 +9,9 @@ mod text;
 
 pub use canvas::{Canvas, Rect};
 pub use color::Color;
+pub use euklid_glyph::{as_page, AsPage};
 pub use parley;
 pub use text::{
-    draw_layout, with_text, Align, FontKind, FontSettings, Inline, Layout, Span, SpanStyle, TextEngine,
+    draw_layout, with_page_text, with_text, Align, FontKind, FontSettings, Inline, Layout, Span, SpanStyle, TextEngine,
 };
 pub use tiny_skia;

@@ -106,6 +106,7 @@ export struct GroupInfo {
     notice-second: string,
 }
 export struct CompareInfo {
+    title: string,
     left: image,
     right: image,
     left-title: string,
@@ -121,20 +122,25 @@ export struct CompareInfo {
     vertical: Scroller,
     horizontal: Scroller,
 }
-// Where a difference is, from 0 to 1.
-export struct MapMark { at: float }
 export struct StatusItem { id: string, text: string, tip: string }
 // One key of a shortcut, drawn as a cap; `apart` when it begins another chord.
+// A key of a shortcut; `apart` when it ends one press and another follows.
 export struct KeyCap { text: string, apart: bool }
+// Letters of a name; `found` those that were typed.
+export struct Piece { text: string, found: bool }
 export struct PaletteRow {
+    // The whole name, for a screen reader.
     text: string,
+    prefix: string,
+    pieces: [Piece],
     detail: string,
-    keys: string,
+    caps: [KeyCap],
+    // At the right end: what the group of rows from here on is.
+    note: string,
     icon: image,
     has-icon: bool,
-    section: string,
-    enabled: bool,
     checked: bool,
+    dotted: bool,
 }
 export struct RecentRow { icon: image, name: string, place: string }
 
@@ -164,6 +170,7 @@ export global Model {
     in property <bool> show-terminal;
     in property <bool> terminal-right;
     in property <bool> terminal-maximized;
+    in-out property <bool> terminal-height-chosen;
     in-out property <length> terminal-height: 240px;
     in-out property <length> terminal-width: 420px;
     in property <bool> show-preview;
@@ -178,6 +185,8 @@ export global Model {
 
     // Explorer
     in property <string> folder-name;
+    in property <string> folder-path;
+    in-out property <bool> tree-open: true;
     in property <[TreeRow]> tree;
     in property <int> tree-current: -1;
     in property <int> tree-editing: -1;
@@ -324,6 +333,8 @@ export global Model {
     in property <string> palette-footer;
     in-out property <string> palette-text;
     in property <[PaletteRow]> palette-rows;
+    // The row with a line above it, -1 none.
+    in property <int> palette-line: -1;
     in property <int> palette-current;
     in property <int> palette-serial;
     callback palette-edited(string);
@@ -334,6 +345,8 @@ export global Model {
     // One question at a time
     in property <bool> dialog-open;
     in property <string> dialog-title;
+    // Of its window.
+    in property <string> dialog-caption: "Euklid Editor";
     in property <string> dialog-text;
     in property <[string]> dialog-buttons;
     in property <int> dialog-default;
@@ -361,7 +374,6 @@ export global Model {
     // Compare Files
     in property <bool> compare-open;
     in property <CompareInfo> compare;
-    in property <[MapMark]> compare-marks;
     callback compare-size(int, length, length);
     callback compare-pointer(int, int, int, length, length, KeyboardModifiers);
     callback compare-wheel(length, length, KeyboardModifiers);

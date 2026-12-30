@@ -1,5 +1,5 @@
 use crate::Buffer;
-use euklid_core::indentation::Guess;
+use euklid_core::indentation::{guess, Guess};
 use euklid_core::line_commands::{map_position, Edit, Selection, TextView};
 use euklid_core::languages::{self, Language};
 use euklid_syntax::{Folding, Lexer, State, Token};
@@ -143,7 +143,7 @@ impl Document {
             read_only: false,
             language: languages::plain_text(),
             language_overridden: false,
-            indentation: Guess::default(),
+            indentation: guess(text.as_bytes()),
             syntax: Syntax::default(),
             bookmarks: BTreeMap::new(),
             changes: BTreeMap::new(),
@@ -195,6 +195,7 @@ impl Document {
         self.redo.clear();
         self.saved = Some(0);
         self.eol = Eol::of(text).unwrap_or(self.eol);
+        self.indentation = guess(text.as_bytes());
         self.bookmarks.clear();
         self.changes.clear();
         self.push_log(vec![edit], 0, lines - 1, self.buf.line_count() as isize - lines as isize);

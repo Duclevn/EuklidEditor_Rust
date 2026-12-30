@@ -70,6 +70,7 @@ export component PushButton inherits Rectangle {
     in property <bool> enabled: true;
     // Whether Tab stops here. A dialog moves between its buttons itself.
     in property <bool> tabbed;
+    in property <string> tip;
     callback clicked;
     property <bool> ringed: focused || scope.has-focus;
     height: 30px;
@@ -101,7 +102,8 @@ export component PushButton inherits Rectangle {
     }
     touch := TouchArea {
         enabled: root.enabled;
-        clicked => { root.clicked(); }
+        clicked => { Tips.show("", 0px, 0px); root.clicked(); }
+        changed has-hover => { if (root.tip != "") { Tips.show(self.has-hover ? root.tip : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height); } }
     }
 }
 

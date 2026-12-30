@@ -1462,6 +1462,7 @@ dependencies = [
  "arboard",
  "euklid-core",
  "euklid-edit",
+ "euklid-glyph",
  "euklid-paint",
  "euklid-preview",
  "euklid-syntax",
@@ -1481,9 +1482,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "euklid-glyph"
+version = "0.1.0"
+dependencies = [
+ "linebender_resource_handle",
+ "swash",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "euklid-paint"
 version = "0.1.0"
 dependencies = [
+ "euklid-glyph",
  "parley",
  "swash",
  "tiny-skia 0.12.0",
@@ -2442,8 +2454,6 @@ dependencies = [
 [[package]]
 name = "i-slint-backend-winit"
 version = "1.19.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d170c0918bd38f3afd3dcced2056f8741b8652867ab2554d58a47ad870eab09"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -2451,6 +2461,7 @@ dependencies = [
  "block2 0.6.2",
  "bytemuck",
  "cfg_aliases 0.2.2",
+ "euklid-glyph",
  "futures",
  "glutin",
  "glutin-winit",
@@ -2648,13 +2659,12 @@ dependencies = [
 [[package]]
 name = "i-slint-renderer-software"
 version = "1.19.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ec483856c0dc16a6ad3d9048162231db2e018a389625967ce975ad8025d9b33"
 dependencies = [
  "bytemuck",
  "clru",
  "derive_more",
  "euclid",
+ "euklid-glyph",
  "i-slint-common",
  "i-slint-core",
  "lyon_path",
@@ -4619,9 +4629,8 @@ checksum = "9c4482d912d7671a7cd2089794f90ef3bb5f5f8c738230fb0fcd50fa020f0ed3"
 [[package]]
 name = "parley_engine"
 version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b74c0d373e462e504ad4436710a39f099e18e848e1ee711f70cd2dcd5a69b290"
 dependencies = [
+ "euklid-glyph",
  "fontique",
  "harfrust 0.12.0",
  "hashbrown 0.17.2",

@@ -38,6 +38,7 @@ pub struct Request {
 
 /// The PDF and how many pages it has. `None` when it was called off.
 pub fn export(r: Request, stop: &AtomicBool) -> Result<Option<(Vec<u8>, usize)>, String> {
+    let _page = euklid_paint::as_page();
     let mut page = Page::new(r.theme, || {});
     page.shop.print = true;
     page.set_folder(r.folder);
@@ -323,7 +324,7 @@ impl Pen<'_, '_> {
             Shape::Picture(p) => self.picture(p, r),
             Shape::Diagram(d) => self.drawing(d, r),
             // A PDF isn't exported to a PDF.
-            Shape::Check(on) => {
+            Shape::Check(on) | Shape::Box(on) => {
                 let b = Rect::new(r.x, r.y, (14.0 * k).min(r.w), (14.0 * k).min(r.h));
                 if *on {
                     self.path(round_path(b, 3.0 * k), Some(fill(self.theme.accent)), None);

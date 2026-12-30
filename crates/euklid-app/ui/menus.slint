@@ -44,7 +44,7 @@ export component Menus inherits Rectangle {
                     accessible-role: list-item;
                     accessible-label: row.text;
                     if row.separator: Rectangle { height: 1px; width: parent.width - 16px; background: Palette.selected; }
-                    if row.checked: Image { x: 6px; width: 14px; height: 14px; source: Icons.check; colorize: Palette.foreground; }
+                    if row.checked: Image { x: 7px; width: 7px; height: 7px; source: Icons.tick; colorize: row.enabled ? Palette.foreground : Palette.disabled; }
                     if row.has-icon: Image { x: 8px; width: 16px; height: 16px; source: row.icon; colorize: row.line-icon ? Palette.icon : transparent; }
                     if !row.separator: Text {
                         x: level.text;
@@ -60,7 +60,7 @@ export component Menus inherits Rectangle {
                         color: row.enabled ? Palette.foreground : Palette.disabled;
                         font-size: 13px;
                     }
-                    if row.submenu: Image { x: parent.width - 22px; width: 14px; height: 14px; source: Icons.chevron-right; colorize: row.enabled ? Palette.foreground : Palette.disabled; }
+                    if row.submenu: Image { x: parent.width - 16px; width: 4px; height: 8px; source: Icons.more-right; colorize: row.enabled ? Palette.icon : Palette.disabled; }
                     TouchArea {
                         changed has-hover => { if (self.has-hover) { Model.menu-hover(l, i); } }
                         clicked => { Model.menu-pick(l, i); }

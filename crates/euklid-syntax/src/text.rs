@@ -1,7 +1,7 @@
 //! The languages with a shape of their own: CSS, JSON, YAML, Markdown, INI and the like.
 
 use crate::generic::{trim_end, trim_start};
-use crate::{hash, is_word, lexer_for_tag, Class, Lexer, Scan, State};
+use crate::{hash, is_word, Class, Lexer, Scan, State};
 
 // ---- CSS, Less, SCSS --------------------------------------------------------------------------
 
@@ -210,153 +210,81 @@ pub(crate) fn json(mut st: State, s: &mut Scan) -> State {
 
 // ---- YAML -------------------------------------------------------------------------------------
 
+/// What Scintilla's YAML lexer tells apart, which the original shows: the first key of a line, a
+/// value that is one keyword, number or reference, and comments. Everything else is plain.
 pub(crate) fn yaml(lx: &Lexer, st: State, s: &mut Scan) -> State {
     let indent = s.line.iter().take_while(|&&b| b == b' ').count();
-    let blank = trim_start(s.line).is_empty();
-    // mode 1: a block scalar whose parent is indented by n. mode 2: a quoted string (flag).
-    if st.mode == 1 {
-        if blank || indent > st.n as usize || (st.flag == 1 && indent >= st.n as usize) {
-            s.rest(Class::String);
-            return st;
-        }
-    } else if st.mode == 2
-        && !quoted(s, st.flag) {
-            return st;
-        }
-    if st.mode != 2 {
-        if s.at("---") || s.at("...") {
-            s.i = 3;
-            s.take(0, Class::Meta);
-        } else if s.peek(0) == b'%' {
-            s.rest(Class::Meta);
-        }
-        s.skip_space();
-        while s.peek(0) == b'-' && matches!(s.peek(1), b' ' | 0) {
-            let a = s.i;
-            s.i += 1;
-            s.take(a, Class::Operator);
-            s.skip_space();
-        }
-        // "key:" at the start of what is left.
-        let a = s.i;
-        let q = s.peek(0);
-        let end = if matches!(q, b'"' | b'\'') {
-            s.line[a + 1..].iter().position(|&b| b == q).map(|p| a + p + 2).filter(|&e| s.line.get(e) == Some(&b':'))
-        } else {
-            (a..s.line.len()).find(|&i| s.line[i] == b':' && matches!(s.line.get(i + 1), None | Some(b' ' | b'\t'))).filter(|&i| !crate::find(&s.line[a..i], 0, b" #").is_some() && !matches!(q, b'#' | b'{' | b'[' | b'&' | b'*' | b'!' | b'|' | b'>'))
-        };
-        if let Some(e) = end {
-            s.token(a, e, Class::Property);
-            s.token(e, e + 1, Class::Operator);
-            s.i = e + 1;
-        }
+    // mode 1: a block of text whose parent is indented by n.
+    if st.mode == 1 && (indent > st.n as usize || trim_start(s.line).is_empty()) {
+        s.rest(Class::String);
+        return st;
     }
-    let mut next = State::default();
-    let mut fresh = true;
-    while !s.done() {
-        let start = s.i;
-        let c = s.peek(0);
-        match c {
-            b' ' | b'\t' => {
-                s.i += 1;
-                continue;
+    let plain = State::default();
+    if s.at("---") || s.at("...") {
+        s.rest(Class::Meta);
+        return plain;
+    }
+    s.i = indent;
+    match s.peek(0) {
+        b'\t' => s.rest(Class::Error),
+        b'#' => s.rest(Class::Comment),
+        _ => {}
+    }
+    // The first of `what` or of a comment that is not between quotes.
+    let find = |line: &[u8], from: usize, what: u8| {
+        let mut quoted = false;
+        (from..line.len()).find(|&i| match line[i] {
+            b'"' | b'\'' => {
+                quoted = !quoted;
+                false
             }
-            b'#' if start == 0 || matches!(s.line[start - 1], b' ' | b'\t') => s.rest(Class::Comment),
-            b'"' | b'\'' if fresh => {
-                s.i += 1;
-                if !quoted_from(s, start, c) {
-                    next = State { mode: 2, flag: c, ..Default::default() };
-                }
-            }
-            b'&' | b'*' if fresh && is_word(s.peek(1)) => {
-                s.i += 1;
-                s.i += s.word(b"-.");
-                s.take(start, Class::Link);
-            }
-            b'!' if fresh => {
-                while !s.done() && s.peek(0) != b' ' {
-                    s.i += 1;
-                }
-                s.take(start, Class::Meta);
-                continue;
-            }
-            b'|' | b'>' if fresh && trim_end(&s.line[start..]).len() <= 4 || (fresh && matches!(c, b'|' | b'>') && crate::find(s.line, start, b" #").is_some()) => {
-                s.i += 1;
-                while matches!(s.peek(0), b'-' | b'+' | b'0'..=b'9') {
-                    s.i += 1;
-                }
-                s.take(start, Class::Operator);
-                next = State { mode: 1, n: indent as u32, flag: 0, ..Default::default() };
-            }
-            b'{' | b'}' | b'[' | b']' | b',' => {
-                s.i += 1;
-                s.take(start, Class::Operator);
-                fresh = true;
-                continue;
-            }
-            _ => {
-                // A plain scalar, up to a comment or flow punctuation.
-                while !s.done() && !matches!(s.peek(0), b',' | b']' | b'}') && !(s.peek(0) == b'#' && s.line[s.i - 1] == b' ') {
-                    if s.peek(0) == b':' && matches!(s.peek(1), b' ' | 0) {
-                        break;
-                    }
-                    s.i += 1;
-                }
-                if s.i == start {
-                    s.i += 1;
-                    s.take(start, Class::Operator);
-                    fresh = true;
-                    continue;
-                }
-                let t = trim_end(&s.line[start..s.i]);
-                let class = if s.peek(0) == b':' {
-                    Class::Property
-                } else if lx.words.has(1, &t.to_ascii_lowercase()) || matches!(t, b"null" | b"~" | b"on" | b"off") {
-                    Class::Keyword
-                } else if t.first().is_some_and(|b| b.is_ascii_digit() || matches!(b, b'-' | b'+' | b'.')) && t.iter().any(u8::is_ascii_digit) && t.iter().all(|b| b.is_ascii_hexdigit() || b".+-_xo".contains(b)) {
-                    Class::Number
-                } else {
-                    Class::Text
-                };
-                s.token(start, start + t.len(), class);
+            b'#' => !quoted && i > 0 && line[i - 1].is_ascii_whitespace(),
+            b => b == what && !quoted,
+        })
+    };
+    let Some(colon) = find(s.line, s.i, b':') else { return plain };
+    if s.line[colon] == b'#' {
+        s.i = colon;
+        s.rest(Class::Comment);
+        return plain;
+    }
+    s.token(indent, colon, Class::Property);
+    s.token(colon, colon + 1, Class::Operator);
+    s.i = colon + 1;
+    s.skip_space();
+    let start = s.i;
+    let end = find(s.line, start, b'#').unwrap_or(s.line.len());
+    let value = trim_end(&s.line[start.min(end)..end]);
+    let mut next = plain;
+    let class = match value {
+        [] => None,
+        [b'|' | b'>', how @ ..] => {
+            if matches!(how, [] | [b'+' | b'-']) {
+                next = State { mode: 1, n: indent as u32, ..Default::default() };
+                None
+            } else {
+                Some(Class::Error)
             }
         }
-        fresh = false;
+        [b'&' | b'*', ..] => Some(Class::Link),
+        v if lx.words.has(1, v) => Some(Class::Keyword),
+        v if v.iter().all(|b| b.is_ascii_digit() || matches!(b, b'-' | b'.' | b',')) => Some(Class::Number),
+        _ => None,
+    };
+    if let Some(c) = class {
+        s.token(start, start + value.len(), c);
+    }
+    s.i = end;
+    if !s.done() {
+        s.rest(Class::Comment);
     }
     next
-}
-
-fn quoted(s: &mut Scan, q: u8) -> bool {
-    quoted_from(s, s.i, q)
-}
-
-fn quoted_from(s: &mut Scan, start: usize, q: u8) -> bool {
-    while !s.done() {
-        let c = s.peek(0);
-        if c == b'\\' && q == b'"' {
-            s.i += 2;
-        } else if c == q {
-            if q == b'\'' && s.peek(1) == q {
-                s.i += 2;
-                continue;
-            }
-            s.i += 1;
-            s.take(start, Class::String);
-            return true;
-        } else {
-            s.i += 1;
-        }
-    }
-    s.i = s.line.len();
-    s.take(start, Class::String);
-    false
 }
 
 // ---- Markdown ---------------------------------------------------------------------------------
 
 pub(crate) fn markdown(st: State, s: &mut Scan) -> State {
     // mode 1: in a code fence of n characters `flag`. mode 2: front matter. mode 3: after the first line.
-    // Fenced code is coloured by its own language: `inner` holds an index into FENCE.
     let body = State { mode: 3, ..Default::default() };
     let t = trim_start(s.line);
     let indent = s.line.len() - t.len();
@@ -365,14 +293,6 @@ pub(crate) fn markdown(st: State, s: &mut Scan) -> State {
         if indent < 4 && run >= st.n as usize && trim_start(&t[run..]).is_empty() {
             s.rest(Class::String);
             return body;
-        }
-        if let Some(l) = FENCED.get(st.inner as usize).and_then(|id| crate::lexer(id)) {
-            // The embedded state shares `hash`; its other fields fold into inner_mode.
-            let sub = unpack(st.inner_mode, st.hash);
-            let info = l.line(sub, s.line, s.out);
-            s.i = s.line.len();
-            let (m, h) = pack(info.next);
-            return State { inner_mode: m, hash: h, ..st };
         }
         s.rest(Class::String);
         return st;
@@ -390,10 +310,8 @@ pub(crate) fn markdown(st: State, s: &mut Scan) -> State {
         let c = t.first().copied().unwrap_or(0);
         let run = t.iter().take_while(|&&b| b == c).count();
         if matches!(c, b'`' | b'~') && run >= 3 && !(c == b'`' && t[run..].contains(&b'`')) {
-            let tag = String::from_utf8_lossy(&t[run..]).into_owned();
-            let inner = lexer_for_tag(&tag).and_then(|l| FENCED.iter().position(|&i| i == l.id())).unwrap_or(0);
             s.rest(Class::String);
-            return State { mode: 1, inner: inner as u8, flag: c, n: run as u32, ..Default::default() };
+            return State { mode: 1, flag: c, n: run as u32, ..Default::default() };
         }
         if c == b'#' && run <= 6 && matches!(t.get(run), None | Some(b' ' | b'\t')) {
             s.fold = run as i32;
@@ -441,29 +359,6 @@ pub(crate) fn markdown(st: State, s: &mut Scan) -> State {
     }
     inline(s);
     body
-}
-
-/// The languages a fence may hold, by the index kept in the state; 0 is none.
-const FENCED: &[&str] = &[
-    "", "javascript", "typescript", "cpp", "csharp", "java", "kotlin", "swift", "go", "rust", "python", "ruby", "perl", "shellscript",
-    "powershell", "batch", "sql", "css", "scss", "less", "json", "yaml", "xml", "html", "php", "ini", "toml", "properties", "diff",
-    "makefile", "dockerfile", "lua", "dart", "scala", "groovy", "cmake", "tex", "assembly", "d", "coffeescript", "verilog", "vhdl",
-    "pascal", "tcl", "fortran", "svg",
-];
-
-fn pack(s: State) -> (u8, u32) {
-    // Enough to go on: nesting beyond 255 and embedded scripts inside fenced HTML restart plain.
-    (s.mode | (s.inner & 7) << 4, if s.hash != 0 { s.hash } else { (s.flag as u32) << 24 | (s.inner_mode as u32 & 0xff) << 16 | s.n.min(0x7fff) << 1 })
-}
-fn unpack(m: u8, h: u32) -> State {
-    // Real hashes are odd (see `hash`), packed fields even.
-    let mode = m & 15;
-    let inner = m >> 4 & 7;
-    if h & 1 == 1 {
-        State { mode, inner, hash: h, ..Default::default() }
-    } else {
-        State { mode, inner, flag: (h >> 24) as u8, inner_mode: (h >> 16) as u8, n: h >> 1 & 0x7fff, hash: 0 }
-    }
 }
 
 fn inline(s: &mut Scan) {

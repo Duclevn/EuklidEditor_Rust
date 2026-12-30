@@ -65,7 +65,7 @@ component Explorer inherits Rectangle {
         padding-right: 6px;
         spacing: 2px;
         Text {
-            text: Model.folder-name == "" ? "EXPLORER" : Model.folder-name.to-uppercase();
+            text: "Explorer";
             color: Palette.side-muted;
             font-size: 12px;
             font-weight: 600;
@@ -88,13 +88,65 @@ component Explorer inherits Rectangle {
         height: self.preferred-height;
         Text { text: "No folder opened"; color: Palette.side-foreground; font-size: 12px; font-weight: 600; wrap: word-wrap; }
         Text { text: "Open a folder to browse, search and preview its files. You can also drop a folder or files onto the window."; color: Palette.side-muted; font-size: 12px; wrap: word-wrap; }
-        HorizontalLayout {
-            alignment: start;
-            PushButton { text: "Open Folder…"; primary: true; clicked => { Model.command("workspace.openFolder"); } }
+        PushButton { text: "Open Folder…"; primary: true; clicked => { Model.command("workspace.openFolder"); } }
+    }
+    // The open folder itself; a press folds the whole tree away.
+    if Model.folder-name != "": folder := Rectangle {
+        x: 8px;
+        y: Shape.header-height;
+        width: root.width - 16px;
+        height: 22px;
+        border-radius: Shape.control;
+        border-width: keys.has-focus ? 1px : 0px;
+        border-color: Palette.side-accent;
+        background: press.has-hover ? Palette.side-row-hover : transparent;
+        accessible-role: button;
+        accessible-label: Model.folder-name;
+        accessible-expanded: Model.tree-open;
+        accessible-action-default => { Model.tree-open = !Model.tree-open; }
+        Image {
+            x: 4px;
+            width: 12px;
+            height: 12px;
+            source: Model.tree-open ? Icons.chevron-down : Icons.chevron-right;
+            colorize: Palette.side-icon;
+        }
+        Text {
+            x: 20px;
+            width: parent.width - 26px;
+            height: 100%;
+            vertical-alignment: center;
+            text: Model.folder-name;
+            color: Palette.side-foreground;
+            font-size: 13px;
+            font-weight: 600;
+            overflow: elide;
+        }
+        keys := FocusScope {
+            focus-on-click: false;
+            property <int> serial: Model.focus-serial;
+            changed serial => { if (Model.focus-target == 10 && !Model.tree-open) { self.focus(); } }
+            key-pressed(e) => {
+                if (e.text == " " || e.text == Key.Return || (e.text == Key.LeftArrow && Model.tree-open) || (e.text == Key.RightArrow && !Model.tree-open)) {
+                    Model.tree-open = !Model.tree-open;
+                    if (Model.tree-open) { scope.focus(); }
+                    return accept;
+                }
+                return Model.tree-open ? reject : Model.tree-key(e);
+            }
+        }
+        press := TouchArea {
+            clicked => {
+                Tips.show("", 0px, 0px);
+                Model.tree-open = !Model.tree-open;
+                if (Model.tree-open) { scope.focus(); } else { keys.focus(); }
+            }
+            changed has-hover => { Tips.show(self.has-hover ? Model.folder-path : "", folder.absolute-position.x + folder.width / 2, folder.absolute-position.y + folder.height); }
         }
     }
     scope := FocusScope {
-        y: Shape.header-height;
+        visible: Model.tree-open && Model.folder-name != "";
+        y: Shape.header-height + 22px;
         height: root.height - self.y;
         key-pressed(e) => { return Model.tree-key(e); }
         property <int> serial: Model.focus-serial;

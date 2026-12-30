@@ -1,4 +1,5 @@
 use crate::Color;
+use euklid_glyph::Look;
 use tiny_skia::{FillRule, Paint, Path, PathBuilder, PixmapMut, Stroke, Transform};
 
 /// A rectangle in device pixels.
@@ -243,6 +244,47 @@ impl<'a> Canvas<'a> {
                 dst[1] = b(c.g, dst[1]);
                 dst[2] = b(c.b, dst[2]);
                 dst[3] = (a + (dst[3] as u32 * ia + 127) / 255) as u8;
+            }
+        }
+    }
+
+    /// Blends a glyph with coverage of its own for red, green and blue.
+    pub(crate) fn draw_lcd(&mut self, cover: &[u8], w: u32, h: u32, x: i32, y: i32, c: Color, look: Look) {
+        let x0 = x.max(self.clip.0);
+        let x1 = (x + w as i32).min(self.clip.2);
+        let y0 = y.max(self.clip.1);
+        let y1 = (y + h as i32).min(self.clip.3);
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        let ink = [c.r, c.g, c.b];
+        let tables = (look == Look::Page).then(|| euklid_glyph::page_tables(ink));
+        let linear = euklid_glyph::linear();
+        for py in y0..y1 {
+            let s = ((py - y) as usize * w as usize + (x0 - x) as usize) * 3;
+            let d = (py as usize * self.width as usize + x0 as usize) * 4;
+            let n = (x1 - x0) as usize;
+            for (dst, m) in self.data[d..d + n * 4].as_chunks_mut::<4>().0.iter_mut().zip(cover[s..s + n * 3].as_chunks::<3>().0) {
+                if *m == [0; 3] {
+                    continue;
+                }
+                let m = match &tables {
+                    Some(t) => [t[0][m[0] as usize], t[1][m[1] as usize], t[2][m[2] as usize]],
+                    None => *m,
+                };
+                let under = [dst[0], dst[1], dst[2]];
+                if dst[3] == 255 {
+                    let p = if tables.is_some() { euklid_glyph::over_page(under, ink, c.a, m) } else { linear.over(under, ink, c.a, m) };
+                    dst[..3].copy_from_slice(&p);
+                } else {
+                    // Colored edges need to know what is under them.
+                    let a = (m.iter().map(|&v| v as u32).sum::<u32>() / 3 * c.a as u32 + 127) / 255;
+                    let ia = 255 - a;
+                    for i in 0..3 {
+                        dst[i] = ((ink[i] as u32 * a + under[i] as u32 * ia + 127) / 255) as u8;
+                    }
+                    dst[3] = (a + (dst[3] as u32 * ia + 127) / 255) as u8;
+                }
             }
         }
     }

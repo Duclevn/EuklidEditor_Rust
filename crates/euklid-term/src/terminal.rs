@@ -13,7 +13,7 @@ use alacritty_terminal::term::{Config, Osc52, Term, TermMode};
 use alacritty_terminal::vte::ansi::{CursorShape, Processor, Rgb};
 use euklid_paint::cells::{CellMetrics, CellStyle};
 use euklid_core::terminal::agents::Program;
-use euklid_paint::with_text;
+use euklid_paint::with_page_text;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -160,7 +160,10 @@ impl OutputLine {
 const SLACK: usize = 4096;
 /// Fed at once: fewer line breaks than `SLACK`.
 const BITE: usize = 4096;
+/// Left of the text; the other sides have half of it.
 pub(crate) const PADDING: f32 = 8.0;
+/// The room of the scroll bar.
+const SCROLL_BAR: f32 = 14.0;
 
 impl Terminal {
     pub fn new(look: Appearance, theme: Rc<TermTheme>) -> Self {
@@ -230,14 +233,14 @@ impl Terminal {
     // ---- Look and size ----
 
     pub(crate) fn style(&self) -> CellStyle {
-        CellStyle::new(self.look.font_size * self.scale)
+        CellStyle::terminal(self.look.font_size * self.scale)
     }
     fn measure(&mut self) {
         let size = self.look.font_size * self.scale;
-        self.cell = with_text(|t| t.cell_metrics(size));
-        // Whole pixels, so that boxes and blocks join without gaps.
-        self.cell_w = self.cell.width.round().max(1.0);
-        self.cell_h = ((self.cell.ascent + self.cell.descent).ceil() * self.look.line_height).round().max(1.0);
+        self.cell = with_page_text(|t| t.cell_metrics(euklid_paint::FontKind::Terminal, size));
+        self.cell_w = self.cell.width.max(1.0);
+        // As a browser measures a font: whole pixels above and below the baseline.
+        self.cell_h = ((self.cell.ascent.round() + self.cell.descent.round()) * self.look.line_height).floor().max(1.0);
         self.fit();
     }
     pub fn set_theme(&mut self, t: Rc<TermTheme>) {
@@ -264,11 +267,16 @@ impl Terminal {
             self.fit();
         }
     }
+    /// Where the first cell begins: from the left, from the top.
+    pub(crate) fn inset(&self) -> (f32, f32) {
+        ((PADDING * self.scale).round(), (PADDING * 0.5 * self.scale).round())
+    }
     fn fit(&mut self) {
-        let pad = (PADDING * self.scale).round() * 2.0;
+        let (left, pad) = self.inset();
+        let right = pad + (SCROLL_BAR * self.scale).round();
         let size = Size {
-            columns: (((self.width as f32 - pad) / self.cell_w) as usize).clamp(2, 1000),
-            rows: (((self.height as f32 - pad) / self.cell_h) as usize).clamp(1, 500),
+            columns: (((self.width as f32 - left - right) / self.cell_w) as usize).clamp(2, 1000),
+            rows: (((self.height as f32 - 2.0 * pad) / self.cell_h) as usize).clamp(1, 500),
         };
         if size == self.size {
             return;
@@ -592,8 +600,8 @@ impl Terminal {
 
     /// The cell at a point of the view, and which half of it.
     pub fn cell_at(&self, x: f32, y: f32) -> (Point, Side) {
-        let pad = (PADDING * self.scale).round();
-        let cx = ((x - pad) / self.cell_w).max(0.0);
+        let (left, pad) = self.inset();
+        let cx = ((x - left) / self.cell_w).max(0.0);
         let row = (((y - pad) / self.cell_h).max(0.0) as usize).min(self.size.rows - 1);
         let col = (cx as usize).min(self.size.columns - 1);
         let side = if cx - col as f32 > 0.5 { Side::Right } else { Side::Left };
@@ -642,7 +650,7 @@ impl Terminal {
     }
     pub fn mouse_move(&mut self, x: f32, y: f32, mods: crate::Mods) {
         if self.selecting {
-            let pad = PADDING * self.scale;
+            let pad = self.inset().1;
             if y < pad {
                 self.term.scroll_display(Scroll::Delta(1));
             } else if y > self.height as f32 - pad {

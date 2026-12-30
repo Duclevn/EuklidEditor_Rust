@@ -14,6 +14,7 @@ workspace = true
 
 [dependencies]
 euklid-core.workspace = true
+euklid-glyph.workspace = true
 euklid-paint.workspace = true
 euklid-edit.workspace = true
 euklid-term.workspace = true

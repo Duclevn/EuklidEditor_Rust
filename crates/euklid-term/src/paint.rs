@@ -1,11 +1,11 @@
-use crate::terminal::{MarkKind, Terminal, PADDING};
+use crate::terminal::{MarkKind, Terminal};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::TermMode;
 use alacritty_terminal::vte::ansi::{Color as Ansi, CursorShape, NamedColor};
 use euklid_paint::cells::CellStyle;
-use euklid_paint::{with_text, Canvas, Color, Rect};
+use euklid_paint::{with_page_text, Canvas, Color, Rect};
 use std::collections::HashMap;
 
 /// The colours of the terminal: a scheme or the theme's own.
@@ -90,8 +90,11 @@ impl Terminal {
         let theme = self.theme.clone();
         c.set_clip(None);
         c.clear(theme.background);
-        let pad = (PADDING * self.scale).round();
+        let (left, pad) = self.inset();
         let (cw, ch) = (self.cell_w, self.cell_h);
+        // Cells begin on whole pixels, so that boxes and blocks join without gaps.
+        let edge = move |col: usize| (left + col as f32 * cw).round();
+        let cells_at = move |a: usize, b: usize, y: f32, h: f32| Rect::new(edge(a), y, edge(b) - edge(a), h);
         let grid = self.term.grid();
         let offset = grid.display_offset() as i32;
         let columns = grid.columns();
@@ -145,7 +148,7 @@ impl Terminal {
                 let bg = if col < columns { look(col, &cells[Column(col)]).1 } else { theme.background };
                 if col == columns || bg != run.1 {
                     if run.1 != theme.background {
-                        c.fill_rect(Rect::new(pad + run.0 as f32 * cw, y, (col - run.0) as f32 * cw, ch), run.1);
+                        c.fill_rect(cells_at(run.0, col, y, ch), run.1);
                     }
                     run = (col, bg);
                 }
@@ -154,12 +157,12 @@ impl Terminal {
                 if m.start().line <= line && m.end().line >= line {
                     let a = if m.start().line == line { m.start().column.0 } else { 0 };
                     let b = if m.end().line == line { m.end().column.0 } else { columns - 1 };
-                    let r = Rect::new(pad + a as f32 * cw, y, (b + 1 - a) as f32 * cw, ch);
+                    let r = cells_at(a, b + 1, y, ch);
                     let col = theme.accent;
                     c.fill_rect(r, Color { a: if i == self.current_match { 140 } else { 60 }, ..col });
                 }
             }
-            with_text(|t| {
+            with_page_text(|t| {
                 for col in 0..columns {
                     let cell = &cells[Column(col)];
                     if cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
@@ -171,16 +174,18 @@ impl Terminal {
                         continue;
                     }
                     let (fg, mut bg) = look(col, cell);
-                    let x = pad + col as f32 * cw;
+                    let x = left + col as f32 * cw;
+                    let wide = if cell.flags.contains(Flags::WIDE_CHAR) { 2 } else { 1 };
+                    let cell_box = cells_at(col, col + wide, y, ch);
                     let on_cursor = cursor_shown && shape == CursorShape::Block && cursor == Point::new(line, Column(col));
                     let mut fg = fg;
                     if on_cursor {
                         bg = theme.cursor;
                         fg = theme.background;
-                        c.fill_rect(Rect::new(x, y, if cell.flags.contains(Flags::WIDE_CHAR) { 2.0 * cw } else { cw }, ch), bg);
+                        c.fill_rect(cell_box, bg);
                     }
                     let fg = *lifted.entry((fg, bg)).or_insert_with(|| readable(fg, bg));
-                    if !plain && !drawing(c, cell.c, Rect::new(x, y, cw, ch), fg, self.scale) {
+                    if !plain && !drawing(c, cell.c, cells_at(col, col + 1, y, ch), fg, self.scale) {
                         let style = CellStyle { weight: if cell.flags.contains(Flags::BOLD) { 700 } else { 400 }, italic: cell.flags.contains(Flags::ITALIC), ..base };
                         let mut b = [0u8; 4];
                         match cell.zerowidth() {
@@ -192,9 +197,8 @@ impl Terminal {
                         }
                     }
                     if under {
-                        let w = if cell.flags.contains(Flags::WIDE_CHAR) { 2.0 * cw } else { cw };
                         let color = cell.underline_color().map_or(fg, color_of);
-                        underline(c, cell, x, y + ascent, w, color, self.scale);
+                        underline(c, cell, cell_box.x, y + ascent, cell_box.w, color, self.scale);
                     }
                 }
             });
@@ -203,7 +207,7 @@ impl Terminal {
                     let a = if m.start().line == line { m.start().column.0 } else { 0 };
                     let b = if m.end().line == line { m.end().column.0 } else { columns - 1 };
                     let s = self.scale.round().max(1.0);
-                    c.fill_rect(Rect::new(pad + a as f32 * cw, y + ascent + 2.0 * s, (b + 1 - a) as f32 * cw, s), theme.foreground);
+                    c.fill_rect(cells_at(a, b + 1, y + ascent + 2.0 * s, s), theme.foreground);
                 }
             }
         }
@@ -220,10 +224,10 @@ impl Terminal {
         if row < 0 || row as usize >= grid.screen_lines() {
             return;
         }
-        let (x, y) = (pad + cursor.column.0 as f32 * cw, pad + row as f32 * ch);
+        let (x, y) = (edge(cursor.column.0), pad + row as f32 * ch);
         if !self.preedit.is_empty() {
             let mut px = x;
-            with_text(|t| {
+            with_page_text(|t| {
                 for (_, g) in euklid_paint::cells::clusters(&self.preedit) {
                     let w = euklid_paint::cells::cluster_cells(g).max(1) as f32 * cw;
                     c.fill_rect(Rect::new(px, y, w, ch), theme.selection);
@@ -239,7 +243,7 @@ impl Terminal {
         }
         let s = self.scale.round().max(1.0);
         let wide = grid[cursor].flags.contains(Flags::WIDE_CHAR);
-        let w = if wide { 2.0 * cw } else { cw };
+        let w = edge(cursor.column.0 + if wide { 2 } else { 1 }) - x;
         match shape {
             CursorShape::Block => {
                 if grid[cursor].c == ' ' || grid[cursor].flags.contains(Flags::HIDDEN) {
@@ -257,8 +261,8 @@ impl Terminal {
     pub fn cursor_rect(&self) -> Rect {
         let g = self.term.grid();
         let p = g.cursor.point;
-        let pad = (PADDING * self.scale).round();
-        Rect::new(pad + p.column.0 as f32 * self.cell_w, pad + (p.line.0 + g.display_offset() as i32) as f32 * self.cell_h, self.cell_w, self.cell_h)
+        let (left, pad) = self.inset();
+        Rect::new(left + p.column.0 as f32 * self.cell_w, pad + (p.line.0 + g.display_offset() as i32) as f32 * self.cell_h, self.cell_w, self.cell_h)
     }
     pub fn line_height(&self) -> f32 {
         self.cell_h

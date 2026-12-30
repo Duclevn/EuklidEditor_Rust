@@ -10,6 +10,7 @@ license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
 euklid-core = { path = "crates/euklid-core" }
+euklid-glyph = { path = "crates/euklid-glyph" }
 euklid-paint = { path = "crates/euklid-paint" }
 euklid-edit = { path = "crates/euklid-edit" }
 euklid-term = { path = "crates/euklid-term" }
@@ -30,6 +31,10 @@ if_same_then_else = "allow"
 [patch.crates-io]
 graphviz-anywhere = { path = "vendor/graphviz-anywhere" }
 plantuml-little = { path = "vendor/plantuml-little" }
+# Letters drawn by the system's rasterizer, with whole-pixel advances at 100 %; every change is marked "Euklid Editor".
+parley_engine = { path = "vendor/parley_engine" }
+i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }
+i-slint-backend-winit = { path = "vendor/i-slint-backend-winit" }
 
 [profile.dev]
 opt-level = 1

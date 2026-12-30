@@ -158,7 +158,7 @@ fn main() {
     }
     let (folders, files): (Vec<_>, Vec<_>) = targets.into_iter().partition(|t| t.path.is_dir());
     let folder = folders.into_iter().next_back().map(|t| t.path);
-    let folder = folder.or_else(|| Some(PathBuf::from(&s.workspace_path)).filter(|p| files.is_empty() && p.is_dir()));
+    let folder = folder.or_else(|| Some(PathBuf::from(&s.workspace_path)).filter(|p| p.is_dir()));
     if let Some(f) = folder {
         app.open_folder(f);
         app.model().set_show_side(s.explorer_visible);
@@ -298,7 +298,7 @@ fn wire(ui: &MainWindow) {
     m.on_terminal_more(|x, y| with(move |a| a.terminal_more(x, y)));
     m.on_terminal_profiles(|x, y| with(move |a| a.terminal_profiles(x, y)));
 
-    m.on_status_click(|id, x, y| with(move |a| a.status_click(&id, x, y)));
+    m.on_status_click(|id, _, _| with(move |a| a.status_click(&id)));
     m.on_find_edited(|| with(|a| a.find_again(true)));
     m.on_find_toggle(|i| with(move |a| a.find_toggle(i)));
     m.on_find_action(|w| with(move |a| a.find_action(&w)));
@@ -316,7 +316,7 @@ fn wire(ui: &MainWindow) {
     m.on_palette_key(move |e| used(ask(false, |a| a.key(Place::Field(Field::Palette), &e))));
     m.on_palette_pick(|i| with(move |a| a.palette_pick(i as usize)));
     m.on_palette_close(|| with(|a| a.close_palette()));
-    m.on_dialog_answer(|i| with(move |a| a.answer_dialog(Some(i as usize))));
+    m.on_dialog_answer(|i| with(move |a| a.answer_dialog(usize::try_from(i).ok())));
     m.on_dialog_key(move |e| used(ask(false, |a| a.key(Place::Field(Field::Dialog), &e))));
     m.on_compare_size(|s, w, h| with(move |a| a.compare_size(s as usize, w, h)));
     m.on_compare_pointer(|s, k, b, x, y, m| with(move |a| a.compare_pointer(s as usize, k, b, x, y, m)));

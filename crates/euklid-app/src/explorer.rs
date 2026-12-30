@@ -228,6 +228,7 @@ impl App {
         self.explorer.reload();
         settings::remember(&mut self.settings.recent_folders, &path.to_string_lossy(), settings::MAX_RECENT);
         self.model().set_show_side(true);
+        self.model().set_tree_open(true);
         self.show_tree();
         self.recent_rows();
         self.touch_chrome();
@@ -256,6 +257,7 @@ impl App {
         if !path.starts_with(&root) {
             return;
         }
+        self.model().set_tree_open(true);
         let mut above: Vec<PathBuf> = path.ancestors().skip(1).take_while(|p| *p != root).map(Path::to_owned).collect();
         above.reverse();
         for p in above {
@@ -446,6 +448,10 @@ impl App {
         let Some(root) = self.explorer.root.clone() else { return self.say("Open a folder first.") };
         self.model().set_show_side(true);
         self.model().set_side_view(0);
+        if !self.model().get_tree_open() {
+            self.model().set_tree_open(true);
+            self.explorer.current = None;
+        }
         // Inside the chosen folder, or beside the chosen file.
         let (at, depth, parent) = match self.explorer.current {
             Some(i) if self.explorer.nodes[i].folder => {

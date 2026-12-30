@@ -180,6 +180,8 @@ pub struct App {
     /// The last run's tabs are back, so this run's may be kept.
     pub restored: bool,
     /// The files of the open folder as Go to File found them last, and whether it looks for them now.
+    /// Files opened from Go to File, the newest first.
+    pub picked: Vec<PathBuf>,
     pub listed: Option<(PathBuf, Vec<PathBuf>)>,
     pub listing: bool,
     pub keep_later: Timer,
@@ -264,6 +266,7 @@ impl App {
             panes,
             search: Default::default(),
             restored: false,
+            picked: vec![],
             listed: None,
             listing: false,
             keep_later: Timer::default(),
@@ -430,8 +433,12 @@ impl App {
         m.set_terminal_right(s.terminal_placement == "right");
         m.set_terminal_maximized(s.terminal_maximized && s.terminal_visible);
         m.set_terminal_height(s.terminal_height as f32);
+        m.set_terminal_height_chosen(s.terminal_height > 0.0);
         m.set_terminal_width(s.terminal_width as f32);
-        euklid_paint::with_text(|t| t.set_code_family(&s.editor_font_family));
+        euklid_paint::with_text(|t| {
+            t.set_code_family(&s.editor_font_family);
+            t.set_terminal_families(&s.terminal_font_family);
+        });
     }
 
     /// The title, the tabs and the status bar.
@@ -494,6 +501,7 @@ impl App {
         m.set_can_read(can_read);
         m.set_reading(self.settings.read_mode);
         m.set_folder_name(folder.as_str().into());
+        m.set_folder_path(self.explorer.root().map_or(Default::default(), |p| p.to_string_lossy().as_ref().into()));
         let center = match (name.is_empty(), folder.is_empty()) {
             (false, false) => format!("{name} — {folder}"),
             (false, true) => name.clone(),
@@ -540,7 +548,8 @@ impl App {
         let m = self.ui.global::<Model>();
         let s = &mut self.settings;
         s.explorer_width = m.get_side_width() as f64;
-        s.terminal_height = m.get_terminal_height() as f64;
+        // Zero is the share of the window that 1.1.1 begins with, until the line is dragged.
+        s.terminal_height = if m.get_terminal_height_chosen() { m.get_terminal_height() as f64 } else { 0.0 };
         s.terminal_width = m.get_terminal_width() as f64;
         s.preview_ratio = (m.get_preview_width() / (m.get_preview_width() + self.groups.iter().map(|g| g.size.0).sum::<f32>()).max(1.0)) as f64;
         s.terminal_visible = m.get_show_terminal();
@@ -840,7 +849,7 @@ impl App {
     pub fn open_title(&mut self, i: usize) {
         let (x, _) = self.title_box(i);
         let items = commands::menu(i, self.recent_items());
-        self.menu = Some(OpenMenu { title: Some(i), levels: vec![Level { items, x, y: 33.0, current: -1 }] });
+        self.menu = Some(OpenMenu { title: Some(i), levels: vec![Level { items, x, y: 30.0, current: -1 }] });
         self.show_menu();
     }
     /// A menu at a place in the window.
@@ -937,9 +946,9 @@ impl App {
             let wide = |s: &str, size| euklid_paint::with_text(|e| e.line(s, &[], style(size)).width());
             // As Qt lays a menu out: the names, then the keys in a column of their own.
             let from = if rows.iter().any(|r| r.has_icon) { 32.0 } else if rows.iter().any(|r| r.checked) { 26.0 } else { 12.0 };
-            let names = rows.iter().map(|r| wide(&r.text, 13.0).ceil() + if r.keys.is_empty() { 0.0 } else { 14.0 }).fold(0.0, f32::max);
+            let names = rows.iter().map(|r| wide(&r.text, 13.0).ceil() + if r.keys.is_empty() { 0.0 } else { 18.0 }).fold(0.0, f32::max);
             let keys = rows.iter().map(|r| wide(&r.keys, 13.0).ceil()).fold(0.0, f32::max);
-            let w = from + names + keys + 28.0 + 10.0;
+            let w = from + names + keys + 28.0 + 15.0;
             let h = 10.0 + rows.iter().map(|r| if r.separator { 9.0 } else { MENU_ROW }).sum::<f32>();
             let (mut x, mut y) = (l.x, l.y);
             if n > 0 {

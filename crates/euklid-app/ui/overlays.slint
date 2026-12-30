@@ -1,15 +1,19 @@
 import { Palette, Shape, Icons } from "theme.slint";
-import { Model, SettingRow } from "model.slint";
-import { ScrollBar, LineInput, PushButton, IconButton, Switch, Tips } from "widgets.slint";
+import { Model, SettingRow, PaletteRow } from "model.slint";
+import { ScrollBar, LineInput, PushButton, Check, Tips } from "widgets.slint";
 
 export component PaletteBox inherits Rectangle {
     TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down) { Model.palette-close(); } } }
     box := Rectangle {
         property <length> row-height: 30px;
-        width: min(620px, root.width - 40px);
-        y: Shape.title-height + 8px;
-        property <length> room: max(row-height, root.height - self.y - 90px);
-        height: 48px + (Model.palette-rows.length > 0 ? min(12 * row-height, min(room, Model.palette-rows.length * row-height)) + 6px : 0px) + (Model.palette-footer != "" ? 26px : 0px);
+        property <int> count: Model.palette-rows.length;
+        // Rows seen at once: twelve, or what the window has room for.
+        property <length> all: count * row-height + (Model.palette-line >= 0 ? 9px : 0px);
+        property <length> room: max(row-height, root.height - self.y - 60px - footer.height);
+        property <length> most: min(room, 12 * row-height + (Model.palette-line >= 0 && Model.palette-line < 12 ? 9px : 0px));
+        width: min(620px, root.width - 24px);
+        y: Shape.title-height + 6px;
+        height: 48px + (count > 0 ? min(most, all) + 8px : 0px) + footer.height;
         border-radius: Shape.surface;
         border-width: 1px;
         border-color: Palette.separator;
@@ -20,9 +24,12 @@ export component PaletteBox inherits Rectangle {
         clip: true;
         TouchArea { }
         LineInput {
-            x: 10px;
-            y: 10px;
-            width: parent.width - 20px;
+            x: 8px;
+            y: 8px;
+            width: parent.width - 16px;
+            height: 32px;
+            inset: 12px;
+            room: 12px;
             placeholder: Model.palette-hint;
             text <=> Model.palette-text;
             edited(t) => { Model.palette-edited(t); }
@@ -32,56 +39,69 @@ export component PaletteBox inherits Rectangle {
             init => { self.take-focus(); }
         }
         list := Flickable {
+            x: 8px;
             y: 46px;
-            height: parent.height - self.y - 6px - (Model.palette-footer != "" ? 26px : 0px);
+            width: parent.width - 16px;
+            height: box.count > 0 ? min(box.most, box.all) + 2px : 0px;
             interactive: false;
-            content-height: Model.palette-rows.length * box.row-height;
+            content-height: box.all;
             property <int> current: Model.palette-current;
-            property <int> count: Model.palette-rows.length;
+            property <int> count: box.count;
+            property <bool> barred: self.content-height > self.height;
+            pure function top(i: int) -> length { return i * box.row-height + (Model.palette-line >= 0 && i >= Model.palette-line ? 9px : 0px); }
             function bring() {
-                if (current * box.row-height + self.content-y < 0) { self.content-y = -current * box.row-height; }
-                else if ((current + 1) * box.row-height + self.content-y > self.height) { self.content-y = min(0px, self.height - (current + 1) * box.row-height); }
+                if (self.top(current) + self.content-y < 0) { self.content-y = -self.top(current); }
+                else if (self.top(current) + box.row-height + self.content-y > self.height) { self.content-y = min(0px, self.height - self.top(current) - box.row-height); }
             }
             changed current => { self.bring(); }
             changed count => { if (self.content-y < min(0px, self.height - self.content-height)) { self.content-y = min(0px, self.height - self.content-height); } self.bring(); }
-            property <int> first: max(0, floor(-self.content-y / box.row-height));
-            for n in min(max(0, Model.palette-rows.length - list.first), ceil(self.height / box.row-height) + 1): Rectangle {
+            property <int> first: max(0, floor((-self.content-y - 9px) / box.row-height));
+            if Model.palette-line >= 0: Rectangle { x: 12px; y: Model.palette-line * box.row-height + 4px; width: list.width - 24px - (list.barred ? 12px : 0px); height: 1px; background: Palette.selected; }
+            for n in min(max(0, box.count - list.first), ceil(list.height / box.row-height) + 2): Rectangle {
                 property <int> i: list.first + n;
+                property <PaletteRow> entry: Model.palette-rows[i];
                 property <bool> current: Model.palette-current == i;
-                x: 6px;
-                y: i * box.row-height;
-                width: list.width - 12px;
+                property <color> faint: current ? Palette.foreground : Palette.muted;
+                x: 0;
+                y: list.top(i);
+                width: list.width - (list.barred ? 12px : 0px);
                 height: box.row-height;
                 border-radius: Shape.control;
                 background: current ? Palette.selected : area.has-hover ? Palette.hover : transparent;
                 accessible-role: list-item;
-                accessible-label: Model.palette-rows[i].text;
+                accessible-label: entry.prefix + entry.text;
                 accessible-item-selected: current;
                 area := TouchArea { clicked => { Model.palette-pick(i); } }
                 HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    spacing: 8px;
-                    if Model.palette-rows[i].has-icon: VerticalLayout { alignment: center; Image { width: 16px; height: 16px; source: Model.palette-rows[i].icon; } }
-                    if Model.palette-rows[i].checked: VerticalLayout { alignment: center; Image { width: 14px; height: 14px; source: Icons.check; colorize: Palette.accent; } }
-                    Text { text: Model.palette-rows[i].text; color: Model.palette-rows[i].enabled ? Palette.foreground : Palette.disabled; font-size: 13px; vertical-alignment: center; overflow: elide; }
-                    Text { text: Model.palette-rows[i].detail; color: Palette.muted; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-                    Text { text: Model.palette-rows[i].section; color: Palette.subtle; font-size: 12px; vertical-alignment: center; }
-                    if Model.palette-rows[i].keys != "": VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    if entry.has-icon: VerticalLayout { alignment: center; padding-right: 10px; Image { width: 16px; height: 16px; source: entry.icon; } }
+                    if entry.prefix != "": Text { text: entry.prefix; color: faint; font-size: 13px; vertical-alignment: center; }
+                    for p in entry.pieces: Text { text: p.text; color: p.found ? Palette.accent : Palette.foreground; font-size: 13px; font-weight: p.found ? 600 : 400; vertical-alignment: center; }
+                    if entry.detail != "": Rectangle { width: 10px; }
+                    Text { text: entry.detail; color: faint; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+                    if entry.note != "": Text { text: entry.note; color: faint; font-size: 12px; vertical-alignment: center; }
+                    if entry.dotted: VerticalLayout { alignment: center; padding-left: 10px; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Palette.tabs-dot; } }
+                    if entry.checked: VerticalLayout { alignment: center; padding-left: 8px; Image { width: 16px; height: 16px; source: Icons.check; colorize: Palette.accent; } }
+                    if entry.caps.length > 0: Rectangle { width: 12px; }
+                    for c in entry.caps: VerticalLayout {
                         alignment: center;
+                        padding-left: c.apart ? 9px : 3px;
                         Rectangle {
-                            height: 20px;
-                            width: key.preferred-width + 12px;
-                            border-radius: Shape.inner;
-                            background: Palette.hover;
-                            key := Text { text: Model.palette-rows[i].keys; color: Palette.muted; font-size: 11px; }
+                            width: max(18px, cap.preferred-width + 10px);
+                            height: 18px;
+                            border-radius: Shape.control;
+                            border-width: 1px;
+                            border-color: Palette.separator;
+                            background: Palette.surface;
+                            cap := Text { text: c.text; color: faint; font-size: 12px; }
                         }
                     }
                 }
             }
         }
         ScrollBar {
-            x: parent.width - 12px;
+            x: parent.width - 20px;
             y: list.y;
             height: list.height;
             total: list.content-height / 1px;
@@ -89,25 +109,86 @@ export component PaletteBox inherits Rectangle {
             value: -list.content-y / 1px;
             moved(v) => { list.content-y = -v * 1px; }
         }
-        if Model.palette-footer != "": Text { x: 16px; y: parent.height - 26px; height: 20px; text: Model.palette-footer; color: Palette.muted; font-size: 12px; vertical-alignment: center; }
+        footer := Rectangle {
+            x: 8px;
+            y: parent.height - self.height - (Model.palette-footer != "" ? 8px : 0px);
+            width: parent.width - 16px;
+            height: Model.palette-footer != "" ? words.preferred-height + 16px : 0px;
+            words := Text { x: 12px; width: parent.width - 24px; text: Model.palette-footer; color: Palette.muted; font-size: 12px; wrap: word-wrap; vertical-alignment: center; }
+        }
     }
 }
 
-export component DialogBox inherits Rectangle {
-    background: #00000066;
+// A window of its own in the original: a caption that moves it, and what it holds.
+export component Frame inherits Rectangle {
+    in property <string> title;
+    in property <length> inner-width;
+    in property <length> inner-height;
+    callback closed;
+    property <length> dx;
+    property <length> dy;
     TouchArea { }
     box := Rectangle {
-        width: min(460px, root.width - 40px);
-        height: content.preferred-height;
+        x: clamp((root.width - self.width) / 2 + root.dx, 60px - self.width, root.width - 60px);
+        y: clamp((root.height - self.height) / 2 + root.dy, 0px, max(0px, root.height - 32px));
+        width: min(root.inner-width + 2px, root.width);
+        height: min(root.inner-height + 34px, root.height);
         border-radius: Shape.surface;
         border-width: 1px;
         border-color: Palette.separator;
-        background: Palette.raised;
+        background: Palette.surface;
         drop-shadow-color: Palette.shadow;
-        drop-shadow-blur: 20px;
-        drop-shadow-offset-y: 6px;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
         accessible-role: groupbox;
-        accessible-label: Model.dialog-title;
+        accessible-label: root.title;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: 32px;
+            background: Palette.title-background;
+            border-top-left-radius: Shape.surface - 1px;
+            border-top-right-radius: Shape.surface - 1px;
+            TouchArea {
+                property <length> from-x;
+                property <length> from-y;
+                pointer-event(e) => { if (e.kind == PointerEventKind.down) { from-x = self.mouse-x; from-y = self.mouse-y; } }
+                moved => { root.dx += self.mouse-x - from-x; root.dy += self.mouse-y - from-y; }
+            }
+            Image { x: 10px; width: 16px; height: 16px; source: @image-url("../assets/app/euklid-editor-small.svg"); }
+            Text { x: 30px; height: 100%; text: root.title; color: Palette.foreground; font-size: 12px; vertical-alignment: center; }
+            Rectangle {
+                x: parent.width - 46px;
+                width: 46px;
+                background: close.pressed ? #C42B1CE6 : close.has-hover ? #C42B1C : transparent;
+                border-top-right-radius: Shape.surface - 1px;
+                accessible-role: button;
+                accessible-label: "Close";
+                accessible-action-default => { root.closed(); }
+                Path { width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; commands: "M0.5 0.5L9.5 9.5M9.5 0.5L0.5 9.5"; stroke: close.has-hover ? white : Palette.foreground; stroke-width: 1px; }
+                close := TouchArea { clicked => { root.closed(); } }
+            }
+        }
+        Rectangle {
+            x: 1px;
+            y: 33px;
+            width: parent.width - 2px;
+            height: parent.height - 34px;
+            clip: true;
+            @children
+        }
+    }
+}
+
+// A question or a message, as the system's boxes look in the original: the sign, the text, and buttons at the right.
+export component DialogBox inherits Rectangle {
+    frame := Frame {
+        property <length> words: Model.dialog-text != "" ? 420px : 320px;
+        title: Model.dialog-caption;
+        inner-width: max(self.words + (Model.dialog-warning ? 76px : 24px), buttons.preferred-width + 24px);
+        inner-height: content.preferred-height;
+        closed => { Model.dialog-answer(-1); }
         scope := FocusScope {
             key-pressed(e) => { return Model.dialog-key(e); }
             property <int> serial: Model.dialog-serial;
@@ -115,27 +196,29 @@ export component DialogBox inherits Rectangle {
             init => { if (!Model.dialog-has-input) { self.focus(); } }
         }
         content := VerticalLayout {
-            padding: 20px;
-            spacing: 12px;
+            padding: 12px;
+            spacing: 14px;
             HorizontalLayout {
-                spacing: 12px;
-                if Model.dialog-warning: VerticalLayout { alignment: start; Image { width: 20px; height: 20px; source: Icons.alert; colorize: Palette.warning; } }
+                spacing: 20px;
+                if Model.dialog-warning: VerticalLayout { alignment: start; Image { width: 32px; height: 32px; source: Icons.alert; colorize: Palette.warning; } }
                 VerticalLayout {
-                    spacing: 8px;
-                    Text { text: Model.dialog-title; color: Palette.foreground; font-size: 15px; font-weight: 600; wrap: word-wrap; }
-                    if Model.dialog-text != "": Text { text: Model.dialog-text; color: Palette.muted; font-size: 13px; wrap: word-wrap; }
+                    spacing: 10px;
+                    alignment: center;
+                    Text { text: Model.dialog-title; color: Palette.foreground; font-size: 13px; wrap: word-wrap; }
+                    if Model.dialog-text != "": Text { text: Model.dialog-text; color: Palette.foreground; font-size: 13px; wrap: word-wrap; }
+                    if Model.dialog-has-input: LineInput {
+                        text <=> Model.dialog-input;
+                        key(e) => { return Model.dialog-key(e); }
+                        init => { self.take-focus(); }
+                    }
                 }
             }
-            if Model.dialog-has-input: LineInput {
-                text <=> Model.dialog-input;
-                key(e) => { return Model.dialog-key(e); }
-                init => { self.take-focus(); }
-            }
-            HorizontalLayout {
+            buttons := HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
                 for b[i] in Model.dialog-buttons: PushButton {
                     text: b;
+                    min-width: 75px;
                     primary: i == 0;
                     focused: i == Model.dialog-default;
                     clicked => { Model.dialog-answer(i); }
@@ -143,6 +226,19 @@ export component DialogBox inherits Rectangle {
             }
         }
     }
+}
+
+component Chevron inherits Path {
+    in property <bool> up;
+    width: 8.5px;
+    height: 5px;
+    viewbox-width: 8.5;
+    viewbox-height: 5;
+    stroke: Palette.foreground;
+    stroke-width: 1.5px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    commands: up ? "M0.75 4.25L4.25 0.75L7.75 4.25" : "M0.75 0.75L4.25 4.25L7.75 0.75";
 }
 
 // A choice of the settings window: a press, Space or Down opens its list.
@@ -155,13 +251,22 @@ component PickLine inherits Rectangle {
     border-radius: Shape.control;
     border-width: 1px;
     border-color: scope.has-focus ? Palette.focus : Palette.control-border;
-    background: area.has-hover ? Palette.hover : Palette.surface;
+    background: Palette.surface;
     accessible-role: combobox;
     accessible-label: entry.label;
     accessible-value: entry.text;
     accessible-action-default => { root.open(); }
-    Text { x: 8px; width: parent.width - 32px; height: 100%; text: entry.text; color: Palette.foreground; font-size: 13px; vertical-alignment: center; overflow: elide; }
-    Image { x: parent.width - 22px; width: 12px; height: 12px; source: Icons.chevron-down; colorize: Palette.muted; }
+    Rectangle {
+        x: parent.width - 25px;
+        y: 1px;
+        width: 24px;
+        height: 26px;
+        border-top-right-radius: Shape.inner;
+        border-bottom-right-radius: Shape.inner;
+        background: area.has-hover && area.mouse-x >= self.x ? (area.pressed ? Palette.pressed : Palette.hover) : transparent;
+        Chevron { }
+    }
+    Text { x: 9px; width: parent.width - 38px; height: 100%; text: entry.text; color: Palette.foreground; font-size: 13px; vertical-alignment: center; overflow: elide; }
     scope := FocusScope {
         key-pressed(e) => {
             if (e.text == " " || e.text == Key.DownArrow) { root.open(); return accept; }
@@ -172,25 +277,55 @@ component PickLine inherits Rectangle {
     area := TouchArea { clicked => { scope.focus(); root.open(); } }
 }
 
-component SwitchLine inherits Rectangle {
+component NumberLine inherits Rectangle {
     in property <SettingRow> entry;
     callback told;
-    accessible-role: switch;
+    width: 280px;
+    height: 28px;
+    field := LineInput {
+        inset: 9px;
+        room: 29px;
+        text: entry.text;
+        property <string> now: entry.text;
+        changed now => { if (self.text != self.now) { self.text = self.now; } }
+        edited(t) => { Model.settings-edit(entry.id, t); }
+        focus-changed(on) => { if (on) { root.told(); } }
+        key(e) => {
+            if (e.text == Key.UpArrow) { Model.settings-step(entry.id, 1); return accept; }
+            if (e.text == Key.DownArrow) { Model.settings-step(entry.id, -1); return accept; }
+            return Model.settings-key(e);
+        }
+    }
+    for up in [true, false]: Rectangle {
+        x: parent.width - 25px;
+        y: up ? 1px : 14px;
+        width: 24px;
+        height: 13px;
+        border-top-right-radius: up ? Shape.inner : 0px;
+        border-bottom-right-radius: up ? 0px : Shape.inner;
+        background: part.pressed ? Palette.pressed : part.has-hover ? Palette.hover : transparent;
+        accessible-role: button;
+        accessible-label: up ? "More" : "Less";
+        accessible-action-default => { Model.settings-step(entry.id, up ? 1 : -1); }
+        Chevron { up: up; }
+        part := TouchArea { clicked => { field.take-focus(); Model.settings-step(entry.id, up ? 1 : -1); } }
+    }
+}
+
+component CheckLine inherits Rectangle {
+    in property <SettingRow> entry;
+    callback told;
+    width: line.preferred-width;
+    height: 20px;
+    accessible-role: checkbox;
     accessible-label: entry.hint;
+    accessible-checkable: true;
     accessible-checked: entry.on;
     accessible-action-default => { Model.settings-step(entry.id, 0); }
-    Rectangle {
-        x: -4px;
-        width: line.preferred-width + 12px;
-        height: 26px;
-        border-radius: Shape.control;
-        border-width: scope.has-focus ? 1px : 0px;
-        border-color: Palette.focus;
-    }
     line := HorizontalLayout {
         alignment: start;
-        spacing: 10px;
-        VerticalLayout { alignment: center; Switch { on: entry.on; } }
+        spacing: 6px;
+        Check { on: entry.on; ringed: scope.has-focus; hovered: area.has-hover; }
         Text { text: entry.hint; color: Palette.foreground; font-size: 13px; vertical-alignment: center; }
     }
     scope := FocusScope {
@@ -200,135 +335,94 @@ component SwitchLine inherits Rectangle {
         }
         changed has-focus => { if (self.has-focus) { root.told(); } }
     }
-    TouchArea { clicked => { Model.settings-step(entry.id, 0); } }
+    area := TouchArea { clicked => { Model.settings-step(entry.id, 0); } }
 }
 
 export component SettingsBox inherits Rectangle {
-    background: #00000066;
-    TouchArea { }
-    box := Rectangle {
-        width: min(720px, root.width - 40px);
-        height: min(520px, root.height - 40px);
-        border-radius: Shape.surface;
-        border-width: 1px;
-        border-color: Palette.separator;
-        background: Palette.raised;
-        drop-shadow-color: Palette.shadow;
-        drop-shadow-blur: 20px;
-        drop-shadow-offset-y: 6px;
-        clip: true;
-        accessible-role: groupbox;
-        accessible-label: "Settings";
-        property <string> told;
+    property <string> told;
+    Frame {
+        title: "Settings";
+        inner-width: 630px;
+        inner-height: 351px;
+        closed => { Model.settings-done(0); }
         scope := FocusScope {
-            key-pressed(e) => { return Model.settings-key(e); }
+            key-pressed(e) => {
+                if (e.text == Key.DownArrow && Model.settings-page + 1 < Model.settings-pages.length) { Model.settings-show(Model.settings-page + 1); return accept; }
+                if (e.text == Key.UpArrow && Model.settings-page > 0) { Model.settings-show(Model.settings-page - 1); return accept; }
+                return Model.settings-key(e);
+            }
             init => { self.focus(); }
         }
-        Rectangle { x: 1px; y: 1px; width: 169px; height: parent.height - 2px; background: Palette.surface; border-top-left-radius: Shape.surface; border-bottom-left-radius: Shape.surface; }
-        nav := VerticalLayout {
-            x: 0;
-            y: 0;
-            width: 170px;
-            height: parent.height;
-            padding: 12px;
-            spacing: 2px;
-            alignment: start;
-            Text { text: "Settings"; color: Palette.foreground; font-size: 15px; font-weight: 600; height: 36px; vertical-alignment: center; }
-            for p[i] in Model.settings-pages: Rectangle {
-                height: 30px;
-                border-radius: Shape.inner;
-                background: i == Model.settings-page ? Palette.selected : page-area.has-hover ? Palette.hover : transparent;
-                accessible-role: tab;
-                accessible-label: p;
-                accessible-item-selected: i == Model.settings-page;
-                Text { x: 10px; text: p; color: Palette.foreground; font-size: 13px; vertical-alignment: center; height: 100%; }
-                page-area := TouchArea { clicked => { box.told = ""; Model.settings-show(i); scope.focus(); } }
-            }
+        Rectangle { x: 155px; width: 1px; background: Palette.separator; }
+        for p[i] in Model.settings-pages: Rectangle {
+            property <bool> current: i == Model.settings-page;
+            x: 8px;
+            y: 12px + i * 33px;
+            width: 139px;
+            height: 31px;
+            border-radius: Shape.control;
+            border-width: current && scope.has-focus ? 1px : 0px;
+            border-color: Palette.focus;
+            background: current ? Palette.selected : page-area.has-hover ? Palette.hover : transparent;
+            accessible-role: tab;
+            accessible-label: p;
+            accessible-item-selected: current;
+            Text { x: 13px; text: p; color: Palette.foreground; font-size: 13px; vertical-alignment: center; height: 100%; }
+            page-area := TouchArea { clicked => { root.told = ""; Model.settings-show(i); scope.focus(); } }
         }
-        Flickable {
-            x: 171px;
-            y: 0;
-            width: parent.width - 171px;
-            height: parent.height - 56px - 78px;
-            interactive: true;
-            content-height: form.preferred-height;
-            form := VerticalLayout {
-                y: 0;
-                padding: 18px;
-                spacing: 10px;
-                alignment: start;
-                for row in Model.settings-rows: over := TouchArea {
-                    height: 30px;
-                    changed has-hover => { if (self.has-hover) { box.told = row.tip; } }
-                    HorizontalLayout {
-                    spacing: 12px;
-                    Text { width: 130px; text: row.label; color: Palette.muted; font-size: 13px; vertical-alignment: center; }
-                    if row.kind == 0: VerticalLayout {
-                        alignment: center;
-                        PickLine { entry: row; told => { box.told = row.tip; } }
+        form := VerticalLayout {
+            x: 176px;
+            y: 16px;
+            width: 434px;
+            spacing: 8px;
+            alignment: start;
+            for entry in Model.settings-rows: over := TouchArea {
+                changed has-hover => { if (self.has-hover) { Tips.show("", 0px, 0px); } }
+                HorizontalLayout {
+                    spacing: 24px;
+                    alignment: start;
+                    Text { width: 120px; text: entry.label; color: Palette.foreground; font-size: 13px; vertical-alignment: center; }
+                    if entry.kind == 0: PickLine { entry: entry; told => { root.told = entry.tip; } }
+                    if entry.kind == 1: LineInput {
+                        width: 280px;
+                        text: entry.text;
+                        property <string> now: entry.text;
+                        changed now => { if (self.text != self.now) { self.text = self.now; } }
+                        inset: 9px;
+                        placeholder: entry.hint;
+                        edited(t) => { Model.settings-edit(entry.id, t); }
+                        focus-changed(on) => { if (on) { root.told = entry.tip; } }
+                        key(e) => { return Model.settings-key(e); }
                     }
-                    if row.kind == 1 || row.kind == 4: VerticalLayout {
-                        alignment: center;
+                    if entry.kind == 4: HorizontalLayout {
+                        width: 280px;
+                        spacing: 8px;
                         LineInput {
-                            width: row.kind == 4 ? 230px : 280px;
-                            text: row.text;
-                            property <string> now: row.text;
+                            horizontal-stretch: 1;
+                            text: entry.text;
+                            property <string> now: entry.text;
                             changed now => { if (self.text != self.now) { self.text = self.now; } }
-                            placeholder: row.hint;
-                            edited(t) => { Model.settings-edit(row.id, t); }
-                            focus-changed(on) => { if (on) { box.told = row.tip; } }
+                            inset: 9px;
+                            placeholder: entry.hint;
+                            edited(t) => { Model.settings-edit(entry.id, t); }
+                            focus-changed(on) => { if (on) { root.told = entry.tip; } }
                             key(e) => { return Model.settings-key(e); }
                         }
+                        PushButton { height: 28px; tabbed: true; text: "Browse…"; clicked => { Model.settings-choose(entry.id, 0px, 0px); } }
                     }
-                    if row.kind == 4: VerticalLayout { alignment: center; PushButton { tabbed: true; text: "Browse…"; clicked => { Model.settings-choose(row.id, 0px, 0px); } } }
-                    if row.kind == 2: VerticalLayout {
-                        alignment: center;
-                        HorizontalLayout {
-                            spacing: 4px;
-                            LineInput {
-                                width: 84px;
-                                text: row.text;
-                                property <string> now: row.text;
-                                changed now => { if (self.text != self.now) { self.text = self.now; } }
-                                edited(t) => { Model.settings-edit(row.id, t); }
-                                focus-changed(on) => { if (on) { box.told = row.tip; } }
-                                key(e) => {
-                                    if (e.text == Key.UpArrow) { Model.settings-step(row.id, 1); return accept; }
-                                    if (e.text == Key.DownArrow) { Model.settings-step(row.id, -1); return accept; }
-                                    return Model.settings-key(e);
-                                }
-                            }
-                            Text { text: row.hint; color: Palette.muted; font-size: 13px; vertical-alignment: center; width: 50px; }
-                            IconButton { icon: Icons.minus; tip: "Less"; clicked => { Model.settings-step(row.id, -1); } }
-                            IconButton { icon: Icons.plus; tip: "More"; clicked => { Model.settings-step(row.id, 1); } }
-                        }
-                    }
-                    if row.kind == 3: SwitchLine { entry: row; told => { box.told = row.tip; } }
-                    Rectangle { horizontal-stretch: 1; }
-                    }
+                    if entry.kind == 2: NumberLine { entry: entry; told => { root.told = entry.tip; } }
+                    if entry.kind == 3: CheckLine { entry: entry; told => { root.told = entry.tip; } }
                 }
             }
         }
-        // What the line under the mouse does.
-        Text {
-            x: 189px;
-            y: parent.height - 56px - 74px;
-            width: parent.width - 171px - 36px;
-            height: 70px;
-            text: box.told;
-            color: Palette.muted;
-            font-size: 12px;
-            wrap: word-wrap;
-            vertical-alignment: bottom;
-            overflow: elide;
-        }
+        // What the line with the keyboard focus does.
+        Text { x: 176px; y: 244px; width: 434px; height: 55px; text: root.told; color: Palette.subtle; font-size: 13px; wrap: word-wrap; overflow: elide; }
         HorizontalLayout {
-            x: 171px;
-            y: parent.height - 55px;
-            width: parent.width - 171px;
-            height: 55px;
-            padding: 13px;
-            spacing: 8px;
+            x: 176px;
+            y: 305px;
+            width: 434px;
+            height: 30px;
+            spacing: 6px;
             PushButton { tabbed: true; text: "Reset Settings…"; clicked => { Model.settings-done(2); } }
             Rectangle { horizontal-stretch: 1; }
             PushButton { tabbed: true; text: "Save"; primary: true; clicked => { Model.settings-done(1); } }
