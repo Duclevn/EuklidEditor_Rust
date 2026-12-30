@@ -1165,6 +1165,35 @@ pub(crate) fn hit(l: &Layout, x: f32, y: f32) -> usize {
 }
 
 impl Theme {
+    /// Black on white, for tests and for tools without a window.
+    pub fn plain() -> Theme {
+        let c = |s: &str| Color::hex(s).unwrap();
+        let (white, black, grey) = (c("#FFFFFF"), c("#202020"), c("#808080"));
+        Theme {
+            background: white,
+            foreground: black,
+            muted: grey,
+            link: c("#0050C0"),
+            accent: c("#C05000"),
+            code_background: c("#F4F4F4"),
+            border: grey,
+            rule: grey,
+            quote: grey,
+            subtle: c("#F8F8F8"),
+            paper: white,
+            paper_border: grey,
+            api_paper: Color::WHITE,
+            api_border: grey,
+            selection: grey,
+            error: c("#C00000"),
+            alert_note: grey,
+            alert_good: grey,
+            alert_careful: grey,
+            alert_danger: grey,
+            syntax: [black; Class::COUNT],
+            diagram: DiagramColors { background: white, text: black, fill: white, stroke: grey, accent: grey, line: grey },
+        }
+    }
     fn is_dark(&self) -> bool {
         let c = self.background;
         c.r as u32 * 299 + c.g as u32 * 587 + c.b as u32 * 114 < 128_000

@@ -535,36 +535,8 @@ fn is_plain(g: &usvg::Group) -> bool {
 mod tests {
     use super::*;
 
-    fn theme() -> Theme {
-        let c = |s: &str| Color::hex(s).unwrap();
-        let (white, black, grey) = (c("#FFFFFF"), c("#202020"), c("#808080"));
-        Theme {
-            background: white,
-            foreground: black,
-            muted: grey,
-            link: c("#0050C0"),
-            accent: c("#C05000"),
-            code_background: c("#F4F4F4"),
-            border: grey,
-            rule: grey,
-            quote: grey,
-            subtle: c("#F8F8F8"),
-            paper: white,
-            paper_border: grey,
-            api_paper: Color::WHITE,
-            api_border: grey,
-            selection: grey,
-            error: c("#C00000"),
-            alert_note: grey,
-            alert_good: grey,
-            alert_careful: grey,
-            alert_danger: grey,
-            syntax: [black; Class::COUNT],
-            diagram: DiagramColors { background: white, text: black, fill: white, stroke: grey, accent: grey, line: grey },
-        }
-    }
     fn run(text: &str) -> (Vec<u8>, usize) {
-        let r = Request { blocks: crate::markdown::parse(text), theme: theme(), folder: None, title: "Báo cáo".into() };
+        let r = Request { blocks: crate::markdown::parse(text), theme: Theme::plain(), folder: None, title: "Báo cáo".into() };
         export(r, &AtomicBool::new(false)).unwrap().unwrap()
     }
 
@@ -584,7 +556,7 @@ mod tests {
     #[test]
     fn what_is_seen_and_selected_leads_to_its_lines() {
         let text = "# Head\n\nOne *two*.\n\n- a\n- b\n- c\n\n```rust\nlet a = 1;\nlet b = 2;\n```\n\nLast words.\n";
-        let mut p = Page::new(theme(), || {});
+        let mut p = Page::new(Theme::plain(), || {});
         p.set_blocks(crate::markdown::parse(text));
         p.resize(500, 2000, 1.0);
         while p.work(Duration::from_secs(1)) {}
@@ -608,7 +580,7 @@ mod tests {
 
     #[test]
     fn cuts_never_go_through_a_line() {
-        let mut p = Page::new(theme(), || {});
+        let mut p = Page::new(Theme::plain(), || {});
         p.shop.print = true;
         let text: String = (0..60).map(|i| format!("### Head {i}\n\n{}\n\n```rust\nlet a = {i};\nlet b = 2;\n```\n\n", "words and words ".repeat(i))).collect();
         p.set_blocks(crate::markdown::parse(&text));
