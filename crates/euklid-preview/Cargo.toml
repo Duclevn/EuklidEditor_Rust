@@ -35,7 +35,7 @@ euklid-paint.workspace = true
 euklid-syntax = { path = "../euklid-syntax" }
 comrak = { version = "1.5", default-features = false }
 scraper = { version = "0.29", default-features = false }
-blitz-dom = { version = "=0.3.0-beta.8", default-features = false, features = ["system-fonts", "svg", "floats", "woff"] }
+blitz-dom = { version = "=0.3.0-beta.8", default-features = false, features = ["system-fonts", "svg", "floats", "woff", "writing-mode"] }
 blitz-html = "=0.3.0-beta.8"
 blitz-traits = "=0.3.0-beta.8"
 blitz-paint = "=0.3.0-beta.8"

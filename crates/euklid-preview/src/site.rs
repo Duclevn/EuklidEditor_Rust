@@ -77,17 +77,27 @@ type Shared = Arc<(Mutex<Board>, Condvar)>;
 
 /// Pictures beside the file, and those in the page itself. Whatever else is asked for is refused.
 struct Files(Option<PathBuf>);
+impl Files {
+    /// The picture's file, or nothing where it may not be read.
+    fn place(&self, url: &blitz_traits::net::Url) -> Option<String> {
+        let path = crate::page::percent(url.path().trim_start_matches('/'));
+        let kind = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg", "avif"].contains(&kind.as_str()).then_some(path)
+    }
+    fn has(&self, url: &blitz_traits::net::Url) -> bool {
+        match url.scheme() {
+            "data" => true,
+            "page" => self.0.as_ref().zip(self.place(url)).is_some_and(|(f, p)| euklid_core::preview_links::local_image(f, &p).is_some()),
+            _ => false,
+        }
+    }
+}
 impl NetProvider for Files {
     fn fetch(&self, _: usize, request: Request, handler: Box<dyn NetHandler>) {
         let url = request.url.as_str().to_string();
         let found = match request.url.scheme() {
             "data" => crate::page::embedded(&url).filter(|b| b.len() < 32 << 20),
-            "page" => {
-                let path = crate::page::percent(request.url.path().trim_start_matches('/'));
-                let kind = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-                let picture = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg", "avif"].contains(&kind.as_str());
-                self.0.as_ref().filter(|_| picture).and_then(|f| euklid_core::preview_links::local_image(f, &path))
-            }
+            "page" => self.0.as_ref().zip(self.place(&request.url)).and_then(|(f, p)| euklid_core::preview_links::local_image(f, &p)),
             _ => None,
         };
         match found {
@@ -98,30 +108,79 @@ impl NetProvider for Files {
 }
 
 fn fonts() -> FontContext {
-    use parley::fontique::GenericFamily as G;
+    static ALL: std::sync::LazyLock<Mutex<FontContext>> = std::sync::LazyLock::new(|| Mutex::new(all_fonts()));
+    ALL.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+fn all_fonts() -> FontContext {
+    use parley::fontique::FontInfoOverride;
     let mut c = FontContext::default();
-    for (generic, names) in [
-        (G::Serif, &["Times New Roman", "Liberation Serif", "Nimbus Roman"][..]),
-        (G::SansSerif, &["Arial", "Liberation Sans", "Nimbus Sans"]),
-        (G::Monospace, &["Consolas", "Liberation Mono", "Nimbus Mono PS"]),
-        (G::SystemUi, &["Segoe UI", "Noto Sans", "DejaVu Sans"]),
-        (G::UiSansSerif, &["Segoe UI", "Noto Sans", "DejaVu Sans"]),
+    // A name that is not installed stands for one that is, as Windows and a browser there have it.
+    for (names, stand) in [
+        (&["Helvetica", "Arial"][..], &["Arial", "Liberation Sans", "Nimbus Sans"][..]),
+        (&["Times", "Times New Roman"], &["Times New Roman", "Liberation Serif", "Nimbus Roman"]),
+        (&["Courier", "Courier New"], &["Courier New", "Liberation Mono", "Nimbus Mono PS"]),
+        (&["Consolas"], &["Consolas", "Liberation Mono", "Nimbus Mono PS"]),
+        (&["Segoe UI", "BlinkMacSystemFont", "-apple-system"], &["Segoe UI", "Noto Sans", "DejaVu Sans"]),
     ] {
-        if let Some(id) = names.iter().find_map(|n| c.collection.family_id(n)) {
-            let others: Vec<_> = c.collection.generic_families(generic).filter(|f| *f != id).collect();
-            c.collection.set_generic_families(generic, std::iter::once(id).chain(others));
+        let Some(family) = stand.iter().find_map(|n| c.collection.family_by_name(n)) else { continue };
+        for name in names {
+            if c.collection.family_id(name).is_some() {
+                continue;
+            }
+            for f in family.fonts() {
+                let Some(data) = f.load(Some(&mut c.source_cache)) else { continue };
+                // A file of several fonts comes whole each time.
+                if f.index() == 0 {
+                    c.collection.register_fonts(data, Some(FontInfoOverride { family_name: Some(name), ..Default::default() }));
+                }
+            }
         }
     }
     c
 }
 
-fn read(p: &Page, size: (u32, u32), scale: f32) -> HtmlDocument {
-    // What a page cannot have here: other pages, programs, sheets from elsewhere.
-    let sheet = format!(
-        "body {{ background-color: {}; color: {}; }} iframe, frame, frameset, object, embed, template, audio, dialog:not([open]) {{ display: none !important; }}",
-        p.paper.ground.to_hex(),
-        p.paper.text.to_hex()
+/// What a browser shows by itself and the engine does not.
+fn own_sheet(paper: Paper) -> String {
+    let mut s = format!("body {{ background-color: {}; color: {}; }}", paper.ground.to_hex(), paper.text.to_hex());
+    s.push_str(
+        "iframe, frame, frameset, object, embed, template, audio, dialog:not([open]) { display: none !important; }
+        canvas { display: inline-block; } video { display: inline-block; width: 300px; height: 150px; background: #e4e4e4; } video > *, canvas > * { display: none !important; }
+        q::before { content: '\\201C'; } q::after { content: '\\201D'; }
+        abbr[title], acronym[title] { text-decoration: underline dotted; }
+        ol[type=a s], li[type=a s] { list-style-type: lower-alpha; } ol[type=A s], li[type=A s] { list-style-type: upper-alpha; }
+        ol[type=i s], li[type=i s] { list-style-type: lower-roman; } ol[type=I s], li[type=I s] { list-style-type: upper-roman; }
+        ul[type=square i], li[type=square i] { list-style-type: square; } ul[type=circle i], li[type=circle i] { list-style-type: circle; }
+        ul[type=disc i], li[type=disc i] { list-style-type: disc; }
+        img[align=right i], object[align=right i], table[align=right i] { float: right; } img[align=left i], table[align=left i] { float: left; }
+        img[align=middle i] { vertical-align: middle; } img[align=top i] { vertical-align: top; }
+        table[align=center i] { margin-left: auto; margin-right: auto; }
+        table[border]:not([border='0']) > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 1px inset gray; }
+        table[rules=all i], table[rules=rows i], table[rules=cols i] { border-collapse: collapse; }
+        table[rules=all i] > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 1px solid gray; }
+        table[rules=rows i] > :is(thead, tbody, tfoot) > tr { border-top: 1px solid gray; border-bottom: 1px solid gray; }
+        table[rules=cols i] > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 0 solid gray; border-left-width: 1px; border-right-width: 1px; }
+        table[border]:not([border='0']) { border: 1px outset gray; }
+        input, button, .euklid-select { font: 13.333px Arial, sans-serif; border: 1px solid #767676; border-radius: 2px; }
+        input { width: 153px; padding: 1px 2px; } textarea { font-size: 13.333px; border: 1px solid #767676; }
+        input:is([type=submit i], [type=reset i], [type=button i], [type=image i], [type=file i]) { width: auto; }
+        input:is([type=submit i], [type=reset i], [type=button i]), button { padding: 1px 6px; border-radius: 3px; }
+        input:is([type=checkbox i], [type=radio i]) { width: 13px; height: 13px; border: none; } input[type=radio i] { border-radius: 13px; }
+        input[type=checkbox i] { border-radius: 2px; } input[type=color i] { width: 44px; } input[type=range i] { width: 129px; height: 16px; }
+        .euklid-select { display: inline-block; white-space: pre; padding: 1px 4px; background: white; color: black; }
+        .euklid-bar { display: inline-block; width: 160px; height: 16px; } .euklid-meter { width: 80px; }
+        .euklid-bar > span { display: block; height: 8px; margin: 4px 0; border: 1px solid #b2b2b2; border-radius: 5px; background: #efefef; overflow: hidden; }
+        .euklid-bar > span > span { display: block; height: 100%; background: #0075ff; } .euklid-meter > span > span { background: #107c10; }",
     );
+    for n in 2..=20 {
+        s.push_str(&format!("table[border='{n}'] {{ border-width: {n}px; }}"));
+    }
+    s
+}
+
+fn read(p: &Page, size: (u32, u32), scale: f32) -> HtmlDocument {
+    let _ = blitz_dom::util::SVG_STYLES.set(crate::svg_style::settled);
+    let sheet = own_sheet(p.paper);
     let config = DocumentConfig {
         viewport: Some(Viewport::new(size.0, size.1, scale, ColorScheme::Light)),
         base_url: Some("page:///".into()),
@@ -130,17 +189,142 @@ fn read(p: &Page, size: (u32, u32), scale: f32) -> HtmlDocument {
         font_ctx: Some(fonts()),
         ..Default::default()
     };
-    HtmlDocument::from_html(&p.html, config)
+    let mut d = HtmlDocument::from_html(&p.html, config);
+    complete(&mut d, &Files(p.folder.clone()));
+    d
+}
+
+/// Words where a picture or a button has none of its own.
+fn complete(d: &mut BaseDocument, files: &Files) {
+    use blitz_dom::{local_name, ns, Attribute, QualName};
+    let name = |local| QualName::new(None, ns!(html), local);
+    let plain = |local, value: String| Attribute { name: QualName::new(None, ns!(), local), value };
+    let mut open = vec![d.root_element().id];
+    let (mut found, mut bars) = (vec![], vec![]);
+    while let Some(id) = open.pop() {
+        let Some(n) = d.get_node(id) else { continue };
+        open.extend(n.children.iter().rev());
+        let Some(e) = n.element_data() else { continue };
+        let of = |k: &str| e.attrs().iter().find(|a| &*a.name.local == k).map(|a| a.value.to_string());
+        match &*e.name.local {
+            "input" if of("value").is_none() => {
+                let word = match of("type").unwrap_or_default().to_ascii_lowercase().as_str() {
+                    "submit" => "Submit",
+                    "reset" => "Reset",
+                    _ => continue,
+                };
+                found.push((id, None, word.to_string()));
+            }
+            "img" => {
+                let there = of("src").and_then(|s| d.resolve_url(s.trim())).is_some_and(|u| files.has(&u));
+                if there || of("srcset").is_some() {
+                    continue;
+                }
+                let words = of("alt").unwrap_or_default();
+                let mut style = String::new();
+                for side in ["width", "height"] {
+                    if let Some(v) = of(side).filter(|_| !words.is_empty()) {
+                        let v = v.trim().trim_end_matches("px");
+                        let unit = if v.ends_with('%') { "" } else { "px" };
+                        if v.trim_end_matches('%').parse::<f32>().is_ok() {
+                            if style.is_empty() {
+                                style.push_str("display: inline-block; overflow: hidden;");
+                            }
+                            style.push_str(&format!("{side}: {v}{unit};"));
+                        }
+                    }
+                }
+                if words.is_empty() && of("width").is_none() {
+                    style = "display: none".into();
+                }
+                if let Some(own) = of("style") {
+                    style.push_str(&own);
+                }
+                let mut attrs = vec![plain(local_name!("style"), style)];
+                attrs.extend(of("class").map(|c| plain(local_name!("class"), c)));
+                attrs.extend(of("id").map(|c| plain(local_name!("id"), c)));
+                found.push((id, Some(attrs), words));
+            }
+            "select" => {
+                let shown = options(d, id, of("multiple").is_some(), of("size").and_then(|s| s.trim().parse().ok()).unwrap_or(0));
+                let mut attrs = vec![plain(local_name!("class"), format!("euklid-select {}", of("class").unwrap_or_default()))];
+                attrs.extend(of("id").map(|c| plain(local_name!("id"), c)));
+                attrs.extend(of("style").map(|c| plain(local_name!("style"), c)));
+                found.push((id, Some(attrs), shown));
+            }
+            kind @ ("progress" | "meter") => {
+                let number = |k: &str, or: f32| of(k).and_then(|v| v.trim().parse::<f32>().ok()).filter(|v| v.is_finite()).unwrap_or(or);
+                let (least, most) = (number("min", 0.0), number("max", 1.0));
+                let part = ((number("value", least) - least) / (most - least)).clamp(0.0, 1.0);
+                let class = format!("euklid-bar euklid-{kind} {}", of("class").unwrap_or_default());
+                let mut attrs = vec![plain(local_name!("class"), class)];
+                attrs.extend(of("style").map(|c| plain(local_name!("style"), c)));
+                bars.push((id, attrs, if part.is_nan() { 0.0 } else { part * 100.0 }));
+            }
+            _ => {}
+        }
+    }
+    if found.is_empty() && bars.is_empty() {
+        return;
+    }
+    let mut m = d.mutate();
+    for (id, attrs, part) in bars {
+        let outer = m.create_element(name(local_name!("span")), attrs);
+        let frame = m.create_element(name(local_name!("span")), vec![]);
+        let bar = m.create_element(name(local_name!("span")), vec![plain(local_name!("style"), format!("width: {part}%"))]);
+        m.append_children(frame, &[bar]);
+        m.append_children(outer, &[frame]);
+        m.replace_node_with(id, &[outer]);
+    }
+    for (id, attrs, words) in found {
+        match attrs {
+            None => {
+                m.set_attribute(id, QualName::new(None, ns!(), local_name!("value")), &words);
+                let text = m.create_text_node(&words);
+                m.append_children(id, &[text]);
+            }
+            Some(attrs) => {
+                let span = m.create_element(name(local_name!("span")), attrs);
+                let text = m.create_text_node(&words);
+                m.append_children(span, &[text]);
+                m.replace_node_with(id, &[span]);
+            }
+        }
+    }
+}
+
+/// What a list to choose from shows: the choice, or its first lines.
+fn options(d: &BaseDocument, list: NodeId, several: bool, lines: usize) -> String {
+    let mut open = vec![list];
+    let mut all: Vec<(String, bool)> = vec![];
+    while let Some(id) = open.pop() {
+        let Some(n) = d.get_node(id) else { continue };
+        if let Some(e) = n.element_data().filter(|e| &*e.name.local == "option") {
+            let text = n.text_content().split_whitespace().collect::<Vec<_>>().join(" ");
+            all.push((text, e.attrs().iter().any(|a| &*a.name.local == "selected")));
+            continue;
+        }
+        open.extend(n.children.iter().rev());
+    }
+    if several || lines > 1 {
+        let shown: Vec<_> = all.into_iter().take(if lines > 0 { lines.min(100) } else { 4 }).map(|o| o.0).collect();
+        return shown.join("\n");
+    }
+    let chosen = all.iter().rfind(|o| o.1).or(all.first()).map_or("", |o| &o.0);
+    format!("{chosen} \u{25be}")
 }
 
 fn settle(d: &mut BaseDocument) {
     // Each round may ask for more pictures.
-    for _ in 0..8 {
+    for n in 0..8 {
         d.handle_messages();
         d.resolve_frame(Default::default());
-        if !d.has_pending_critical_resources() {
+        if n > 1 && !d.has_pending_critical_resources() {
             break;
         }
+    }
+    if d.count() {
+        d.resolve_frame(Default::default());
     }
 }
 
@@ -195,6 +379,10 @@ fn letters(d: &BaseDocument, n: &Node, (x, y): (f32, f32), l: &mut Laid, links: 
         let m = line.metrics();
         for run in line.runs() {
             for c in run.visual_clusters() {
+                // The edge of a box in the line.
+                if c.style().brush.edge != 0 {
+                    continue;
+                }
                 let Some(left) = c.visual_offset() else { continue };
                 let place = [x + left * k, y + m.block_min_coord * k, x + (left + c.advance()) * k, y + m.block_max_coord * k];
                 found.push((c.text_range(), place, c.style().brush.id));
