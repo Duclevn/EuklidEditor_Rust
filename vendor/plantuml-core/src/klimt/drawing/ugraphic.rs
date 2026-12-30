@@ -943,8 +943,8 @@ impl UGraphic {
 
     fn draw_centered_char(&self, c: char, x: f64, y: f64) {
         self.apply_fill(&self.param.color);
-        // Euklid Editor: as heavy as PlantUML draws it, and in the middle whatever the font.
-        let font = crate::klimt::font::UFont::monospace(17).with_face(crate::klimt::font::FontFace::BOLD);
+        // Euklid Editor: as light as PlantUML for a page draws it, and in the middle whatever the font.
+        let font = crate::klimt::font::UFont::monospace(17);
         let width = crate::klimt::font::HostBounder.calculate_dimension(&font, &c.to_string()).width;
         self.svg.text(
             &c.to_string(),
@@ -953,7 +953,7 @@ impl UGraphic {
             &TextAttrs {
                 family: Some("monospace"),
                 size: 17,
-                weight: Some("700"),
+                weight: None,
                 style: None,
                 decoration: None,
                 text_length: 0.0,

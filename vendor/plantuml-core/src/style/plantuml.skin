@@ -215,27 +215,15 @@ classDiagram,componentDiagram,objectDiagram {
 
 classDiagram {
   class {
-    stereotype {
-      FontSize 12
-    }
   }
 }
 
 objectDiagram {
   object {
-    stereotype {
-      FontSize 12
-    }
   }
   map {
-    stereotype {
-      FontSize 12
-    }
   }
   json {
-    stereotype {
-      FontSize 12
-    }
   }
 }
 

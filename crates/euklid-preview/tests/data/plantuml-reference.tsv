@@ -1,2187 +1,2691 @@
-activity-swimlanes	267.0	405.0	
-activity-swimlanes	36.0	104.3	Order
-activity-swimlanes	42.3	329.7	Eat
-activity-swimlanes	138.4	158.1	Cook
-activity-swimlanes	135.9	206.6	Good?
-activity-swimlanes	106.7	200.3	yes
-activity-swimlanes	180.9	200.3	no
-activity-swimlanes	96.7	245.9	Plate
-activity-swimlanes	164.0	245.9	Cook again
-activity-swimlanes	26.3	34.2	Guest
-activity-swimlanes	129.7	34.2	Kitchen
-activity	659.0	1145.0	
-activity	20.0	23.3	This syntax is deprecated and the color is ignored: write ':Close; <<#pink>>' instead of '#pink:Close;'
-activity	113.7	97.6	Open the shop
-activity	124.7	151.4	Boil
-activity	148.0	151.4	water
-activity	124.7	165.2	for the day
-activity	70.7	232.0	yes
-activity	37.0	213.7	Leaves left?
-activity	53.0	275.6	Brew
-activity	173.4	232.0	some
-activity	140.3	213.7	Old leaves?
-activity	210.4	207.4	no
-activity	140.4	275.6	Brew twice
-activity	240.4	258.1	Close
-activity	89.6	371.8	Serving
-activity	201.7	471.2	Mind the
-activity	255.2	471.2	heat
-activity	140.4	470.9	Pour
-activity	157.0	428.1	waiting) not (none
-activity	132.6	409.8	Guests?
-activity	121.4	590.7	Wash a cup
-activity	157.0	667.5	no
-activity	124.3	649.2	More cups?
-activity	193.8	642.9	yes
-activity	228.7	590.7	Dry it
-activity	94.7	744.5	Count
-activity	174.7	744.5	Sweep
-activity	97.0	844.3	Lights
-activity	177.0	844.3	Doors
-activity	129.2	912.8	Weather?
-activity	78.2	984.7	Umbrella
-activity	194.6	984.7	Hat
-activity	128.4	1072.5	Go home
-activity	102.2	941.9	rain
-activity	203.9	941.9	sun
-bad-unclosed	228.0	248.0	
-bad-unclosed	43.3	30.1	A
-bad-unclosed	89.0	30.1	B
-bad-unclosed	43.3	227.0	A
-bad-unclosed	89.0	227.0	B
-bad-unclosed	28.0	66.3	alt
-bad-unclosed	88.2	65.4	[never closed]
-bad-unclosed	55.0	96.2	one
-bad-unclosed	47.0	126.2	loop
-bad-unclosed	119.4	125.3	[nor this]
-bad-unclosed	65.0	156.1	two
-chen	335.0	215.0	
-chen	111.5	186.1	Guest
-chen	19.3	116.1	Number
-chen	111.2	116.1	Name
-chen	250.0	186.1	Order
-chen	280.1	116.1	Date
-chen	197.8	41.2	Places
-chen	188.0	115.8	1
-chen	252.0	115.8	N
-cjk-emoji	216.0	188.0	
-cjk-emoji	17.0	30.1	お茶
-cjk-emoji	81.5	30.1	茶馆
-cjk-emoji	172.7	30.1	찻집
-cjk-emoji	17.0	166.1	お茶
-cjk-emoji	81.5	166.1	茶馆
-cjk-emoji	172.7	166.1	찻집
-cjk-emoji	38.0	65.3	注文 ☕
-cjk-emoji	102.5	94.2	주문 확인 ✅
-cjk-emoji	48.0	123.2	Đã nhận 🍵
-class-basic	635.0	407.0	
-class-basic	60.4	33.1	Shape
-class-basic	26.0	61.1	name : String
-class-basic	26.0	77.2	area() : double
-class-basic	26.0	93.3	count : int
-class-basic	26.0	117.4	internal() : void
-class-basic	26.0	133.5	secret : byte[]
-class-basic	320.1	56.3	«service»
-class-basic	316.2	71.9	Drawable
-class-basic	258.0	105.0	draw(canvas : Canvas)
-class-basic	58.0	231.1	Colour
-class-basic	35.0	259.1	RED
-class-basic	35.0	275.2	GREEN
-class-basic	35.0	291.3	BLUE
-class-basic	337.5	364.1	Marker
-class-basic	454.5	73.1	Two words
-class-basic	531.2	61.3	T extends Shape
-class-basic	250.5	255.1	Circle
-class-basic	337.0	255.1	Square
-class-basic	149.5	73.2	A note
-class-basic	149.5	88.1	on two lines
-class-basic	228.0	371.7	Floating
-class-basic	67.5	180.2	filled with
-class-basic	45.5	207.0	0..*
-class-basic	57.5	153.4	1
-class-basic	386.5	180.2	uses
-class-basic	499.5	180.2	on the link
-class-basic	386.0	239.7	many
-class-packages	469.0	344.0	
-class-packages	184.6	19.1	Sổ tay - e-Notes
-class-packages	281.6	73.1	Đồng bộ (sync)
-class-packages	305.0	185.1	shop
-class-packages	245.3	228.1	basket
-class-packages	85.2	87.1	Ghi chú
-class-packages	50.0	115.1	tiêu đề : String
-class-packages	50.0	131.2	nội dung : String
-class-packages	265.0	111.1	Sync
-class-packages	369.0	111.1	Hàng đợi
-class-packages	376.5	277.1	Money
-class-packages	267.0	277.1	Item
-class-packages	178.0	100.2	gửi
-class-packages	229.5	118.5	*
-class-packages	159.4	116.7	1
-component	739.0	655.0	
-component	339.0	19.1	Tea shop - e-Ordering
-component	561.3	419.1	Outside world
-component	528.0	531.1	A frame
-component	11.0	227.6	Jobs
-component	82.5	90.1	Trays
-component	84.0	227.6	Shelf
-component	171.0	89.1	A card
-component	178.4	227.6	Hex
-component	249.0	101.2	Someone
-component	395.5	460.2	takes cards
-component	395.5	475.1	and coins
-component	498.5	120.1	Buyer
-component	480.5	219.6	Shop
-component	480.5	235.7	(front - end)
-component	361.5	330.1	Till = InterfaceCode + '_' + Number
-component	370.5	229.1	Stock
-component	370.5	245.2	store
-component	361.0	90.1	Plain component
-component	584.5	352.1	HTTP API
-component	616.5	473.1	Post office
-component	519.0	477.1	Papers
-component	639.0	584.6	list.csv
-component	551.0	586.1	Parcel
-component	519.0	155.2	orders
-component	528.4	170.1	tea
-component	473.0	285.2	pay
-component	505.0	285.2	receipt
-component	633.0	381.2	«ships»
-creole	399.0	289.0	
-creole	375.3	9.4	Top
-creole	287.9	45.6	Text
-creole	207.5	73.6	bold
-creole	240.9	73.6	italic
-creole	272.8	73.6	__under__
-creole	343.7	73.6	strike
-creole	207.5	93.5	large
-creole	251.4	94.3	orange
-creole	298.9	93.1	mono
-creole	207.5	110.4	a list
-creole	207.5	126.5	** deeper
-creole	207.5	142.6	numbered
-creole	201.4	164.7	a
-creole	217.0	164.7	b
-creole	201.4	180.8	1
-creole	217.0	180.8	2
-creole	12.0	87.4	Heading
-creole	12.0	103.2	Text with
-creole	81.9	103.2	a sign,
-creole	123.8	103.2	a link
-creole	12.0	118.2	and a
-creole	48.1	118.2	tag
-creole	67.6	118.2	.
-creole	12.0	137.1	after a rule
-creole	187.3	230.6	Tiếng Việt có dấu: Đường phố
-creole	167.1	265.7	A caption
-creole	180.4	280.1	Bottom
-deployment-c4	156.0	574.0	
-deployment-c4	45.9	234.0	Tea shop
-deployment-c4	56.3	248.7	[system]
-deployment-c4	56.0	25.3	«person»
-deployment-c4	58.3	94.5	Guest
-deployment-c4	49.5	127.1	Drinks
-deployment-c4	93.1	127.1	tea
-deployment-c4	49.5	297.3	«container»
-deployment-c4	42.6	314.8	Web
-deployment-c4	80.8	314.8	shop
-deployment-c4	65.2	329.5	[Rust]
-deployment-c4	40.0	361.2	Takes
-deployment-c4	82.0	361.2	orders
-deployment-c4	49.8	462.3	«container»
-deployment-c4	59.3	479.8	Stock
-deployment-c4	59.4	494.5	[SQLite]
-deployment-c4	46.5	526.2	What
-deployment-c4	83.1	526.2	is
-deployment-c4	97.1	526.2	left
-deployment-c4	86.3	171.3	Orders
-deployment-c4	83.0	185.1	[HTTPS]
-deployment-c4	83.0	405.3	Reads
-ebnf	278.0	226.0	
-ebnf	10.0	23.1	order
-ebnf	45.0	54.2	tea
-ebnf	133.5	89.3	,
-ebnf	167.4	89.3	tea
-ebnf	10.0	125.4	tea
-ebnf	69.0	179.5	iced
-ebnf	172.7	156.5	green
-ebnf	172.7	192.6	black
-gantt	695.0	195.0	
-gantt	5.0	23.1	Start
-gantt	46.1	23.1	End
-gantt	87.2	23.1	Duration
-gantt	5.0	51.0	Mar 2
-gantt	46.1	51.0	Mar 6
-gantt	87.2	51.0	5 days
-gantt	5.0	67.6	Mar 9
-gantt	46.1	67.6	Mar 11
-gantt	87.2	67.6	3 days
-gantt	5.0	84.3	Mar 12
-gantt	46.1	84.3	Mar 25
-gantt	87.2	84.3	14 days
-gantt	5.0	100.9	Mar 25
-gantt	46.1	100.9	Mar 25
-gantt	87.2	100.9	1 day
-gantt	5.0	150.2	Apr 1
-gantt	46.1	150.2	Apr 4
-gantt	87.2	150.2	4 days
-gantt	337.4	11.3	March 2026
-gantt	613.4	11.3	April 2026
-gantt	131.1	23.4	Mo
-gantt	148.2	23.4	Tu
-gantt	162.5	23.4	We
-gantt	180.2	23.4	Th
-gantt	197.3	23.4	Fr
-gantt	211.9	23.4	Sa
-gantt	227.9	23.4	Su
-gantt	243.1	23.4	Mo
-gantt	260.2	23.4	Tu
-gantt	274.5	23.4	We
-gantt	292.2	23.4	Th
-gantt	309.3	23.4	Fr
-gantt	323.9	23.4	Sa
-gantt	339.9	23.4	Su
-gantt	355.1	23.4	Mo
-gantt	372.2	23.4	Tu
-gantt	386.5	23.4	We
-gantt	404.2	23.4	Th
-gantt	421.3	23.4	Fr
-gantt	435.9	23.4	Sa
-gantt	451.9	23.4	Su
-gantt	467.1	23.4	Mo
-gantt	484.2	23.4	Tu
-gantt	498.5	23.4	We
-gantt	516.2	23.4	Th
-gantt	533.3	23.4	Fr
-gantt	547.9	23.4	Sa
-gantt	563.9	23.4	Su
-gantt	579.1	23.4	Mo
-gantt	596.2	23.4	Tu
-gantt	610.5	23.4	We
-gantt	628.2	23.4	Th
-gantt	645.3	23.4	Fr
-gantt	659.9	23.4	Sa
-gantt	135.3	35.4	2
-gantt	151.3	35.4	3
-gantt	167.3	35.4	4
-gantt	183.3	35.4	5
-gantt	199.3	35.4	6
-gantt	215.3	35.4	7
-gantt	231.3	35.4	8
-gantt	247.3	35.4	9
-gantt	260.5	35.4	10
-gantt	276.5	35.4	11
-gantt	292.5	35.4	12
-gantt	308.5	35.4	13
-gantt	324.5	35.4	14
-gantt	340.5	35.4	15
-gantt	356.5	35.4	16
-gantt	372.5	35.4	17
-gantt	388.5	35.4	18
-gantt	404.5	35.4	19
-gantt	420.5	35.4	20
-gantt	436.5	35.4	21
-gantt	452.5	35.4	22
-gantt	468.5	35.4	23
-gantt	484.5	35.4	24
-gantt	500.5	35.4	25
-gantt	516.5	35.4	26
-gantt	532.5	35.4	27
-gantt	548.5	35.4	28
-gantt	564.5	35.4	29
-gantt	580.5	35.4	30
-gantt	596.5	35.4	31
-gantt	615.3	35.4	1
-gantt	631.3	35.4	2
-gantt	647.3	35.4	3
-gantt	663.3	35.4	4
-gantt	136.0	51.3	Dig
-gantt	248.0	68.0	Plant
-gantt	296.0	84.6	Water
-gantt	514.0	101.3	Harvest
-gantt	140.0	125.9	Later
-gantt	616.0	150.6	Cook
-gantt	131.1	164.3	Mo
-gantt	148.2	164.3	Tu
-gantt	162.5	164.3	We
-gantt	180.2	164.3	Th
-gantt	197.3	164.3	Fr
-gantt	211.9	164.3	Sa
-gantt	227.9	164.3	Su
-gantt	243.1	164.3	Mo
-gantt	260.2	164.3	Tu
-gantt	274.5	164.3	We
-gantt	292.2	164.3	Th
-gantt	309.3	164.3	Fr
-gantt	323.9	164.3	Sa
-gantt	339.9	164.3	Su
-gantt	355.1	164.3	Mo
-gantt	372.2	164.3	Tu
-gantt	386.5	164.3	We
-gantt	404.2	164.3	Th
-gantt	421.3	164.3	Fr
-gantt	435.9	164.3	Sa
-gantt	451.9	164.3	Su
-gantt	467.1	164.3	Mo
-gantt	484.2	164.3	Tu
-gantt	498.5	164.3	We
-gantt	516.2	164.3	Th
-gantt	533.3	164.3	Fr
-gantt	547.9	164.3	Sa
-gantt	563.9	164.3	Su
-gantt	579.1	164.3	Mo
-gantt	596.2	164.3	Tu
-gantt	610.5	164.3	We
-gantt	628.2	164.3	Th
-gantt	645.3	164.3	Fr
-gantt	659.9	164.3	Sa
-gantt	135.3	178.3	2
-gantt	151.3	178.3	3
-gantt	167.3	178.3	4
-gantt	183.3	178.3	5
-gantt	199.3	178.3	6
-gantt	215.3	178.3	7
-gantt	231.3	178.3	8
-gantt	247.3	178.3	9
-gantt	260.5	178.3	10
-gantt	276.5	178.3	11
-gantt	292.5	178.3	12
-gantt	308.5	178.3	13
-gantt	324.5	178.3	14
-gantt	340.5	178.3	15
-gantt	356.5	178.3	16
-gantt	372.5	178.3	17
-gantt	388.5	178.3	18
-gantt	404.5	178.3	19
-gantt	420.5	178.3	20
-gantt	436.5	178.3	21
-gantt	452.5	178.3	22
-gantt	468.5	178.3	23
-gantt	484.5	178.3	24
-gantt	500.5	178.3	25
-gantt	516.5	178.3	26
-gantt	532.5	178.3	27
-gantt	548.5	178.3	28
-gantt	564.5	178.3	29
-gantt	580.5	178.3	30
-gantt	596.5	178.3	31
-gantt	615.3	178.3	1
-gantt	631.3	178.3	2
-gantt	647.3	178.3	3
-gantt	663.3	178.3	4
-gantt	337.4	193.1	March 2026
-gantt	613.4	193.1	April 2026
-json	267.0	146.0	
-json	15.0	25.1	name
-json	61.6	25.1	Trà sen
-json	15.0	45.2	price
-json	61.6	45.2	45000
-json	15.0	65.3	tags
-json	15.0	85.4	shop
-json	185.0	31.2	hot
-json	185.0	51.3	sweet
-json	156.0	89.2	town
-json	208.0	89.2	Hà Nội
-json	156.0	109.3	open
-json	208.0	109.3	☑ true
-json	156.0	129.4	phone
-json	208.0	129.4	␀
-mindmap	517.0	189.0	
-mindmap	226.1	99.2	Trà
-mindmap	321.0	71.2	Đen
-mindmap	416.7	43.1	Assam
-mindmap	416.7	99.2	Ceylon
-mindmap	321.0	155.3	Xanh
-mindmap	416.7	155.3	không khung
-mindmap	118.8	99.2	Herbs
-mindmap	22.3	63.1	Mint
-mindmap	20.0	119.2	Two
-mindmap	20.0	135.3	lines
-nwdiag	273.0	243.0	
-nwdiag	68.4	16.3	dmz
-nwdiag	25.0	30.1	192.0.2.x/24
-nwdiag	51.7	132.7	internal
-nwdiag	5.0	146.5	198.51.100.x/24
-nwdiag	117.8	41.0	192.0.2.1
-nwdiag	203.2	41.0	192.0.2.2
-nwdiag	121.1	78.9	web01
-nwdiag	206.4	78.9	web02
-nwdiag	125.4	189.0	db01
-object-map	224.0	264.0	
-object-map	154.0	49.1	London
-object-map	109.2	203.1	Hà Nội
-object-map	72.0	225.2	dân số = "8 triệu"
-object-map	72.0	241.3	múi giờ = "UTC+7"
-object-map	42.1	27.1	Capitals
-object-map	57.6	47.2	UK
-object-map	57.6	67.3	VN
-object-map	11.0	87.4	USA
-object-map	49.8	87.4	Washington
-preprocessor	175.0	309.0	
-preprocessor	18.0	30.1	Guest
-preprocessor	110.3	30.1	Kitchen
-preprocessor	18.0	287.9	Guest
-preprocessor	110.3	287.9	Kitchen
-preprocessor	43.7	65.3	one Assam
-preprocessor	53.7	94.2	here you are
-preprocessor	43.7	123.2	one Mint
-preprocessor	53.7	152.1	here you are
-preprocessor	43.7	181.1	one Sencha
-preprocessor	53.7	210.0	here you are
-preprocessor	21.0	245.0	four
-rectangles	372.0	246.0	
-rectangles	96.0	19.1	Name = Letters + '_' + Digits
-rectangles	219.6	62.1	Digits
-rectangles	214.9	78.2	6 signs
-rectangles	201.6	94.3	e.g. 000123
-rectangles	40.0	145.1	Letters
-rectangles	40.0	161.2	4 signs
-rectangles	40.0	177.3	e.g. TEAS
-rectangles	190.0	153.1	Year
-rectangles	190.0	169.2	2 signs
-rectangles	273.9	145.1	«main»
-rectangles	272.0	161.2	Counter
-rectangles	272.0	177.3	4 signs
-regex	253.0	109.0	
-regex	35.0	40.1	a-z
-regex	123.4	85.2	-
-regex	173.1	85.2	0-9
-regex	170.9	47.6	{2,4}
-salt	182.0	104.0	
-salt	6.0	17.3	Name
-salt	68.0	17.3	An Example
-salt	6.0	35.1	Tea
-salt	67.0	37.1	Green
-salt	26.0	54.9	Hot
-salt	85.0	54.9	Sweet
-salt	26.0	70.7	Cup
-salt	85.0	70.7	Pot
-salt	15.8	91.0	Cancel
-salt	84.8	91.0	OK
-sequence-basic	670.0	578.0	
-sequence-basic	270.2	28.1	Order at a tea shop
-sequence-basic	10.0	122.3	Customer
-sequence-basic	121.7	122.3	Web shop
-sequence-basic	241.5	122.3	Checkout
-sequence-basic	327.8	122.3	Order
-sequence-basic	379.6	106.2	Stock
-sequence-basic	381.6	122.3	store
-sequence-basic	437.6	114.3	Couriers
-sequence-basic	523.2	101.2	Mail
-sequence-basic	516.5	117.3	queue
-sequence-basic	598.4	98.2	A plain
-sequence-basic	587.5	114.3	participant
-sequence-basic	10.0	502.8	Customer
-sequence-basic	121.7	502.8	Web shop
-sequence-basic	241.5	502.8	Checkout
-sequence-basic	327.8	502.8	Order
-sequence-basic	379.6	502.8	Stock
-sequence-basic	381.6	518.9	store
-sequence-basic	437.6	513.8	Couriers
-sequence-basic	523.2	507.8	Mail
-sequence-basic	516.5	523.9	queue
-sequence-basic	598.4	509.8	A plain
-sequence-basic	587.5	525.9	participant
-sequence-basic	50.3	149.5	opens the shop
-sequence-basic	163.2	178.4	basket(3 items)
-sequence-basic	286.1	207.4	reserve
-sequence-basic	296.1	236.3	ok
-sequence-basic	286.1	265.3	works out
-sequence-basic	286.1	280.2	the total
-sequence-basic	286.1	322.2	confirm
-sequence-basic	173.2	351.1	receipt
-sequence-basic	163.2	380.1	lost message
-sequence-basic	173.2	409.0	circle
-sequence-basic	50.3	438.0	backwards
-sequence-basic	173.2	466.9	both ways
-sequence-groups	617.0	1358.0	
-sequence-groups	27.8	30.1	Reader
-sequence-groups	28.2	46.2	(Client)
-sequence-groups	242.2	46.2	Library
-sequence-groups	348.8	46.2	Archive
-sequence-groups	27.8	1320.1	Reader
-sequence-groups	28.2	1336.2	(Client)
-sequence-groups	242.2	1320.1	Library
-sequence-groups	348.8	1320.1	Archive
-sequence-groups	277.1	91.4	First part
-sequence-groups	57.8	124.3	ask for a book
-sequence-groups	49.8	154.3	alt
-sequence-groups	110.0	153.4	[it is on the shelf]
-sequence-groups	67.8	184.2	here it is
-sequence-groups	39.8	210.3	[it is lent]
-sequence-groups	270.6	231.8	look for a copy
-sequence-groups	243.6	261.8	loop
-sequence-groups	316.0	260.9	[every shelf]
-sequence-groups	445.1	270.8	The archive opens
-sequence-groups	445.1	285.7	at nine.
-sequence-groups	379.1	291.7	search
-sequence-groups	262.6	334.7	opt
-sequence-groups	327.8	333.8	[found]
-sequence-groups	280.6	364.6	a copy
-sequence-groups	39.8	418.7	[nobody knows]
-sequence-groups	67.8	440.2	sorry
-sequence-groups	49.8	484.2	par
-sequence-groups	115.0	483.3	[one thing]
-sequence-groups	57.8	514.1	read
-sequence-groups	39.8	540.2	[another]
-sequence-groups	57.8	561.7	read
-sequence-groups	49.8	605.7	break
-sequence-groups	129.5	604.8	[it closes]
-sequence-groups	67.8	635.6	good night
-sequence-groups	262.6	679.6	critical
-sequence-groups	270.6	709.5	lock
-sequence-groups	49.8	753.5	My own label
-sequence-groups	179.3	752.6	[with more]
-sequence-groups	57.8	783.4	think
-sequence-groups	277.8	849.4	Last part
-sequence-groups	21.0	888.3	over one
-sequence-groups	140.0	923.3	over
-sequence-groups	140.0	938.2	two
-sequence-groups	160.7	973.2	over three
-sequence-groups	160.7	988.1	- with a list
-sequence-groups	160.7	1003.1	→ and an arrow
-sequence-groups	190.1	1038.0	to the left
-sequence-groups	383.1	1073.0	to the right
-sequence-groups	238.7	1106.9	six sides
-sequence-groups	356.2	1139.9	a box
-sequence-groups	169.9	1175.9	five minutes later
-sequence-groups	57.8	1233.4	done
-sequence-groups	35.8	1260.4	ref
-sequence-groups	98.7	1277.5	see the other drawing
-sequence-names	309.0	363.0	
-sequence-names	17.0	30.1	PAR
-sequence-names	162.1	30.1	ALT
-sequence-names	266.9	30.1	End
-sequence-names	17.0	341.9	PAR
-sequence-names	162.1	341.9	ALT
-sequence-names	211.8	341.9	Loop
-sequence-names	266.9	341.9	End
-sequence-names	38.4	65.3	par
-sequence-names	182.0	94.2	alt
-sequence-names	234.4	123.2	loop
-sequence-names	48.4	152.1	end
-sequence-names	38.4	181.1	[010]
-sequence-names	72.7	181.1	numbered
-sequence-names	53.4	210.0	[015]
-sequence-names	87.7	210.0	numbered too
-sequence-names	211.8	242.9	Loop
-sequence-names	43.4	239.0	made
-sequence-names	53.4	270.1	gone
-sequence-names	38.4	299.0	back
-sequence-style	300.0	192.0	
-sequence-style	75.5	23.2	Inside
-sequence-style	40.0	53.1	A
-sequence-style	139.1	53.1	B
-sequence-style	264.8	53.1	C
-sequence-style	56.7	91.2	red
-sequence-style	79.1	91.2	and
-sequence-style	104.4	91.2	bold
-sequence-style	155.8	120.2	slanted
-sequence-style	201.3	120.2	and
-sequence-style	226.6	119.0	code
-sequence-style	121.5	149.1	under
-sequence-style	158.4	149.1	struck
-state	314.0	1290.0	
-state	104.1	23.1	Life of a parcel
-state	55.4	145.2	Nhận hàng
-state	45.0	171.3	entry / weigh
-state	45.0	187.4	exit / label
-state	67.1	250.2	Sorting
-state	60.5	266.3	(by town)
-state	25.3	371.4	Scan
-state	27.2	542.4	Belt
-state	85.3	465.4	ByHand
-state	19.3	465.5	readable
-state	83.3	418.5	not readable
-state	234.9	1059.2	Busy
-state	235.3	1109.3	A
-state	235.3	1177.3	B
-state	52.0	756.2	Van
-state	113.0	756.2	Message
-state	221.0	989.2	Delivered
-state	41.0	989.2	Waiting
-state	117.0	981.3	seven days
-state	117.0	996.2	at most
-state	91.5	105.3	handed in
-state	207.5	942.3	[at home]
-state	112.5	942.3	[nobody in]
-state	66.5	864.3	next day
-timing	342.0	194.0	
-timing	25.0	33.1	Kettle
-timing	25.0	92.5	Cold
-timing	25.0	72.5	Heating
-timing	25.0	52.5	Boiling
-timing	25.0	118.2	Guest
-timing	119.7	143.6	Waiting
-timing	228.4	143.6	Drinking
-timing	63.3	177.5	0
-timing	107.2	177.5	100
-timing	207.2	177.5	300
-timing	257.2	177.5	400
-usecase	299.0	336.0	
-usecase	166.7	73.1	Quán trà
-usecase	6.0	135.1	Khách hàng
-usecase	6.5	317.2	Main Admin
-usecase	14.3	241.1	«human»
-usecase	151.0	31.6	Xem thực đơn
-usecase	174.7	213.4	Đặt trà
-usecase	166.3	119.6	Trả tiền
-usecase	136.3	139.7	thẻ hoặc tiền mặt
-usecase	151.0	278.6	Xem thực đơn
-usecase	156.0	181.7	«include»
-usecase	157.0	246.4	«extend»
-wbs	369.0	246.0	
-wbs	30.0	115.1	Pack
-wbs	63.3	163.9	Books
-wbs	63.3	212.7	Cups
-wbs	200.7	115.1	Drive
-wbs	136.7	163.9	Rent a van
-wbs	234.7	163.9	Fuel
-wbs	298.1	115.1	Unpack
-wbs	148.2	41.3	Move house
-yaml	337.0	131.0	
-yaml	15.0	25.1	name
-yaml	70.9	25.1	Green tea
-yaml	15.0	45.2	price
-yaml	70.9	45.2	3.5
-yaml	15.0	65.3	origin
-yaml	15.0	85.4	grades
-yaml	180.0	36.2	country
-yaml	241.3	36.2	Vietnam
-yaml	180.0	56.3	region
-yaml	241.3	56.3	Thái Nguyên
-yaml	227.0	94.2	spring
-yaml	227.0	114.3	autumn
-act00	64.0	150.0	
-act00	26.0	76.3	x
-act07	120.0	238.0	
-act07	45.7	120.3	b
-act07	45.9	71.0	a
-act08	132.0	214.0	
-act08	60.3	71.0	a
-act08	33.8	64.7	y
-act08	87.3	64.7	n
-act08	26.0	110.3	b
-act08	94.3	110.3	c
-act09	132.0	214.0	
-act09	57.2	71.0	a?
-act09	33.8	64.7	y
-act09	26.0	110.3	b
-act09	94.3	110.3	c
-act10	136.0	175.0	
-act10	62.0	120.3	y
-act10	62.2	71.0	x
-act11	136.0	192.0	
-act11	62.0	136.9	z
-act11	69.0	89.3	y
-act11	62.2	71.0	x
-act11	34.9	64.7	n
-act12	120.0	238.0	
-act12	46.0	120.3	x
-act12	46.2	168.8	y
-act13	120.0	248.0	
-act13	46.0	130.1	x
-act13	37.3	76.3	start
-act13	46.2	178.6	y
-act13	73.0	172.3	yes
-act14	141.0	210.0	
-act14	38.0	102.3	a
-act14	92.7	102.3	b
-act15	164.0	202.0	
-act15	38.0	102.3	a
-act15	92.7	102.3	b
-act15	126.3	138.8	{or}
-act16	119.0	190.0	
-act16	26.0	96.3	a
-act16	80.7	96.3	b
-act17	142.0	251.0	
-act17	65.6	71.0	x
-act17	26.0	142.9	b
-act17	104.0	142.9	d
-act17	29.3	100.1	a
-act17	107.3	100.1	c
-act18	77.0	171.0	
-act18	26.0	97.2	x
-act18	33.0	56.1	label
-act19	64.0	150.0	
-act19	26.0	76.3	x
-act20	64.0	140.0	
-act20	26.0	76.3	x
-act22	111.0	204.0	
-act22	68.0	76.6	n
-act22	26.0	76.3	x
-act22	26.0	130.1	y
-act23	101.0	155.0	
-act23	21.0	32.2	n
-act23	63.2	81.2	x
-act24	82.0	188.0	
-act24	19.0	59.1	P
-act24	36.0	102.4	x
-act25	102.0	196.0	
-act25	29.0	60.1	P
-act25	45.0	102.4	x
-act26	82.0	188.0	
-act26	19.0	59.1	G
-act26	36.0	102.4	x
-act27	83.0	196.0	
-act27	33.9	60.1	C
-act27	36.0	102.4	x
-act28	82.0	196.0	
-act28	33.9	60.1	R
-act28	36.0	102.4	x
-act29	599.0	172.0	
-act29	20.0	23.3	This syntax is deprecated and the color is ignored: write ':x; <<#red>>' instead of '#red:x;'
-act29	26.0	97.6	x
-act30	64.0	190.0	
-act30	26.0	116.3	x
-act31	64.0	117.0	
-act32	83.0	188.0	
-act32	26.0	76.3	long
-act32	26.0	100.1	text
-act32	38.0	113.9	list
-act33	140.0	350.0	
-act33	93.0	100.3	b
-act33	93.0	178.1	d
-act33	45.9	71.0	a
-act33	46.2	148.8	c
-act33	64.0	231.9	e
-act34	64.0	150.0	
-act34	26.0	76.3	x
-act35	92.0	150.0	
-act35	35.0	76.3	x
-act36	92.0	150.0	
-act36	35.0	76.3	x
-act37	64.0	150.0	
-act37	26.0	76.3	x
-act39	64.0	107.0	
-act40	135.0	194.0	
-act40	46.0	120.3	y
-act40	46.2	71.0	x
-act41	64.0	134.0	
-act41	26.7	33.1	T
-act42	87.0	150.0	
-act42	26.0	76.3	a -> b
-act45	119.0	190.0	
-act45	26.0	96.3	a
-act45	80.7	96.3	b
-cls00	63.0	160.0	
-cls00	35.0	33.1	A
-cls00	35.0	117.1	B
-cls01	63.0	160.0	
-cls01	35.0	33.1	A
-cls01	35.0	117.1	B
-cls02	63.0	160.0	
-cls02	35.0	33.1	A
-cls02	35.0	117.1	B
-cls03	63.0	160.0	
-cls03	35.0	33.1	A
-cls03	35.0	117.1	B
-cls04	63.0	160.0	
-cls04	35.0	33.1	A
-cls04	35.0	117.1	B
-cls05	63.0	160.0	
-cls05	35.0	33.1	A
-cls05	35.0	117.1	B
-cls06	63.0	160.0	
-cls06	35.0	33.1	A
-cls06	35.0	117.1	B
-cls07	63.0	160.0	
-cls07	35.0	33.1	A
-cls07	35.0	117.1	B
-cls08	63.0	160.0	
-cls08	35.0	33.1	A
-cls08	35.0	117.1	B
-cls10	63.0	178.0	
-cls10	35.0	33.1	A
-cls10	35.0	135.1	B
-cls10	28.5	92.2	lbl
-cls11	63.0	178.0	
-cls11	35.0	33.1	A
-cls11	35.0	135.1	B
-cls11	28.5	92.2	has
-cls11	18.5	111.1	n
-cls11	18.5	73.4	1
-cls12	63.0	160.0	
-cls12	35.0	33.1	A
-cls12	35.0	117.1	B
-cls13	104.0	244.0	
-cls13	35.0	33.1	A
-cls13	35.0	201.1	B
-cls13	75.5	117.1	C
-cls15	122.0	76.0	
-cls15	94.0	33.1	A
-cls15	35.0	33.1	B
-cls16	63.0	160.0	
-cls16	35.0	117.1	A
-cls16	35.0	33.1	B
-cls17	63.0	160.0	
-cls17	35.0	33.1	A
-cls17	35.0	117.1	B
-cls18	72.0	70.0	
-cls18	9.0	30.1	A
-cls18	43.0	30.1	B
-cls19	122.0	76.0	
-cls19	35.0	41.1	A
-cls19	94.0	33.1	B
-cls20	122.0	68.0	
-cls20	35.0	33.1	A
-cls20	94.0	33.1	B
-cls21	122.0	76.0	
-cls21	35.0	33.1	A
-cls21	94.0	33.1	B
-cls22	122.0	224.0	
-cls22	35.5	33.1	A
-cls22	94.5	33.1	B
-cls22	35.0	117.1	C
-cls22	12.0	145.1	+a
-cls22	12.0	161.2	-b
-cls22	12.0	177.3	#c
-cls22	12.0	193.4	~d
-cls23	122.0	261.0	
-cls23	35.5	33.1	A
-cls23	94.5	33.1	B
-cls23	35.0	117.1	C
-cls23	12.0	165.2	a
-cls23	15.8	148.6	sep
-cls23	12.0	201.4	b
-cls23	19.7	184.8	s2
-cls23	12.0	237.6	c()
-cls23	23.6	221.0	x
-cls24	128.0	176.0	
-cls24	41.0	33.1	A
-cls24	100.0	33.1	B
-cls24	35.0	117.1	C
-cls24	54.1	105.3	T
-cls24	12.0	145.1	T x
-cls25	147.0	168.0	
-cls25	60.0	33.1	A
-cls25	119.0	33.1	B
-cls25	33.0	112.3	«Singleton»
-cls25	59.6	127.9	C
-cls26	173.0	160.0	
-cls26	35.0	33.1	A
-cls26	94.0	33.1	B
-cls26	137.0	117.1	A2
-cls26	37.5	117.1	I
-cls26	127.6	47.1	I
-cls27	122.0	142.0	
-cls27	35.0	33.1	A
-cls27	94.0	33.1	B
-cls27	15.6	135.1	circ
-cls28	185.0	244.0	
-cls28	35.0	33.1	A
-cls28	94.0	33.1	B
-cls28	153.0	33.1	E
-cls28	35.0	117.1	X
-cls28	94.5	117.1	M
-cls28	157.0	117.1	S
-cls28	35.0	201.1	T
-cls28	94.0	201.1	P
-cls29	122.0	160.0	
-cls29	35.5	33.1	A
-cls29	94.5	33.1	B
-cls29	35.0	117.1	C
-cls30	122.0	160.0	
-cls30	35.5	33.1	A
-cls30	94.5	33.1	B
-cls30	35.0	117.1	D
-cls31	122.0	160.0	
-cls31	35.0	33.1	A
-cls31	94.0	33.1	B
-cls31	35.0	117.1	E
-cls32	212.0	135.0	
-cls32	126.5	19.1	p
-cls32	35.0	68.1	A
-cls32	94.0	68.1	B
-cls32	168.0	68.1	X
-cls33	212.0	150.0	
-cls33	155.2	39.1	p
-cls33	35.0	83.1	A
-cls33	94.0	83.1	B
-cls33	168.0	83.1	X
-cls34	500.0	148.0	
-cls34	160.2	30.1	p
-cls34	229.5	27.1	q
-cls34	320.5	28.1	r
-cls34	441.6	28.1	s
-cls34	35.0	77.1	A
-cls34	94.0	77.1	B
-cls34	177.0	77.1	X
-cls34	272.0	77.1	Y
-cls34	362.0	77.1	Z
-cls34	452.0	77.1	W
-cls35	153.0	203.0	
-cls35	18.0	27.1	n
-cls35	59.5	160.1	A
-cls35	133.5	76.1	B
-cls35	59.5	76.1	X
-cls36	122.0	160.0	
-cls36	35.0	33.1	A
-cls36	94.0	33.1	B
-cls36	35.0	117.1	X
-cls36	94.0	117.1	Y
-cls37	68.0	194.0	
-cls37	35.0	33.1	A
-cls37	35.0	151.1	B
-cls37	37.5	100.2	hi
-cls38	156.0	221.0	
-cls38	77.5	117.1	A
-cls38	128.5	33.1	B
-cls38	62.5	40.7	t
-cls38	61.0	197.2	b
-cls38	12.0	124.7	l
-cls40	10.0	10.0	
-cls41	122.0	160.0	
-cls41	35.5	33.1	A
-cls41	94.5	33.1	B
-cls42	183.0	160.0	
-cls42	95.5	33.1	A
-cls42	154.5	33.1	B
-cls42	35.0	117.1	C
-cls42	95.0	117.1	D
-cls42	155.5	117.1	E
-cls43	140.0	76.0	
-cls43	35.0	33.1	A
-cls43	112.0	33.1	B
-cls44	63.0	160.0	
-cls44	35.0	33.1	A
-cls44	35.0	117.1	B
-cls45	63.0	160.0	
-cls45	35.0	33.1	A
-cls45	35.0	117.1	B
-cls46	122.0	192.0	
-cls46	35.0	149.1	A
-cls46	94.0	49.1	B
-cls46	35.0	33.1	E
-cls46	12.0	61.1	A
-cls46	12.0	77.2	B
-cls47	148.0	170.0	
-cls47	61.0	33.1	A
-cls47	120.0	33.1	B
-cls47	35.0	114.1	With
-cls47	66.9	114.1	bold
-cls47	51.3	130.2	lines
-cls48	122.0	76.0	
-cls48	35.0	33.1	A
-cls48	94.0	33.1	B
-cls49	119.0	77.0	
-cls49	36.0	36.1	A
-cls49	91.0	36.1	B
-cls50	119.0	77.0	
-cls50	36.0	36.1	A
-cls50	91.0	36.1	B
-cls51	134.0	92.0	
-cls51	44.8	42.7	A
-cls51	102.1	42.7	B
-cls52	71.0	178.0	
-cls52	35.0	33.1	A
-cls52	35.0	135.1	B
-cls52	28.5	92.2	«use»
-cls53	122.0	192.0	
-cls53	35.5	33.1	A
-cls53	94.5	33.1	B
-cls53	35.0	117.1	C
-cls53	12.0	145.1	a()
-cls53	12.0	169.2	b
-cls54	180.0	168.0	
-cls54	38.0	33.1	A
-cls54	152.0	33.1	B
-cls54	33.0	112.3	«Serializable»
-cls54	66.8	127.9	L
-cls54	97.5	33.1	I
-cls55	122.0	188.0	
-cls55	35.0	33.1	A
-cls55	94.0	33.1	B
-cls55	22.2	169.1	Z
-cls56	183.0	114.0	
-cls56	52.5	49.6	A
-cls56	141.0	49.6	B
-cls57	302.0	188.0	
-cls57	86.8	82.0	A
-cls57	233.1	82.0	B
-cls58	122.0	76.0	
-cls58	35.0	33.1	A
-cls58	94.0	33.1	B
-cls59	500.0	97.0	
-cls59	10.0	13.3	'skinparam handwritten' is deprecated: write '!option handwritten true' instead
-cls59	35.0	54.4	A
-cls59	94.0	54.4	B
-cls60	63.0	160.0	
-cls60	35.0	33.1	A
-cls60	35.0	117.1	B
-cls61	122.0	160.0	
-cls61	35.5	33.1	A
-cls61	94.5	33.1	B
-cls61	35.0	117.1	C
-cls62	122.0	188.0	
-cls62	35.5	33.1	A
-cls62	94.5	33.1	B
-cls62	35.0	117.1	C
-cls62	27.9	151.1	x
-cls62	35.9	167.2	y
-cls63	122.0	136.0	
-cls63	35.0	33.1	A
-cls63	94.0	33.1	B
-cls64	122.0	192.0	
-cls64	35.0	33.1	A
-cls64	94.0	33.1	B
-cls64	22.8	111.1	J
-cls64	13.5	131.2	a
-cls64	31.3	131.2	1
-cls64	13.5	151.3	b
-cls64	31.3	151.3	1
-cls64	31.3	171.4	2
-dsc00	71.0	156.0	
-dsc00	21.0	45.1	A
-dsc00	21.0	127.1	B
-dsc01	71.0	174.0	
-dsc01	21.0	45.1	A
-dsc01	21.0	145.1	B
-dsc01	32.5	90.2	x
-dsc02	71.0	156.0	
-dsc02	21.0	45.1	A
-dsc02	21.0	127.1	B
-dsc04	71.0	156.0	
-dsc04	21.0	45.1	A
-dsc04	21.0	127.1	B
-dsc05	71.0	156.0	
-dsc05	21.0	45.1	A
-dsc05	21.0	127.1	B
-dsc06	71.0	156.0	
-dsc06	21.0	45.1	A
-dsc06	21.0	127.1	B
-dsc07	71.0	156.0	
-dsc07	21.0	45.1	A
-dsc07	21.0	127.1	B
-dsc08	148.0	172.0	
-dsc08	31.5	45.1	A
-dsc08	98.5	45.1	B
-dsc08	21.0	127.1	multi
-dsc08	21.0	143.2	line
-dsc09	138.0	172.0	
-dsc09	21.0	45.1	A
-dsc09	88.0	45.1	B
-dsc09	22.0	127.1	x
-dsc09	22.0	143.2	y
-dsc10	183.0	216.0	
-dsc10	21.0	60.1	A
-dsc10	88.0	60.1	B
-dsc10	145.3	85.1	Ac
-dsc10	21.9	197.1	Bu
-dsc10	71.2	166.6	U
-dsc10	123.8	165.0	V
-dsc11	175.0	74.0	
-dsc11	21.0	45.1	A
-dsc11	125.0	45.1	B
-dsc11	80.6	62.1	I
-dsc13	306.0	193.0	
-dsc13	197.2	30.1	Z
-dsc13	21.0	80.1	A
-dsc13	88.0	80.1	B
-dsc13	170.7	154.1	p1
+act00	43.0	130.0	
+act00	shapes	1	3	2
+act00	16.0	66.0	x
+act07	99.0	218.0	
+act07	shapes	1	3	8
+act07	35.7	110.0	b
+act07	35.9	61.0	a
+act08	112.0	194.0	
+act08	shapes	2	3	8
+act08	50.3	61.0	a
+act08	23.8	55.0	y
+act08	77.3	55.0	n
+act08	16.0	100.0	b
+act08	84.3	100.0	c
+act09	112.0	194.0	
+act09	shapes	2	3	8
+act09	47.2	61.0	a?
+act09	23.8	55.0	y
+act09	16.0	100.0	b
+act09	84.3	100.0	c
+act10	115.0	155.0	
+act10	shapes	1	3	6
+act10	52.0	110.0	y
+act10	52.2	61.0	x
+act11	115.0	172.0	
+act11	shapes	1	3	6
+act11	52.0	127.0	z
+act11	59.0	80.0	y
+act11	52.2	61.0	x
+act11	24.9	55.0	n
+act12	99.0	218.0	
+act12	shapes	1	3	8
+act12	36.0	110.0	x
+act12	36.2	159.5	y
+act13	99.0	228.0	
+act13	shapes	2	3	7
+act13	36.0	120.0	x
+act13	27.3	66.0	start
+act13	36.2	169.5	y
+act13	63.0	163.0	yes
+act14	121.0	190.0	
+act14	shapes	3	3	7
+act14	28.0	92.0	a
+act14	82.7	92.0	b
+act15	144.0	182.0	
+act15	shapes	4	3	6
+act15	28.0	92.0	a
+act15	82.7	92.0	b
+act15	116.3	129.5	{or}
+act16	99.0	170.0	
+act16	shapes	2	3	5
+act16	16.0	86.0	a
+act16	70.7	86.0	b
+act17	122.0	230.0	
+act17	shapes	2	3	8
+act17	55.6	61.0	x
+act17	16.0	132.0	b
+act17	94.0	132.0	d
+act17	19.3	89.5	a
+act17	97.3	89.5	c
+act18	57.0	150.0	
+act18	shapes	1	3	2
+act18	16.0	86.0	x
+act18	23.0	45.5	label
+act19	43.0	130.0	
+act19	shapes	1	3	2
+act19	16.0	66.0	x
+act20	43.0	120.0	
+act20	shapes	1	3	1
+act20	16.0	66.0	x
+act22	91.0	184.0	
+act22	shapes	2	3	3
+act22	58.0	66.5	n
+act22	16.0	66.0	x
+act22	16.0	120.0	y
+act23	81.0	135.0	
+act23	shapes	1	3	2
+act23	11.0	22.0	n
+act23	53.2	71.0	x
+act24	61.0	168.0	
+act24	shapes	2	3	2
+act24	9.0	49.0	P
+act24	26.0	92.0	x
+act25	81.0	176.0	
+act25	shapes	1	3	3
+act25	19.0	50.0	P
+act25	35.0	92.0	x
+act26	61.0	168.0	
+act26	shapes	2	3	2
+act26	9.0	49.0	G
+act26	26.0	92.0	x
+act27	62.0	176.0	
+act27	shapes	2	3	2
+act27	23.9	50.0	C
+act27	26.0	92.0	x
+act28	61.0	176.0	
+act28	shapes	2	3	2
+act28	23.9	50.0	R
+act28	26.0	92.0	x
+act29	579.0	151.0	
+act29	shapes	2	3	2
+act29	10.0	13.0	This syntax is deprecated and the color is ignored: write ':x; <<#red>>' instead of '#red:x;'
+act29	16.0	87.0	x
+act30	43.0	170.0	
+act30	shapes	1	4	3
+act30	19.0	55.0	A
+act30	16.0	106.0	x
+act31	43.0	96.0	
+act31	shapes	0	3	2
+act32	63.0	168.0	
+act32	shapes	1	4	2
+act32	16.0	66.0	long
+act32	16.0	90.0	text
+act32	28.0	104.0	list
+act33	120.0	330.0	
+act33	shapes	3	3	12
+act33	83.0	90.0	b
+act33	83.0	168.0	d
+act33	35.9	61.0	a
+act33	36.2	139.0	c
+act33	54.0	222.0	e
+act34	43.0	130.0	
+act34	shapes	1	3	2
+act34	16.0	66.0	x
+act35	71.0	130.0	
+act35	shapes	0	3	3
+act35	25.0	66.0	x
+act36	71.0	130.0	
+act36	shapes	0	3	3
+act36	25.0	66.0	x
+act37	43.0	130.0	
+act37	shapes	1	3	2
+act37	16.0	66.0	x
+act39	43.0	86.0	
+act39	shapes	0	3	1
+act40	114.0	174.0	
+act40	shapes	1	5	5
+act40	36.0	110.0	y
+act40	36.2	61.0	x
+act41	43.0	113.0	
+act41	shapes	0	3	1
+act41	16.7	23.0	T
+act42	67.0	130.0	
+act42	shapes	1	3	2
+act42	16.0	66.0	a -> b
+act45	99.0	170.0	
+act45	shapes	2	3	5
+act45	16.0	86.0	a
+act45	70.7	86.0	b
+activity	639.0	1126.0	
+activity	shapes	19	4	43
+activity	10.0	13.0	This syntax is deprecated and the color is ignored: write ':Close; <<#pink>>' instead of '#pink:Close;'
+activity	103.7	87.0	Open the shop
+activity	114.7	141.0	Boil
+activity	138.0	141.0	water
+activity	114.7	155.0	for the day
+activity	60.7	223.0	yes
+activity	27.0	204.0	Leaves left?
+activity	43.0	266.0	Brew
+activity	163.4	222.0	some
+activity	130.3	204.0	Old leaves?
+activity	200.4	198.0	no
+activity	130.4	265.0	Brew twice
+activity	230.4	248.2	Close
+activity	79.6	362.2	Serving
+activity	191.7	462.2	Mind the
+activity	245.2	462.2	heat
+activity	130.4	461.8	Pour
+activity	147.0	419.2	waiting) not (none
+activity	122.6	400.2	Guests?
+activity	111.6	581.8	Wash a cup
+activity	147.0	658.8	no
+activity	114.3	641.2	More cups?
+activity	183.8	634.8	yes
+activity	218.5	581.8	Dry it
+activity	84.7	735.8	Count
+activity	164.7	735.8	Sweep
+activity	87.0	835.8	Lights
+activity	167.1	835.8	Doors
+activity	119.3	904.8	Weather?
+activity	68.3	975.8	Umbrella
+activity	184.4	975.8	Hat
+activity	118.4	1063.8	Go home
+activity	92.3	933.2	rain
+activity	193.8	933.2	sun
+activity-swimlanes	247.0	385.0	
+activity-swimlanes	shapes	7	3	11
+activity-swimlanes	26.0	93.5	Order
+activity-swimlanes	32.3	319.5	Eat
+activity-swimlanes	128.4	147.5	Cook
+activity-swimlanes	125.8	196.5	Good?
+activity-swimlanes	96.7	190.5	yes
+activity-swimlanes	170.9	190.5	no
+activity-swimlanes	86.7	235.5	Plate
+activity-swimlanes	154.0	235.5	Cook again
+activity-swimlanes	16.3	23.5	Guest
+activity-swimlanes	119.7	23.5	Kitchen
+bad-syntax	413.0	133.0	
+bad-syntax	shapes	1	0	0
+bad-syntax	5.0	17.0	PlantUML version $version$ / $git.commit.id$ [Unknown compile time]
+bad-syntax	6.0	42.0	[From textarea (line 3) ]
+bad-syntax	5.0	78.0	@startuml
+bad-syntax	5.0	94.0	Alice -> Bob : fine
+bad-syntax	5.0	110.0	this is not a line of any diagram @@@
+bad-syntax	5.0	126.0	Syntax Error? (Assumed diagram type: sequence)
+bad-unclosed	218.0	238.0	
+bad-unclosed	shapes	10	0	2
+bad-unclosed	38.3	25.0	A
+bad-unclosed	84.0	25.0	B
+bad-unclosed	38.3	222.0	A
+bad-unclosed	84.0	222.0	B
+bad-unclosed	23.0	61.0	alt
+bad-unclosed	83.2	61.0	[never closed]
+bad-unclosed	50.0	91.0	one
+bad-unclosed	42.0	121.0	loop
+bad-unclosed	114.4	121.0	[nor this]
+bad-unclosed	60.0	151.0	two
+chen	335.0	192.0	
+chen	shapes	0	0	0
+chen	5.0	16.0	Diagram not supported by this release of PlantUML
+chen	5.0	44.0	Sorry, but the following directive
+chen	177.5	44.0	@startchen
+chen	231.9	44.0	is not recognized.
+chen	5.0	72.0	Possible causes:
+chen	5.0	86.0	- Typo in the directive or incorrect syntax.
+chen	5.0	100.0	- The directive was added in a newer PlantUML release.
+chen	5.0	128.0	Suggested actions:
+chen	5.0	142.0	- Check the directive spelling and syntax.
+chen	5.0	156.0	- Upgrade PlantUML to the latest version.
+chen	5.0	170.0	- Consult the documentation: https://plantuml.com
+cjk-emoji	221.0	183.0	
+cjk-emoji	shapes	9	0	3
+cjk-emoji	12.0	25.0	お茶
+cjk-emoji	81.6	25.0	茶馆
+cjk-emoji	180.8	25.0	찻집
+cjk-emoji	12.0	167.0	お茶
+cjk-emoji	81.6	167.0	茶馆
+cjk-emoji	180.8	167.0	찻집
+cjk-emoji	33.0	62.0	注文 ☕
+cjk-emoji	102.6	93.0	주문 확인 ✅
+cjk-emoji	43.0	124.0	Đã nhận 🍵
+class-basic	644.0	402.0	
+class-basic	shapes	9	9	10
+class-basic	41.8	28.0	A
+class-basic	60.4	33.0	Shape
+class-basic	26.0	61.0	name : String
+class-basic	26.0	77.0	area() : double
+class-basic	26.0	93.0	count : int
+class-basic	26.0	117.0	internal() : void
+class-basic	26.0	133.0	secret : byte[]
+class-basic	295.8	60.0	I
+class-basic	315.8	57.0	«service»
+class-basic	316.2	73.0	Drawable
+class-basic	258.0	106.0	draw(canvas : Canvas)
+class-basic	44.0	227.0	E
+class-basic	58.0	232.0	Colour
+class-basic	35.0	260.0	RED
+class-basic	35.0	276.0	GREEN
+class-basic	35.0	292.0	BLUE
+class-basic	324.5	360.0	@
+class-basic	338.5	365.0	Marker
+class-basic	440.0	68.0	C
+class-basic	454.0	73.0	Two words
+class-basic	529.9	63.0	T extends Shape
+class-basic	237.5	251.0	C
+class-basic	251.5	256.0	Circle
+class-basic	324.0	251.0	C
+class-basic	338.0	256.0	Square
+class-basic	149.5	73.0	A note
+class-basic	149.5	88.0	on two lines
+class-basic	229.0	372.5	Floating
+class-basic	67.5	180.0	filled with
+class-basic	45.5	206.9	0..*
+class-basic	57.5	153.1	1
+class-basic	386.5	180.0	uses
+class-basic	504.5	180.0	on the link
+class-basic	387.1	240.0	many
+class-packages	463.0	338.0	
+class-packages	shapes	8	7	4
+class-packages	184.6	19.0	Sổ tay - e-Notes
+class-packages	281.6	73.0	Đồng bộ (sync)
+class-packages	305.0	185.0	shop
+class-packages	245.3	228.0	basket
+class-packages	66.5	82.0	C
+class-packages	85.2	87.0	Ghi chú
+class-packages	50.0	115.0	tiêu đề : String
+class-packages	50.0	131.0	nội dung : String
+class-packages	251.0	106.0	C
+class-packages	265.0	111.0	Sync
+class-packages	355.0	106.0	C
+class-packages	369.0	111.0	Hàng đợi
+class-packages	362.5	272.0	C
+class-packages	376.5	277.0	Money
+class-packages	253.0	272.0	C
+class-packages	267.0	277.0	Item
+class-packages	178.0	99.0	gửi
+class-packages	229.6	118.3	*
+class-packages	159.4	116.5	1
+cls00	57.0	154.0	
+cls00	shapes	2	2	0
+cls00	21.0	28.0	C
+cls00	35.0	33.0	A
+cls00	21.0	112.0	C
+cls00	35.0	117.0	B
+cls01	57.0	154.0	
+cls01	shapes	2	2	1
+cls01	21.0	28.0	C
+cls01	35.0	33.0	A
+cls01	21.0	112.0	C
+cls01	35.0	117.0	B
+cls02	57.0	154.0	
+cls02	shapes	2	3	0
+cls02	21.0	28.0	C
+cls02	35.0	33.0	A
+cls02	21.0	112.0	C
+cls02	35.0	117.0	B
+cls03	57.0	154.0	
+cls03	shapes	3	2	0
+cls03	21.0	28.0	C
+cls03	35.0	33.0	A
+cls03	21.0	112.0	C
+cls03	35.0	117.0	B
+cls04	57.0	154.0	
+cls04	shapes	2	2	0
+cls04	21.0	28.0	C
+cls04	35.0	33.0	A
+cls04	21.0	112.0	C
+cls04	35.0	117.0	B
+cls05	57.0	154.0	
+cls05	shapes	2	2	0
+cls05	21.0	28.0	C
+cls05	35.0	33.0	A
+cls05	21.0	112.0	C
+cls05	35.0	117.0	B
+cls06	57.0	154.0	
+cls06	shapes	2	2	1
+cls06	21.0	28.0	C
+cls06	35.0	33.0	A
+cls06	21.0	112.0	C
+cls06	35.0	117.0	B
+cls07	57.0	154.0	
+cls07	shapes	2	2	0
+cls07	21.0	28.0	C
+cls07	35.0	33.0	A
+cls07	21.0	112.0	C
+cls07	35.0	117.0	B
+cls08	57.0	154.0	
+cls08	shapes	2	2	1
+cls08	21.0	28.0	C
+cls08	35.0	33.0	A
+cls08	21.0	112.0	C
+cls08	35.0	117.0	B
+cls10	57.0	173.0	
+cls10	shapes	2	2	1
+cls10	21.0	28.0	C
+cls10	35.0	33.0	A
+cls10	21.0	131.0	C
+cls10	35.0	136.0	B
+cls10	28.5	92.0	lbl
+cls11	57.0	173.0	
+cls11	shapes	2	2	0
+cls11	21.0	28.0	C
+cls11	35.0	33.0	A
+cls11	21.0	131.0	C
+cls11	35.0	136.0	B
+cls11	28.5	92.0	has
+cls11	18.5	110.9	n
+cls11	18.5	73.2	1
+cls12	57.0	154.0	
+cls12	shapes	2	2	1
+cls12	21.0	28.0	C
+cls12	35.0	33.0	A
+cls12	21.0	112.0	C
+cls12	35.0	117.0	B
+cls13	99.0	238.0	
+cls13	shapes	3	4	0
+cls13	21.0	28.0	C
+cls13	35.0	33.0	A
+cls13	21.0	196.0	C
+cls13	35.0	201.0	B
+cls13	61.5	112.0	C
+cls13	75.5	117.0	C
+cls15	116.0	70.0	
+cls15	shapes	2	2	1
+cls15	80.0	28.0	C
+cls15	94.0	33.0	A
+cls15	21.0	28.0	C
+cls15	35.0	33.0	B
+cls16	57.0	154.0	
+cls16	shapes	2	2	1
+cls16	21.0	112.0	C
+cls16	35.0	117.0	A
+cls16	21.0	28.0	C
+cls16	35.0	33.0	B
+cls17	57.0	154.0	
+cls17	shapes	2	2	1
+cls17	21.0	28.0	C
+cls17	35.0	33.0	A
+cls17	21.0	112.0	C
+cls17	35.0	117.0	B
+cls18	66.0	64.0	
+cls18	shapes	2	0	0
+cls18	9.0	30.0	A
+cls18	43.0	30.0	B
+cls19	116.0	70.0	
+cls19	shapes	2	2	0
+cls19	21.0	36.0	C
+cls19	35.0	41.0	A
+cls19	80.0	28.0	C
+cls19	94.0	33.0	B
+cls20	116.0	62.0	
+cls20	shapes	2	2	0
+cls20	21.0	28.0	C
+cls20	35.0	33.0	A
+cls20	80.0	28.0	C
+cls20	94.0	33.0	B
+cls21	116.0	70.0	
+cls21	shapes	2	2	0
+cls21	21.0	28.0	C
+cls21	35.0	33.0	A
+cls21	80.0	28.0	C
+cls21	94.0	33.0	B
+cls22	117.0	218.0	
+cls22	shapes	3	3	0
+cls22	21.5	28.0	C
+cls22	35.5	33.0	A
+cls22	80.5	28.0	C
+cls22	94.5	33.0	B
+cls22	21.0	112.0	C
+cls22	35.0	117.0	C
+cls22	12.0	145.0	+a
+cls22	12.0	161.0	-b
+cls22	12.0	177.0	#c
+cls22	12.0	193.0	~d
+cls23	117.0	254.0	
+cls23	shapes	3	3	0
+cls23	21.5	28.0	C
+cls23	35.5	33.0	A
+cls23	80.5	28.0	C
+cls23	94.5	33.0	B
+cls23	21.0	112.0	C
+cls23	35.0	117.0	C
+cls23	12.0	165.0	a
+cls23	15.8	148.5	sep
+cls23	12.0	201.0	b
+cls23	19.7	184.5	s2
+cls23	12.0	237.0	c()
+cls23	23.6	220.5	x
+cls24	123.0	170.0	
+cls24	shapes	4	3	0
+cls24	28.0	28.0	C
+cls24	42.0	33.0	A
+cls24	87.0	28.0	C
+cls24	101.0	33.0	B
+cls24	21.0	112.0	C
+cls24	35.0	117.0	C
+cls24	54.1	107.0	T
+cls24	12.0	145.0	T x
+cls25	147.0	164.0	
+cls25	shapes	3	3	0
+cls25	51.5	28.0	C
+cls25	65.5	33.0	A
+cls25	110.5	28.0	C
+cls25	124.5	33.0	B
+cls25	21.0	117.0	S
+cls25	33.0	114.0	«Singleton»
+cls25	64.9	130.0	C
+cls26	167.0	154.0	
+cls26	shapes	4	5	0
+cls26	21.0	28.0	C
+cls26	35.0	33.0	A
+cls26	80.0	28.0	C
+cls26	94.0	33.0	B
+cls26	123.0	112.0	A
+cls26	137.0	117.0	A2
+cls26	23.5	112.0	I
+cls26	37.5	117.0	I
+cls26	127.6	47.0	I
+cls27	116.0	137.0	
+cls27	shapes	2	3	0
+cls27	21.0	28.0	C
+cls27	35.0	33.0	A
+cls27	80.0	28.0	C
+cls27	94.0	33.0	B
+cls27	15.6	135.0	circ
+cls28	179.0	238.0	
+cls28	shapes	8	8	0
+cls28	21.0	28.0	C
+cls28	35.0	33.0	A
+cls28	80.0	28.0	C
+cls28	94.0	33.0	B
+cls28	139.0	28.0	E
+cls28	153.0	33.0	E
+cls28	21.0	112.0	X
+cls28	35.0	117.0	X
+cls28	80.5	112.0	M
+cls28	94.5	117.0	M
+cls28	143.0	112.0	S
+cls28	157.0	117.0	S
+cls28	21.0	196.0	S
+cls28	35.0	201.0	T
+cls28	80.0	196.0	P
+cls28	94.0	201.0	P
+cls29	117.0	154.0	
+cls29	shapes	3	3	0
+cls29	21.5	28.0	C
+cls29	35.5	33.0	A
+cls29	80.5	28.0	C
+cls29	94.5	33.0	B
+cls29	21.0	112.0	C
+cls29	35.0	117.0	C
+cls30	117.0	154.0	
+cls30	shapes	3	3	0
+cls30	21.5	28.0	C
+cls30	35.5	33.0	A
+cls30	80.5	28.0	C
+cls30	94.5	33.0	B
+cls30	21.0	112.0	C
+cls30	35.0	117.0	D
+cls31	116.0	154.0	
+cls31	shapes	6	3	0
+cls31	21.0	28.0	C
+cls31	35.0	33.0	A
+cls31	80.0	28.0	C
+cls31	94.0	33.0	B
+cls31	21.0	112.0	C
+cls31	35.0	117.0	E
+cls32	207.0	129.0	
+cls32	shapes	3	3	0
+cls32	126.5	19.0	p
+cls32	21.0	63.0	C
+cls32	35.0	68.0	A
+cls32	80.0	63.0	C
+cls32	94.0	68.0	B
+cls32	154.0	63.0	C
+cls32	168.0	68.0	X
+cls33	207.0	144.0	
+cls33	shapes	3	3	0
+cls33	155.2	39.0	p
+cls33	21.0	78.0	C
+cls33	35.0	83.0	A
+cls33	80.0	78.0	C
+cls33	94.0	83.0	B
+cls33	154.0	78.0	C
+cls33	168.0	83.0	X
+cls34	495.0	142.0	
+cls34	shapes	8	6	1
+cls34	160.2	30.0	p
+cls34	229.5	27.0	q
+cls34	320.5	28.0	r
+cls34	441.6	28.0	s
+cls34	21.0	72.0	C
+cls34	35.0	77.0	A
+cls34	80.0	72.0	C
+cls34	94.0	77.0	B
+cls34	163.0	72.0	C
+cls34	177.0	77.0	X
+cls34	258.0	72.0	C
+cls34	272.0	77.0	Y
+cls34	348.0	72.0	C
+cls34	362.0	77.0	Z
+cls34	438.0	72.0	C
+cls34	452.0	77.0	W
+cls35	148.0	197.0	
+cls35	shapes	3	3	1
+cls35	18.0	27.0	n
+cls35	45.5	155.0	C
+cls35	59.5	160.0	A
+cls35	119.5	71.0	C
+cls35	133.5	76.0	B
+cls35	45.5	71.0	C
+cls35	59.5	76.0	X
+cls36	116.0	154.0	
+cls36	shapes	4	4	0
+cls36	21.0	28.0	C
+cls36	35.0	33.0	A
+cls36	80.0	28.0	C
+cls36	94.0	33.0	B
+cls36	21.0	112.0	C
+cls36	35.0	117.0	X
+cls36	80.0	112.0	C
+cls36	94.0	117.0	Y
+cls37	63.0	189.0	
+cls37	shapes	2	2	1
+cls37	21.0	28.0	C
+cls37	35.0	33.0	A
+cls37	21.0	147.0	C
+cls37	35.0	152.0	B
+cls37	37.5	100.0	hi
+cls38	151.0	215.0	
+cls38	shapes	2	2	0
+cls38	63.5	112.0	C
+cls38	77.5	117.0	A
+cls38	114.5	28.0	C
+cls38	128.5	33.0	B
+cls38	62.5	40.5	t
+cls38	61.0	197.0	b
+cls38	12.0	124.5	l
+cls40	0.0	0.0	
+cls40	shapes	0	0	0
+cls41	117.0	154.0	
+cls41	shapes	2	2	0
+cls41	21.5	28.0	C
+cls41	35.5	33.0	A
+cls41	80.5	28.0	C
+cls41	94.5	33.0	B
+cls42	178.0	154.0	
+cls42	shapes	5	5	3
+cls42	81.5	28.0	C
+cls42	95.5	33.0	A
+cls42	140.5	28.0	C
+cls42	154.5	33.0	B
+cls42	21.0	112.0	C
+cls42	35.0	117.0	C
+cls42	81.0	112.0	C
+cls42	95.0	117.0	D
+cls42	141.5	112.0	C
+cls42	155.5	117.0	E
+cls43	134.0	70.0	
+cls43	shapes	2	2	1
+cls43	21.0	28.0	C
+cls43	35.0	33.0	A
+cls43	98.0	28.0	C
+cls43	112.0	33.0	B
+cls44	57.0	154.0	
+cls44	shapes	2	2	1
+cls44	21.0	28.0	C
+cls44	35.0	33.0	A
+cls44	21.0	112.0	C
+cls44	35.0	117.0	B
+cls45	57.0	154.0	
+cls45	shapes	2	2	1
+cls45	21.0	28.0	C
+cls45	35.0	33.0	A
+cls45	21.0	112.0	C
+cls45	35.0	117.0	B
+cls46	116.0	186.0	
+cls46	shapes	3	3	1
+cls46	21.0	144.0	C
+cls46	35.0	149.0	A
+cls46	80.0	44.0	C
+cls46	94.0	49.0	B
+cls46	21.0	28.0	E
+cls46	35.0	33.0	E
+cls46	12.0	61.0	A
+cls46	12.0	77.0	B
+cls47	142.0	164.0	
+cls47	shapes	3	3	0
+cls47	47.0	28.0	C
+cls47	61.0	33.0	A
+cls47	106.0	28.0	C
+cls47	120.0	33.0	B
+cls47	21.0	117.0	C
+cls47	35.0	114.0	With
+cls47	66.9	114.0	bold
+cls47	51.3	130.0	lines
+cls48	116.0	70.0	
+cls48	shapes	2	2	0
+cls48	21.0	28.0	C
+cls48	35.0	33.0	A
+cls48	80.0	28.0	C
+cls48	94.0	33.0	B
+cls49	116.0	70.0	
+cls49	shapes	2	2	1
+cls49	21.0	28.0	C
+cls49	35.0	33.0	A
+cls49	80.0	28.0	C
+cls49	94.0	33.0	B
+cls50	116.0	70.0	
+cls50	shapes	2	2	1
+cls50	21.0	28.0	C
+cls50	35.0	33.0	A
+cls50	80.0	28.0	C
+cls50	94.0	33.0	B
+cls51	116.0	70.0	
+cls51	shapes	2	2	1
+cls51	21.0	28.0	C
+cls51	35.0	33.0	A
+cls51	80.0	28.0	C
+cls51	94.0	33.0	B
+cls52	66.0	173.0	
+cls52	shapes	2	2	1
+cls52	21.0	28.0	C
+cls52	35.0	33.0	A
+cls52	21.0	131.0	C
+cls52	35.0	136.0	B
+cls52	28.5	92.0	«use»
+cls53	117.0	186.0	
+cls53	shapes	3	3	0
+cls53	21.5	28.0	C
+cls53	35.5	33.0	A
+cls53	80.5	28.0	C
+cls53	94.5	33.0	B
+cls53	21.0	112.0	C
+cls53	35.0	117.0	C
+cls53	12.0	145.0	a()
+cls53	12.0	169.0	b
+cls54	181.0	164.0	
+cls54	shapes	4	4	2
+cls54	30.5	28.0	C
+cls54	44.5	33.0	A
+cls54	144.5	28.0	C
+cls54	158.5	33.0	B
+cls54	21.0	117.0	C
+cls54	33.0	114.0	«Serializable»
+cls54	73.1	130.0	L
+cls54	90.0	28.0	I
+cls54	104.0	33.0	I
+cls55	116.0	182.0	
+cls55	shapes	2	3	1
+cls55	21.0	28.0	C
+cls55	35.0	33.0	A
+cls55	80.0	28.0	C
+cls55	94.0	33.0	B
+cls55	22.2	169.0	Z
+cls56	116.0	70.0	
+cls56	shapes	2	2	0
+cls56	21.0	28.0	C
+cls56	35.0	33.0	A
+cls56	80.0	28.0	C
+cls56	94.0	33.0	B
+cls57	116.0	70.0	
+cls57	shapes	2	2	0
+cls57	21.0	28.0	C
+cls57	35.0	33.0	A
+cls57	80.0	28.0	C
+cls57	94.0	33.0	B
+cls58	116.0	70.0	
+cls58	shapes	2	2	0
+cls58	21.0	28.0	C
+cls58	35.0	33.0	A
+cls58	80.0	28.0	C
+cls58	94.0	33.0	B
+cls59	495.0	91.0	
+cls59	shapes	0	0	5
+cls59	10.0	13.0	'skinparam handwritten' is deprecated: write '!option handwritten true' instead
+cls59	21.0	49.0	C
+cls59	35.0	54.0	A
+cls59	80.0	49.0	C
+cls59	94.0	54.0	B
+cls60	57.0	154.0	
+cls60	shapes	2	2	1
+cls60	21.0	28.0	C
+cls60	35.0	33.0	A
+cls60	21.0	112.0	C
+cls60	35.0	117.0	B
+cls62	117.0	182.0	
+cls62	shapes	5	3	0
+cls62	21.5	28.0	C
+cls62	35.5	33.0	A
+cls62	80.5	28.0	C
+cls62	94.5	33.0	B
+cls62	21.0	112.0	C
+cls62	35.0	117.0	C
+cls62	24.0	151.0	x
+cls62	32.0	167.0	y
+cls63	116.0	130.0	
+cls63	shapes	2	2	1
+cls63	21.0	28.0	C
+cls63	35.0	33.0	A
+cls63	80.0	28.0	C
+cls63	94.0	33.0	B
+cls64	116.0	186.0	
+cls64	shapes	3	2	0
+cls64	21.0	28.0	C
+cls64	35.0	33.0	A
+cls64	80.0	28.0	C
+cls64	94.0	33.0	B
+cls64	22.8	111.0	J
+cls64	13.5	131.0	a
+cls64	31.3	131.0	1
+cls64	13.5	151.0	b
+cls64	31.3	151.0	1
+cls64	31.3	171.0	2
+component	730.0	652.0	
+component	shapes	9	3	10
+component	338.0	19.0	Tea shop - e-Ordering
+component	558.3	422.0	Outside world
+component	525.0	534.0	A frame
+component	11.0	228.5	Jobs
+component	83.0	90.0	Trays
+component	84.0	228.5	Shelf
+component	170.0	89.0	A card
+component	177.4	228.5	Hex
+component	248.0	101.0	Someone
+component	392.5	463.0	takes cards
+component	392.5	478.0	and coins
+component	496.5	120.0	Buyer
+component	478.5	220.5	Shop
+component	478.5	236.5	(front - end)
+component	360.0	332.0	Till = InterfaceCode + '_' + Number
+component	369.5	230.0	Stock
+component	369.5	246.0	store
+component	360.0	90.0	Plain component
+component	581.5	354.0	HTTP API
+component	613.5	476.0	Post office
+component	516.0	480.0	Papers
+component	636.0	587.5	list.csv
+component	548.0	589.0	Parcel
+component	517.0	155.0	orders
+component	526.4	170.0	tea
+component	471.0	286.0	pay
+component	503.0	286.0	receipt
+component	630.0	383.0	«ships»
+dsc00	65.0	150.0	
+dsc00	shapes	8	0	1
+dsc00	21.0	45.0	A
+dsc00	21.0	127.0	B
+dsc01	65.0	169.0	
+dsc01	shapes	8	0	1
+dsc01	21.0	45.0	A
+dsc01	21.0	146.0	B
+dsc01	32.5	90.0	x
+dsc02	65.0	150.0	
+dsc02	shapes	8	0	0
+dsc02	21.0	45.0	A
+dsc02	21.0	127.0	B
+dsc04	65.0	150.0	
+dsc04	shapes	8	0	0
+dsc04	21.0	45.0	A
+dsc04	21.0	127.0	B
+dsc05	65.0	150.0	
+dsc05	shapes	8	0	1
+dsc05	21.0	45.0	A
+dsc05	21.0	127.0	B
+dsc06	65.0	150.0	
+dsc06	shapes	8	0	0
+dsc06	21.0	45.0	A
+dsc06	21.0	127.0	B
+dsc07	65.0	150.0	
+dsc07	shapes	8	0	1
+dsc07	21.0	45.0	A
+dsc07	21.0	127.0	B
+dsc08	143.0	166.0	
+dsc08	shapes	12	0	0
+dsc08	31.5	45.0	A
+dsc08	98.5	45.0	B
+dsc08	21.0	127.0	multi
+dsc08	21.0	143.0	line
+dsc09	132.0	166.0	
+dsc09	shapes	12	0	0
+dsc09	21.0	45.0	A
+dsc09	88.0	45.0	B
+dsc09	22.0	127.0	x
+dsc09	22.0	143.0	y
+dsc10	177.0	210.0	
+dsc10	shapes	8	4	0
+dsc10	21.0	60.0	A
+dsc10	88.0	60.0	B
+dsc10	145.3	85.0	Ac
+dsc10	21.9	197.0	Bu
+dsc10	71.7	166.5	U
+dsc10	123.8	164.8	V
+dsc11	169.0	68.0	
+dsc11	shapes	8	1	0
+dsc11	21.0	45.0	A
+dsc11	125.0	45.0	B
+dsc11	80.6	62.0	I
+dsc13	301.0	187.0	
+dsc13	shapes	19	0	1
+dsc13	197.2	30.0	Z
+dsc13	21.0	80.0	A
+dsc13	88.0	80.0	B
+dsc13	170.7	154.0	p1
 dsc13	262.9	43.0	i
 dsc13	226.6	43.0	o
-dsc13	170.0	80.1	in
-dsc14	1518.0	289.0	
-dsc14	300.9	44.1	N
-dsc14	404.9	53.1	C
-dsc14	500.9	47.1	D
-dsc14	565.0	41.1	F
-dsc14	664.0	42.1	G
-dsc14	790.9	42.1	R
-dsc14	885.3	47.1	S
-dsc14	978.9	53.1	K
-dsc14	1073.6	42.1	Q
-dsc14	1167.4	42.1	W
-dsc14	1265.7	42.1	T
-dsc14	1361.7	42.1	L
-dsc14	1456.9	42.1	H
-dsc14	26.5	103.1	A
-dsc14	93.5	103.1	B
-dsc14	156.0	98.1	M
-dsc14	213.2	114.1	bb
-dsc14	29.0	198.1	cc
-dsc14	78.2	198.1	ee
-dsc14	128.5	180.1	co
-dsc14	183.5	182.1	la
-dsc14	30.0	260.1	pr
-dsc14	90.5	260.1	ac
-dsc14	301.5	103.1	x
-dsc14	401.5	103.1	y
-dsc14	497.5	103.1	z
-dsc14	593.0	103.1	w
-dsc14	691.5	103.1	v
-dsc14	787.0	103.1	u
-dsc14	883.0	103.1	t
-dsc14	975.5	103.1	s
-dsc14	1071.5	103.1	r
-dsc14	1165.0	103.1	q
-dsc14	1261.0	103.1	p
-dsc14	1357.0	103.1	o
-dsc14	1453.0	103.1	n
-dsc15	138.0	74.0	
-dsc15	21.0	45.1	A
-dsc15	88.0	45.1	B
-dsc16	141.0	187.0	
-dsc16	24.0	45.1	A
-dsc16	91.0	45.1	B
-dsc16	28.8	168.1	X
-dsc17	138.0	159.0	
-dsc17	21.0	45.1	A
-dsc17	88.0	45.1	B
-dsc17	25.8	140.1	X
-dsc18	246.0	146.0	
-dsc18	177.8	30.1	P
-dsc18	21.0	89.1	A
-dsc18	88.0	89.1	B
-dsc18	178.0	89.1	x
-dsc19	146.0	146.0	
-dsc19	29.5	45.1	A
-dsc19	96.5	45.1	B
-dsc19	37.1	117.1	with
-dsc20	184.0	74.0	
-dsc20	67.5	45.1	A
-dsc20	134.5	45.1	B
-dsc20	12.0	39.7	x
-dsc21	71.0	156.0	
-dsc21	21.0	45.1	A
-dsc21	21.0	127.1	B
-dsc22	138.0	156.0	
-dsc22	21.5	45.1	A
-dsc22	88.5	45.1	B
-dsc22	21.0	127.1	C
-dsc23	147.0	172.0	
-dsc23	30.5	45.1	A
-dsc23	97.5	45.1	B
-dsc23	22.0	127.1	«st»
-dsc23	30.2	143.2	C
-dsc24	156.0	74.0	
-dsc24	21.0	45.1	A
-dsc24	106.0	45.1	B
-dsc25	138.0	156.0	
-dsc25	21.0	45.1	A
-dsc25	88.0	45.1	B
-dsc25	22.0	127.1	x
-dsc25	87.0	127.1	y
-dsc26	138.0	170.0	
-dsc26	21.0	45.1	A
-dsc26	88.0	45.1	B
-dsc26	27.0	117.1	x
-dsc26	27.0	137.2	y
-dsc27	71.0	156.0	
-dsc27	21.0	45.1	A
-dsc27	21.0	127.1	B
-dsc28	138.0	156.0	
-dsc28	21.5	45.1	A
-dsc28	88.5	45.1	B
-dsc28	21.0	127.1	C
-dsc29	138.0	140.0	
-dsc29	21.0	45.1	A
-dsc29	88.0	45.1	B
-dsc29	24.7	133.1	I1
-dsc30	138.0	160.0	
-dsc30	21.0	45.1	A
-dsc30	88.0	45.1	B
-dsc30	26.0	130.8	P
-dsc31	149.0	165.0	
-dsc31	32.0	45.1	A
-dsc31	99.0	45.1	B
-dsc31	21.0	136.5	Bold
-dsc32	138.0	74.0	
-dsc32	21.0	45.1	A
-dsc32	88.0	45.1	B
-dsc33	10.0	10.0	
-dsc34	148.0	186.0	
-dsc34	31.0	45.1	A
-dsc34	98.0	45.1	B
-dsc34	6.0	167.1	component
-dsc35	138.0	162.0	
-dsc35	21.0	45.1	A
-dsc35	88.0	45.1	B
-dsc35	19.0	117.1	«x»
-dsc35	24.8	133.2	Q
-dsc36	149.0	162.0	
-dsc36	32.5	45.1	A
-dsc36	99.5	45.1	B
-dsc36	38.2	117.1	a
-dsc36	16.0	133.2	long line
-dsc37	149.0	162.0	
-dsc37	32.5	45.1	A
-dsc37	99.5	45.1	B
-dsc37	16.0	117.1	a
-dsc37	16.0	133.2	long line
-dsc38	248.0	172.0	
-dsc38	36.5	45.1	A
-dsc38	103.5	45.1	B
-dsc38	166.0	32.1	x
-dsc38	166.0	48.2	yy yy
-dsc38	25.0	127.1	x
-dsc38	25.0	143.2	yy yy
-dsc38	110.0	122.1	x
-dsc38	110.0	138.2	yy yy
-dsc38	185.0	122.1	x
-dsc38	185.0	138.2	yy yy
-gan00	221.0	66.0	
-gan00	5.0	11.6	Start
-gan00	41.1	11.6	End
-gan00	77.2	11.6	Duration
+dsc13	170.0	80.0	in
+dsc14	1512.0	283.0	
+dsc14	shapes	69	3	5
+dsc14	300.9	44.0	N
+dsc14	404.9	53.0	C
+dsc14	500.9	47.0	D
+dsc14	565.0	41.0	F
+dsc14	664.0	42.0	G
+dsc14	790.9	42.0	R
+dsc14	885.3	47.0	S
+dsc14	978.9	53.0	K
+dsc14	1073.6	42.0	Q
+dsc14	1167.4	42.0	W
+dsc14	1265.7	42.0	T
+dsc14	1361.7	42.0	L
+dsc14	1456.9	42.0	H
+dsc14	26.5	103.0	A
+dsc14	93.5	103.0	B
+dsc14	156.0	98.0	M
+dsc14	213.2	114.0	bb
+dsc14	29.0	198.0	cc
+dsc14	78.2	198.0	ee
+dsc14	128.5	180.0	co
+dsc14	183.5	182.0	la
+dsc14	30.0	260.0	pr
+dsc14	90.5	260.0	ac
+dsc14	301.5	103.0	x
+dsc14	401.5	103.0	y
+dsc14	497.5	103.0	z
+dsc14	593.0	103.0	w
+dsc14	691.5	103.0	v
+dsc14	787.0	103.0	u
+dsc14	883.0	103.0	t
+dsc14	975.5	103.0	s
+dsc14	1071.5	103.0	r
+dsc14	1165.0	103.0	q
+dsc14	1261.0	103.0	p
+dsc14	1357.0	103.0	o
+dsc14	1453.0	103.0	n
+dsc15	132.0	68.0	
+dsc15	shapes	8	0	0
+dsc15	21.0	45.0	A
+dsc15	88.0	45.0	B
+dsc16	135.0	181.0	
+dsc16	shapes	8	1	0
+dsc16	24.0	45.0	A
+dsc16	91.0	45.0	B
+dsc16	28.8	168.0	X
+dsc17	132.0	153.0	
+dsc17	shapes	8	1	0
+dsc17	21.0	45.0	A
+dsc17	88.0	45.0	B
+dsc17	25.8	140.0	X
+dsc18	241.0	140.0	
+dsc18	shapes	12	0	1
+dsc18	177.8	30.0	P
+dsc18	21.0	89.0	A
+dsc18	88.0	89.0	B
+dsc18	178.0	89.0	x
+dsc20	179.0	68.0	
+dsc20	shapes	8	0	0
+dsc20	67.5	45.0	A
+dsc20	134.5	45.0	B
+dsc20	12.0	39.5	x
+dsc21	65.0	150.0	
+dsc21	shapes	8	0	1
+dsc21	21.0	45.0	A
+dsc21	21.0	127.0	B
+dsc22	133.0	150.0	
+dsc22	shapes	12	0	0
+dsc22	21.5	45.0	A
+dsc22	88.5	45.0	B
+dsc22	21.0	127.0	C
+dsc23	142.0	166.0	
+dsc23	shapes	12	0	0
+dsc23	30.5	45.0	A
+dsc23	97.5	45.0	B
+dsc23	22.0	127.0	«st»
+dsc23	30.2	143.0	C
+dsc24	150.0	68.0	
+dsc24	shapes	8	0	1
+dsc24	21.0	45.0	A
+dsc24	106.0	45.0	B
+dsc25	132.0	150.0	
+dsc25	shapes	16	0	0
+dsc25	21.0	45.0	A
+dsc25	88.0	45.0	B
+dsc25	22.0	127.0	x
+dsc25	87.0	127.0	y
+dsc26	132.0	164.0	
+dsc26	shapes	9	0	0
+dsc26	21.0	45.0	A
+dsc26	88.0	45.0	B
+dsc26	27.0	117.0	x
+dsc26	27.0	137.0	y
+dsc27	65.0	150.0	
+dsc27	shapes	8	0	0
+dsc27	21.0	45.0	A
+dsc27	21.0	127.0	B
+dsc28	133.0	150.0	
+dsc28	shapes	12	0	1
+dsc28	21.5	45.0	A
+dsc28	88.5	45.0	B
+dsc28	21.0	127.0	C
+dsc29	132.0	135.0	
+dsc29	shapes	8	1	0
+dsc29	21.0	45.0	A
+dsc29	88.0	45.0	B
+dsc29	24.7	133.0	I1
+dsc30	132.0	154.0	
+dsc30	shapes	9	1	0
+dsc30	21.0	45.0	A
+dsc30	88.0	45.0	B
+dsc30	26.0	130.7	P
+dsc32	132.0	68.0	
+dsc32	shapes	8	0	0
+dsc32	21.0	45.0	A
+dsc32	88.0	45.0	B
+dsc33	0.0	0.0	
+dsc33	shapes	0	0	0
+dsc34	142.0	180.0	
+dsc34	shapes	8	1	0
+dsc34	31.0	45.0	A
+dsc34	98.0	45.0	B
+dsc34	6.0	167.0	component
+dsc35	132.0	156.0	
+dsc35	shapes	9	0	0
+dsc35	21.0	45.0	A
+dsc35	88.0	45.0	B
+dsc35	19.0	117.0	«x»
+dsc35	24.8	133.0	Q
+dsc36	144.0	156.0	
+dsc36	shapes	9	0	0
+dsc36	32.5	45.0	A
+dsc36	99.5	45.0	B
+dsc36	38.2	117.0	a
+dsc36	16.0	133.0	long line
+dsc37	144.0	156.0	
+dsc37	shapes	9	0	0
+dsc37	32.5	45.0	A
+dsc37	99.5	45.0	B
+dsc37	16.0	117.0	a
+dsc37	16.0	133.0	long line
+dsc38	242.0	166.0	
+dsc38	shapes	9	0	1
+dsc38	36.5	45.0	A
+dsc38	103.5	45.0	B
+dsc38	166.0	32.0	x
+dsc38	166.0	48.0	yy yy
+dsc38	25.0	127.0	x
+dsc38	25.0	143.0	yy yy
+dsc38	110.0	122.0	x
+dsc38	110.0	138.0	yy yy
+dsc38	185.0	122.0	x
+dsc38	185.0	138.0	yy yy
+ebnf	258.0	205.0	
+ebnf	shapes	6	4	0
+ebnf	0.0	13.0	order
+ebnf	35.0	44.0	tea
+ebnf	123.5	79.0	,
+ebnf	157.3	79.0	tea
+ebnf	0.0	115.0	tea
+ebnf	59.0	169.0	iced
+ebnf	162.7	146.0	green
+ebnf	162.7	182.0	black
+empty	413.0	117.0	
+empty	shapes	1	0	0
+empty	5.0	17.0	PlantUML version $version$ / $git.commit.id$ [Unknown compile time]
+empty	6.0	42.0	[From textarea (line 2) ]
+empty	5.0	78.0	@startuml
+empty	5.0	94.0	@enduml
+empty	5.0	110.0	Empty description (Assumed diagram type: sequence)
+gan00	221.0	64.0	
+gan00	shapes	4	0	1
+gan00	5.0	11.5	Start
+gan00	41.1	11.5	End
+gan00	77.2	11.5	Duration
 gan00	5.0	28.0	Day 1
 gan00	41.1	28.0	Day 3
 gan00	77.2	28.0	3 days
-gan00	5.0	44.6	Day 4
-gan00	41.1	44.6	Day 5
-gan00	77.2	44.6	2 days
-gan00	125.3	9.4	1
-gan00	141.3	9.4	2
-gan00	157.3	9.4	3
-gan00	173.3	9.4	4
-gan00	189.3	9.4	5
-gan00	126.0	28.3	A
-gan00	174.0	45.0	B
-gan00	125.3	61.7	1
-gan00	141.3	61.7	2
-gan00	157.3	61.7	3
-gan00	173.3	61.7	4
-gan00	189.3	61.7	5
-gan01	184.0	96.0	
-gan01	5.0	23.1	Start
-gan01	38.9	23.1	End
-gan01	72.8	23.1	Duration
+gan00	5.0	44.0	Day 4
+gan00	41.1	44.0	Day 5
+gan00	77.2	44.0	2 days
+gan00	125.3	9.0	1
+gan00	141.3	9.0	2
+gan00	157.3	9.0	3
+gan00	173.3	9.0	4
+gan00	189.3	9.0	5
+gan00	126.0	28.0	A
+gan00	174.0	44.0	B
+gan00	125.3	60.0	1
+gan00	141.3	60.0	2
+gan00	157.3	60.0	3
+gan00	173.3	60.0	4
+gan00	189.3	60.0	5
+gan01	184.0	95.0	
+gan01	shapes	3	0	0
+gan01	5.0	23.0	Start
+gan01	38.9	23.0	End
+gan01	72.8	23.0	Duration
 gan01	5.0	51.0	Apr 1
 gan01	38.9	51.0	Apr 3
 gan01	72.8	51.0	3 days
-gan01	125.9	11.3	April
-gan01	117.8	23.4	Th
-gan01	134.9	23.4	Fr
-gan01	149.5	23.4	Sa
-gan01	120.8	35.4	1
-gan01	136.8	35.4	2
-gan01	152.8	35.4	3
-gan01	121.6	51.3	A
-gan01	117.8	65.0	Th
-gan01	134.9	65.0	Fr
-gan01	149.5	65.0	Sa
-gan01	120.8	79.0	1
-gan01	136.8	79.0	2
-gan01	152.8	79.0	3
-gan01	125.9	93.9	April
-gan02	226.0	49.0	
-gan02	5.0	11.6	Start
-gan02	41.1	11.6	End
-gan02	82.8	11.6	Duration
+gan01	125.9	11.0	April
+gan01	117.8	23.0	Th
+gan01	134.9	23.0	Fr
+gan01	149.5	23.0	Sa
+gan01	120.8	35.0	1
+gan01	136.8	35.0	2
+gan01	152.8	35.0	3
+gan01	121.6	51.0	A
+gan01	117.8	64.0	Th
+gan01	134.9	64.0	Fr
+gan01	149.5	64.0	Sa
+gan01	120.8	78.0	1
+gan01	136.8	78.0	2
+gan01	152.8	78.0	3
+gan01	125.9	93.0	April
+gan02	226.0	48.0	
+gan02	shapes	2	0	0
+gan02	5.0	11.5	Start
+gan02	41.1	11.5	End
+gan02	82.8	11.5	Duration
 gan02	5.0	28.0	Day 1
 gan02	41.1	28.0	Day 20
 gan02	82.8	28.0	20 days
-gan02	136.8	9.4	1
-gan02	164.8	9.4	2
-gan02	192.8	9.4	3
-gan02	131.6	28.3	A
-gan02	136.8	45.0	1
-gan02	164.8	45.0	2
-gan02	192.8	45.0	3
+gan02	136.8	9.0	1
+gan02	164.8	9.0	2
+gan02	192.8	9.0	3
+gan02	131.6	28.0	A
+gan02	136.8	44.0	1
+gan02	164.8	44.0	2
+gan02	192.8	44.0	3
 gan03	205.0	81.0	
-gan03	5.0	11.6	Start
-gan03	41.1	11.6	End
-gan03	77.2	11.6	Duration
-gan03	5.0	28.0	Day 1
-gan03	41.1	28.0	Day 4
-gan03	77.2	28.0	4 days
-gan03	125.3	9.4	1
-gan03	141.3	9.4	2
-gan03	157.3	9.4	3
-gan03	173.3	9.4	4
-gan03	126.0	28.3	A {Bob}
-gan03	120.0	44.8	Bob
-gan03	121.3	57.1	100
-gan03	137.3	57.1	100
-gan03	153.3	57.1	100
-gan03	169.3	57.1	100
+gan03	shapes	2	0	0
+gan03	5.0	11.5	Start
+gan03	41.1	11.5	End
+gan03	77.2	11.5	Duration
+gan03	5.0	28.5	Day 1
+gan03	41.1	28.5	Day 4
+gan03	77.2	28.5	4 days
+gan03	125.3	9.0	1
+gan03	141.3	9.0	2
+gan03	157.3	9.0	3
+gan03	173.3	9.0	4
+gan03	126.0	29.0	A {Bob}
+gan03	120.0	45.0	Bob
+gan03	121.3	57.0	100
+gan03	137.3	57.0	100
+gan03	153.3	57.0	100
+gan03	169.3	57.0	100
 gan03	125.3	77.0	1
 gan03	141.3	77.0	2
 gan03	157.3	77.0	3
 gan03	173.3	77.0	4
-gan04	370.0	69.0	
-gan04	5.0	11.6	Start
-gan04	41.1	11.6	End
-gan04	82.8	11.6	Duration
+gan04	370.0	68.0	
+gan04	shapes	2	0	0
+gan04	5.0	11.5	Start
+gan04	41.1	11.5	End
+gan04	82.8	11.5	Duration
 gan04	5.0	28.0	Day 1
 gan04	41.1	28.0	Day 14
 gan04	82.8	28.0	14 days
-gan04	130.8	9.4	1
-gan04	146.8	9.4	2
-gan04	162.8	9.4	3
-gan04	178.8	9.4	4
-gan04	194.8	9.4	5
-gan04	210.8	9.4	6
-gan04	226.8	9.4	7
-gan04	242.8	9.4	8
-gan04	258.8	9.4	9
-gan04	272.0	9.4	10
-gan04	288.0	9.4	11
-gan04	304.0	9.4	12
-gan04	320.0	9.4	13
-gan04	336.0	9.4	14
-gan04	131.6	46.1	x
-gan04	131.6	28.3	A
-gan04	130.8	65.4	1
-gan04	146.8	65.4	2
-gan04	162.8	65.4	3
-gan04	178.8	65.4	4
-gan04	194.8	65.4	5
-gan04	210.8	65.4	6
-gan04	226.8	65.4	7
-gan04	242.8	65.4	8
-gan04	258.8	65.4	9
-gan04	272.0	65.4	10
-gan04	288.0	65.4	11
-gan04	304.0	65.4	12
-gan04	320.0	65.4	13
-gan04	336.0	65.4	14
-gan06	253.0	66.0	
-gan06	5.0	11.6	Start
-gan06	41.1	11.6	End
-gan06	77.2	11.6	Duration
+gan04	130.8	9.0	1
+gan04	146.8	9.0	2
+gan04	162.8	9.0	3
+gan04	178.8	9.0	4
+gan04	194.8	9.0	5
+gan04	210.8	9.0	6
+gan04	226.8	9.0	7
+gan04	242.8	9.0	8
+gan04	258.8	9.0	9
+gan04	272.0	9.0	10
+gan04	288.4	9.0	11
+gan04	304.0	9.0	12
+gan04	320.0	9.0	13
+gan04	336.0	9.0	14
+gan04	131.6	45.0	x
+gan04	131.6	28.0	A
+gan04	130.8	64.0	1
+gan04	146.8	64.0	2
+gan04	162.8	64.0	3
+gan04	178.8	64.0	4
+gan04	194.8	64.0	5
+gan04	210.8	64.0	6
+gan04	226.8	64.0	7
+gan04	242.8	64.0	8
+gan04	258.8	64.0	9
+gan04	272.0	64.0	10
+gan04	288.4	64.0	11
+gan04	304.0	64.0	12
+gan04	320.0	64.0	13
+gan04	336.0	64.0	14
+gan06	253.0	64.0	
+gan06	shapes	4	0	1
+gan06	5.0	11.5	Start
+gan06	41.1	11.5	End
+gan06	77.2	11.5	Duration
 gan06	5.0	28.0	Day 1
 gan06	41.1	28.0	Day 5
 gan06	77.2	28.0	5 days
-gan06	5.0	44.6	Day 6
-gan06	41.1	44.6	Day 7
-gan06	77.2	44.6	2 days
-gan06	125.3	9.4	1
-gan06	141.3	9.4	2
-gan06	157.3	9.4	3
-gan06	173.3	9.4	4
-gan06	189.3	9.4	5
-gan06	205.3	9.4	6
-gan06	221.3	9.4	7
-gan06	126.0	28.3	A
-gan06	206.0	45.0	B
-gan06	125.3	61.7	1
-gan06	141.3	61.7	2
-gan06	157.3	61.7	3
-gan06	173.3	61.7	4
-gan06	189.3	61.7	5
-gan06	205.3	61.7	6
-gan06	221.3	61.7	7
-gan07	200.0	56.0	
-gan07	5.0	23.1	Start
-gan07	38.9	23.1	End
-gan07	72.8	23.1	Duration
-gan07	5.0	51.0	Apr 2
-gan07	38.9	51.0	Apr 4
-gan07	72.8	51.0	3 days
-gan07	118.9	11.3	April 2021
-gan07	117.8	23.4	Th
-gan07	134.9	23.4	Fr
-gan07	149.5	23.4	Sa
-gan07	165.5	23.4	Su
-gan07	120.8	35.4	1
-gan07	136.8	35.4	2
-gan07	152.8	35.4	3
-gan07	168.8	35.4	4
-gan07	137.6	51.3	A
-gan08	183.0	96.0	
-gan08	5.0	23.1	Start
-gan08	41.7	23.1	Ende
-gan08	78.4	23.1	Dauer
+gan06	5.0	44.0	Day 6
+gan06	41.1	44.0	Day 7
+gan06	77.2	44.0	2 days
+gan06	125.3	9.0	1
+gan06	141.3	9.0	2
+gan06	157.3	9.0	3
+gan06	173.3	9.0	4
+gan06	189.3	9.0	5
+gan06	205.3	9.0	6
+gan06	221.3	9.0	7
+gan06	126.0	28.0	A
+gan06	206.0	44.0	B
+gan06	125.3	60.0	1
+gan06	141.3	60.0	2
+gan06	157.3	60.0	3
+gan06	173.3	60.0	4
+gan06	189.3	60.0	5
+gan06	205.3	60.0	6
+gan06	221.3	60.0	7
+gan08	182.0	95.0	
+gan08	shapes	2	0	0
+gan08	5.0	23.0	Start
+gan08	41.7	23.0	Ende
+gan08	78.4	23.0	Dauer
 gan08	5.0	51.0	1. Apr
 gan08	41.7	51.0	3. Apr
 gan08	78.4	51.0	3 Tage
-gan08	124.8	11.3	April
-gan08	116.1	23.4	Do
-gan08	133.8	23.4	Fr
-gan08	148.4	23.4	Sa
-gan08	119.7	35.4	1
-gan08	135.7	35.4	2
-gan08	151.7	35.4	3
-gan08	120.5	51.3	A
-gan08	116.1	65.0	Do
-gan08	133.8	65.0	Fr
-gan08	148.4	65.0	Sa
-gan08	119.7	79.0	1
-gan08	135.7	79.0	2
-gan08	151.7	79.0	3
-gan08	124.8	93.9	April
-gan09	189.0	49.0	
-gan09	5.0	11.6	Start
-gan09	41.1	11.6	End
-gan09	77.2	11.6	Duration
+gan08	123.7	11.0	April
+gan08	115.0	23.0	Do
+gan08	132.7	23.0	Fr
+gan08	147.3	23.0	Sa
+gan08	118.6	35.0	1
+gan08	134.6	35.0	2
+gan08	150.6	35.0	3
+gan08	119.4	51.0	A
+gan08	115.0	64.0	Do
+gan08	132.7	64.0	Fr
+gan08	147.3	64.0	Sa
+gan08	118.6	78.0	1
+gan08	134.6	78.0	2
+gan08	150.6	78.0	3
+gan08	123.7	93.0	April
+gan09	189.0	48.0	
+gan09	shapes	2	0	0
+gan09	5.0	11.5	Start
+gan09	41.1	11.5	End
+gan09	77.2	11.5	Duration
 gan09	5.0	28.0	Day 1
 gan09	41.1	28.0	Day 3
 gan09	77.2	28.0	3 days
-gan09	125.3	9.4	1
-gan09	141.3	9.4	2
-gan09	157.3	9.4	3
-gan09	126.0	28.3	A
-gan09	125.3	45.0	1
-gan09	141.3	45.0	2
-gan09	157.3	45.0	3
-kind_board	202.0	193.0	
-kind_board	13.0	26.1	Epic 1
-kind_board	13.0	26.1	Epic 1
-kind_board	13.0	116.1	story
-kind_chart	501.0	431.0	
-kind_chart	52.2	365.1	0
-kind_chart	52.2	305.1	2
-kind_chart	52.2	245.1	4
-kind_chart	52.2	185.1	6
-kind_chart	52.2	125.1	8
-kind_chart	44.4	65.1	10
-kind_chart	166.1	383.1	a
-kind_chart	366.1	383.1	b
-kind_chronology	536.0	217.0	
-kind_chronology	5.0	16.3	Diagram not supported by this release of PlantUML
-kind_chronology	5.0	43.9	Sorry, but the following directive
-kind_chronology	178.4	42.8	@startchronology
-kind_chronology	297.0	43.9	is not recognized.
-kind_chronology	5.0	71.5	Possible causes:
-kind_chronology	5.0	85.2	- Typo in the directive or incorrect syntax.
-kind_chronology	5.0	99.0	- The directive was added in a newer PlantUML release.
-kind_chronology	5.0	126.6	Suggested actions:
-kind_chronology	5.0	140.4	- Check the directive spelling and syntax.
-kind_chronology	5.0	154.2	- Upgrade PlantUML to the latest version.
-kind_chronology	5.0	168.0	- Consult the documentation: https://plantuml.com
-kind_chronology	5.0	195.6	Running on PlantUML version 1.2026.9 / 18d0aae [2026-10-17 08:34:41 UTC]
-kind_chronology	5.0	209.4	(License GPL)
-kind_creole	20.0	33.0	
-kind_creole	0.0	13.1	x
-kind_creole	12.0	29.2	y
-kind_dot	533.0	321.0	
-kind_dot	5.0	16.3	Welcome to PlantUML!
-kind_dot	5.0	43.9	You can start with a simple UML Diagram like:
-kind_dot	5.0	70.2	Bob->Alice: Hello
-kind_dot	5.0	98.8	Or
-kind_dot	5.0	125.2	class Example
-kind_dot	5.0	153.8	You will find more information about PlantUML syntax on
-kind_dot	309.8	153.8	https://plantuml.com
-kind_dot	5.0	181.4	(Details by typing
-kind_dot	100.4	180.4	license
-kind_dot	154.1	181.4	keyword)
-kind_dot	5.0	219.8	PlantUML version 1.2026.9 / 18d0aae [2026-10-17 08:34:41 UTC]
-kind_dot	6.0	244.6	[From kind_dot.puml (line 2) ]
-kind_dot	5.0	280.8	@startdot
-kind_dot	5.0	296.9	digraph g { a -> b }
-kind_dot	8.9	313.0	Syntax Error? (Assumed diagram type: dot)
-kind_ebnf	309.0	201.0	
-kind_ebnf	16.0	32.2	c
-kind_ebnf	10.0	68.1	a
-kind_ebnf	108.0	131.2	b
-kind_ebnf	208.8	119.2	c
-kind_ebnf	69.0	167.3	d
-kind_files	89.0	95.0	
-kind_files	31.0	29.8	a
-kind_files	52.0	54.5	b.txt
-kind_files	52.0	79.3	c.txt
-kind_git	727.0	166.0	
-kind_git	5.0	17.0	PlantUML version 1.2026.9 / 18d0aae [2026-10-17 08:34:41 UTC]
-kind_git	6.0	41.8	[From kind_git.puml (line 4) ]
-kind_git	5.0	78.0	@startgit
-kind_git	5.0	94.1	!pragma layout smetana
-kind_git	5.0	110.2	* a
-kind_git	5.0	126.3	** b
-kind_git	5.0	142.4	@endgit
-kind_git	8.9	158.5	Fatal crash error, you should send a mail to plantuml@gmail.com with: java.lang.IllegalArgumentException
-kind_hcl	350.0	41.0	
-kind_hcl	15.0	23.7	Your data does not sound like HCL data
-kind_json	137.0	62.0	
-kind_json	15.0	25.1	a
-kind_json	33.6	25.1	1
-kind_json	15.0	45.2	b
-kind_json	92.0	45.2	c
-kind_json	109.8	45.2	␀
-kind_mindmap	213.0	77.0	
-kind_mindmap	97.0	43.1	a
-kind_mindmap	174.8	43.1	b
-kind_mindmap	20.0	43.1	c
-kind_mindmap2	136.0	77.0	
-kind_mindmap2	20.0	43.1	a
-kind_mindmap2	97.8	43.1	b
-kind_nwdiag	373.0	166.0	
-kind_nwdiag	5.0	17.0	PlantUML version 1.2026.9 / 18d0aae [2026-10-17 08:34:41 UTC]
-kind_nwdiag	6.0	41.8	[From kind_nwdiag.puml (line 4) ]
+gan09	125.3	9.0	1
+gan09	141.3	9.0	2
+gan09	157.3	9.0	3
+gan09	126.0	28.0	A
+gan09	125.3	44.0	1
+gan09	141.3	44.0	2
+gan09	157.3	44.0	3
+gantt	695.0	192.0	
+gantt	shapes	14	0	3
+gantt	5.0	23.0	Start
+gantt	46.1	23.0	End
+gantt	87.2	23.0	Duration
+gantt	5.0	51.0	Mar 2
+gantt	46.1	51.0	Mar 6
+gantt	87.2	51.5	5 days
+gantt	5.0	67.5	Mar 9
+gantt	46.1	67.5	Mar 11
+gantt	87.2	68.0	3 days
+gantt	5.0	83.5	Mar 12
+gantt	46.1	83.5	Mar 25
+gantt	87.2	84.0	14 days
+gantt	5.0	99.5	Mar 25
+gantt	46.1	99.5	Mar 25
+gantt	87.2	100.0	1 day
+gantt	5.0	148.0	Apr 1
+gantt	46.1	148.0	Apr 4
+gantt	87.2	148.0	4 days
+gantt	337.4	11.0	March 2026
+gantt	613.4	11.0	April 2026
+gantt	131.1	23.0	Mo
+gantt	148.4	23.0	Tu
+gantt	162.6	23.0	We
+gantt	180.2	23.0	Th
+gantt	197.3	23.0	Fr
+gantt	211.9	23.0	Sa
+gantt	227.9	23.0	Su
+gantt	243.1	23.0	Mo
+gantt	260.4	23.0	Tu
+gantt	274.6	23.0	We
+gantt	292.2	23.0	Th
+gantt	309.3	23.0	Fr
+gantt	323.9	23.0	Sa
+gantt	339.9	23.0	Su
+gantt	355.1	23.0	Mo
+gantt	372.4	23.0	Tu
+gantt	386.6	23.0	We
+gantt	404.2	23.0	Th
+gantt	421.3	23.0	Fr
+gantt	435.9	23.0	Sa
+gantt	451.9	23.0	Su
+gantt	467.1	23.0	Mo
+gantt	484.4	23.0	Tu
+gantt	498.6	23.0	We
+gantt	516.2	23.0	Th
+gantt	533.3	23.0	Fr
+gantt	547.9	23.0	Sa
+gantt	563.9	23.0	Su
+gantt	579.1	23.0	Mo
+gantt	596.4	23.0	Tu
+gantt	610.6	23.0	We
+gantt	628.2	23.0	Th
+gantt	645.3	23.0	Fr
+gantt	659.9	23.0	Sa
+gantt	135.3	35.0	2
+gantt	151.3	35.0	3
+gantt	167.3	35.0	4
+gantt	183.3	35.0	5
+gantt	199.3	35.0	6
+gantt	215.3	35.0	7
+gantt	231.3	35.0	8
+gantt	247.3	35.0	9
+gantt	260.5	35.0	10
+gantt	276.9	35.0	11
+gantt	292.5	35.0	12
+gantt	308.5	35.0	13
+gantt	324.5	35.0	14
+gantt	340.5	35.0	15
+gantt	356.5	35.0	16
+gantt	372.5	35.0	17
+gantt	388.5	35.0	18
+gantt	404.5	35.0	19
+gantt	420.5	35.0	20
+gantt	436.5	35.0	21
+gantt	452.5	35.0	22
+gantt	468.5	35.0	23
+gantt	484.5	35.0	24
+gantt	500.5	35.0	25
+gantt	516.5	35.0	26
+gantt	532.5	35.0	27
+gantt	548.5	35.0	28
+gantt	564.5	35.0	29
+gantt	580.5	35.0	30
+gantt	596.5	35.0	31
+gantt	615.3	35.0	1
+gantt	631.3	35.0	2
+gantt	647.3	35.0	3
+gantt	663.3	35.0	4
+gantt	136.0	52.0	Dig
+gantt	248.0	68.0	Plant
+gantt	296.0	84.0	Water
+gantt	514.0	100.0	Harvest
+gantt	140.0	124.0	Later
+gantt	616.0	148.0	Cook
+gantt	131.1	161.0	Mo
+gantt	148.4	161.0	Tu
+gantt	162.6	161.0	We
+gantt	180.2	161.0	Th
+gantt	197.3	161.0	Fr
+gantt	211.9	161.0	Sa
+gantt	227.9	161.0	Su
+gantt	243.1	161.0	Mo
+gantt	260.4	161.0	Tu
+gantt	274.6	161.0	We
+gantt	292.2	161.0	Th
+gantt	309.3	161.0	Fr
+gantt	323.9	161.0	Sa
+gantt	339.9	161.0	Su
+gantt	355.1	161.0	Mo
+gantt	372.4	161.0	Tu
+gantt	386.6	161.0	We
+gantt	404.2	161.0	Th
+gantt	421.3	161.0	Fr
+gantt	435.9	161.0	Sa
+gantt	451.9	161.0	Su
+gantt	467.1	161.0	Mo
+gantt	484.4	161.0	Tu
+gantt	498.6	161.0	We
+gantt	516.2	161.0	Th
+gantt	533.3	161.0	Fr
+gantt	547.9	161.0	Sa
+gantt	563.9	161.0	Su
+gantt	579.1	161.0	Mo
+gantt	596.4	161.0	Tu
+gantt	610.6	161.0	We
+gantt	628.2	161.0	Th
+gantt	645.3	161.0	Fr
+gantt	659.9	161.0	Sa
+gantt	135.3	175.0	2
+gantt	151.3	175.0	3
+gantt	167.3	175.0	4
+gantt	183.3	175.0	5
+gantt	199.3	175.0	6
+gantt	215.3	175.0	7
+gantt	231.3	175.0	8
+gantt	247.3	175.0	9
+gantt	260.5	175.0	10
+gantt	276.9	175.0	11
+gantt	292.5	175.0	12
+gantt	308.5	175.0	13
+gantt	324.5	175.0	14
+gantt	340.5	175.0	15
+gantt	356.5	175.0	16
+gantt	372.5	175.0	17
+gantt	388.5	175.0	18
+gantt	404.5	175.0	19
+gantt	420.5	175.0	20
+gantt	436.5	175.0	21
+gantt	452.5	175.0	22
+gantt	468.5	175.0	23
+gantt	484.5	175.0	24
+gantt	500.5	175.0	25
+gantt	516.5	175.0	26
+gantt	532.5	175.0	27
+gantt	548.5	175.0	28
+gantt	564.5	175.0	29
+gantt	580.5	175.0	30
+gantt	596.5	175.0	31
+gantt	615.3	175.0	1
+gantt	631.3	175.0	2
+gantt	647.3	175.0	3
+gantt	663.3	175.0	4
+gantt	337.4	190.0	March 2026
+gantt	613.4	190.0	April 2026
+json	247.0	125.0	
+json	shapes	6	2	0
+json	5.0	15.0	name
+json	51.6	15.0	Trà sen
+json	5.0	35.0	price
+json	51.6	35.0	45000
+json	5.0	55.0	tags
+json	5.0	75.0	shop
+json	175.0	21.0	hot
+json	175.0	41.0	sweet
+json	146.0	79.0	town
+json	198.0	79.0	Hà Nội
+json	146.0	99.0	open
+json	198.0	99.0	☑ true
+json	146.0	119.0	phone
+json	198.0	119.0	␀
+kind_board	339.0	192.0	
+kind_board	shapes	0	0	0
+kind_board	5.0	16.0	Diagram not supported by this release of PlantUML
+kind_board	5.0	44.0	Sorry, but the following directive
+kind_board	177.5	44.0	@startboard
+kind_board	236.6	44.0	is not recognized.
+kind_board	5.0	72.0	Possible causes:
+kind_board	5.0	86.0	- Typo in the directive or incorrect syntax.
+kind_board	5.0	100.0	- The directive was added in a newer PlantUML release.
+kind_board	5.0	128.0	Suggested actions:
+kind_board	5.0	142.0	- Check the directive spelling and syntax.
+kind_board	5.0	156.0	- Upgrade PlantUML to the latest version.
+kind_board	5.0	170.0	- Consult the documentation: https://plantuml.com
+kind_chart	480.0	410.0	
+kind_chart	shapes	2	0	0
+kind_chart	42.2	355.0	0
+kind_chart	42.2	295.0	2
+kind_chart	42.2	235.0	4
+kind_chart	42.2	175.0	6
+kind_chart	42.2	115.0	8
+kind_chart	34.4	55.0	10
+kind_chart	156.1	373.0	a
+kind_chart	356.1	373.0	b
+kind_chronology	367.0	192.0	
+kind_chronology	shapes	0	0	0
+kind_chronology	5.0	16.0	Diagram not supported by this release of PlantUML
+kind_chronology	5.0	44.0	Sorry, but the following directive
+kind_chronology	177.5	44.0	@startchronology
+kind_chronology	263.9	44.0	is not recognized.
+kind_chronology	5.0	72.0	Possible causes:
+kind_chronology	5.0	86.0	- Typo in the directive or incorrect syntax.
+kind_chronology	5.0	100.0	- The directive was added in a newer PlantUML release.
+kind_chronology	5.0	128.0	Suggested actions:
+kind_chronology	5.0	142.0	- Check the directive spelling and syntax.
+kind_chronology	5.0	156.0	- Upgrade PlantUML to the latest version.
+kind_chronology	5.0	170.0	- Consult the documentation: https://plantuml.com
+kind_creole	19.0	31.0	
+kind_creole	shapes	0	1	0
+kind_creole	0.0	12.0	x
+kind_creole	12.0	28.0	y
+kind_dot	327.0	192.0	
+kind_dot	shapes	0	0	0
+kind_dot	5.0	16.0	Diagram not supported by this release of PlantUML
+kind_dot	5.0	44.0	Sorry, but the following directive
+kind_dot	177.5	44.0	@startdot
+kind_dot	224.6	44.0	is not recognized.
+kind_dot	5.0	72.0	Possible causes:
+kind_dot	5.0	86.0	- Typo in the directive or incorrect syntax.
+kind_dot	5.0	100.0	- The directive was added in a newer PlantUML release.
+kind_dot	5.0	128.0	Suggested actions:
+kind_dot	5.0	142.0	- Check the directive spelling and syntax.
+kind_dot	5.0	156.0	- Upgrade PlantUML to the latest version.
+kind_dot	5.0	170.0	- Consult the documentation: https://plantuml.com
+kind_ebnf	289.0	180.0	
+kind_ebnf	shapes	3	2	0
+kind_ebnf	6.0	22.0	c
+kind_ebnf	0.0	58.0	a
+kind_ebnf	98.0	121.0	b
+kind_ebnf	198.8	109.0	c
+kind_ebnf	59.0	157.0	d
+kind_files	333.0	192.0	
+kind_files	shapes	0	0	0
+kind_files	5.0	16.0	Diagram not supported by this release of PlantUML
+kind_files	5.0	44.0	Sorry, but the following directive
+kind_files	177.5	44.0	@startfiles
+kind_files	229.9	44.0	is not recognized.
+kind_files	5.0	72.0	Possible causes:
+kind_files	5.0	86.0	- Typo in the directive or incorrect syntax.
+kind_files	5.0	100.0	- The directive was added in a newer PlantUML release.
+kind_files	5.0	128.0	Suggested actions:
+kind_files	5.0	142.0	- Check the directive spelling and syntax.
+kind_files	5.0	156.0	- Upgrade PlantUML to the latest version.
+kind_files	5.0	170.0	- Consult the documentation: https://plantuml.com
+kind_git	325.0	192.0	
+kind_git	shapes	0	0	0
+kind_git	5.0	16.0	Diagram not supported by this release of PlantUML
+kind_git	5.0	44.0	Sorry, but the following directive
+kind_git	177.5	44.0	@startgit
+kind_git	221.9	44.0	is not recognized.
+kind_git	5.0	72.0	Possible causes:
+kind_git	5.0	86.0	- Typo in the directive or incorrect syntax.
+kind_git	5.0	100.0	- The directive was added in a newer PlantUML release.
+kind_git	5.0	128.0	Suggested actions:
+kind_git	5.0	142.0	- Check the directive spelling and syntax.
+kind_git	5.0	156.0	- Upgrade PlantUML to the latest version.
+kind_git	5.0	170.0	- Consult the documentation: https://plantuml.com
+kind_hcl	327.0	192.0	
+kind_hcl	shapes	0	0	0
+kind_hcl	5.0	16.0	Diagram not supported by this release of PlantUML
+kind_hcl	5.0	44.0	Sorry, but the following directive
+kind_hcl	177.5	44.0	@starthcl
+kind_hcl	223.9	44.0	is not recognized.
+kind_hcl	5.0	72.0	Possible causes:
+kind_hcl	5.0	86.0	- Typo in the directive or incorrect syntax.
+kind_hcl	5.0	100.0	- The directive was added in a newer PlantUML release.
+kind_hcl	5.0	128.0	Suggested actions:
+kind_hcl	5.0	142.0	- Check the directive spelling and syntax.
+kind_hcl	5.0	156.0	- Upgrade PlantUML to the latest version.
+kind_hcl	5.0	170.0	- Consult the documentation: https://plantuml.com
+kind_json	117.0	41.0	
+kind_json	shapes	5	1	0
+kind_json	5.0	15.0	a
+kind_json	23.6	15.0	1
+kind_json	5.0	35.0	b
+kind_json	82.0	35.0	c
+kind_json	99.8	35.0	␀
+kind_mindmap	193.0	56.0	
+kind_mindmap	shapes	3	0	0
+kind_mindmap	87.0	33.0	a
+kind_mindmap	164.8	33.0	b
+kind_mindmap	10.0	33.0	c
+kind_mindmap2	116.0	56.0	
+kind_mindmap2	shapes	2	0	0
+kind_mindmap2	10.0	33.0	a
+kind_mindmap2	87.8	33.0	b
+kind_nwdiag	413.0	149.0	
+kind_nwdiag	shapes	1	0	0
+kind_nwdiag	5.0	17.0	PlantUML version $version$ / $git.commit.id$ [Unknown compile time]
+kind_nwdiag	6.0	42.0	[From textarea (line 4) ]
 kind_nwdiag	5.0	78.0	@startnwdiag
-kind_nwdiag	5.0	94.1	!pragma layout smetana
-kind_nwdiag	5.0	110.2	nwdiag {
-kind_nwdiag	8.9	126.3	network n {
-kind_nwdiag	12.8	142.4	a; b;
-kind_nwdiag	8.9	158.5	Syntax Error? (Assumed diagram type: nwdiag)
-kind_packetdiag	735.0	141.0	
-kind_packetdiag	6.1	23.1	0
-kind_packetdiag	342.1	23.1	8
-kind_packetdiag	674.2	23.1	16
-kind_packetdiag	323.8	81.2	Source
-kind_packetdiag	331.6	117.3	Dest
-kind_project	173.0	49.0	
-kind_project	5.0	11.6	Start
-kind_project	41.1	11.6	End
-kind_project	77.2	11.6	Duration
+kind_nwdiag	5.0	94.0	nwdiag {
+kind_nwdiag	5.0	110.0	network n {
+kind_nwdiag	5.0	126.0	a; b;
+kind_nwdiag	5.0	142.0	Syntax Error? (Assumed diagram type: nwdiag)
+kind_packetdiag	714.0	120.0	
+kind_packetdiag	shapes	2	0	0
+kind_packetdiag	-3.9	13.0	0
+kind_packetdiag	332.1	13.0	8
+kind_packetdiag	664.2	13.0	16
+kind_packetdiag	313.8	71.0	Source
+kind_packetdiag	321.6	107.0	Dest
+kind_project	173.0	48.0	
+kind_project	shapes	2	0	0
+kind_project	5.0	11.5	Start
+kind_project	41.1	11.5	End
+kind_project	77.2	11.5	Duration
 kind_project	5.0	28.0	Day 1
 kind_project	41.1	28.0	Day 2
 kind_project	77.2	28.0	2 days
-kind_project	125.3	9.4	1
-kind_project	141.3	9.4	2
-kind_project	126.0	28.3	x
-kind_project	125.3	45.0	1
-kind_project	141.3	45.0	2
-kind_regex	96.0	93.0	
-kind_regex	44.0	33.1	a
-kind_regex	44.0	69.2	b
-kind_salt	73.0	162.0	
-kind_salt	10.5	21.8	OK
-kind_salt	16.0	42.1	a
-kind_salt	26.0	55.9	b
-kind_salt	7.0	72.7	x
-kind_salt	15.0	72.7	y
-kind_salt	7.0	90.5	z
-kind_salt	6.0	137.2	File
-kind_salt	35.3	137.2	Edit
-kind_salt	8.0	153.0	A
-kind_salt	31.0	153.0	B
-kind_wbs	96.0	148.0	
-kind_wbs	30.0	115.1	b
-kind_wbs	66.7	106.1	c
-kind_wbs	48.9	41.3	a
-kind_wire	373.0	150.0	
-kind_wire	5.0	17.0	PlantUML version 1.2026.9 / 18d0aae [2026-10-17 08:34:41 UTC]
-kind_wire	6.0	41.8	[From kind_wire.puml (line 3) ]
-kind_wire	5.0	78.0	@startwire
-kind_wire	5.0	94.1	!pragma layout smetana
-kind_wire	5.0	110.2	* A
-kind_wire	5.0	126.3	--> B
-kind_wire	8.9	142.4	Syntax Error? (Assumed diagram type: wire)
-kind_yaml	116.0	72.0	
-kind_yaml	15.0	25.1	a
-kind_yaml	33.6	25.1	1
-kind_yaml	15.0	45.2	b
-kind_yaml	92.0	35.1	1
-kind_yaml	92.0	55.2	2
-old0	65.0	182.0	
-old0	16.0	93.3	First
-old1	97.0	270.0	
-old1	39.0	94.3	A
-old1	16.0	241.3	B
-old1	62.5	241.3	C
-old1	31.0	141.0	ok
-old1	26.0	198.3	yes
-old1	59.0	198.3	no
-pre00	76.0	130.0	
-pre00	17.0	30.1	q
-pre00	48.8	30.1	B
-pre00	17.0	108.2	q
-pre00	48.8	108.2	B
-pre00	27.9	65.3	q
-pre01	77.0	130.0	
-pre01	17.0	30.1	A
-pre01	50.3	30.1	B
-pre01	17.0	108.2	A
-pre01	50.3	108.2	B
-pre01	28.7	65.3	5
-pre02	77.0	130.0	
-pre02	17.0	30.1	A
-pre02	50.3	30.1	B
-pre02	17.0	108.2	A
-pre02	50.3	108.2	B
-pre02	28.7	65.3	4
-pre03	77.0	130.0	
-pre03	17.0	30.1	A
-pre03	50.3	30.1	B
-pre03	17.0	108.2	A
-pre03	50.3	108.2	B
-pre03	28.7	65.3	t
-pre04	77.0	130.0	
-pre04	17.0	30.1	A
-pre04	50.3	30.1	B
-pre04	17.0	108.2	A
-pre04	50.3	108.2	B
-pre04	28.7	65.3	x
-pre06	77.0	130.0	
-pre06	17.0	30.1	A
-pre06	50.3	30.1	B
-pre06	17.0	108.2	A
-pre06	50.3	108.2	B
-pre06	28.7	65.3	2
-pre07	81.0	130.0	
-pre07	17.0	30.1	A
-pre07	54.0	30.1	B
-pre07	17.0	108.2	A
-pre07	54.0	108.2	B
-pre07	28.7	65.3	zz
-pre08	95.0	237.0	
-pre08	17.5	33.3	«person»
-pre08	36.7	102.5	A
-pre08	17.0	190.3	«system»
-pre08	36.9	207.8	B
-pre08	44.5	147.3	x
-pre09	117.0	126.0	
-pre09	17.0	33.3	«component»
-pre09	47.6	50.8	A
-pre09	46.4	65.5	[T]
-pre09	49.5	97.2	d
-pre10	140.0	214.0	
-pre10	53.0	17.3	«node»
-pre10	67.2	34.8	A
-pre10	66.0	49.5	[T]
-pre10	41.5	97.3	«container»
-pre10	67.1	114.8	B
-pre10	66.5	129.5	[x]
-pre10	69.4	161.2	y
-pre11	95.0	237.0	
-pre11	17.5	33.3	«person»
-pre11	36.7	102.5	A
-pre11	17.0	190.3	«system»
-pre11	36.9	207.8	B
-pre11	44.5	147.3	1:
-pre11	58.5	147.3	x
-pre12	162.0	165.0	
-pre12	17.8	28.3	«person»
-pre12	37.1	97.5	A
-pre12	92.7	79.9	«system»
-pre12	112.6	97.5	B
-pre12	77.3	132.1	x
-seq00	89.0	159.0	
-seq00	17.0	30.1	A
-seq00	62.0	30.1	B
-seq00	17.0	137.1	A
-seq00	62.0	137.1	B
-seq00	28.7	65.3	hi
-seq00	38.7	94.2	bye
-seq01	89.0	159.0	
-seq01	17.0	30.1	A
-seq01	62.0	30.1	B
-seq01	17.0	137.1	A
-seq01	62.0	137.1	B
-seq01	28.7	65.3	hi
-seq01	38.7	94.2	bye
-seq02	89.0	141.0	
-seq02	17.0	30.1	A
-seq02	62.0	30.1	B
-seq02	17.0	119.2	A
-seq02	62.0	119.2	B
-seq02	28.7	65.3	hi
-seq03	89.0	204.0	
-seq03	17.0	30.1	A
-seq03	62.0	30.1	B
-seq03	17.0	182.1	A
-seq03	62.0	182.1	B
-seq03	28.7	65.3	hi
-seq03	38.7	139.2	bye
-seq04	89.0	159.0	
-seq04	17.0	30.1	A
-seq04	62.0	30.1	B
-seq04	17.0	137.1	A
-seq04	62.0	137.1	B
-seq04	28.7	65.3	hi
-seq04	38.7	94.2	bye
-seq05	148.0	188.0	
-seq05	76.3	30.1	A
-seq05	121.2	30.1	B
-seq05	76.3	166.1	A
-seq05	121.2	166.1	B
-seq05	88.0	65.3	hi
-seq05	17.0	94.2	from left
-seq05	98.0	123.2	bye
-seq06	96.0	188.0	
-seq06	17.0	30.1	A
-seq06	62.0	30.1	B
-seq06	17.0	166.1	A
-seq06	62.0	166.1	B
-seq06	28.7	65.3	hi
-seq06	28.7	94.2	to right
-seq06	38.7	123.2	bye
-seq07	89.0	188.0	
-seq07	17.0	30.1	A
-seq07	62.0	30.1	B
-seq07	17.0	166.1	A
-seq07	62.0	166.1	B
-seq07	28.7	65.3	hi
-seq07	20.7	94.2	short
-seq07	38.7	123.2	bye
-seq08	89.0	188.0	
-seq08	17.0	30.1	A
-seq08	62.0	30.1	B
-seq08	17.0	166.1	A
-seq08	62.0	166.1	B
-seq08	28.7	65.3	hi
-seq08	28.7	94.2	short
-seq08	38.7	123.2	bye
-seq09	89.0	159.0	
-seq09	17.0	30.1	A
-seq09	62.0	30.1	B
-seq09	17.0	137.1	A
-seq09	62.0	137.1	B
-seq09	28.7	65.3	hi
-seq09	38.7	94.2	bye
-seq10	131.0	241.0	
-seq10	17.0	47.1	A
-seq10	62.0	47.1	B
-seq10	17.0	202.2	A
-seq10	62.0	202.2	B
-seq10	96.2	195.2	C
-seq10	28.7	82.3	hi
-seq10	96.2	140.2	C
-seq10	28.7	111.2	new
-seq10	38.7	159.3	bye
-seq11	89.0	159.0	
-seq11	17.0	30.1	A
-seq11	62.0	30.1	B
-seq11	17.0	137.1	A
-seq11	62.0	137.1	B
-seq11	28.7	65.3	hi
-seq11	38.7	94.2	bye
-seq12	102.0	188.0	
-seq12	17.0	30.1	A
-seq12	75.0	30.1	B
-seq12	17.0	166.1	A
-seq12	75.0	166.1	B
-seq12	28.7	65.3	hi
-seq12	28.7	94.2	async
-seq12	38.7	123.2	bye
-seq13	89.0	188.0	
-seq13	17.0	30.1	A
-seq13	62.0	30.1	B
-seq13	17.0	166.1	A
-seq13	62.0	166.1	B
-seq13	28.7	65.3	hi
-seq13	28.7	94.2	half
-seq13	38.7	123.2	bye
-seq14	89.0	188.0	
-seq14	17.0	30.1	A
-seq14	62.0	30.1	B
-seq14	17.0	166.1	A
-seq14	62.0	166.1	B
-seq14	28.7	65.3	hi
-seq14	38.7	94.2	half
-seq14	38.7	123.2	bye
-seq15	92.0	188.0	
-seq15	17.0	30.1	A
-seq15	65.6	30.1	B
-seq15	17.0	166.1	A
-seq15	65.6	166.1	B
-seq15	28.7	65.3	hi
-seq15	28.7	94.2	bold
-seq15	38.7	123.2	bye
-seq16	106.0	188.0	
-seq16	17.0	30.1	A
-seq16	79.1	30.1	B
-seq16	17.0	166.1	A
-seq16	79.1	166.1	B
-seq16	28.7	65.3	hi
-seq16	42.9	94.2	icon
-seq16	38.7	123.2	bye
-seq17	95.0	202.0	
-seq17	17.0	30.1	A
-seq17	68.5	30.1	B
-seq17	17.0	181.0	A
-seq17	68.5	181.0	B
-seq17	28.7	65.3	hi
-seq17	28.7	94.2	line1
-seq17	28.7	109.2	line2
-seq17	38.7	138.1	bye
-seq18	176.0	159.0	
-seq18	82.9	30.1	A
-seq18	148.8	30.1	B
-seq18	82.9	137.1	A
-seq18	148.8	137.1	B
-seq18	94.6	65.3	hi
-seq18	104.6	65.3	parallel
-seq18	104.6	94.2	bye
-seq19	89.0	216.0	
-seq19	48.1	118.2	time
-seq19	17.0	30.1	A
-seq19	62.0	30.1	B
-seq19	17.0	195.0	A
-seq19	62.0	195.0	B
-seq19	28.7	65.3	hi
-seq19	28.7	94.2	x
-seq19	38.7	123.2	y
-seq19	38.7	152.1	bye
-seq19	48.1	118.2	time
-seq20	89.0	199.0	
-seq20	17.0	30.1	A
-seq20	62.0	30.1	B
-seq20	17.0	177.8	A
-seq20	62.0	177.8	B
-seq20	28.7	65.3	hi
-seq20	34.4	102.4	wait
-seq20	38.7	134.9	bye
-seq21	89.0	194.0	
-seq21	17.0	30.1	A
-seq21	62.0	30.1	B
-seq21	17.0	172.1	A
-seq21	62.0	172.1	B
-seq21	28.7	65.3	hi
-seq21	33.1	100.2	all
-seq21	38.7	129.2	bye
-seq22	112.0	165.0	
-seq22	17.0	30.1	A
-seq22	62.0	30.1	B
-seq22	17.0	143.1	A
-seq22	62.0	143.1	B
-seq22	28.7	65.3	hi
-seq22	77.6	71.3	r
-seq22	38.7	100.2	bye
-seq23	122.0	165.0	
-seq23	50.0	30.1	A
-seq23	95.0	30.1	B
-seq23	50.0	143.1	A
-seq23	95.0	143.1	B
-seq23	61.7	65.3	hi
-seq23	21.0	71.3	ml
-seq23	71.7	100.2	bye
-seq24	607.0	215.0	
-seq24	15.0	18.3	The leading '/' note-merge syntax is deprecated; use '&' to place notes on the same row instead.
-seq24	43.6	51.5	A
-seq24	88.5	51.5	B
-seq24	43.6	193.4	A
-seq24	88.5	193.4	B
-seq24	55.2	86.6	hi
-seq24	21.0	121.6	a
-seq24	104.2	121.6	b
-seq24	65.2	150.5	bye
-seq25	89.0	159.0	
-seq25	17.0	30.1	A
-seq25	62.0	30.1	B
-seq25	17.0	137.1	A
-seq25	62.0	137.1	B
-seq25	28.7	65.3	hi
-seq25	38.7	94.2	bye
-seq26	89.0	159.0	
-seq26	17.0	30.1	A
-seq26	62.0	30.1	B
-seq26	17.0	137.1	A
-seq26	62.0	137.1	B
-seq26	28.7	65.3	hi
-seq26	38.7	94.2	bye
-seq27	89.0	216.0	
-seq27	17.0	30.1	A
-seq27	62.0	30.1	B
-seq27	17.0	194.7	A
-seq27	62.0	194.7	B
-seq27	28.7	65.3	hi
-seq27	25.0	92.2	ref
-seq27	32.8	109.3	long
-seq27	37.1	123.1	ref
-seq27	38.7	151.8	bye
-seq28	109.0	232.0	
-seq28	24.3	30.1	A
-seq28	69.3	30.1	B
-seq28	24.3	211.0	A
-seq28	69.3	211.0	B
-seq28	36.0	65.3	hi
-seq28	28.0	95.2	G
-seq28	36.0	125.2	x
-seq28	46.0	168.1	bye
-seq29	149.0	189.0	
-seq29	96.3	23.2	Box
-seq29	17.0	50.1	A
-seq29	62.0	50.1	B
-seq29	104.3	50.1	Z
-seq29	17.0	157.1	A
-seq29	62.0	157.1	B
-seq29	104.3	157.1	Z
-seq29	28.7	85.2	hi
-seq29	38.7	114.2	bye
-seq30	115.0	216.0	
-seq30	13.0	29.1	M
-seq30	27.0	67.2	A
-seq30	72.0	67.2	B
-seq30	27.0	174.2	A
-seq30	72.0	174.2	B
-seq30	38.7	102.4	hi
-seq30	48.7	131.3	bye
-seq31	89.0	171.0	
-seq31	17.0	30.1	A
-seq31	62.0	30.1	B
-seq31	17.0	137.1	A
-seq31	62.0	137.1	B
-seq31	28.7	65.3	hi
-seq31	38.7	94.2	bye
-seq31	20.9	162.5	f %page%
-seq32	89.0	212.0	
-seq32	39.4	28.1	T
-seq32	38.6	44.2	U
-seq32	17.0	83.3	A
-seq32	62.0	83.3	B
-seq32	17.0	190.3	A
-seq32	62.0	190.3	B
-seq32	28.7	118.5	hi
-seq32	38.7	147.4	bye
-seq33	89.0	210.0	
-seq33	17.0	30.1	A
-seq33	62.0	30.1	B
-seq33	17.0	137.1	A
-seq33	62.0	137.1	B
-seq33	28.7	65.3	hi
-seq33	38.7	94.2	bye
-seq33	39.8	183.2	L
-seq34	89.0	159.0	
-seq34	17.0	30.1	A
-seq34	62.0	30.1	B
-seq34	17.0	137.1	A
-seq34	62.0	137.1	B
-seq34	33.7	65.3	hi
-seq34	38.7	94.2	bye
-seq35	89.0	188.0	
-seq35	17.0	30.1	A
-seq35	62.0	30.1	B
-seq35	17.0	166.1	A
-seq35	62.0	166.1	B
-seq35	28.7	65.3	hi
-seq35	38.7	94.2	ok
-seq35	38.7	123.2	bye
-seq36	89.0	216.0	
-seq36	17.0	30.1	A
-seq36	62.0	30.1	B
-seq36	17.0	195.0	A
-seq36	62.0	195.0	B
-seq36	28.7	65.3	hi
-seq36	28.7	94.2	x
-seq36	38.7	123.2	y
-seq36	38.7	152.1	bye
-seq37	93.0	188.0	
-seq37	17.0	30.1	A
-seq37	66.3	30.1	B
-seq37	17.0	166.1	A
-seq37	66.3	166.1	B
-seq37	28.7	65.3	hi
-seq37	38.7	94.2	both
-seq37	38.7	123.2	bye
-seq38	89.0	188.0	
-seq38	17.0	30.1	A
-seq38	62.0	30.1	B
-seq38	17.0	166.1	A
-seq38	62.0	166.1	B
-seq38	28.7	65.3	hi
-seq38	38.7	94.2	z
-seq38	38.7	123.2	bye
-seq39	184.0	252.0	
-seq39	17.0	62.3	A
-seq39	62.0	62.3	B
-seq39	123.3	30.1	«Test»
-seq39	129.1	46.2	Long
-seq39	126.0	62.3	Name
-seq39	17.0	198.3	A
-seq39	62.0	198.3	B
-seq39	123.3	198.3	«Test»
-seq39	129.1	214.4	Long
-seq39	126.0	230.5	Name
-seq39	28.7	97.5	hi
-seq39	28.7	126.4	x
-seq39	38.7	155.4	bye
-seq40	122.0	188.0	
-seq40	17.0	30.1	A
-seq40	62.0	30.1	B
-seq40	95.3	30.1	P
-seq40	17.0	166.1	A
-seq40	62.0	166.1	B
-seq40	95.3	166.1	P
-seq40	28.7	65.3	hi
-seq40	28.7	94.2	x
-seq40	38.7	123.2	bye
-seq41	150.0	248.0	
-seq41	17.0	60.6	A
-seq41	62.0	60.6	B
-seq41	95.3	33.9	Title
-seq41	101.2	59.4	Sub
-seq41	17.0	196.5	A
-seq41	62.0	196.5	B
-seq41	95.3	200.3	Title
-seq41	101.2	225.8	Sub
-seq41	28.7	95.8	hi
-seq41	28.7	124.7	x
-seq41	38.7	153.6	bye
-seq42	89.0	159.0	
-seq42	17.0	30.1	A
-seq42	62.0	30.1	B
-seq42	17.0	137.1	A
-seq42	62.0	137.1	B
-seq42	28.7	65.3	hi
-seq42	38.7	94.2	bye
-seq43	89.0	159.0	
-seq43	17.0	30.1	A
-seq43	62.0	30.1	B
-seq43	17.0	137.1	A
-seq43	62.0	137.1	B
-seq43	28.7	65.3	hi
-seq43	38.7	94.2	bye
-seq44	89.0	127.0	
-seq44	17.0	30.1	A
-seq44	62.0	30.1	B
-seq44	28.7	65.3	hi
-seq44	38.7	94.2	bye
-seq46	101.0	173.0	
-seq46	22.9	36.6	A
-seq46	68.1	36.6	B
-seq46	22.9	146.9	A
-seq46	68.1	146.9	B
-seq46	35.1	73.2	hi
-seq46	45.5	102.4	bye
-seq47	94.0	215.0	
-seq47	17.0	30.1	A
-seq47	67.0	30.1	B
-seq47	17.0	194.0	A
-seq47	67.0	194.0	B
-seq47	28.7	65.3	hi
-seq47	28.7	94.2	self
-seq47	28.7	109.2	self
-seq47	38.7	151.1	bye
-seq48	122.0	216.0	
-seq48	17.0	30.1	A
-seq48	94.9	30.1	B
-seq48	17.0	195.0	A
-seq48	94.9	195.0	B
-seq48	28.7	65.3	hi
-seq48	28.7	94.2	1.1.1
-seq48	61.6	94.2	x
-seq48	28.7	123.2	2.1.1
-seq48	61.6	123.2	y
-seq48	38.7	152.1	2.1.2
-seq48	71.6	152.1	bye
-sta00	72.0	166.0	
-sta00	26.3	30.1	A
-sta00	11.0	56.2	desc
-sta00	26.3	118.1	B
-sta01	110.0	164.0	
-sta01	64.3	30.1	A
-sta01	64.3	116.1	B
-sta02	112.0	164.0	
-sta02	53.3	30.1	A
-sta02	26.3	116.1	B
-sta03	203.0	216.0	
-sta03	26.3	56.1	A
-sta03	26.3	168.1	B
-sta03	126.1	30.1	C
-sta03	100.4	67.2	D
-sta03	150.5	79.3	self
-sta04	114.0	164.0	
-sta04	53.3	30.1	A
-sta04	26.3	116.1	B
-sta06	170.0	270.0	
-sta06	108.3	71.1	X
-sta06	26.3	52.1	A
-sta06	26.3	138.1	B
+kind_project	125.3	9.0	1
+kind_project	141.3	9.0	2
+kind_project	126.0	28.0	x
+kind_project	125.3	44.0	1
+kind_project	141.3	44.0	2
+kind_regex	76.0	72.0	
+kind_regex	shapes	2	0	0
+kind_regex	34.0	23.0	a
+kind_regex	34.0	59.0	b
+kind_salt	63.0	153.0	
+kind_salt	shapes	7	0	0
+kind_salt	5.5	16.5	OK
+kind_salt	11.0	37.0	a
+kind_salt	21.0	51.0	b
+kind_salt	2.0	68.0	x
+kind_salt	10.0	68.0	y
+kind_salt	2.0	86.0	z
+kind_salt	1.0	133.0	File
+kind_salt	30.3	133.0	Edit
+kind_salt	3.0	149.0	A
+kind_salt	26.0	149.0	B
+kind_wbs	76.0	128.0	
+kind_wbs	shapes	2	0	0
+kind_wbs	20.0	105.0	b
+kind_wbs	56.7	96.0	c
+kind_wbs	38.9	31.0	a
+kind_wire	333.0	192.0	
+kind_wire	shapes	0	0	0
+kind_wire	5.0	16.0	Diagram not supported by this release of PlantUML
+kind_wire	5.0	44.0	Sorry, but the following directive
+kind_wire	177.5	44.0	@startwire
+kind_wire	230.6	44.0	is not recognized.
+kind_wire	5.0	72.0	Possible causes:
+kind_wire	5.0	86.0	- Typo in the directive or incorrect syntax.
+kind_wire	5.0	100.0	- The directive was added in a newer PlantUML release.
+kind_wire	5.0	128.0	Suggested actions:
+kind_wire	5.0	142.0	- Check the directive spelling and syntax.
+kind_wire	5.0	156.0	- Upgrade PlantUML to the latest version.
+kind_wire	5.0	170.0	- Consult the documentation: https://plantuml.com
+kind_yaml	96.0	51.0	
+kind_yaml	shapes	4	1	0
+kind_yaml	5.0	15.0	a
+kind_yaml	23.6	15.0	1
+kind_yaml	5.0	35.0	b
+kind_yaml	82.0	25.0	1
+kind_yaml	82.0	45.0	2
+mindmap	497.0	168.0	
+mindmap	shapes	8	0	0
+mindmap	216.1	89.0	Trà
+mindmap	310.5	61.0	Đen
+mindmap	406.2	33.0	Assam
+mindmap	406.2	89.0	Ceylon
+mindmap	310.5	145.0	Xanh
+mindmap	406.2	145.0	không khung
+mindmap	108.8	89.0	Herbs
+mindmap	12.3	53.0	Mint
+mindmap	10.0	109.0	Two
+mindmap	10.0	125.0	lines
+nwdiag	273.0	243.0	
+nwdiag	shapes	5	0	0
+nwdiag	68.4	16.0	dmz
+nwdiag	25.0	30.0	192.0.2.x/24
+nwdiag	51.7	132.0	internal
+nwdiag	5.0	146.0	198.51.100.x/24
+nwdiag	117.8	41.0	192.0.2.1
+nwdiag	203.2	41.0	192.0.2.2
+nwdiag	121.1	78.5	web01
+nwdiag	206.4	78.5	web02
+nwdiag	125.4	188.5	db01
+object-map	218.0	258.0	
+object-map	shapes	3	0	3
+object-map	153.5	49.0	London
+object-map	108.7	203.0	Hà Nội
+object-map	71.5	225.0	dân số = "8 triệu"
+object-map	71.5	241.0	múi giờ = "UTC+7"
+object-map	41.8	27.0	Capitals
+object-map	57.4	47.0	UK
+object-map	57.4	67.0	VN
+object-map	11.0	87.0	USA
+object-map	49.8	87.0	Washington
+old0	59.0	176.0	
+old0	shapes	1	3	2
+old0	16.0	93.0	First
+old1	92.0	265.0	
+old1	shapes	3	1	5
+old1	39.0	94.0	A
+old1	16.0	242.0	B
+old1	62.5	242.0	C
+old1	31.0	140.7	ok
+old1	26.0	199.0	yes
+old1	59.0	198.5	no
+pre00	66.0	119.0	
+pre00	shapes	6	0	1
+pre00	12.0	25.0	q
+pre00	43.8	25.0	B
+pre00	12.0	103.0	q
+pre00	43.8	103.0	B
+pre00	22.9	60.0	q
+pre01	67.0	119.0	
+pre01	shapes	6	0	1
+pre01	12.0	25.0	A
+pre01	45.3	25.0	B
+pre01	12.0	103.0	A
+pre01	45.3	103.0	B
+pre01	23.7	60.0	5
+pre02	67.0	119.0	
+pre02	shapes	6	0	1
+pre02	12.0	25.0	A
+pre02	45.3	25.0	B
+pre02	12.0	103.0	A
+pre02	45.3	103.0	B
+pre02	23.7	60.0	4
+pre03	67.0	119.0	
+pre03	shapes	6	0	1
+pre03	12.0	25.0	A
+pre03	45.3	25.0	B
+pre03	12.0	103.0	A
+pre03	45.3	103.0	B
+pre03	23.7	60.0	t
+pre04	67.0	119.0	
+pre04	shapes	6	0	1
+pre04	12.0	25.0	A
+pre04	45.3	25.0	B
+pre04	12.0	103.0	A
+pre04	45.3	103.0	B
+pre04	23.7	60.0	x
+pre06	67.0	119.0	
+pre06	shapes	6	0	1
+pre06	12.0	25.0	A
+pre06	45.3	25.0	B
+pre06	12.0	103.0	A
+pre06	45.3	103.0	B
+pre06	23.7	60.0	2
+pre07	71.0	119.0	
+pre07	shapes	6	0	1
+pre07	12.0	25.0	A
+pre07	49.0	25.0	B
+pre07	12.0	103.0	A
+pre07	49.0	103.0	B
+pre07	23.7	60.0	zz
+preprocessor	165.0	299.0	
+preprocessor	shapes	6	0	6
+preprocessor	13.0	25.0	Guest
+preprocessor	105.3	25.0	Kitchen
+preprocessor	13.0	283.0	Guest
+preprocessor	105.3	283.0	Kitchen
+preprocessor	38.7	60.0	one Assam
+preprocessor	48.7	89.0	here you are
+preprocessor	38.7	118.0	one Mint
+preprocessor	48.7	147.0	here you are
+preprocessor	38.7	176.0	one Sencha
+preprocessor	48.7	205.0	here you are
+preprocessor	16.0	240.0	four
+rectangles	366.0	240.0	
+rectangles	shapes	5	0	1
+rectangles	96.0	19.0	Name = Letters + '_' + Digits
+rectangles	219.6	62.0	Digits
+rectangles	214.9	78.0	6 signs
+rectangles	201.6	94.0	e.g. 000123
+rectangles	40.0	145.0	Letters
+rectangles	40.0	161.0	4 signs
+rectangles	40.0	177.0	e.g. TEAS
+rectangles	190.0	153.0	Year
+rectangles	190.0	169.0	2 signs
+rectangles	273.9	145.0	«main»
+rectangles	272.0	161.0	Counter
+rectangles	272.0	177.0	4 signs
+regex	233.0	88.0	
+regex	shapes	3	0	0
+regex	25.0	30.0	a-z
+regex	113.5	75.0	-
+regex	163.1	75.0	0-9
+regex	160.9	38.0	{2,4}
+salt	171.0	95.0	
+salt	shapes	5	3	2
+salt	1.0	12.0	Name
+salt	63.0	12.0	An Example
+salt	1.0	30.0	Tea
+salt	62.0	32.0	Green
+salt	21.0	50.0	Hot
+salt	80.0	50.0	Sweet
+salt	21.0	66.0	Cup
+salt	80.0	66.0	Pot
+salt	10.8	86.5	Cancel
+salt	79.8	86.5	OK
+seq00	79.0	148.0	
+seq00	shapes	6	0	2
+seq00	12.0	25.0	A
+seq00	57.0	25.0	B
+seq00	12.0	132.0	A
+seq00	57.0	132.0	B
+seq00	23.7	60.0	hi
+seq00	33.7	89.0	bye
+seq01	79.0	148.0	
+seq01	shapes	6	0	2
+seq01	12.0	25.0	A
+seq01	57.0	25.0	B
+seq01	12.0	132.0	A
+seq01	57.0	132.0	B
+seq01	23.7	60.0	hi
+seq01	33.7	89.0	bye
+seq02	79.0	130.0	
+seq02	shapes	6	0	1
+seq02	12.0	25.0	A
+seq02	57.0	25.0	B
+seq02	12.0	114.0	A
+seq02	57.0	114.0	B
+seq02	23.7	60.0	hi
+seq03	79.0	193.0	
+seq03	shapes	6	0	2
+seq03	12.0	25.0	A
+seq03	57.0	25.0	B
+seq03	12.0	177.0	A
+seq03	57.0	177.0	B
+seq03	23.7	60.0	hi
+seq03	33.7	134.0	bye
+seq05	138.0	177.0	
+seq05	shapes	6	0	3
+seq05	71.3	25.0	A
+seq05	116.2	25.0	B
+seq05	71.3	161.0	A
+seq05	116.2	161.0	B
+seq05	83.0	60.0	hi
+seq05	12.0	89.0	from left
+seq05	93.0	118.0	bye
+seq06	86.0	177.0	
+seq06	shapes	6	0	3
+seq06	12.0	25.0	A
+seq06	57.0	25.0	B
+seq06	12.0	161.0	A
+seq06	57.0	161.0	B
+seq06	23.7	60.0	hi
+seq06	23.7	89.0	to right
+seq06	33.7	118.0	bye
+seq07	79.0	177.0	
+seq07	shapes	6	0	3
+seq07	12.0	25.0	A
+seq07	57.0	25.0	B
+seq07	12.0	161.0	A
+seq07	57.0	161.0	B
+seq07	23.7	60.0	hi
+seq07	15.7	89.0	short
+seq07	33.7	118.0	bye
+seq08	79.0	177.0	
+seq08	shapes	6	0	3
+seq08	12.0	25.0	A
+seq08	57.0	25.0	B
+seq08	12.0	161.0	A
+seq08	57.0	161.0	B
+seq08	23.7	60.0	hi
+seq08	23.7	89.0	short
+seq08	33.7	118.0	bye
+seq09	79.0	148.0	
+seq09	shapes	6	0	2
+seq09	12.0	25.0	A
+seq09	57.0	25.0	B
+seq09	12.0	132.0	A
+seq09	57.0	132.0	B
+seq09	23.7	60.0	hi
+seq09	33.7	89.0	bye
+seq10	121.0	230.0	
+seq10	shapes	7	2	5
+seq10	12.0	42.0	A
+seq10	57.0	42.0	B
+seq10	12.0	197.0	A
+seq10	57.0	197.0	B
+seq10	91.2	190.0	C
+seq10	23.7	77.0	hi
+seq10	91.2	135.0	C
+seq10	23.7	106.0	new
+seq10	33.7	154.0	bye
+seq11	79.0	148.0	
+seq11	shapes	6	0	2
+seq11	12.0	25.0	A
+seq11	57.0	25.0	B
+seq11	12.0	132.0	A
+seq11	57.0	132.0	B
+seq11	23.7	60.0	hi
+seq11	33.7	89.0	bye
+seq12	92.0	177.0	
+seq12	shapes	6	0	2
+seq12	12.0	25.0	A
+seq12	70.0	25.0	B
+seq12	12.0	161.0	A
+seq12	70.0	161.0	B
+seq12	23.7	60.0	hi
+seq12	23.7	89.0	async
+seq12	33.7	118.0	bye
+seq13	79.0	177.0	
+seq13	shapes	6	0	3
+seq13	12.0	25.0	A
+seq13	57.0	25.0	B
+seq13	12.0	161.0	A
+seq13	57.0	161.0	B
+seq13	23.7	60.0	hi
+seq13	23.7	89.0	half
+seq13	33.7	118.0	bye
+seq14	79.0	177.0	
+seq14	shapes	6	0	2
+seq14	12.0	25.0	A
+seq14	57.0	25.0	B
+seq14	12.0	161.0	A
+seq14	57.0	161.0	B
+seq14	23.7	60.0	hi
+seq14	33.7	89.0	half
+seq14	33.7	118.0	bye
+seq15	82.0	177.0	
+seq15	shapes	6	0	3
+seq15	12.0	25.0	A
+seq15	60.6	25.0	B
+seq15	12.0	161.0	A
+seq15	60.6	161.0	B
+seq15	23.7	60.0	hi
+seq15	23.7	89.0	bold
+seq15	33.7	118.0	bye
+seq17	85.0	192.0	
+seq17	shapes	6	0	3
+seq17	12.0	25.0	A
+seq17	63.5	25.0	B
+seq17	12.0	176.0	A
+seq17	63.5	176.0	B
+seq17	23.7	60.0	hi
+seq17	23.7	89.0	line1
+seq17	23.7	104.0	line2
+seq17	33.7	133.0	bye
+seq18	166.0	148.0	
+seq18	shapes	6	0	3
+seq18	77.9	25.0	A
+seq18	143.8	25.0	B
+seq18	77.9	132.0	A
+seq18	143.8	132.0	B
+seq18	89.6	60.0	hi
+seq18	99.6	60.0	parallel
+seq18	99.6	89.0	bye
+seq19	79.0	206.0	
+seq19	shapes	6	0	8
+seq19	43.1	113.0	time
+seq19	12.0	25.0	A
+seq19	57.0	25.0	B
+seq19	12.0	190.0	A
+seq19	57.0	190.0	B
+seq19	23.7	60.0	hi
+seq19	23.7	89.0	x
+seq19	33.7	118.0	y
+seq19	33.7	147.0	bye
+seq19	43.1	113.0	time
+seq20	79.0	188.0	
+seq20	shapes	8	0	2
+seq20	12.0	25.0	A
+seq20	57.0	25.0	B
+seq20	12.0	172.0	A
+seq20	57.0	172.0	B
+seq20	23.7	60.0	hi
+seq20	26.3	97.0	wait
+seq20	33.7	129.0	bye
+seq21	79.0	183.0	
+seq21	shapes	6	0	2
+seq21	12.0	25.0	A
+seq21	57.0	25.0	B
+seq21	12.0	167.0	A
+seq21	57.0	167.0	B
+seq21	23.7	60.0	hi
+seq21	28.1	95.0	all
+seq21	33.7	124.0	bye
+seq22	102.0	154.0	
+seq22	shapes	6	0	2
+seq22	12.0	25.0	A
+seq22	57.0	25.0	B
+seq22	12.0	138.0	A
+seq22	57.0	138.0	B
+seq22	23.7	60.0	hi
+seq22	72.6	66.0	r
+seq22	33.7	95.0	bye
+seq23	112.0	154.0	
+seq23	shapes	6	0	2
+seq23	45.0	25.0	A
+seq23	90.0	25.0	B
+seq23	45.0	138.0	A
+seq23	90.0	138.0	B
+seq23	56.7	60.0	hi
+seq23	16.0	66.0	ml
+seq23	66.7	95.0	bye
+seq24	597.0	204.0	
+seq24	shapes	7	0	2
+seq24	10.0	13.0	The leading '/' note-merge syntax is deprecated; use '&' to place notes on the same row instead.
+seq24	38.6	46.0	A
+seq24	83.5	46.0	B
+seq24	38.6	188.0	A
+seq24	83.5	188.0	B
+seq24	50.2	81.0	hi
+seq24	16.0	116.0	a
+seq24	99.2	116.0	b
+seq24	60.2	145.0	bye
+seq25	79.0	148.0	
+seq25	shapes	6	0	2
+seq25	12.0	25.0	A
+seq25	57.0	25.0	B
+seq25	12.0	132.0	A
+seq25	57.0	132.0	B
+seq25	23.7	60.0	hi
+seq25	33.7	89.0	bye
+seq26	79.0	148.0	
+seq26	shapes	6	0	2
+seq26	12.0	25.0	A
+seq26	57.0	25.0	B
+seq26	12.0	132.0	A
+seq26	57.0	132.0	B
+seq26	23.7	60.0	hi
+seq26	33.7	89.0	bye
+seq27	79.0	206.0	
+seq27	shapes	7	0	2
+seq27	12.0	25.0	A
+seq27	57.0	25.0	B
+seq27	12.0	190.0	A
+seq27	57.0	190.0	B
+seq27	23.7	60.0	hi
+seq27	20.0	87.0	ref
+seq27	27.8	105.0	long
+seq27	32.1	119.0	ref
+seq27	33.7	147.0	bye
+seq28	99.0	222.0	
+seq28	shapes	8	0	3
+seq28	19.3	25.0	A
+seq28	64.3	25.0	B
+seq28	19.3	206.0	A
+seq28	64.3	206.0	B
+seq28	31.0	60.0	hi
+seq28	23.0	90.0	G
+seq28	31.0	120.0	x
+seq28	41.0	163.0	bye
+seq29	139.0	178.0	
+seq29	shapes	10	0	2
+seq29	91.3	18.0	Box
+seq29	12.0	45.0	A
+seq29	57.0	45.0	B
+seq29	99.3	45.0	Z
+seq29	12.0	152.0	A
+seq29	57.0	152.0	B
+seq29	99.3	152.0	Z
+seq29	23.7	80.0	hi
+seq29	33.7	109.0	bye
+seq30	105.0	205.0	
+seq30	shapes	7	0	2
+seq30	8.0	24.0	M
+seq30	22.0	62.0	A
+seq30	67.0	62.0	B
+seq30	22.0	169.0	A
+seq30	67.0	169.0	B
+seq30	33.7	97.0	hi
+seq30	43.7	126.0	bye
+seq31	79.0	161.0	
+seq31	shapes	6	0	2
+seq31	12.0	25.0	A
+seq31	57.0	25.0	B
+seq31	12.0	132.0	A
+seq31	57.0	132.0	B
+seq31	23.7	60.0	hi
+seq31	33.7	89.0	bye
+seq31	15.9	158.0	f %page%
+seq32	79.0	201.0	
+seq32	shapes	6	0	2
+seq32	34.4	23.0	T
+seq32	33.6	39.0	U
+seq32	12.0	78.0	A
+seq32	57.0	78.0	B
+seq32	12.0	185.0	A
+seq32	57.0	185.0	B
+seq32	23.7	113.0	hi
+seq32	33.7	142.0	bye
+seq33	79.0	199.0	
+seq33	shapes	7	0	2
+seq33	12.0	25.0	A
+seq33	57.0	25.0	B
+seq33	12.0	132.0	A
+seq33	57.0	132.0	B
+seq33	23.7	60.0	hi
+seq33	33.7	89.0	bye
+seq33	34.8	178.0	L
+seq34	79.0	148.0	
+seq34	shapes	7	0	2
+seq34	12.0	25.0	A
+seq34	57.0	25.0	B
+seq34	12.0	132.0	A
+seq34	57.0	132.0	B
+seq34	28.7	60.0	hi
+seq34	33.7	89.0	bye
+seq35	79.0	177.0	
+seq35	shapes	6	0	3
+seq35	12.0	25.0	A
+seq35	57.0	25.0	B
+seq35	12.0	161.0	A
+seq35	57.0	161.0	B
+seq35	23.7	60.0	hi
+seq35	33.7	89.0	ok
+seq35	33.7	118.0	bye
+seq36	79.0	206.0	
+seq36	shapes	7	0	4
+seq36	12.0	25.0	A
+seq36	57.0	25.0	B
+seq36	12.0	190.0	A
+seq36	57.0	190.0	B
+seq36	23.7	60.0	hi
+seq36	23.7	89.0	x
+seq36	33.7	118.0	y
+seq36	33.7	147.0	bye
+seq37	83.0	177.0	
+seq37	shapes	6	0	2
+seq37	12.0	25.0	A
+seq37	61.3	25.0	B
+seq37	12.0	161.0	A
+seq37	61.3	161.0	B
+seq37	23.7	60.0	hi
+seq37	33.7	89.0	both
+seq37	33.7	118.0	bye
+seq38	79.0	177.0	
+seq38	shapes	6	0	2
+seq38	12.0	25.0	A
+seq38	57.0	25.0	B
+seq38	12.0	161.0	A
+seq38	57.0	161.0	B
+seq38	23.7	60.0	hi
+seq38	33.7	89.0	z
+seq38	33.7	118.0	bye
+seq39	172.0	241.0	
+seq39	shapes	9	2	3
+seq39	12.0	57.0	A
+seq39	57.0	57.0	B
+seq39	101.3	23.0	C
+seq39	118.3	25.0	«Test»
+seq39	123.3	41.0	Long
+seq39	120.2	57.0	Name
+seq39	12.0	193.0	A
+seq39	57.0	193.0	B
+seq39	101.3	191.0	C
+seq39	118.3	193.0	«Test»
+seq39	123.3	209.0	Long
+seq39	120.2	225.0	Name
+seq39	23.7	92.0	hi
+seq39	23.7	121.0	x
+seq39	33.7	150.0	bye
+seq40	112.0	177.0	
+seq40	shapes	9	0	3
+seq40	12.0	25.0	A
+seq40	57.0	25.0	B
+seq40	90.3	25.0	P
+seq40	12.0	161.0	A
+seq40	57.0	161.0	B
+seq40	90.3	161.0	P
+seq40	23.7	60.0	hi
+seq40	23.7	89.0	x
+seq40	33.7	118.0	bye
+seq41	139.0	235.0	
+seq41	shapes	9	0	3
+seq41	12.0	54.0	A
+seq41	57.0	54.0	B
+seq41	90.3	28.0	Title
+seq41	97.7	54.0	Sub
+seq41	12.0	190.0	A
+seq41	57.0	190.0	B
+seq41	90.3	193.0	Title
+seq41	97.7	219.0	Sub
+seq41	23.7	89.0	hi
+seq41	23.7	118.0	x
+seq41	33.7	147.0	bye
+seq42	79.0	148.0	
+seq42	shapes	6	0	2
+seq42	12.0	25.0	A
+seq42	57.0	25.0	B
+seq42	12.0	132.0	A
+seq42	57.0	132.0	B
+seq42	23.7	60.0	hi
+seq42	33.7	89.0	bye
+seq43	79.0	148.0	
+seq43	shapes	6	0	2
+seq43	12.0	25.0	A
+seq43	57.0	25.0	B
+seq43	12.0	132.0	A
+seq43	57.0	132.0	B
+seq43	23.7	60.0	hi
+seq43	33.7	89.0	bye
+seq44	79.0	117.0	
+seq44	shapes	4	0	2
+seq44	12.0	25.0	A
+seq44	57.0	25.0	B
+seq44	23.7	60.0	hi
+seq44	33.7	89.0	bye
+seq46	79.0	148.0	
+seq46	shapes	6	0	2
+seq46	12.0	25.0	A
+seq46	57.0	25.0	B
+seq46	12.0	132.0	A
+seq46	57.0	132.0	B
+seq46	23.7	60.0	hi
+seq46	33.7	89.0	bye
+seq47	84.0	205.0	
+seq47	shapes	6	0	3
+seq47	12.0	25.0	A
+seq47	62.0	25.0	B
+seq47	12.0	189.0	A
+seq47	62.0	189.0	B
+seq47	23.7	60.0	hi
+seq47	23.7	89.0	self
+seq47	23.7	104.0	self
+seq47	33.7	146.0	bye
+seq48	112.0	206.0	
+seq48	shapes	6	0	4
+seq48	12.0	25.0	A
+seq48	89.9	25.0	B
+seq48	12.0	190.0	A
+seq48	89.9	190.0	B
+seq48	23.7	60.0	hi
+seq48	23.7	89.0	1.1.1
+seq48	56.6	89.0	x
+seq48	23.7	118.0	2.1.1
+seq48	56.6	118.0	y
+seq48	33.7	147.0	2.1.2
+seq48	66.6	147.0	bye
+sequence-basic	660.0	568.0	
+sequence-basic	shapes	15	9	12
+sequence-basic	265.2	23.0	Order at a tea shop
+sequence-basic	5.0	117.0	Customer
+sequence-basic	116.9	117.0	Web shop
+sequence-basic	236.5	117.0	Checkout
+sequence-basic	322.9	117.0	Order
+sequence-basic	374.6	101.0	Stock
+sequence-basic	376.6	117.0	store
+sequence-basic	432.6	109.0	Couriers
+sequence-basic	518.2	96.0	Mail
+sequence-basic	511.6	112.0	queue
+sequence-basic	593.4	93.0	A plain
+sequence-basic	582.5	109.0	participant
+sequence-basic	5.0	498.0	Customer
+sequence-basic	116.9	498.0	Web shop
+sequence-basic	236.5	498.0	Checkout
+sequence-basic	322.9	498.0	Order
+sequence-basic	374.6	498.0	Stock
+sequence-basic	376.6	514.0	store
+sequence-basic	432.6	509.0	Couriers
+sequence-basic	518.2	503.0	Mail
+sequence-basic	511.6	519.0	queue
+sequence-basic	593.4	505.0	A plain
+sequence-basic	582.5	521.0	participant
+sequence-basic	45.3	144.0	opens the shop
+sequence-basic	158.2	173.0	basket(3 items)
+sequence-basic	281.1	202.0	reserve
+sequence-basic	291.1	231.0	ok
+sequence-basic	281.1	260.0	works out
+sequence-basic	281.1	275.0	the total
+sequence-basic	281.1	317.0	confirm
+sequence-basic	168.2	346.0	receipt
+sequence-basic	158.2	375.0	lost message
+sequence-basic	168.2	404.0	circle
+sequence-basic	45.3	433.0	backwards
+sequence-basic	168.2	462.0	both ways
+sequence-groups	607.0	1349.0	
+sequence-groups	shapes	33	0	13
+sequence-groups	22.8	25.0	Reader
+sequence-groups	23.2	41.0	(Client)
+sequence-groups	237.2	41.0	Library
+sequence-groups	343.8	41.0	Archive
+sequence-groups	22.8	1317.0	Reader
+sequence-groups	23.2	1333.0	(Client)
+sequence-groups	237.2	1317.0	Library
+sequence-groups	343.8	1317.0	Archive
+sequence-groups	272.1	86.0	First part
+sequence-groups	52.8	119.0	ask for a book
+sequence-groups	44.8	149.0	alt
+sequence-groups	105.0	149.0	[it is on the shelf]
+sequence-groups	62.8	179.0	here it is
+sequence-groups	34.8	206.0	[it is lent]
+sequence-groups	265.6	227.0	look for a copy
+sequence-groups	238.6	257.0	loop
+sequence-groups	311.0	257.0	[every shelf]
+sequence-groups	440.1	266.0	The archive opens
+sequence-groups	440.1	281.0	at nine.
+sequence-groups	374.1	287.0	search
+sequence-groups	257.6	330.0	opt
+sequence-groups	322.8	330.0	[found]
+sequence-groups	275.6	360.0	a copy
+sequence-groups	34.8	415.0	[nobody knows]
+sequence-groups	62.8	436.0	sorry
+sequence-groups	44.8	480.0	par
+sequence-groups	110.0	480.0	[one thing]
+sequence-groups	52.8	510.0	read
+sequence-groups	34.8	537.0	[another]
+sequence-groups	52.8	558.0	read
+sequence-groups	44.8	602.0	break
+sequence-groups	124.5	602.0	[it closes]
+sequence-groups	62.8	632.0	good night
+sequence-groups	257.6	676.0	critical
+sequence-groups	265.6	706.0	lock
+sequence-groups	44.8	750.0	My own label
+sequence-groups	174.3	750.0	[with more]
+sequence-groups	52.8	780.0	think
+sequence-groups	272.8	846.0	Last part
+sequence-groups	16.0	885.0	over one
+sequence-groups	135.0	920.0	over
+sequence-groups	135.0	935.0	two
+sequence-groups	155.7	970.0	over three
+sequence-groups	155.7	985.0	- with a list
+sequence-groups	155.7	1000.0	→ and an arrow
+sequence-groups	185.1	1035.0	to the left
+sequence-groups	378.1	1070.0	to the right
+sequence-groups	233.7	1104.0	six sides
+sequence-groups	351.2	1137.0	a box
+sequence-groups	164.9	1173.0	five minutes later
+sequence-groups	52.8	1230.0	done
+sequence-groups	30.8	1257.0	ref
+sequence-groups	93.7	1275.0	see the other drawing
+sequence-names	298.0	353.0	
+sequence-names	shapes	13	0	9
+sequence-names	12.0	25.0	PAR
+sequence-names	157.1	25.0	ALT
+sequence-names	260.9	25.0	End
+sequence-names	12.0	337.0	PAR
+sequence-names	157.1	337.0	ALT
+sequence-names	205.8	337.0	Loop
+sequence-names	260.9	337.0	End
+sequence-names	32.9	60.0	par
+sequence-names	176.4	89.0	alt
+sequence-names	228.3	118.0	loop
+sequence-names	42.9	147.0	end
+sequence-names	32.9	176.0	[010]
+sequence-names	67.2	176.0	numbered
+sequence-names	47.9	205.0	[015]
+sequence-names	82.2	205.0	numbered too
+sequence-names	205.8	238.0	Loop
+sequence-names	37.9	234.0	made
+sequence-names	47.9	265.0	gone
+sequence-names	32.9	294.0	back
+sequence-style	266.0	176.0	
+sequence-style	shapes	7	0	3
+sequence-style	60.9	18.0	Inside
+sequence-style	25.4	45.0	A
+sequence-style	124.6	45.0	B
+sequence-style	243.6	45.0	C
+sequence-style	42.1	80.0	red
+sequence-style	60.9	80.0	and
+sequence-style	89.8	80.0	bold
+sequence-style	141.2	109.0	slanted
+sequence-style	183.2	109.0	and
+sequence-style	212.1	109.0	code
+sequence-style	103.6	138.0	under
+sequence-style	140.5	138.0	struck
+shape-t1	99.0	135.0	
+shape-t1	shapes	4	2	1
+shape-t1	24.8	133.0	X
+shape-t1	32.8	133.0	long name
+shape-t1	21.0	45.0	c
+shape-t2	105.0	154.0	
+shape-t2	shapes	2	3	1
+shape-t2	21.0	28.0	C
+shape-t2	35.0	33.0	A
+shape-t2	21.8	147.0	Y
+shape-t2	69.0	112.0	C
+shape-t2	83.0	117.0	Z
+shape-t3	129.0	151.0	
+shape-t3	shapes	6	2	1
+shape-t3	23.0	23.0	P
+shape-t3	40.0	25.0	«hello»
+shape-t3	58.7	41.0	a
+shape-t3	109.2	41.0	b
+shape-t3	23.0	117.0	P
+shape-t3	40.0	119.0	«hello»
+shape-t3	58.7	135.0	a
+shape-t3	109.2	119.0	b
+shape-t3	55.6	76.0	x
+shape-t4	208.0	80.0	
+shape-t4	shapes	2	2	0
+shape-t4	21.0	33.0	D
+shape-t4	33.0	30.0	«data»
+shape-t4	49.7	46.0	A
+shape-t4	110.5	33.0	S
+shape-t4	122.5	30.0	«Singleton»
+shape-t4	154.8	46.0	B
+shape-t5	136.0	225.0	
+shape-t5	shapes	5	2	8
+shape-t5	28.0	53.0	a
+shape-t5	82.7	53.0	b
+shape-t5	55.7	181.5	c
+shape-t5	62.7	147.0	yes
+shape-t5	55.9	128.0	x
+shape-t6	121.0	129.0	
+shape-t6	shapes	3	1	5
+shape-t6	16.0	86.0	A
+shape-t6	54.0	86.0	B
+shape-t6	92.0	86.0	C
+shape-t7	106.0	286.0	
+shape-t7	shapes	2	4	5
+shape-t7	79.9	28.0	H
+shape-t8	57.0	137.0	
+shape-t8	shapes	1	2	0
+shape-t8	21.0	28.0	C
+shape-t8	35.0	33.0	K
+shape-t8	21.8	135.0	X
+shape-t9	202.0	233.0	
+shape-t9	shapes	1	0	5
+shape-t9	83.5	45.0	N
+shape-t9	21.0	131.0	F
+shape-t9	131.5	135.0	G
+shape-t9	141.0	200.0	P
+shape-t9	83.5	135.5	D
+shape-u1	98.0	327.0	
+shape-u1	shapes	2	5	4
+shape-u1	50.3	111.0	S
+shape-u1	49.1	72.0	e
+shape-u1	49.5	258.0	x
+shape-u1	53.4	165.0	i
+shape-u2	118.0	173.0	
+shape-u2	shapes	3	3	3
+shape-u2	21.0	28.0	C
+shape-u2	35.0	33.0	A
+shape-u2	21.0	131.0	C
+shape-u2	35.0	136.0	B
+shape-u2	80.5	28.0	C
+shape-u2	94.5	33.0	C
+shape-u2	28.5	92.0	has
+shape-u2	18.5	110.9	n
+shape-u2	18.5	73.2	1
+shape-u2	33.3	49.0	many
+shape-u2	48.1	32.0	0..1
+shape-u3	203.0	205.0	
+shape-u3	shapes	2	2	1
+shape-u3	18.0	27.0	P2
+shape-u3	91.5	158.0	P1
+shape-u3	174.5	73.0	C
+shape-u3	188.5	78.0	B
+shape-u3	100.5	73.0	C
+shape-u3	114.5	78.0	A
+shape-u3	34.5	70.0	P3
+shape-u4	279.0	150.0	
+shape-u4	shapes	8	0	2
+shape-u4	16.0	31.5	Some Group
+shape-u4	165.5	45.0	X
+shape-u4	165.5	127.0	Y
+shape-u4	233.0	45.0	N
+shape-w1	411.0	133.0	
+shape-w1	shapes	4	4	0
+shape-w1	178.0	19.0	Z
+shape-w1	21.0	65.0	C
+shape-w1	35.0	70.0	C
+shape-w1	70.5	62.0	G
+shape-w1	131.0	65.0	C
+shape-w1	145.0	70.0	D
+shape-w1	358.5	65.0	C
+shape-w1	372.5	70.0	A
+shape-w1	300.5	62.0	E
+shape-w1	252.5	65.0	C
+shape-w1	266.5	70.0	B
+shape-w1	194.5	62.0	F
+shape-w2	304.0	221.0	
+shape-w2	shapes	4	4	2
+shape-w2	18.0	19.0	Z
+shape-w2	225.0	153.0	C
+shape-w2	239.0	158.0	C
+shape-w2	225.0	65.0	C
+shape-w2	239.0	70.0	D
+shape-w2	274.5	62.0	G
+shape-w2	40.5	150.0	E
+shape-w2	45.5	65.0	C
+shape-w2	59.5	70.0	A
+shape-w2	104.5	65.0	C
+shape-w2	118.5	70.0	B
+shape-w2	152.5	62.0	F
+shape-w3	151.0	361.0	
+shape-w3	shapes	4	4	5
+shape-w3	62.5	28.0	C
+shape-w3	76.5	33.0	Customer
+shape-w3	33.0	131.0	C
+shape-w3	47.0	136.0	Order
+shape-w3	72.5	234.0	C
+shape-w3	86.5	239.0	Item
+shape-w3	21.0	319.0	C
+shape-w3	35.0	324.0	Order2
+shape-w3	69.0	92.0	places
+shape-w3	35.9	110.9	0..*
+shape-w3	68.9	73.1	1
+shape-w3	58.0	195.0	contains
+shape-w3	45.8	213.7	1..*
+shape-w3	51.5	176.2	1
+shape-w3	119.0	143.5	x
+shape-w3	93.2	213.9	b
+shape-w3	95.4	73.1	a
+shape-w3	48.1	298.7	q
+shape-w3	67.0	279.1	p
+shape-w3	33.0	246.5	zz
+shape-w3	19.8	298.8	left
+shape-w3	18.0	176.2	right
+sta00	66.0	160.0	
+sta00	shapes	2	0	1
+sta00	26.3	30.0	A
+sta00	11.0	56.0	desc
+sta00	26.3	118.0	B
+sta01	104.0	158.0	
+sta01	shapes	2	1	2
+sta01	64.3	30.0	A
+sta01	64.3	116.0	B
+sta02	106.0	158.0	
+sta02	shapes	2	2	2
+sta02	53.3	30.0	A
+sta02	26.3	116.0	B
+sta03	198.0	210.0	
+sta03	shapes	4	0	2
+sta03	26.3	56.0	A
+sta03	26.3	168.0	B
+sta03	126.1	30.0	C
+sta03	100.4	67.0	D
+sta03	150.5	78.5	self
+sta04	108.0	158.0	
+sta04	shapes	2	0	3
+sta04	53.3	30.0	A
+sta04	26.3	116.0	B
+sta06	164.0	264.0	
+sta06	shapes	4	2	3
+sta06	108.3	71.0	X
+sta06	26.3	52.0	A
+sta06	26.3	138.0	B
 sta06	103.2	32.0	en
-sta06	103.6	231.1	ex
-sta06	108.3	138.1	Y
-sta07	112.0	164.0	
-sta07	26.3	30.1	A
-sta07	26.3	116.1	B
-sta07	79.9	41.1	H
-sta09	72.0	224.0	
-sta09	26.3	90.1	A
-sta09	26.3	176.1	B
-sta09	25.9	28.1	H
-sta10	244.0	236.0	
-sta10	26.3	66.1	A
-sta10	26.3	188.1	B
-sta10	146.3	30.1	X
-sta10	106.3	73.2	P
-sta10	172.6	73.2	Q
-sta11	145.0	166.0	
-sta11	26.3	31.1	A
-sta11	26.3	118.1	B
-sta11	84.5	30.1	Long
-sta11	84.5	46.2	name
-sta12	118.0	164.0	
-sta12	72.3	30.1	A
-sta12	72.3	116.1	B
-sta12	12.0	41.7	x
-sta14	72.0	198.0	
-sta14	26.3	30.1	A
-sta14	26.3	150.1	B
-sta14	42.0	102.2	x
-sta15	72.0	164.0	
-sta15	26.3	30.1	A
-sta15	26.3	116.1	B
-sta16	72.0	182.0	
-sta16	26.3	30.1	A
-sta16	26.3	134.1	B
-sta16	33.0	94.2	l
-sta17	140.0	164.0	
-sta17	26.3	30.1	A
-sta17	26.3	116.1	B
-sta17	94.7	30.1	Z
-sta18	151.0	164.0	
-sta18	26.3	30.1	A
-sta18	26.3	116.1	B
-sta18	95.5	47.1	Z
-sta19	170.0	164.0	
-sta19	26.3	30.1	A
-sta19	26.3	116.1	B
-sta20	150.0	164.0	
-sta20	26.3	30.1	A
-sta20	26.3	116.1	B
-sta21	72.0	144.0	
-sta21	26.3	37.1	A
-sta21	26.3	113.1	B
-sta22	72.0	164.0	
-sta22	26.3	30.1	A
-sta22	26.3	116.1	B
-sta23	158.0	78.0	
-sta23	26.3	30.1	A
-sta23	112.3	30.1	B
-sta24	140.0	164.0	
-sta24	26.3	30.1	A
-sta24	26.3	116.1	B
-sta24	94.3	30.1	X
-sta25	72.0	197.0	
-sta25	26.3	30.1	A
-sta25	26.3	149.1	B
-sta25	33.0	94.2	a
-sta25	33.0	109.1	b
-sta27	142.0	182.0	
-sta27	26.3	39.1	A
-sta27	26.3	134.1	B
-sta27	95.7	30.1	Z
-sta27	79.0	56.2	text
-sta27	79.0	72.3	more
-sta28	288.0	656.0	
-sta28	105.3	120.5	A
-sta28	105.3	464.5	B
-sta29	174.0	164.0	
-sta29	68.3	30.1	A
-sta29	26.3	116.1	B
-sta29	84.0	116.1	Undefined
-sta30	140.0	164.0	
-sta30	26.3	30.1	A
-sta30	26.3	116.1	B
-sta30	94.3	30.1	X
-tim00	356.0	187.0	
-tim00	25.0	64.1	E
-tim00	25.0	111.2	D
-tim00	151.7	136.6	x
-tim00	292.0	136.6	y
-tim00	26.9	170.5	0
-tim00	76.9	170.5	1
-tim00	276.9	170.5	5
-tim01	157.0	102.0	
-tim01	25.0	56.4	a
-tim01	25.0	36.4	b
-tim01	53.3	38.5	d
-tim01	28.6	85.3	0
-tim01	75.6	85.3	10
-tim02	151.0	133.0	
-tim02	46.7	42.4	x
-tim02	87.0	42.4	z
-tim02	37.0	82.4	y
-tim02	21.9	116.3	0
-tim02	68.9	116.3	10
-tim02	75.0	55.5	m
-tim03	175.0	170.0	
-tim03	25.0	33.1	V
-tim03	28.0	134.2	0.0
-tim03	28.0	50.2	3.0
-tim03	46.4	153.4	0
-tim03	96.4	153.4	5
-tim04	207.0	102.0	
-tim04	25.0	56.4	a
-tim04	25.0	36.4	b
-tim04	28.6	85.3	0
-tim04	78.6	85.3	5
-tim04	125.6	85.3	10
-tim04	175.6	85.3	15
-tim05	201.0	93.0	
-tim05	96.7	42.4	x
-tim05	21.9	76.3	0
-tim05	71.9	76.3	5
-tim05	118.9	76.3	10
-tim05	48.0	33.3	h
+sta06	103.6	231.0	ex
+sta06	108.3	138.0	Y
+sta07	106.0	158.0	
+sta07	shapes	2	1	1
+sta07	26.3	30.0	A
+sta07	26.3	116.0	B
+sta07	79.9	41.0	H
+sta09	66.0	218.0	
+sta09	shapes	2	1	2
+sta09	26.3	90.0	A
+sta09	26.3	176.0	B
+sta09	25.9	28.0	H
+sta10	238.0	230.0	
+sta10	shapes	5	0	1
+sta10	26.3	66.0	A
+sta10	26.3	188.0	B
+sta10	146.3	30.0	X
+sta10	106.3	73.0	P
+sta10	172.6	73.0	Q
+sta11	140.0	160.0	
+sta11	shapes	3	0	1
+sta11	26.3	31.0	A
+sta11	26.3	118.0	B
+sta11	84.5	30.0	Long
+sta11	84.5	46.0	name
+sta12	112.0	158.0	
+sta12	shapes	2	0	1
+sta12	72.3	30.0	A
+sta12	72.3	116.0	B
+sta12	12.0	41.5	x
+sta14	66.0	193.0	
+sta14	shapes	2	0	1
+sta14	26.3	30.0	A
+sta14	26.3	151.0	B
+sta14	42.0	102.0	x
+sta15	66.0	158.0	
+sta15	shapes	2	0	2
+sta15	26.3	30.0	A
+sta15	26.3	116.0	B
+sta16	66.0	177.0	
+sta16	shapes	2	0	2
+sta16	26.3	30.0	A
+sta16	26.3	135.0	B
+sta16	33.0	94.0	l
+sta17	134.0	158.0	
+sta17	shapes	3	0	1
+sta17	26.3	30.0	A
+sta17	26.3	116.0	B
+sta17	94.7	30.0	Z
+sta18	146.0	158.0	
+sta18	shapes	3	0	1
+sta18	26.3	30.0	A
+sta18	26.3	116.0	B
+sta18	95.5	47.0	Z
+sta19	164.0	158.0	
+sta19	shapes	3	0	1
+sta19	26.3	30.0	A
+sta19	26.3	116.0	B
+sta20	144.0	158.0	
+sta20	shapes	2	3	1
+sta20	26.3	30.0	A
+sta20	26.3	116.0	B
+sta21	66.0	138.0	
+sta21	shapes	2	0	1
+sta21	26.3	37.0	A
+sta21	26.3	113.0	B
+sta22	66.0	158.0	
+sta22	shapes	2	0	1
+sta22	26.3	30.0	A
+sta22	26.3	116.0	B
+sta23	152.0	72.0	
+sta23	shapes	2	0	1
+sta23	26.3	30.0	A
+sta23	112.3	30.0	B
+sta24	134.0	158.0	
+sta24	shapes	3	0	1
+sta24	26.3	30.0	A
+sta24	26.3	116.0	B
+sta24	94.3	30.0	X
+sta25	66.0	192.0	
+sta25	shapes	2	0	2
+sta25	26.3	30.0	A
+sta25	26.3	150.0	B
+sta25	33.0	94.0	a
+sta25	33.0	109.0	b
+sta27	136.0	176.0	
+sta27	shapes	3	0	1
+sta27	26.3	39.0	A
+sta27	26.3	134.0	B
+sta27	95.7	30.0	Z
+sta27	79.0	56.0	text
+sta27	79.0	72.0	more
+sta28	66.0	158.0	
+sta28	shapes	2	0	1
+sta28	26.3	30.0	A
+sta28	26.3	116.0	B
+sta29	168.0	158.0	
+sta29	shapes	3	0	2
+sta29	68.3	30.0	A
+sta29	26.3	116.0	B
+sta29	84.0	116.0	Undefined
+sta30	134.0	158.0	
+sta30	shapes	3	0	1
+sta30	26.3	30.0	A
+sta30	26.3	116.0	B
+sta30	94.3	30.0	X
+state	308.0	1288.0	
+state	shapes	14	6	19
+state	104.1	23.0	Life of a parcel
+state	55.4	146.0	Nhận hàng
+state	45.0	172.0	entry / weigh
+state	45.0	188.0	exit / label
+state	67.1	251.0	Sorting
+state	60.5	267.0	(by town)
+state	25.4	372.0	Scan
+state	27.3	544.0	Belt
+state	85.3	467.0	ByHand
+state	19.3	466.5	readable
+state	83.3	419.0	not readable
+state	234.9	1063.0	Busy
+state	235.3	1113.0	A
+state	235.3	1181.0	B
+state	52.6	758.0	Van
+state	113.0	758.0	Message
+state	221.0	993.0	Delivered
+state	41.5	993.0	Waiting
+state	117.0	985.0	seven days
+state	117.0	1000.0	at most
+state	91.5	105.0	handed in
+state	207.5	945.0	[at home]
+state	112.5	945.0	[nobody in]
+state	66.5	866.0	next day
+tim00	335.0	166.0	
+tim00	shapes	0	0	2
+tim00	15.0	54.0	E
+tim00	15.0	101.0	D
+tim00	141.7	126.0	x
+tim00	282.0	126.0	y
+tim00	16.9	160.0	0
+tim00	66.9	160.0	1
+tim00	266.9	160.0	5
+tim01	137.0	81.0	
+tim01	shapes	0	0	2
+tim01	15.0	46.0	a
+tim01	15.0	26.0	b
+tim01	43.3	28.0	d
+tim01	18.6	75.0	0
+tim01	65.6	75.0	10
+tim02	130.0	112.0	
+tim02	shapes	0	0	4
+tim02	36.7	32.0	x
+tim02	77.0	32.0	z
+tim02	27.0	72.0	y
+tim02	11.9	106.0	0
+tim02	58.9	106.0	10
+tim02	65.0	45.5	m
+tim03	155.0	149.0	
+tim03	shapes	0	0	0
+tim03	15.0	23.0	V
+tim03	18.0	124.0	0.0
+tim03	18.0	40.0	3.0
+tim03	36.4	143.0	0
+tim03	86.4	143.0	5
+tim04	187.0	81.0	
+tim04	shapes	0	0	0
+tim04	15.0	46.0	a
+tim04	15.0	26.0	b
+tim04	18.6	75.0	0
+tim04	68.6	75.0	5
+tim04	115.6	75.0	10
+tim04	165.6	75.0	15
+tim05	180.0	72.0	
+tim05	shapes	1	0	1
+tim05	86.7	32.0	x
+tim05	11.9	66.0	0
+tim05	61.9	66.0	5
+tim05	108.9	66.0	10
+tim05	38.0	23.0	h
+timing	322.0	173.0	
+timing	shapes	0	0	2
+timing	15.0	23.0	Kettle
+timing	15.0	82.0	Cold
+timing	15.0	62.0	Heating
+timing	15.0	42.0	Boiling
+timing	15.0	108.0	Guest
+timing	109.9	133.0	Waiting
+timing	218.4	133.0	Drinking
+timing	53.3	167.0	0
+timing	97.2	167.0	100
+timing	197.2	167.0	300
+timing	247.2	167.0	400
+usecase	293.0	332.0	
+usecase	shapes	1	6	5
+usecase	166.7	73.0	Quán trà
+usecase	6.0	136.0	Khách hàng
+usecase	6.5	319.0	Main Admin
+usecase	14.3	243.0	«human»
+usecase	150.8	31.5	Xem thực đơn
+usecase	174.7	214.3	Đặt trà
+usecase	166.5	119.4	Trả tiền
+usecase	136.3	139.4	thẻ hoặc tiền mặt
+usecase	150.8	280.5	Xem thực đơn
+usecase	155.5	181.5	«include»
+usecase	156.5	247.2	«extend»
+wbs	349.0	226.0	
+wbs	shapes	8	0	0
+wbs	20.0	105.0	Pack
+wbs	53.3	154.0	Books
+wbs	53.3	203.0	Cups
+wbs	190.7	105.0	Drive
+wbs	126.7	154.0	Rent a van
+wbs	224.7	154.0	Fuel
+wbs	288.1	105.0	Unpack
+wbs	138.2	31.0	Move house
+yaml	317.0	110.0	
+yaml	shapes	6	2	0
+yaml	5.0	15.0	name
+yaml	60.9	15.0	Green tea
+yaml	5.0	35.0	price
+yaml	60.9	35.0	3.5
+yaml	5.0	55.0	origin
+yaml	5.0	75.0	grades
+yaml	170.0	26.0	country
+yaml	231.3	26.0	Vietnam
+yaml	170.0	46.0	region
+yaml	231.3	46.0	Thái Nguyên
+yaml	217.0	84.0	spring
+yaml	217.0	104.0	autumn

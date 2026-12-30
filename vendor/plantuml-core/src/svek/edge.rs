@@ -832,11 +832,6 @@ impl SvekEdge {
     }
 }
 
-/// Moves a quantifier label out of `cl` (a node grown by the 8 px margin), as `manageCollision` does.
-pub(crate) fn move_label_away(cl: RectangleArea, pos: Point, dim: Dimension) -> Point {
-    move_away_from(cl, Placed { pos, dim }).pos
-}
-
 fn move_away_from(cl: RectangleArea, p: Placed) -> Placed {
     let rect = |dx: f64, dy: f64| {
         RectangleArea::new(

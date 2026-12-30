@@ -33,6 +33,8 @@ if_same_then_else = "allow"
 alacritty_terminal = { path = "vendor/alacritty_terminal" }
 # PlantUML's drawings, laid out by oxidot; its UPSTREAM.md lists the changes.
 plantuml-core = { path = "vendor/plantuml-core" }
+# Its layout engine; UPSTREAM.md lists the changes.
+oxidot = { path = "vendor/oxidot" }
 # Letters drawn by the system's rasterizer, with whole-pixel advances at 100 %; every change is marked "Euklid Editor".
 parley_engine = { path = "vendor/parley_engine" }
 i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }

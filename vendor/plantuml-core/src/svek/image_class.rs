@@ -44,12 +44,12 @@ fn style_of(skin: &SkinParam, entity: &Entity, q: &crate::style::StyleQuery) -> 
 }
 
 /// Round spot with a letter (`CircledCharacter`).
-struct CircledCharacter {
-    c: char,
-    radius: f64,
-    back: HColor,
-    border: HColor,
-    font_color: HColor,
+pub(crate) struct CircledCharacter {
+    pub c: char,
+    pub radius: f64,
+    pub back: HColor,
+    pub border: HColor,
+    pub font_color: HColor,
 }
 
 impl TextBlock for CircledCharacter {

@@ -1222,7 +1222,8 @@ fn ensure_description_dummy(
     loc: Option<LineLocation>,
     raw: &str,
 ) -> Result<(), CommandExecutionResult> {
-    let raw = unquote(raw);
+    // Euklid Editor: only quotes; the brackets around a name say what it is.
+    let raw = crate::string_utils::eventually_remove_starting_and_ending_double_quote_with(raw, "\"");
     let first = if raw.chars().count() > 2 {
         raw.chars().next().unwrap_or('\0')
     } else {

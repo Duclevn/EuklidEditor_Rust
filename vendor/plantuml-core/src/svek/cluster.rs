@@ -111,6 +111,25 @@ impl Cluster {
         self.get_mut().rectangle_area = Some(RectangleArea::build(min, max));
     }
 
+    /// Moves the frames of this cluster and those inside it, inner ones first, onto their entry and exit points
+    /// (`fitToEntryExitPoints`). Euklid Editor.
+    pub fn fit_to_entry_exit_points(&self, rankdir: crate::skin::Rankdir) {
+        for child in self.children() {
+            child.fit_to_entry_exit_points(rankdir);
+        }
+        let (points, inside): (Vec<_>, Vec<_>) = self.nodes().into_iter().partition(|n| !Self::is_normal_position(n));
+        let Some(area) = self.rectangle_area() else { return };
+        if points.is_empty() {
+            return;
+        }
+        let mut insides: Vec<RectangleArea> = inside.iter().map(|n| n.rectangle_area()).collect();
+        insides.extend(self.children().iter().filter_map(Cluster::rectangle_area));
+        let points: Vec<Point> = points.iter().map(|n| n.rectangle_area().center()).collect();
+        let (w, h) = (self.title_and_attribute_width(), self.title_and_attribute_height());
+        let min_width = (w > 0.0 && h > 0.0).then_some(w + 10.0);
+        self.get_mut().rectangle_area = Some(super::frontier::frame(area, &insides, &points, rankdir, min_width));
+    }
+
     pub fn set_title_position(&self, p: Point) {
         self.get_mut().xy_title = Some(p);
     }

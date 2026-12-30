@@ -1991,3 +1991,161 @@ A is x #red
 A is {hidden}
 highlight 2 to 4 : h
 @enduml
+=== shape-t1
+@startuml
+circle X
+circle Y as "long name"
+[c] -- X
+X -> Y
+@enduml
+=== shape-t2
+@startuml
+class A
+() Y
+class Z
+A --> Y
+Y - Z
+@enduml
+=== shape-t3
+@startuml
+participant a <<(P,#ff0000) hello>>
+participant b
+a -> b : x
+@enduml
+=== shape-t4
+@startuml
+class A <<(D,orchid) data>>
+class B << (S,#FF7700) Singleton >>
+@enduml
+=== shape-t5
+@startuml
+fork
+:a;
+fork again
+:b;
+detach
+end fork
+if (x) then (yes)
+:c;
+else
+stop
+endif
+@enduml
+=== shape-t6
+@startuml
+start
+split
+-[hidden]->
+:A;
+split again
+-[hidden]->
+:B;
+split again
+:C;
+end split
+@enduml
+=== shape-t7
+@startuml
+state c <<choice>>
+state f <<fork>>
+state j <<join>>
+state e <<end>>
+[*] --> c
+c --> f
+f --> j
+j --> e
+state h <<history>>
+@enduml
+=== shape-t8
+@startuml
+class K
+circle X
+K -- X
+@enduml
+=== shape-t9
+@startuml
+node N
+frame F
+folder G
+package P
+N --> F
+G --> P
+N --> G
+database D
+F -> D
+@enduml
+=== shape-u1
+@startuml
+state S {
+ state e <<entryPoint>>
+ state x <<exitPoint>>
+ state i
+ e --> i
+ i --> x
+}
+[*] --> e
+x --> [*]
+@enduml
+=== shape-u2
+@startuml
+class A
+class B
+A "1" *-- "n" B : has >
+A "0..1" o-> "many" C
+@enduml
+=== shape-u3
+@startuml
+package P1 {
+}
+package P2 {
+ class A
+ package P3 {}
+}
+class B
+A --> P1
+@enduml
+=== shape-u4
+@startuml
+package "Some Group" {
+}
+[X] --> [Y]
+node "N" {
+}
+@enduml
+=== shape-w1
+@startuml
+package Z {
+class A
+package E {}
+class B
+package F {}
+}
+class C
+package G {}
+class D
+@enduml
+=== shape-w2
+@startuml
+class C
+package Z {
+package E {}
+class A
+class B
+package F {}
+}
+class D
+package G {}
+A --> E
+F --> C
+@enduml
+=== shape-w3
+@startuml
+class Customer
+class Order
+class Item
+Customer "1" --> "0..*" Order : places >
+Order "1" *-- "1..*" Item : contains
+Customer "a" -> "b" Item : x
+Item "p" <-- "q" Order2
+Order2 "left" -left-> "right" Order : zz
+@enduml

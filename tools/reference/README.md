@@ -1,0 +1,19 @@
+# Comparing with the preview of 1.1.1
+
+The 1.1.1 release brings its preview as a web page (`preview/` in its zip). These scripts show that page in a browser without
+a window, give it the messages the old app would send, and write down what it drew. They are for a developer's machine only:
+nothing here is part of the app, its build or its tests.
+
+```sh
+mkdir old && (cd old && unzip EuklidEditor-1.1.1-windows-x64.zip)     # from the releases of the original
+mkdir npm && (cd npm && npm init -y && npm install @sparticuz/chromium puppeteer-core)
+ls samples/*.mmd | SVG=2 node ref.mjs old.jsonl mermaid -             # what 1.1.1 draws
+cargo run -p euklid-preview --example survey -- drawn samples/*.mmd   # what this app draws
+ls drawn/*.svg | node measure.mjs new.jsonl -
+python3 cmp.py old.jsonl new.jsonl                                    # words, places and sizes
+python3 ink.py old.jsonl new.jsonl                                    # fills, lines and letters
+node pair.mjs pair.png old.jsonl drawn NAME …                         # side by side
+```
+
+`ref.mjs` takes the token names from the original's `viewer/renderer/src/bridge/protocol.ts`; change the paths at its top to
+where the original's source and release are. `pick.py` wrote `crates/euklid-preview/tests/data/mermaid*`.

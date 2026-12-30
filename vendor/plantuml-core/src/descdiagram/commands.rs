@@ -113,7 +113,7 @@ fn full_symbol(
     match symbol {
         None => (LeafType::Description, Some(actor)),
         // Euklid Editor: `() "Name"` in a class diagram
-        Some("()") => (LeafType::Circle, None),
+        Some("()") => (LeafType::Description, Some(crate::decoration::usymbol::usymbols::interface())),
         Some(s) if s.eq_ignore_ascii_case("portin") => (LeafType::Portin, None),
         Some(s) if s.eq_ignore_ascii_case("portout") => (LeafType::Portout, None),
         Some(s) if s.eq_ignore_ascii_case("port") => (LeafType::Portin, None),
@@ -195,6 +195,9 @@ fn execute_create_element(
         symbol = Some("component".to_string());
     }
 
+    if class_mode && symbol.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("circle")) {
+        symbol = Some("interface".to_string());
+    }
     let (leaf_type, usymbol) = full_symbol(d, symbol.as_deref());
 
     let id = match d.clean_id(Some(&code_raw)) {

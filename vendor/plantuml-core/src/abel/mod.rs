@@ -213,7 +213,7 @@ impl EntityPosition {
 
     /// Draws the symbol of an entry or exit point, a pin or an expansion node
     /// (`EntityPosition.drawSymbol`).
-    pub fn draw_symbol(self, ug: &crate::klimt::drawing::ugraphic::UGraphic) {
+    pub fn draw_symbol(self, ug: &crate::klimt::drawing::ugraphic::UGraphic, rankdir: crate::skin::Rankdir) {
         use crate::klimt::drawing::ugraphic::{UEllipse, ULine, URectangle, UTranslate};
         let size = Self::RADIUS * 2.0;
         match self {
@@ -235,6 +235,13 @@ impl EntityPosition {
             EntityPosition::InputPin | EntityPosition::OutputPin => {
                 ug.draw(URectangle::build(size, size));
             }
+            EntityPosition::ExpansionInput | EntityPosition::ExpansionOutput if rankdir == crate::skin::Rankdir::LeftToRight => {
+                ug.draw(URectangle::build(size, size * 4.0));
+                for i in 1..4 {
+                    ug.apply_translate(UTranslate::dy(size * f64::from(i)))
+                        .draw(ULine::hline(size));
+                }
+            }
             EntityPosition::ExpansionInput | EntityPosition::ExpansionOutput => {
                 ug.draw(URectangle::build(size * 4.0, size));
                 for i in 1..4 {
@@ -248,15 +255,14 @@ impl EntityPosition {
         }
     }
 
-    /// Size of the symbol (`EntityPosition.getDimension`), without a rankdir:
-    /// expansion nodes are horizontal.
-    pub fn dimension(self) -> (f64, f64) {
+    /// Size of the symbol (`EntityPosition.getDimension`).
+    pub fn dimension(self, rankdir: crate::skin::Rankdir) -> (f64, f64) {
         let size = Self::RADIUS * 2.0;
         if matches!(
             self,
             EntityPosition::ExpansionInput | EntityPosition::ExpansionOutput
         ) {
-            (size * 4.0, size)
+            if rankdir == crate::skin::Rankdir::LeftToRight { (size, size * 4.0) } else { (size * 4.0, size) }
         } else {
             (size, size)
         }

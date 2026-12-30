@@ -521,9 +521,15 @@ pub struct InstructionFork {
     /// The lane of the last `fork again` or of `end fork`.
     swimlane_out: Option<Rc<Swimlane>>,
     in_link_rendering: LinkRendering,
+    label: Option<String>,
 }
 
 impl InstructionFork {
+    /// The words beside the closing bar (`end fork {or}`). Euklid Editor.
+    pub fn set_label(&mut self, label: Option<&str>) {
+        self.label = label.map(str::to_owned);
+    }
+
     pub fn new(
         colors: Colors,
         swimlane: Option<Rc<Swimlane>>,
@@ -538,6 +544,7 @@ impl InstructionFork {
             swimlane_out: swimlane.clone(),
             swimlane,
             in_link_rendering,
+            label: None,
         }
     }
 
@@ -591,6 +598,7 @@ impl Instruction for InstructionFork {
             self.in_link_rendering.clone(),
             self.swimlane.clone(),
             self.swimlane_out.clone(),
+            self.label.as_deref(),
         );
         noted(
             tile,

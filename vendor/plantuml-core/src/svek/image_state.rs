@@ -319,11 +319,12 @@ pub struct EntityImageStateBorder {
     position: EntityPosition,
     style: Style,
     hidden: bool,
-    up: bool,
+    rankdir: crate::skin::Rankdir,
+    up: std::cell::Cell<bool>,
 }
 
 impl EntityImageStateBorder {
-    pub fn new(entity: &Entity, cuca: &CucaDiagram, skin: &SkinParam, parent_up: bool) -> Self {
+    pub fn new(entity: &Entity, cuca: &CucaDiagram, skin: &SkinParam) -> Self {
         let style = state_query(skin, entity, &queries::STATEDIAG_STATE);
         Self {
             entity: entity.clone(),
@@ -331,39 +332,37 @@ impl EntityImageStateBorder {
             position: entity.entity_position(),
             style,
             hidden: cuca.is_entity_hidden(entity),
-            up: parent_up,
+            rankdir: skin.rankdir,
+            up: std::cell::Cell::new(false),
         }
+    }
+
+    /// Tells whether the name stands above the symbol (`upPosition`). Euklid Editor.
+    pub fn set_up(&self, up: bool) {
+        self.up.set(up);
     }
 }
 
 impl TextBlock for EntityImageStateBorder {
-    fn calculate_dimension(&self, sb: &dyn StringBounder) -> Dimension {
-        let d = self.description.calculate_dimension(sb);
-        let size = EntityPosition::RADIUS * 2.0;
-        Dimension::new(
-            d.width.max(size),
-            d.height + size + if d.height > 0.0 { 2.0 } else { 0.0 },
-        )
+    /// Only the symbol: the name stands outside the box.
+    fn calculate_dimension(&self, _: &dyn StringBounder) -> Dimension {
+        let (width, height) = self.position.dimension(self.rankdir);
+        Dimension::new(width, height)
     }
 
     fn draw(&self, ug: &UGraphic) {
         group(ug, &self.entity, "entity");
-        let sb = ug.string_bounder();
-        let d = self.description.calculate_dimension(sb);
+        let d = self.description.calculate_dimension(ug.string_bounder());
         let size = EntityPosition::RADIUS * 2.0;
-        let x = (self.calculate_dimension(sb).width - size) / 2.0;
-        let y = if self.up { d.height } else { 0.0 };
-        self.description.draw(&ug.apply_translate(UTranslate::new(
-            x + (size - d.width) / 2.0,
-            if self.up { 0.0 } else { size },
-        )));
+        let y = if self.up.get() { -size - d.height } else { size };
+        self.description
+            .draw(&ug.apply_translate(UTranslate::new((size - d.width) / 2.0, y)));
         let (border, back) = colors_of(&self.entity, &self.style);
         let ug = ug
             .apply_color(border)
             .apply_back_color(back)
-            .apply_stroke(UStroke::with_thickness(1.5))
-            .apply_translate(UTranslate::new(x, y));
-        self.position.draw_symbol(&ug);
+            .apply_stroke(UStroke::with_thickness(1.5));
+        self.position.draw_symbol(&ug, self.rankdir);
         ug.close_group();
     }
 }
@@ -816,40 +815,40 @@ impl IEntityImage for EntityImageTransitionLabel {
 /// The `<<sdlreceive>>` variant of a state (`EntityImageState2`).
 pub struct EntityImageState2 {
     entity: Entity,
-    text: Rc<dyn TextBlock>,
-    style: Style,
+    as_small: Rc<dyn TextBlock>,
     hidden: bool,
 }
 
 impl EntityImageState2 {
     pub fn new(entity: &Entity, cuca: &CucaDiagram, skin: &SkinParam) -> Self {
         let style = state_query(skin, entity, &queries::STATE);
-        Self {
-            entity: entity.clone(),
-            text: name_block(entity, &style, skin),
-            style,
-            hidden: cuca.is_entity_hidden(entity),
-        }
+        // Euklid Editor: a frame, as PlantUML draws it.
+        let fashion = crate::klimt::fashion::Fashion::new(
+            Some(style.value(PName::BackGroundColor).as_color()),
+            Some(style.value(PName::LineColor).as_color()),
+        )
+        .with_stroke(style.stroke())
+        .with_delta_shadow(style.shadowing())
+        .with_corner(style.value(PName::RoundCorner).as_double(), style.value(PName::DiagonalCorner).as_double());
+        let as_small = crate::decoration::usymbol::usymbols::frame().as_small(
+            None,
+            name_block(entity, &style, skin),
+            Rc::new(crate::klimt::shape::EmptyBlock { width: 0.0, height: 0.0 }),
+            fashion,
+            crate::klimt::geom::HorizontalAlignment::Center,
+        );
+        Self { entity: entity.clone(), as_small, hidden: cuca.is_entity_hidden(entity) }
     }
 }
 
 impl TextBlock for EntityImageState2 {
     fn calculate_dimension(&self, sb: &dyn StringBounder) -> Dimension {
-        self.text.calculate_dimension(sb).delta(20.0, 20.0)
+        self.as_small.calculate_dimension(sb)
     }
 
     fn draw(&self, ug: &UGraphic) {
         group(ug, &self.entity, "entity");
-        let dim = self.calculate_dimension(ug.string_bounder());
-        let text = self.text.calculate_dimension(ug.string_bounder());
-        ug.apply_color(self.style.value(PName::LineColor).as_color())
-            .apply_back_color(self.style.value(PName::BackGroundColor).as_color())
-            .apply_stroke(self.style.stroke())
-            .draw(URectangle::build(dim.width, dim.height));
-        self.text.draw(&ug.apply_translate(UTranslate::new(
-            (dim.width - text.width) / 2.0,
-            (dim.height - text.height) / 2.0,
-        )));
+        self.as_small.draw(ug);
         ug.close_group();
     }
 }
@@ -878,7 +877,7 @@ pub fn state_image(
         LeafType::Activity => Rc::new(EntityImageActivity::new(entity, cuca, skin)),
         LeafType::State => {
             if entity.entity_position() != EntityPosition::Normal {
-                Rc::new(EntityImageStateBorder::new(entity, cuca, skin, false))
+                Rc::new(EntityImageStateBorder::new(entity, cuca, skin))
             } else if cuca.base.hide_empty_description && entity.get().bodier.raw_body().is_empty()
             {
                 Rc::new(EntityImageStateEmptyDescription::new(entity, cuca, skin))

@@ -11,6 +11,8 @@ pub mod image;
 pub mod image_chen;
 pub mod image_class;
 pub mod image_description;
+pub mod frontier;
+pub mod image_empty_package;
 pub mod image_misc;
 pub mod image_note;
 pub mod image_object;

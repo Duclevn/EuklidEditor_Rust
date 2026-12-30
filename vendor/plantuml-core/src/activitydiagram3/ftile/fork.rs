@@ -1,6 +1,7 @@
 //! Parallel branches of a fork (`FtileForkInner`, `ParallelBuilderFork`, `FtileBlackBlock`).
 
 use super::factory::{arrow_text_block, in_link_rendering_color, FtileRef};
+use crate::klimt::shape::TextBlock;
 use super::if_links::Merge;
 use super::leaf::FtileEmpty;
 use super::snake::{Arrows, Snake};
@@ -15,6 +16,7 @@ use crate::skin::SkinParam;
 use crate::style::{queries, PName};
 use std::rc::Rc;
 
+const LABEL_MARGIN: f64 = 5.0;
 const BAR_HEIGHT: f64 = 6.0;
 /// Height of the thin line of a `split` (`FtileThinSplit`).
 const THIN_HEIGHT: f64 = 1.5;
@@ -41,6 +43,8 @@ pub struct FtileParallel {
     /// The lanes of the bars above and under the branches.
     swimlane_in: Option<Rc<Swimlane>>,
     swimlane_out: Option<Rc<Swimlane>>,
+    /// Beside the closing bar of a fork.
+    label: Option<Rc<dyn TextBlock>>,
 }
 
 impl FtileParallel {
@@ -52,9 +56,14 @@ impl FtileParallel {
         in_link_rendering: crate::activitydiagram3::rainbow::LinkRendering,
         swimlane_in: Option<Rc<Swimlane>>,
         swimlane_out: Option<Rc<Swimlane>>,
+        label: Option<&str>,
     ) -> Rc<Self> {
         assert!(!branches.is_empty());
+        let label = label
+            .filter(|_| kind == ParallelKind::Fork)
+            .and_then(|l| arrow_text_block(&skin, &crate::klimt::creole::display::Display::with_newlines(Some(l))));
         Rc::new(Self {
+            label,
             kind,
             branches,
             colors,
@@ -178,12 +187,13 @@ impl Ftile for FtileParallel {
 
     fn calculate_dimension(&self, sb: &dyn StringBounder) -> FtileGeometry {
         let width = self.bar_width(sb);
+        let beside = self.label.as_ref().map_or(0.0, |l| l.calculate_dimension(sb).width + LABEL_MARGIN);
         let height = self.top_height() + self.branch_height(sb) + self.bottom_height();
         if self.kind == ParallelKind::Split && !self.has_out(sb) {
             // a `split` whose branches all end has no way out (`FtileKilled`)
             return FtileGeometry::new(width, height, width / 2.0, 0.0);
         }
-        FtileGeometry::with_out(width, height, width / 2.0, 0.0, height)
+        FtileGeometry::with_out(width + beside, height, width / 2.0, 0.0, height)
     }
 
     fn translate_for(&self, child: &dyn Ftile, sb: &dyn StringBounder) -> Option<UTranslate> {
@@ -293,7 +303,12 @@ impl Ftile for FtileParallel {
                 return;
             };
             let (first, last) = (first.min(center), last.max(center));
-            let color = columns[0].2.colors().first().map(|c| c.arrow_color.clone());
+            // Euklid Editor: the bar has the colour of the arrows of the style, and goes only when all arrows out of it are hidden (`getThin1Color`).
+            if !only_out && columns.iter().all(|c| c.2.is_invisible()) {
+                return;
+            }
+            let style = self.skin.style_builder().merged_style(&queries::ACTIVITYDIAG_ARROW).expect("arrow style");
+            let color = Rainbow::from_style(&style).colors().first().map(|c| c.arrow_color.clone());
             let Some(color) = color else { return };
             g.ug()
                 .apply_translate(UTranslate::new(first, y))
@@ -364,6 +379,8 @@ impl Ftile for FtileParallel {
             g.draw_connection(&top);
             // ConnectionOut
             if dim.has_point_out() {
+                // Euklid Editor: the arrow leaving the branch has its own look (`-[hidden]->` before the first step is about the arrow into it).
+                let color = super::factory::out_link_rendering_color(&self.skin, branch.as_ref());
                 let bottom_label =
                     arrow_text_block(&self.skin, branch.out_link_rendering().display());
                 let (skin, c, d, l) = (
@@ -424,7 +441,13 @@ impl Ftile for FtileParallel {
                 .draw_ftile(branch.as_ref());
         }
         match self.kind {
-            ParallelKind::Fork => draw_bar(top_h + branch_height, &self.swimlane_out),
+            ParallelKind::Fork => {
+                draw_bar(top_h + branch_height, &self.swimlane_out);
+                if let Some(l) = self.label.as_ref().filter(|_| g.accepts(&self.swimlane_out)) {
+                    let up = l.calculate_dimension(sb).height / 2.0;
+                    l.draw(&g.ug().apply_translate(UTranslate::new(width + LABEL_MARGIN, top_h + branch_height - up)));
+                }
+            }
             ParallelKind::Split => draw_thin(top_h + branch_height, &self.swimlane_out, true),
             ParallelKind::Merge => {
                 g.apply_translate(UTranslate::new(center - MERGE_DIAMOND / 2.0, diamond_y))

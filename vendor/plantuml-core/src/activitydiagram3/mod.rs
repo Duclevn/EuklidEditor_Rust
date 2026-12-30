@@ -334,6 +334,7 @@ impl ActivityDiagram3 {
         self.current().borrow_mut().add(switch.clone());
         self.group_stack.push(self.current());
         self.swimlanes.set_current(switch);
+        self.reset_next_link();
     }
 
     /// Adds a branch to the current `switch` (`switchCase`).
@@ -392,6 +393,7 @@ impl ActivityDiagram3 {
         self.current().borrow_mut().add(if_.clone());
         self.group_stack.push(self.current());
         self.swimlanes.set_current(if_);
+        self.reset_next_link();
     }
 
     /// Adds an `else` branch to the current `if`.
@@ -475,6 +477,7 @@ impl ActivityDiagram3 {
         self.current().borrow_mut().add(repeat.clone());
         self.group_stack.push(self.current());
         self.swimlanes.set_current(repeat);
+        self.reset_next_link();
     }
 
     /// Closes a `repeat` loop (`repeat while (...)`).
@@ -605,7 +608,8 @@ impl ActivityDiagram3 {
     }
 
     /// Closes the parallel branches (`endFork`).
-    pub fn end_fork(&mut self, merge: bool) -> CommandExecutionResult {
+    /// `label` stands beside the closing bar, as `{or}`.
+    pub fn end_fork(&mut self, merge: bool, label: Option<&str>) -> CommandExecutionResult {
         let current = self.current();
         if !current.borrow().as_any().is::<InstructionFork>() {
             return CommandExecutionResult::error("Cannot find fork");
@@ -616,6 +620,7 @@ impl ActivityDiagram3 {
         };
         fork.set_out_rendering(self.next_link_renderer());
         fork.set_swimlane_out(self.swimlanes.current_swimlane());
+        fork.set_label(label);
         if merge {
             fork.set_kind(ParallelKind::Merge);
         }
