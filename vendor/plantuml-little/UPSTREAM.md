@@ -106,3 +106,8 @@ already matched Java byte-for-byte — both the wrapper and the
   `crates/plantuml-little/packages/web` after a `wasm-pack` build) lands
   together with mermaid-little + a CI wasm-build job, so we don't ship
   half-built local symlinks that break `bun install` flows.
+
+## Changes made for Euklid Editor
+
+- `src/font_metrics.rs`: `set_measure` lets the program measure text with the fonts it draws with.
+- `src/parser/component.rs`: a component named in brackets after its keyword (`component [Web] as w`).

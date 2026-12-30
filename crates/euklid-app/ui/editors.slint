@@ -267,6 +267,7 @@ export component EditorGroup inherits Rectangle {
         clip: true;
         surface := Surface {
             visible: root.group.kind != 1;
+            cursor: root.group.kind == 0 ? MouseCursor.text : root.group.hand ? MouseCursor.pointer : MouseCursor.default;
             picture: root.group.picture;
             carets: root.group.carets;
             spot: root.group.spot;
@@ -307,7 +308,7 @@ export component EditorGroup inherits Rectangle {
             moved(v) => { Model.editor-scroll(root.index, true, v); }
         }
         if root.group.kind == 1: StartPage { }
-        if Model.find-group == root.index && root.group.kind != 1: FindBar { y: 0; width: min(460px, body.width - 24px); x: body.width - self.width - 18px; }
+        if Model.find-group == root.index && root.group.kind == 0: FindBar { y: 0; width: min(460px, body.width - 24px); x: body.width - self.width - 18px; }
     }
 }
 
@@ -332,7 +333,7 @@ export component PreviewPane inherits Rectangle {
         y: head.height;
         height: root.height - self.y;
         picture: Model.preview-picture;
-        cursor: Model.preview-cursor;
+        cursor: Model.preview-hand ? MouseCursor.pointer : MouseCursor.default;
         pointer(k, b, x, y, m) => { Model.preview-pointer(k, b, x, y, m); if (k == 0) { self.take-focus(); } }
         wheel(x, y, m) => { Model.preview-wheel(x, y, m); }
         resized => { Model.preview-size(self.width, self.height); }

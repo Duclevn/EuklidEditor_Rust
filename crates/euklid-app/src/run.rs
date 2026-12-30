@@ -72,10 +72,6 @@ fn text_tool(id: &str) -> Option<text_tools::Kind> {
 /// Commands of the original that this version does not do yet. They are shown but cannot be chosen.
 pub const LATER: &[&str] = &[
     "file.exportPdf",
-    "edit.formatDocument",
-    "view.toggleReading",
-    "view.togglePreview",
-    "view.focusPreview",
     "terminal.nextProblem",
     "terminal.previousProblem",
     "terminal.runActiveFile",
@@ -91,8 +87,6 @@ pub const LATER: &[&str] = &[
     "settings.open",
     "help.documentation",
     "help.keyboardShortcuts",
-    "search.findInFiles",
-    "search.replaceInFiles",
     "edit.goToSymbol",
 ];
 
@@ -110,6 +104,8 @@ impl App {
             "view.toggleExplorer" => m.get_show_side(),
             "view.toggleTerminal" => m.get_show_terminal(),
             "view.toggleViewOnly" => m.get_document_only(),
+            "view.togglePreview" => m.get_show_preview(),
+            "view.toggleReading" => s.open_in_reading,
             "view.toggleWordWrap" => s.word_wrap,
             "view.toggleWhitespace" => s.show_whitespace,
             "view.toggleLineEndings" => s.show_line_endings,
@@ -124,12 +120,17 @@ impl App {
         };
         let has_path = tab.is_some_and(|t| t.file.borrow().path.is_some());
         let markdown = doc.as_ref().is_some_and(|d| d.language().id == "markdown");
+        let reads = self.reads(self.active);
         let enabled = match id {
+            "edit.copy" | "edit.selectAll" | "edit.find" | "edit.goToLine" => tab.is_some(),
+            _ if reads && (id.starts_with("edit.") || id.starts_with("markdown.") || id == "language.select" || id == "file.saveWithEncoding" || id == "file.reopenWithEncoding") => false,
+            "view.togglePreview" => tab.is_some_and(|t| crate::previews::format_of(&t.file.borrow()).is_some()),
             "edit.undo" => doc.is_some_and(|d| d.can_undo()),
             "edit.redo" => doc.is_some_and(|d| d.can_redo()),
             "edit.cut" | "edit.copy" | "edit.paste" | "edit.selectAll" => true,
             "file.save" | "file.saveAs" | "file.close" | "file.closeOthers" | "file.closeAll" => tab.is_some(),
             "file.saveAll" => !self.unsaved().is_empty(),
+            "edit.formatDocument" => doc.is_some_and(|d| euklid_core::formatting::kind_of(d.language().id).is_some()),
             "file.revert" | "file.reopenWithEncoding" | "file.copyPath" | "terminal.openActiveFileFolder" => has_path,
             "file.saveWithEncoding" => tab.is_some(),
             "file.reopenClosed" => !self.closed.is_empty(),
@@ -404,6 +405,11 @@ impl App {
                     self.copy_text(s);
                 }
             }
+            "edit.copy" if self.pane_in_use().is_some() => {
+                if let Some(t) = self.panes[self.pane_in_use().unwrap()].page.selected_text() {
+                    self.copy_text(t);
+                }
+            }
             "edit.copy" => {
                 if let Some(t) = self.active_view().and_then(|v| v.copy()) {
                     self.copy_text(t);
@@ -415,12 +421,18 @@ impl App {
                     self.on_view(|v| v.paste(&t));
                 }
             }
+            "edit.formatDocument" => self.format_document(),
             "edit.selectAll" if in_terminal => {
                 if let Some(t) = self.terminals.get_mut(self.terminal) {
                     t.term.select_all();
                     self.term_dirty = true;
                     self.touch();
                 }
+            }
+            "edit.selectAll" if self.pane_in_use().is_some() => {
+                let p = self.pane_in_use().unwrap();
+                self.panes[p].page.select_all();
+                self.pane_changed(p);
             }
             "edit.selectAll" => self.on_view(|v| v.select_all()),
             "edit.find" => self.open_find(false),
@@ -498,7 +510,19 @@ impl App {
                 self.touch_chrome();
                 self.save_settings_soon();
             }
-            "rail.search" => self.say("Search in files is not in this version yet."),
+            "rail.search" => {
+                let m = self.model();
+                if m.get_show_side() && m.get_side_view() == 1 {
+                    m.set_show_side(false);
+                    self.focus_editor();
+                    self.touch_chrome();
+                } else {
+                    let replace = m.get_search_show_replace();
+                    self.open_search(replace);
+                }
+            }
+            "search.findInFiles" => self.open_search(false),
+            "search.replaceInFiles" => self.open_search(true),
             "view.toggleTerminal" => {
                 let on = !self.model().get_show_terminal();
                 self.show_terminal(on);
@@ -510,6 +534,22 @@ impl App {
                 self.focus(Place::Tree);
             }
             "view.focusTerminal" => self.show_terminal(true),
+            "view.togglePreview" => {
+                let on = self.active_tab().is_some_and(|t| !t.live);
+                self.show_live(on);
+            }
+            "view.toggleReading" => {
+                let on = !self.settings.open_in_reading;
+                self.set_reading(on);
+            }
+            "view.backToReading" => self.show_as_text(false),
+            "view.focusPreview" => {
+                if self.pane_in_use().is_none() {
+                    self.show_live(true);
+                    self.update_previews();
+                    self.focus(Place::Preview);
+                }
+            }
             "view.focusNextPane" => self.next_pane(true),
             "view.focusPreviousPane" => self.next_pane(false),
             "view.splitEditor" | "view.layoutTwoColumns" => {
@@ -532,8 +572,11 @@ impl App {
                 self.settings.show_line_endings ^= true;
                 self.apply_options();
             }
+            "view.zoomIn" if self.pane_in_use().is_some() => self.preview_zoom(1),
             "view.zoomIn" => self.zoom(1),
+            "view.zoomOut" if self.pane_in_use().is_some() => self.preview_zoom(-1),
             "view.zoomOut" => self.zoom(-1),
+            "view.zoomReset" if self.pane_in_use().is_some() => self.preview_zoom(0),
             "view.zoomReset" => self.zoom(0),
 
             "go.back" => self.travel(true),
@@ -733,4 +776,44 @@ fn show_in_system(p: &Path) {
     } else {
         Command::new("xdg-open").arg(folder).spawn()
     };
+}
+
+impl App {
+    fn format_document(&mut self) {
+        let g = self.active;
+        let Some(t) = self.groups[g].current_mut() else { return };
+        let name = t.file.borrow().name();
+        let (text, kind, eol, label) = {
+            let d = t.file.borrow().doc.clone();
+            let d = d.borrow();
+            (d.text(), euklid_core::formatting::kind_of(d.language().id), d.eol.text(), d.language().label)
+        };
+        let Some(kind) = kind else { return self.say(format!("No formatter for {label}")) };
+        if t.file.borrow().format.kind == euklid_core::encoding::Kind::Raw {
+            return self.say("Cannot format: the document is binary");
+        }
+        let unit = t.view.indent_unit();
+        match euklid_core::formatting::format(kind, &text, &unit, eol) {
+            Ok(new) if new == text => self.say(format!("{name} is already formatted")),
+            Ok(new) => {
+                let same = |a: &mut dyn Iterator<Item = (char, char)>| a.take_while(|(x, y)| x == y).map(|(x, _)| x.len_utf8()).sum::<usize>();
+                let head = same(&mut text.chars().zip(new.chars()));
+                let tail = same(&mut text[head..].chars().rev().zip(new[head..].chars().rev()));
+                t.view.replace_ranges(vec![euklid_edit::Edit { position: head, removed: text.len() - head - tail, inserted: new[head..new.len() - tail].to_owned() }]);
+                self.edited(g);
+                self.say(format!("Formatted {name}"));
+            }
+            Err(e) => {
+                let mut place = String::new();
+                if let Some(at) = e.at {
+                    let line = text[..at].matches('\n').count();
+                    let column = text[..at].rsplit('\n').next().unwrap_or("").chars().count();
+                    place = format!(" at line {}, column {}", line + 1, column + 1);
+                    t.view.go_to(line, column);
+                }
+                self.touch_all();
+                self.say(format!("Cannot format: {}{place}", e.message));
+            }
+        }
+    }
 }

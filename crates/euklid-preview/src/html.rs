@@ -469,7 +469,7 @@ fn flatten(b: Block, r: &mut Rich) {
             add(o);
         }
         Kind::Math(s) => add(Rich { insets: vec![(0, Inset::Math(s))], ..Default::default() }),
-        Kind::Quote(v, _) => v.into_iter().for_each(|b| flatten(b, r)),
+        Kind::Quote(v, _) | Kind::Group { blocks: v, .. } => v.into_iter().for_each(|b| flatten(b, r)),
         Kind::Details { summary, blocks, .. } => {
             add(summary);
             blocks.into_iter().for_each(|b| flatten(b, r));
@@ -497,7 +497,7 @@ fn flatten(b: Block, r: &mut Rich) {
                 flatten(Block::new(Kind::Paragraph(whole, Align::Start)), r);
             }
         }
-        Kind::Table(_) | Kind::Rule | Kind::Problem(_) => {}
+        Kind::Table(_) | Kind::Rule | Kind::Problem(_) | Kind::Picture(_) | Kind::PdfPage { .. } => {}
     }
 }
 

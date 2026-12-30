@@ -1,0 +1,162 @@
+//! Tabs and unsaved work that come back after a restart.
+use crate::app::{with, App};
+use crate::documents::{FileRef, OpenFile, Tab};
+use euklid_core::encoding::{self, Format};
+use euklid_core::files;
+use euklid_core::line_commands::TextView;
+use euklid_core::languages;
+use euklid_core::session::{SavedTab, Session, Store, MAX_BACKUP};
+use euklid_edit::{Document, View};
+use slint::TimerMode;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+impl App {
+    fn session_store(&self) -> Store {
+        Store::new(self.config.join("Session"))
+    }
+
+    /// Called after changes: the session is written when they pause for a moment.
+    pub fn keep_session_soon(&mut self) {
+        if self.settings.hot_exit && self.restored && !self.keep_later.running() {
+            self.keep_later.start(TimerMode::SingleShot, Duration::from_secs(2), || {
+                with(|a| {
+                    if let Err(e) = a.keep_session() {
+                        a.say(format!("Unsaved work could not be kept: {e}"));
+                    }
+                })
+            });
+        }
+    }
+
+    pub fn keep_session(&mut self) -> Result<(), String> {
+        let mut tabs = vec![];
+        for (g, group) in self.groups.iter().enumerate() {
+            for (i, t) in group.tabs.iter().enumerate() {
+                let f = t.file.borrow();
+                let d = f.doc.borrow();
+                // Another view of a file: its text is kept once, with the first.
+                let modified = d.is_modified();
+                if modified && d.buffer().len() > MAX_BACKUP {
+                    return Err(format!("{} is too large. Save it to keep the changes.", f.name()));
+                }
+                if f.path.is_none() && !modified {
+                    continue;
+                }
+                let own = f.path.as_ref().map_or("plaintext", |p| languages::shown_for_path(&p.to_string_lossy()).id);
+                tabs.push(SavedTab {
+                    file_path: f.path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+                    untitled_name: f.untitled.clone(),
+                    language: if d.language().id == own { String::new() } else { d.language().id.into() },
+                    encoding: f.format.spec(),
+                    disk_hash: f.disk.as_ref().map(files::to_hex).unwrap_or_default(),
+                    group: g,
+                    current: i == group.current,
+                    live_preview: t.live,
+                    text: modified.then(|| d.text()),
+                    ..Default::default()
+                });
+            }
+        }
+        self.session_store().write(&mut Session { tabs, active_group: self.active })
+    }
+    pub fn forget_session(&mut self) {
+        self.session_store().clear();
+    }
+
+    /// The tabs of the last run. What cannot be opened any more is named in one message.
+    pub fn restore_session(&mut self) {
+        self.restored = true;
+        if !self.settings.hot_exit {
+            return self.forget_session();
+        }
+        let s = self.session_store().read();
+        let mut gone = vec![];
+        let mut open: Vec<(String, FileRef)> = vec![];
+        let mut current = [0, 0];
+        for t in s.tabs {
+            let key = if t.file_path.is_empty() { t.untitled_name.clone() } else { t.file_path.clone() };
+            let file = match open.iter().find(|o| o.0 == key) {
+                Some(o) => o.1.clone(),
+                None => match self.restore_file(&t) {
+                    Ok(f) => {
+                        let f = Rc::new(RefCell::new(f));
+                        open.push((key, f.clone()));
+                        f
+                    }
+                    Err(e) => {
+                        gone.push(format!("{key}: {e}"));
+                        continue;
+                    }
+                },
+            };
+            let live = t.live_preview;
+            if t.group == 1 && self.groups.len() == 1 {
+                self.add_group();
+            }
+            let g = t.group;
+            let view = View::new(file.borrow().doc.clone(), self.options(), self.editor_theme.clone());
+            self.groups[g].tabs.push(Tab { file, view, passing: false, live, as_text: false });
+            if t.current {
+                current[g] = self.groups[g].tabs.len() - 1;
+            }
+        }
+        if self.groups.len() > 1 && self.groups[0].tabs.is_empty() {
+            self.remove_group(0);
+            current[0] = current[1];
+        }
+        for (g, c) in self.groups.iter_mut().zip(current) {
+            g.current = c;
+            g.dirty = true;
+        }
+        self.active = s.active_group.min(self.groups.len() - 1);
+        if !gone.is_empty() {
+            self.say(format!("Not opened again: {}", gone.join("; ")));
+        }
+        self.touch_all();
+    }
+
+    fn restore_file(&mut self, t: &SavedTab) -> Result<OpenFile, String> {
+        let path = PathBuf::from(&t.file_path);
+        let named = !t.file_path.is_empty();
+        let mut f = match named.then(|| Self::read_file(&path)) {
+            Some(Ok(f)) => f,
+            // The file is gone and its unsaved text is here.
+            Some(Err(_)) if t.text.is_some() => OpenFile { path: Some(path.clone()), disk: files::from_hex(&t.disk_hash), conflict: Some(crate::documents::Conflict::Gone), ..self.empty_file() },
+            Some(Err(e)) => return Err(e),
+            None => {
+                let n = t.untitled_name.rsplit('-').next().and_then(|n| n.parse().ok()).unwrap_or(0);
+                self.untitled = self.untitled.max(n);
+                OpenFile { untitled: t.untitled_name.clone(), ..self.empty_file() }
+            }
+        };
+        let format = Format::from_spec(&t.encoding);
+        if let Some(text) = &t.text {
+            let mut d = Document::new(text);
+            d.mark_unsaved();
+            if named {
+                d.set_language(languages::shown_for_path(&t.file_path));
+                // The unsaved text belongs to a file that has changed since.
+                if f.conflict.is_none() && f.disk.as_ref().map(files::to_hex).as_deref() != Some(&t.disk_hash) {
+                    f.conflict = Some(crate::documents::Conflict::Changed);
+                }
+            }
+            f.doc = d.shared();
+            f.format = format.unwrap_or(f.format);
+        } else if let Some(x) = format.filter(|x| *x != f.format) {
+            if let Ok((text, format)) = std::fs::read(Path::new(&path)).map_err(|e| e.to_string()).and_then(|b| encoding::decode_as(&b, x.kind)) {
+                let language = f.doc.borrow().language();
+                let mut d = Document::new(&text);
+                d.set_language(language);
+                f.doc = d.shared();
+                f.format = format;
+            }
+        }
+        if let Some(l) = languages::by_id(&t.language) {
+            f.doc.borrow_mut().set_language(l);
+        }
+        Ok(f)
+    }
+}

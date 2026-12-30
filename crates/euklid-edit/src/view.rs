@@ -153,6 +153,7 @@ pub struct View {
     pub(crate) gutter_hover: bool,
     pub(crate) focused: bool,
     pub(crate) preedit: Option<(String, usize)>,
+    reveal_when_sized: bool,
     /// The word Ctrl+D chose from a caret: its matches are whole words.
     whole_word: Option<(usize, String)>,
     adjacent: Option<(usize, f32)>,
@@ -209,6 +210,7 @@ impl View {
             gutter_hover: false,
             focused: false,
             preedit: None,
+            reveal_when_sized: false,
             whole_word: None,
             adjacent: None,
             highlights: vec![],
@@ -284,6 +286,9 @@ impl View {
             self.scroll_to_line(top);
         }
         self.clamp_scroll();
+        if std::mem::take(&mut self.reveal_when_sized) {
+            self.reveal_centered();
+        }
     }
 
     pub(crate) fn cell_style(&self) -> CellStyle {
@@ -1997,6 +2002,8 @@ impl View {
         true
     }
     pub fn go_to(&mut self, line: usize, column: usize) {
+        // Before the first size there is no place to scroll to.
+        self.reveal_when_sized = self.width <= 1;
         self.sync();
         let at = {
             let d = self.doc.borrow();

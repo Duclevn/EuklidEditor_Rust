@@ -1,6 +1,6 @@
 //! The window's state and what its events do to it.
 use crate::commands::{self, Found, Item, KeyMap};
-use crate::documents::{Group, PREVIEWABLE};
+use crate::documents::Group;
 use crate::explorer::Explorer;
 use crate::keys::{self, Raw};
 use crate::terminals::TermTab;
@@ -132,6 +132,8 @@ pub struct App {
     clipboard: Option<arboard::Clipboard>,
     clicks: Clicks,
     pub drag: Option<(Place, f32, f32)>,
+    /// Where the mouse last was in the preview.
+    pub mouse: (f32, f32),
     drag_timer: Timer,
     pub chrome_dirty: bool,
     scheduled: bool,
@@ -144,6 +146,11 @@ pub struct App {
     pub closing: bool,
     pub icons: crate::icons::Icons,
     pub palette: Option<crate::palette::Palette>,
+    pub panes: Vec<crate::previews::Pane>,
+    pub search: crate::searching::Search,
+    /// The last run's tabs are back, so this run's may be kept.
+    pub restored: bool,
+    pub keep_later: Timer,
     pub found: Vec<std::ops::Range<usize>>,
     /// Find in Selection.
     pub find_range: Option<std::ops::Range<usize>>,
@@ -162,6 +169,7 @@ impl App {
         let term_tabs = Rc::new(VecModel::default());
         ui.global::<Model>().set_terminal_tabs(term_tabs.clone().into());
         let group_model = Rc::new(VecModel::default());
+        let panes = (0..3).map(|i| crate::previews::Pane::new(&theme, i)).collect();
         ui.global::<Model>().set_groups(group_model.clone().into());
         let mut app = Self {
             ui,
@@ -192,6 +200,7 @@ impl App {
             clipboard: None,
             clicks: Clicks::default(),
             drag: None,
+            mouse: (0.0, 0.0),
             drag_timer: Timer::default(),
             chrome_dirty: true,
             scheduled: false,
@@ -204,6 +213,10 @@ impl App {
             closing: false,
             icons: Default::default(),
             palette: None,
+            panes,
+            search: Default::default(),
+            restored: false,
+            keep_later: Timer::default(),
             found: vec![],
             find_range: None,
         };
@@ -256,6 +269,11 @@ impl App {
         }
         if std::mem::take(&mut self.chrome_dirty) {
             self.refresh_chrome();
+            self.update_previews();
+            self.keep_session_soon();
+        }
+        if std::mem::take(&mut self.panes[0].dirty) {
+            self.paint_preview();
         }
         self.start_idle();
     }
@@ -330,6 +348,10 @@ impl App {
         for t in &mut self.terminals {
             t.term.set_theme(self.term_theme.clone());
         }
+        for p in &mut self.panes {
+            p.page.set_theme(crate::previews::page_theme(&self.theme));
+            p.dirty = true;
+        }
         self.touch_all();
     }
 
@@ -358,7 +380,7 @@ impl App {
             let file = t.file.borrow();
             name = file.name();
             let language = file.doc.borrow().language();
-            can_read = PREVIEWABLE.contains(&language.id);
+            can_read = crate::previews::format_of(&file).is_some();
             let format = file.format.label();
             drop(file);
             let (line, column) = t.view.caret_line_column();
@@ -379,6 +401,7 @@ impl App {
         }
         let m = self.model();
         m.set_can_read(can_read);
+        m.set_reading(self.settings.open_in_reading);
         m.set_folder_name(folder.as_str().into());
         let center = match (name.is_empty(), folder.is_empty()) {
             (false, false) => format!("{name} — {folder}"),
@@ -416,6 +439,7 @@ impl App {
         s.explorer_width = m.get_side_width() as f64;
         s.terminal_height = m.get_terminal_height() as f64;
         s.terminal_width = m.get_terminal_width() as f64;
+        s.preview_ratio = (m.get_preview_width() / (m.get_preview_width() + self.groups.iter().map(|g| g.size.0).sum::<f32>()).max(1.0)) as f64;
         s.terminal_visible = m.get_show_terminal();
         s.terminal_maximized = m.get_terminal_maximized();
         s.explorer_visible = m.get_show_side();
@@ -565,7 +589,7 @@ impl App {
             Place::Editor(g) => self.editor_key(g, &name, e),
             Place::Terminal => self.terminal_key(e, &raw),
             Place::Tree => self.tree_key(&name),
-            Place::Preview => false,
+            Place::Preview => self.preview_key(0, &name),
             Place::Field(f) => self.field_key(f, &name, e),
         }
     }
@@ -587,6 +611,7 @@ impl App {
                 m.set_dialog_default((m.get_dialog_default() + d) % n);
             }
             (Field::Palette, _) => return self.palette_key(name),
+            (Field::Search, _) => return self.search_key(name),
             (Field::Find { replace }, _) => return self.find_key(replace, name),
             _ => return false,
         }
@@ -614,6 +639,7 @@ impl App {
                 with(|a| match a.drag {
                     Some((Place::Editor(g), x, y)) => a.editor_drag(g, x, y),
                     Some((Place::Terminal, x, y)) => a.terminal_drag(x, y),
+                    Some((Place::Preview, x, y)) => a.preview_drag(0, x, y),
                     _ => a.drag_timer.stop(),
                 })
             });
@@ -908,6 +934,7 @@ impl App {
     pub fn on_winit(&mut self, e: &winit::event::WindowEvent) {
         use winit::event::WindowEvent as E;
         match e {
+            E::Ime(i) if std::env::var_os("EUKLID_LOG").is_some() => eprintln!("{i:?}"),
             E::KeyboardInput { event, .. } => self.raw = keys::raw(event),
             E::Focused(on) => {
                 self.model().set_active(*on);
@@ -949,7 +976,7 @@ impl App {
             return;
         }
         let unsaved = self.unsaved();
-        if unsaved.is_empty() {
+        if unsaved.is_empty() || (self.settings.hot_exit && self.keep_session().is_ok()) {
             return self.quit();
         }
         let text = match unsaved.len() {
@@ -964,6 +991,10 @@ impl App {
     }
     fn quit(&mut self) {
         self.closing = true;
+        self.keep_later.stop();
+        if self.settings.hot_exit {
+            let _ = self.keep_session();
+        }
         self.save_settings();
         let _ = self.ui.hide();
         let _ = slint::quit_event_loop();

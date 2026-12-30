@@ -29,7 +29,24 @@
 //!   the iOS / Android TurboModule wraps UIFont / Paint / RN-Skia
 //!   and registers the C ABI shim once at module init.
 
-use font_metrics_core::Metrics;
+use font_metrics_core::{Measured, Metrics};
+
+/// Euklid Editor: width, ascent and descent of a line, measured with the font that will draw it.
+pub type Measure = fn(text: &str, family: &str, size: f64, bold: bool, italic: bool) -> (f64, f64, f64);
+struct Custom(Measure);
+static CUSTOM: std::sync::OnceLock<Custom> = std::sync::OnceLock::new();
+
+/// Euklid Editor: measures text with `f` from now on.
+pub fn set_measure(f: Measure) {
+    let _ = CUSTOM.set(Custom(f));
+}
+
+impl Metrics for Custom {
+    fn measure(&self, text: &str, family: &str, size: f64, bold: bool, italic: bool) -> Measured {
+        let (width, ascent, descent) = (self.0)(text, family, size, bold, italic);
+        Measured { width, ascent, descent }
+    }
+}
 
 /// Compile-time-selected `Metrics` provider. Exactly one of the
 /// `metrics-*` Cargo features must be enabled; the dev-dep self-cycle
@@ -38,6 +55,9 @@ use font_metrics_core::Metrics;
 /// tests (per the 2026-05-10 measurement spike — see module docs).
 #[inline]
 fn metrics_provider() -> &'static dyn Metrics {
+    if let Some(m) = CUSTOM.get() {
+        return m;
+    }
     #[cfg(all(feature = "metrics-host-callback", target_arch = "wasm32"))]
     {
         static M: font_metrics_core::host_callback::HostCallbackMetrics =

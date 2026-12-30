@@ -9,7 +9,10 @@ mod finding;
 mod icons;
 mod keys;
 mod palette;
+mod previews;
 mod run;
+mod searching;
+mod sessions;
 mod terminals;
 mod theme;
 
@@ -86,6 +89,7 @@ fn main() {
         app.model().set_show_side(s.explorer_visible);
     }
     app.recent_rows();
+    app.restore_session();
     for (p, at) in files {
         app.open_file(&p, at);
     }
@@ -172,6 +176,15 @@ fn wire(ui: &MainWindow) {
     m.on_notice_action(|g, i| with(move |a| a.notice_action(g as usize, i == 1)));
 
     m.on_preview_key(move |e| used(ask(false, |a| a.key(Place::Preview, &e))));
+    m.on_preview_pointer(|k, b, x, y, _| {
+        with(move |a| {
+            let hand = a.preview_pointer(0, Place::Preview, k, b, x, y);
+            a.model().set_preview_hand(hand);
+        })
+    });
+    m.on_preview_wheel(|dx, dy, m| with(move |a| a.preview_wheel(0, dx, dy, m)));
+    m.on_preview_size(|w, h| with(move |a| a.preview_resized(w, h)));
+    m.on_preview_scroll(|_, v| with(move |a| a.preview_scrolled(0, v)));
     m.on_preview_focus(|on| with(move |a| a.focus_changed(Place::Preview, on)));
 
     m.on_terminal_tab(|i, b, x, y| {
@@ -204,6 +217,14 @@ fn wire(ui: &MainWindow) {
     m.on_find_toggle(|i| with(move |a| a.find_toggle(i)));
     m.on_find_action(|w| with(move |a| a.find_action(&w)));
     m.on_find_key(move |replace, e| used(ask(false, |a| a.key(Place::Field(Field::Find { replace }), &e))));
+
+    m.on_search_edited(|| with(|a| a.search_edited()));
+    m.on_search_replace_edited(|| with(|a| a.search_replace_edited()));
+    m.on_search_toggle(|i| with(move |a| a.search_toggle(i)));
+    m.on_search_click(|i, k| with(move |a| a.search_click(i, k)));
+    m.on_search_replace_row(|i| with(move |a| a.search_replace_row(i)));
+    m.on_search_replace_all(|| with(|a| a.search_replace_all()));
+    m.on_search_key(move |e| used(ask(false, |a| a.key(Place::Field(Field::Search), &e))));
 
     m.on_palette_edited(|t| with(move |a| a.palette_edited(&t)));
     m.on_palette_key(move |e| used(ask(false, |a| a.key(Place::Field(Field::Palette), &e))));

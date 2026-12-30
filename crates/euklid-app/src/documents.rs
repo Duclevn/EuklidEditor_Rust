@@ -13,10 +13,9 @@ use slint::{Model as _, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::SystemTime;
 
-/// Languages with a preview.
-pub const PREVIEWABLE: &[&str] = &["markdown", "html", "json", "yaml", "csv", "tsv", "mermaid", "plantuml", "svg", "xml", "latex", "openapi"];
 /// The original's limit for a file opened for editing.
 pub const MAX_BYTES: u64 = 512 * 1024 * 1024;
 
@@ -31,6 +30,8 @@ pub struct OpenFile {
     pub stamp: Option<(SystemTime, u64)>,
     /// The file on disk changed, or is gone, while the text here has changes of its own.
     pub conflict: Option<Conflict>,
+    /// A picture or a PDF: it is shown and has no text.
+    pub binary: Option<Arc<Vec<u8>>>,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Conflict {
@@ -55,6 +56,10 @@ pub struct Tab {
     pub file: FileRef,
     pub view: View,
     pub passing: bool,
+    /// Live preview stands beside the text of this tab.
+    pub live: bool,
+    /// Shown as text for now, though Read mode is on.
+    pub as_text: bool,
 }
 
 pub struct Group {
@@ -169,6 +174,8 @@ impl App {
         let k = self.scale();
         let model = self.group_model.clone();
         let Some(mut info) = model.row_data(i) else { return };
+        let reads = self.reads(i);
+        let waits = self.settings.open_in_reading && !reads && self.groups[i].current().is_some_and(|t| t.as_text);
         let g = &mut self.groups[i];
         let (w, h) = ((g.size.0 * k).round() as u32, (g.size.1 * k).round() as u32);
         let Some(t) = g.tabs.get_mut(g.current) else {
@@ -182,6 +189,17 @@ impl App {
             return;
         };
         if w < 2 || h < 2 {
+            return;
+        }
+        if reads {
+            let (picture, bar) = self.draw_pane(i + 1, w, h);
+            info.picture = picture;
+            info.vertical = bar;
+            info.horizontal = Default::default();
+            info.kind = 2;
+            info.notice = "".into();
+            self.groups[i].carets.set_vec(vec![]);
+            model.set_row_data(i, info);
             return;
         }
         let v = &mut t.view;
@@ -210,6 +228,7 @@ impl App {
                 };
                 (text.into(), "Reopen with Encoding…", "")
             }
+            _ if waits => ("The text is shown for now.".into(), "Back to Reading", ""),
             _ => Default::default(),
         };
         info.notice = notice.into();
@@ -279,18 +298,24 @@ impl App {
         NEXT.fetch_add(1, Ordering::Relaxed)
     }
 
-    pub fn new_file(&mut self, text: &str) {
-        self.untitled += 1;
-        let file = Rc::new(RefCell::new(OpenFile {
+    pub fn empty_file(&self) -> OpenFile {
+        OpenFile {
             id: Self::next_id(),
-            doc: Document::new(text).shared(),
+            doc: Document::new("").shared(),
             path: None,
-            untitled: format!("Untitled-{}", self.untitled),
+            untitled: String::new(),
             format: Format::default(),
             disk: None,
             stamp: None,
             conflict: None,
-        }));
+            binary: None,
+        }
+    }
+
+    pub fn new_file(&mut self, text: &str) {
+        self.untitled += 1;
+        let untitled = format!("Untitled-{}", self.untitled);
+        let file = Rc::new(RefCell::new(OpenFile { untitled, doc: Document::new(text).shared(), ..self.empty_file() }));
         if !text.is_empty() {
             file.borrow().doc.borrow_mut().mark_unsaved();
         }
@@ -307,6 +332,20 @@ impl App {
         }
         let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
         let disk = files::hash(&bytes);
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if matches!(euklid_preview::format::detect(&name, "", ""), Some(euklid_preview::format::Format::Image | euklid_preview::format::Format::Pdf)) {
+            return Ok(OpenFile {
+                id: Self::next_id(),
+                doc: Document::new("").shared(),
+                path: Some(path.to_owned()),
+                untitled: String::new(),
+                format: Format::default(),
+                disk: Some(disk),
+                stamp: stamp(path),
+                conflict: None,
+                binary: Some(Arc::new(bytes)),
+            });
+        }
         let (text, format) = encoding::decode(bytes);
         let mut doc = Document::new(&text);
         if format.kind != encoding::Kind::Raw {
@@ -321,6 +360,7 @@ impl App {
             disk: Some(disk),
             stamp: stamp(path),
             conflict: None,
+            binary: None,
         })
     }
 
@@ -359,6 +399,7 @@ impl App {
         }
         if let (Some((line, column)), Some(v)) = (at, self.active_view()) {
             v.go_to(line, column);
+            self.show_as_text(true);
         }
         self.note_jump(from);
         self.reveal_in_tree(&path);
@@ -369,7 +410,7 @@ impl App {
         let mut view = View::new(file.borrow().doc.clone(), self.options(), self.editor_theme.clone());
         let g = &mut self.groups[self.active];
         view.set_focused(self.place == Place::Editor(self.active));
-        let tab = Tab { file, view, passing };
+        let tab = Tab { file, view, passing, live: false, as_text: false };
         let old = g.tabs.iter().position(|t| t.passing && !t.file.borrow().modified());
         // An untouched new file gives way too.
         let blank = (g.tabs.len() == 1).then_some(0).filter(|_| {
@@ -401,6 +442,9 @@ impl App {
             }
             self.groups[g].current = i;
         }
+        for t in &mut self.groups[g].tabs {
+            t.as_text = false;
+        }
         self.groups[g].dirty = true;
         if let Some(p) = self.groups[g].current().and_then(|t| t.file.borrow().path.clone()) {
             self.reveal_in_tree(&p);
@@ -424,7 +468,7 @@ impl App {
         match g.tabs.iter().position(|t| Rc::ptr_eq(&t.file, &file)) {
             Some(i) => g.current = i,
             None => {
-                g.tabs.push(Tab { file, view, passing: false });
+                g.tabs.push(Tab { file, view, passing: false, live: false, as_text: false });
                 g.current = g.tabs.len() - 1;
             }
         }
@@ -666,6 +710,17 @@ impl App {
     fn take_bytes(&mut self, f: &FileRef, bytes: Vec<u8>, chosen: Option<encoding::Kind>) {
         let mut file = f.borrow_mut();
         file.disk = Some(files::hash(&bytes));
+        if file.binary.is_some() {
+            file.binary = Some(Arc::new(bytes));
+            file.conflict = None;
+            // Panes look at the number to see that there is something new.
+            file.doc = Document::new("").shared();
+            drop(file);
+            for p in 0..self.panes.len() {
+                self.refill_pane(p);
+            }
+            return;
+        }
         let (text, format) = match chosen.and_then(|k| encoding::decode_as(&bytes, k).ok()) {
             Some(d) => d,
             None => encoding::decode(bytes),
@@ -706,6 +761,10 @@ impl App {
                 self.save_to(&f, &p, true, |_| {});
             }
             (Some(Conflict::Gone), true) => self.drop_view(&f),
+            (None, _) if self.settings.open_in_reading && self.groups[g].current().is_some_and(|t| t.as_text) => {
+                self.active = g;
+                self.show_as_text(false);
+            }
             (None, _) => self.run("file.reopenWithEncoding"),
         }
     }
@@ -766,6 +825,9 @@ impl App {
     }
 
     pub fn editor_key(&mut self, g: usize, name: &str, e: &KeyEvent) -> bool {
+        if self.reads(g) {
+            return self.preview_key(g + 1, name);
+        }
         let raw = self.raw.clone();
         let Some(v) = self.groups.get_mut(g).and_then(Group::view_mut) else { return false };
         let shift = e.modifiers.shift;
@@ -842,6 +904,9 @@ impl App {
 
     /// Text from an input method.
     pub fn editor_typed(&mut self, g: usize, text: &str) {
+        if self.reads(g) {
+            return;
+        }
         if let Some(v) = self.groups.get_mut(g).and_then(Group::view_mut) {
             v.set_preedit("", 0);
             v.insert_text(text);
@@ -849,6 +914,9 @@ impl App {
         }
     }
     pub fn editor_composing(&mut self, g: usize, text: &str) {
+        if self.reads(g) {
+            return;
+        }
         if let Some(v) = self.groups.get_mut(g).and_then(Group::view_mut) {
             v.set_preedit(text, text.len());
             self.edited(g);
@@ -858,6 +926,19 @@ impl App {
     pub fn editor_pointer(&mut self, g: usize, kind: i32, button: i32, x: f32, y: f32, m: KeyboardModifiers) {
         let k = self.scale();
         if g >= self.groups.len() {
+            return;
+        }
+        if self.reads(g) {
+            if kind == 0 {
+                self.active = g;
+                self.touch_chrome();
+            }
+            let hand = self.preview_pointer(g + 1, Place::Editor(g), kind, button, x, y);
+            if self.group_model.row_data(g).is_some_and(|i| i.hand != hand) {
+                let mut i = self.group_model.row_data(g).unwrap();
+                i.hand = hand;
+                self.group_model.set_row_data(g, i);
+            }
             return;
         }
         let from = (kind == 0 && button == 0).then(|| self.location()).flatten();
@@ -912,6 +993,9 @@ impl App {
     }
     pub fn editor_drag(&mut self, g: usize, x: f32, y: f32) {
         let k = self.scale();
+        if self.reads(g) {
+            return self.preview_drag(g + 1, x, y);
+        }
         let Some(v) = self.groups.get_mut(g).and_then(Group::view_mut) else { return self.drag_end() };
         if v.is_dragging() {
             v.mouse_drag(x * k, y * k);
@@ -919,6 +1003,9 @@ impl App {
         }
     }
     pub fn editor_wheel(&mut self, g: usize, dx: f32, dy: f32, m: KeyboardModifiers) {
+        if self.reads(g) {
+            return self.preview_wheel(g + 1, dx, dy, m);
+        }
         if m.control {
             return self.zoom(if dy > 0.0 { 1 } else { -1 });
         }
@@ -927,15 +1014,20 @@ impl App {
             let (dx, dy) = if m.shift && dx == 0.0 { (dy, 0.0) } else { (dx, dy) };
             v.scroll_by(-dx * k, -dy * k);
             self.groups[g].dirty = true;
+            self.follow_text();
             self.touch();
         }
     }
     pub fn editor_scroll(&mut self, g: usize, across: bool, value: f32) {
+        if self.reads(g) {
+            return self.preview_scrolled(g + 1, value);
+        }
         let k = self.scale();
         if let Some(v) = self.groups.get_mut(g).and_then(Group::view_mut) {
             let (x, y) = v.scroll();
             if across { v.scroll_to(value * k, y) } else { v.scroll_to(x, value as f64 * k as f64) }
             self.groups[g].dirty = true;
+            self.follow_text();
             self.touch();
         }
     }

@@ -45,6 +45,7 @@ enum Shape {
     Edge { radius: f32, width: f32, color: Color },
     Picture(Picture),
     Diagram(Drawing),
+    Sheet(Pages, usize),
     Check(bool),
     Triangle { open: bool, color: Color },
 }
@@ -119,7 +120,17 @@ struct Shop {
     diagrams: HashMap<Key, Work>,
     jobs: Option<mpsc::Sender<Job>>,
     folds: HashMap<u64, bool>,
+    wake: std::sync::Arc<dyn Fn() + Send + Sync>,
+    sheets: Vec<(SheetKey, Option<Picture>)>,
+    asked: std::collections::HashSet<SheetKey>,
+    painters: Option<mpsc::Sender<SheetJob>>,
+    sheets_done: (mpsc::Sender<SheetResult>, mpsc::Receiver<SheetResult>),
 }
+/// A document, a page, a width in pixels.
+type SheetKey = (usize, usize, u32);
+type SheetJob = (Pages, usize, u32);
+/// `None` when the page was not painted because it was no longer wanted.
+type SheetResult = (SheetKey, Option<Option<Picture>>);
 #[derive(Clone)]
 enum Drawn {
     Pixels(Picture),
@@ -204,6 +215,60 @@ impl Shop {
         self.images.insert(source.to_owned(), drawn.clone());
         drawn
     }
+    fn picture(&mut self, b: &Bytes) -> Result<Picture, String> {
+        let key = format!("{b:?}");
+        if let Some(Some(Drawn::Pixels(p))) = self.images.get(&key) {
+            return Ok(p.clone());
+        }
+        let p = crate::image::decode(&b.0)?;
+        self.images.insert(key, Some(Drawn::Pixels(p.clone())));
+        Ok(p)
+    }
+    /// A page of a PDF, painted at a width; asked for when it is not there yet. A page of another width does meanwhile.
+    fn sheet(&mut self, d: &Pages, index: usize, width: u32) -> Option<Picture> {
+        let id = std::sync::Arc::as_ptr(&d.0) as usize;
+        if let Some(i) = self.sheets.iter().position(|s| s.0 == (id, index, width)) {
+            let s = self.sheets.remove(i);
+            self.sheets.push(s);
+            return self.sheets.last().unwrap().1.clone();
+        }
+        if self.asked.insert((id, index, width)) {
+            if self.painters.is_none() {
+                let (jobs, work) = mpsc::channel::<SheetJob>();
+                let (done, wake) = (self.sheets_done.0.clone(), self.wake.clone());
+                std::thread::spawn(move || {
+                    while let Ok(j) = work.recv() {
+                        // Pages scrolled past long ago are not wanted any more.
+                        let mut all = vec![j];
+                        all.extend(work.try_iter());
+                        let skip = all.len().saturating_sub(4);
+                        for (n, (d, index, width)) in all.into_iter().enumerate() {
+                            let p = if n < skip { None } else { Some(d.0.paint(index, width)) };
+                            if done.send(((std::sync::Arc::as_ptr(&d.0) as usize, index, width), p)).is_err() {
+                                return;
+                            }
+                            wake();
+                        }
+                    }
+                });
+                self.painters = Some(jobs);
+            }
+            let _ = self.painters.as_ref().unwrap().send((d.clone(), index, width));
+        }
+        self.sheets.iter().rev().find(|s| s.0 .0 == id && s.0 .1 == index).and_then(|s| s.1.clone())
+    }
+    fn take_sheets(&mut self) {
+        while let Ok((key, p)) = self.sheets_done.1.try_recv() {
+            self.asked.remove(&key);
+            if let Some(p) = p {
+                self.sheets.retain(|s| (s.0 .0, s.0 .1) != (key.0, key.1));
+                self.sheets.push((key, p));
+                if self.sheets.len() > 12 {
+                    self.sheets.remove(0);
+                }
+            }
+        }
+    }
     fn diagram(&mut self, language: &str, source: &str) -> &Work {
         let key = (language.to_owned(), source.to_owned());
         if !self.diagrams.contains_key(&key) {
@@ -270,6 +335,10 @@ impl Flow<'_> {
                     Mark::Keyboard => {
                         s.font = FontKind::Code;
                         s.size *= 0.75;
+                    }
+                    Mark::Mono => {
+                        s.font = FontKind::Code;
+                        s.size *= 0.9;
                     }
                     Mark::Highlight | Mark::Background(_) => {}
                     Mark::Small => s.size *= 0.85,
@@ -583,7 +652,31 @@ impl Flow<'_> {
                 self.y += h;
                 if open {
                     self.y += self.px(8.0);
-                    self.blocks(blocks, 16.0 * k);
+                    let tight = matches!(blocks.first(), Some(Block { kind: Kind::Group { .. }, .. }));
+                    if tight {
+                        self.y -= self.px(6.0);
+                    }
+                    self.blocks(blocks, if tight { 2.0 } else { 16.0 } * k);
+                } else {
+                    // Those inside keep their numbers.
+                    self.folds += folds_in(blocks);
+                }
+            }
+            Kind::Group { blocks, gap, indent, frame } => {
+                let old = (self.x, self.width);
+                let (top, at) = (self.y, self.out.items.len());
+                let pad = if frame.is_some() { self.px(10.0) } else { 0.0 };
+                self.x += self.px(*indent) + pad;
+                self.width -= self.px(*indent) + 2.0 * pad;
+                self.y += pad * 0.7;
+                self.blocks(blocks, *gap * k);
+                self.y += pad * 0.7;
+                (self.x, self.width) = old;
+                if let Some(c) = frame {
+                    let r = Rect::new(x + self.px(*indent), top, width - self.px(*indent), self.y - top);
+                    let radius = self.px(6.0);
+                    self.out.items.insert(at, Item { rect: r, shape: Shape::Edge { radius, width: self.shop.k.max(1.0), color: *c }, pane: None });
+                    self.out.items.insert(at, Item { rect: r, shape: Shape::Fill { radius, color: theme.background.mix(*c, 0.07) }, pane: None });
                 }
             }
             Kind::Definition(name, v) => {
@@ -599,6 +692,35 @@ impl Flow<'_> {
                 self.width += d;
             }
             Kind::Problem(t) => self.problem(t, ""),
+            Kind::Picture(bytes) => {
+                let (rx, rw) = self.room;
+                match self.shop.picture(bytes) {
+                    Ok(p) => {
+                        let (w, h) = (p.width as f32 * k, p.height as f32 * k);
+                        let fit = (rw / w).min(1.0);
+                        let r = Rect::new((rx + (rw - w * fit) / 2.0).round(), self.y, (w * fit).round().max(1.0), (h * fit).round().max(1.0));
+                        let label = format!("{} × {} pixels", p.width, p.height);
+                        self.item(Rect::new(r.x - k, r.y - k, r.w + 2.0 * k, r.h + 2.0 * k), Shape::Edge { radius: 0.0, width: k, color: theme.border });
+                        self.item(r, Shape::Picture(p));
+                        self.y += r.h + self.px(10.0);
+                        let mut base = self.base(12.0);
+                        base.color = theme.muted;
+                        let (_, h) = self.text(&Rich::plain(&label), base, rx, Some(rw), Align::Center, 1.4);
+                        self.y += h;
+                    }
+                    Err(e) => self.problem(&e, ""),
+                }
+            }
+            Kind::PdfPage { document, index } => {
+                let (rx, rw) = self.room;
+                let (w, h) = document.0.pages[*index];
+                let scale = (rw / w).min(k * 1.25);
+                let r = Rect::new((rx + (rw - w * scale) / 2.0).round(), self.y, (w * scale).round().max(1.0), (h * scale).round().max(1.0));
+                self.item(r, Shape::Fill { radius: 0.0, color: Color::hex("#FFFFFF").unwrap() });
+                self.item(r, Shape::Sheet(document.clone(), *index));
+                self.item(r, Shape::Edge { radius: 0.0, width: k, color: theme.paper_border });
+                self.y += r.h;
+            }
         }
     }
 
@@ -810,6 +932,7 @@ impl Page {
     /// `wake` is called from another thread when a diagram is ready.
     pub fn new(theme: Theme, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let (send_done, done) = mpsc::channel();
+        let wake: std::sync::Arc<dyn Fn() + Send + Sync> = std::sync::Arc::new(wake);
         Self {
             slots: vec![],
             shop: Shop {
@@ -821,10 +944,15 @@ impl Page {
                 diagrams: HashMap::new(),
                 jobs: None,
                 folds: HashMap::new(),
+                wake: wake.clone(),
+                sheets: vec![],
+                asked: Default::default(),
+                painters: None,
+                sheets_done: mpsc::channel(),
             },
             done,
             send_done,
-            wake: std::sync::Arc::new(wake),
+            wake,
             width: 0.0,
             height: 0.0,
             scroll: 0.0,
@@ -962,7 +1090,12 @@ impl Page {
         let mut y = 16.0 * k;
         let columns = (self.margins().1.min(MEASURE * k) / (8.0 * k)).max(10.0);
         for (i, s) in self.slots.iter_mut().enumerate() {
-            s.top = if i == 0 { 0.0 } else if matches!(s.block.kind, Kind::Heading(..)) { 24.0 * k } else { 16.0 * k };
+            s.top = match &s.block.kind {
+                _ if i == 0 => 0.0,
+                Kind::Heading(..) => 24.0 * k,
+                Kind::Group { gap, .. } => *gap * k,
+                _ => 16.0 * k,
+            };
             s.height = match &s.laid {
                 Some(l) => l.height,
                 None => guess(&s.block.kind, columns) * 24.0 * k,
@@ -982,6 +1115,7 @@ impl Page {
     /// Lays out what is in view, then the rest while `budget` lasts. True when there is more to do.
     pub fn work(&mut self, budget: Duration) -> bool {
         let start = Instant::now();
+        self.shop.take_sheets();
         while let Ok((key, r)) = self.done.try_recv() {
             self.shop.diagrams.insert(
                 key,
@@ -1362,6 +1496,15 @@ impl Page {
                             }
                         });
                     }
+                    Shape::Sheet(d, n) => {
+                        if let Some(p) = self.shop.sheet(d, *n, r.w as u32) {
+                            if p.width == r.w as u32 {
+                                c.draw_image(&p.data, p.width, p.height, r.x as i32, r.y.round() as i32);
+                            } else {
+                                c.draw_image_scaled(&p.data, p.width, p.height, r, true);
+                            }
+                        }
+                    }
                     Shape::Check(on) => {
                         let b = Rect::new(r.x.round() + 0.5, r.y.round() + 0.5, (14.0 * k).min(r.w), (14.0 * k).min(r.h));
                         if *on {
@@ -1420,10 +1563,21 @@ fn details_open(b: &Block, id: u64, seed: u64, n: &mut u64) -> Option<bool> {
             }
             walk(blocks, n)
         }
-        Kind::Quote(v, _) | Kind::Definition(_, v) => walk(v, n),
+        Kind::Quote(v, _) | Kind::Definition(_, v) | Kind::Group { blocks: v, .. } => walk(v, n),
         Kind::List { items, .. } => items.iter().find_map(|i| walk(&i.blocks, n)),
         _ => None,
     }
+}
+
+fn folds_in(v: &[Block]) -> u64 {
+    v.iter()
+        .map(|b| match &b.kind {
+            Kind::Details { blocks, .. } => 1 + folds_in(blocks),
+            Kind::Quote(v, _) | Kind::Definition(_, v) | Kind::Group { blocks: v, .. } => folds_in(v),
+            Kind::List { items, .. } => items.iter().map(|i| folds_in(&i.blocks)).sum(),
+            _ => 0,
+        })
+        .sum()
 }
 
 /// How many lines of text a block may take.
@@ -1434,10 +1588,12 @@ fn guess(k: &Kind, columns: f32) -> f32 {
         Kind::Paragraph(r, _) => text(r),
         Kind::Heading(_, r, _) => text(r) * 1.4,
         Kind::Code { text, .. } => text.lines().count() as f32 * 0.8 + 2.5,
-        Kind::Quote(v, _) | Kind::Definition(_, v) => all(v),
+        Kind::Quote(v, _) | Kind::Definition(_, v) | Kind::Group { blocks: v, .. } => all(v),
         Kind::List { items, .. } => items.iter().map(|i| all(&i.blocks)).sum(),
         Kind::Table(rows) => rows.len() as f32 * 1.6,
         Kind::Rule | Kind::Details { .. } => 1.0,
+        Kind::Picture(_) => 20.0,
+        Kind::PdfPage { document, index } => document.0.pages[*index].1 / 24.0,
         Kind::Diagram { .. } => 12.0,
         Kind::Math(_) | Kind::Problem(_) => 3.0,
     }

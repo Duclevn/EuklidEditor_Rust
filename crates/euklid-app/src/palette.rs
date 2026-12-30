@@ -390,6 +390,7 @@ impl App {
                 let g = self.active;
                 if let Some(v) = self.active_view() {
                     v.go_to(l, c);
+                    self.show_as_text(true);
                 }
                 self.note_jump(from);
                 self.edited(g);

@@ -551,11 +551,16 @@ fn parse_entity_rest(rest: &str, kind: ComponentKind) -> EntityDecl {
             id = name.clone();
         }
     } else {
+        // Euklid Editor: `component [Name] as alias` names it in brackets.
+        let bracket = trimmed.strip_prefix('[').and_then(|r| r.find(']'));
         // Unquoted name: take until whitespace, `{`, `[`, `<`, `#`
-        let end_pos = trimmed
+        let end_pos = bracket.map(|n| n + 2).unwrap_or_else(|| trimmed
             .find(|c: char| c.is_whitespace() || c == '{' || c == '[' || c == '<' || c == '#')
-            .unwrap_or(trimmed.len());
+            .unwrap_or(trimmed.len()));
         name = trimmed[..end_pos].to_string();
+        if bracket.is_some() {
+            name = name[1..name.len() - 1].trim().to_string();
+        }
         id = name.clone();
 
         let after = parse_entity_modifiers(

@@ -223,7 +223,7 @@ component SearchPane inherits Rectangle {
                 faint: Palette.side-muted;
                 placeholder: "Replace";
                 text <=> Model.search-replace;
-                edited => { Model.search-edited(); }
+                edited => { Model.search-replace-edited(); }
                 key(e) => { return Model.search-key(e); }
             }
             VerticalLayout { alignment: center; SideButton { icon: Icons.replace-all; tip: "Replace All"; clicked => { Model.search-replace-all(); } } }

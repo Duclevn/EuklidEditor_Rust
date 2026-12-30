@@ -59,6 +59,8 @@ export struct GroupInfo {
     active: bool,
     // What the group shows: 0 text, 1 the start page, 2 a picture or a document without text
     kind: int,
+    // The mouse is over something to press
+    hand: bool,
     notice: string,
     notice-action: string,
     notice-second: string,
@@ -144,7 +146,7 @@ export global Model {
     in property <image> preview-picture;
     in property <Scroller> preview-vertical;
     in property <Scroller> preview-horizontal;
-    in property <MouseCursor> preview-cursor: default;
+    in property <bool> preview-hand;
     callback preview-pointer(int, int, length, length, KeyboardModifiers);
     callback preview-wheel(length, length, KeyboardModifiers);
     callback preview-size(length, length);
@@ -209,6 +211,7 @@ export global Model {
     in property <[SearchRow]> search-rows;
     in property <int> search-serial;
     callback search-edited();
+    callback search-replace-edited();
     callback search-toggle(int);
     callback search-click(int, int);
     callback search-replace-row(int);

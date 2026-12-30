@@ -5,7 +5,12 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-merman = "0.14"
+csv = "1"
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml_ng = "0.10"
+regex = "1"
+merman = { version = "0.14", features = ["parity-svg"] }
 plantuml-little = { version = "=1.2026.2-4", default-features = false, features = ["metrics-ttf-parser"] }
 ratex-parser = "0.1.16"
 ratex-layout = "0.1.16"
@@ -13,6 +18,7 @@ ratex-types = "0.1.16"
 ratex-font-loader = { version = "0.1.16", features = ["embed-fonts"] }
 ratex-render = { version = "0.1.16", features = ["embed-fonts"] }
 resvg = "0.51"
+hayro = "0.10"
 euklid-core.workspace = true
 euklid-paint.workspace = true
 euklid-syntax = { path = "../euklid-syntax" }

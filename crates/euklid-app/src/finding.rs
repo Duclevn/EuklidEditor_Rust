@@ -38,6 +38,12 @@ impl App {
     }
     pub fn open_find(&mut self, replace: bool) {
         let g = self.active;
+        if self.reads(g) {
+            if self.active_tab().is_some_and(|t| t.file.borrow().binary.is_some()) {
+                return self.say("There is no text to search in this document.");
+            }
+            self.show_as_text(true);
+        }
         let Some(v) = self.active_view() else { return };
         let texts = v.selected_texts();
         let s = v.main_selection();

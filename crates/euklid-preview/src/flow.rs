@@ -22,6 +22,8 @@ pub enum Mark {
     /// The size as a multiple of the text around it.
     Scale(f32),
     Muted,
+    /// The code font without a panel behind it.
+    Mono,
 }
 
 /// Something in the line of the text that is not text.
@@ -110,6 +112,11 @@ pub enum Kind {
     /// A name and what it means.
     Definition(Rich, Vec<Block>),
     Problem(String),
+    /// A picture by itself, with its size below.
+    Picture(Bytes),
+    PdfPage { document: Pages, index: usize },
+    /// Blocks `gap` apart, moved right by `indent`; with a colour, in a frame of that colour.
+    Group { blocks: Vec<Block>, gap: f32, indent: f32, frame: Option<Color> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -124,5 +131,31 @@ pub struct Block {
 impl Block {
     pub fn new(kind: Kind) -> Self {
         Self { kind, line: None, id: String::new() }
+    }
+}
+
+/// A file's bytes. Two are the same when they are one.
+#[derive(Clone)]
+pub struct Bytes(pub std::sync::Arc<Vec<u8>>);
+#[derive(Clone)]
+pub struct Pages(pub std::sync::Arc<crate::pdf::Document>);
+impl PartialEq for Bytes {
+    fn eq(&self, o: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &o.0)
+    }
+}
+impl PartialEq for Pages {
+    fn eq(&self, o: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &o.0)
+    }
+}
+impl std::fmt::Debug for Bytes {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "Bytes({:p})", self.0)
+    }
+}
+impl std::fmt::Debug for Pages {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "Pages({:p})", self.0)
     }
 }

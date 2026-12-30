@@ -259,6 +259,11 @@ impl TextEngine {
             spans.iter().map(|s| (s.style.font != base.font).then(|| self.family(s.style.font))).collect();
         let mut b = self.ctx.ranged_builder(&mut self.fonts, text, 1.0, false);
         b.push_default(StyleProperty::FontFamily(base_family));
+        // Code reads letter by letter: `->` stays two of them.
+        let no_ligatures = || StyleProperty::FontFeatures(parley::FontFeatures::Source("\"liga\" 0, \"calt\" 0".into()));
+        if base.font == FontKind::Code {
+            b.push_default(no_ligatures());
+        }
         b.push_default(StyleProperty::FontSize(base.size));
         b.push_default(StyleProperty::Brush(base.color));
         b.push_default(StyleProperty::FontWeight(FontWeight::new(base.weight as f32)));
@@ -287,6 +292,9 @@ impl TextEngine {
             let st = &s.style;
             if let Some(f) = fam {
                 b.push(StyleProperty::FontFamily(f), r.clone());
+                if st.font == FontKind::Code {
+                    b.push(no_ligatures(), r.clone());
+                }
             }
             if st.size != base.size {
                 b.push(StyleProperty::FontSize(st.size), r.clone());

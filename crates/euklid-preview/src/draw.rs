@@ -60,13 +60,67 @@ pub struct DiagramColors {
     pub line: Color,
 }
 
+const SANS: &str = "'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif";
+const MONO: &str = "Consolas, 'DejaVu Sans Mono', monospace";
+
+fn measure(text: &str, family: &str, size: f64, bold: bool, italic: bool) -> (f64, f64, f64) {
+    use euklid_paint::{with_text, FontKind, SpanStyle};
+    type Key = (String, bool, u64, bool, bool);
+    thread_local!(static SEEN: std::cell::RefCell<std::collections::HashMap<Key, (f64, f64, f64)>> = Default::default());
+    let mono = family.to_lowercase().contains("mono") || family.to_lowercase().contains("courier");
+    let key = (text.to_owned(), mono, size.to_bits(), bold, italic);
+    if let Some(m) = SEEN.with_borrow(|s| s.get(&key).copied()) {
+        return m;
+    }
+    let kind = if mono { FontKind::Code } else { FontKind::Ui };
+    let m = with_text(|t| {
+        let style = SpanStyle { weight: if bold { 700 } else { 400 }, italic, ..SpanStyle::new(kind, size as f32, Color::BLACK) };
+        let width = if text.is_empty() { 0.0 } else { t.line(text, &[], style).full_width() };
+        // The engine's layouts count on the height of Java's own font.
+        (width as f64, 0.928 * size, 0.236 * size)
+    });
+    SEEN.with_borrow_mut(|s| s.insert(key, m));
+    m
+}
+
+/// PlantUML's drawing as a reader of SVG understands it: colours by name have no `#`,
+/// and the text is set in the fonts it was measured with, not stretched to a length.
+fn tidy(svg: &str) -> String {
+    use std::sync::LazyLock;
+    use regex::{Captures, Regex};
+    static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r##"([":])#([A-Za-z]+)([";])"##).unwrap());
+    static LENGTH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#" (?:lengthAdjust|textLength)="[^"]*""#).unwrap());
+    let s = NAME.replace_all(svg, |c: &Captures| {
+        let n = &c[2];
+        if matches!(n.len(), 3 | 6 | 8) && n.bytes().all(|b| b.is_ascii_hexdigit()) { c[0].to_owned() } else { format!("{}{}{}", &c[1], n.to_lowercase(), &c[3]) }
+    });
+    LENGTH.replace_all(&s, "").replace("font-family=\"sans-serif\"", &format!("font-family=\"{SANS}\"")).replace("font-family=\"monospace\"", &format!("font-family=\"{MONO}\""))
+}
+
+/// The theme's colours as the first directive, where the diagram's own come after it.
+fn with_theme(source: &str, c: &DiagramColors) -> String {
+    let (fill, text) = (c.fill.to_hex(), c.text.to_hex());
+    let variables = serde_json::json!({
+        "primaryColor": fill, "primaryBorderColor": c.accent.to_hex(), "lineColor": c.line.to_hex(),
+        "primaryTextColor": text, "textColor": text, "mainBkg": fill, "secondBkg": fill, "tertiaryColor": fill,
+        "clusterBkg": fill, "clusterBorder": c.stroke.to_hex(), "edgeLabelBackground": fill,
+    });
+    let directive = format!("%%{{init: {}}}%%\n", serde_json::json!({ "theme": "base", "htmlLabels": false, "themeVariables": variables }));
+    // Front matter stays first.
+    let text = source.trim_start();
+    let at = text.strip_prefix("---").and_then(|r| r.find("\n---")).and_then(|n| text[n + 7..].find('\n').map(|m| n + 7 + m + 1)).unwrap_or(0);
+    format!("{}{directive}{}", &text[..at], &text[at..])
+}
+
 /// Runs the engine for a language. Slow; meant for a thread of its own with a large stack.
-pub fn diagram(language: &str, source: &str, _colors: &DiagramColors) -> Result<Drawing, String> {
+pub fn diagram(language: &str, source: &str, colors: &DiagramColors) -> Result<Drawing, String> {
     let svg = std::panic::catch_unwind(|| match language {
-        "mermaid" => merman::Renderer::new().render_svg(source).map(|o| o.svg().to_string()).map_err(|e| e.to_string()),
+        "svg" => Ok(source.to_owned()),
+        "mermaid" => merman::Renderer::new().render_svg(&with_theme(source, colors)).map(|o| o.svg().to_string()).map_err(|e| e.to_string()),
         _ => {
             let text = if source.contains("@start") { source.to_owned() } else { format!("@startuml\n{source}\n@enduml\n") };
-            plantuml_little::convert(&text).map_err(|e| e.to_string())
+            plantuml_little::font_metrics::set_measure(measure);
+            plantuml_little::convert(&text).map(|s| tidy(&s)).map_err(|e| e.to_string())
         }
     })
     .map_err(|_| "The diagram could not be drawn: the engine stopped.".to_owned())??;
