@@ -721,7 +721,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     /// `EUKLID_SMALL_DISK` names a folder on a disk of 64 KiB: `mount -t tmpfs -o size=64k tmpfs FOLDER`.
     #[test]
     fn the_old_text_outlives_a_full_disk() {
@@ -742,6 +741,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn keeps_rights_and_links() {
         use std::os::unix::fs::PermissionsExt;
