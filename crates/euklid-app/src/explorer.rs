@@ -138,21 +138,6 @@ fn move_across(from: &Path, to: &Path) -> std::io::Result<()> {
     if from.is_dir() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) }
 }
 
-/// Why a name cannot be used, by the rules of Windows (so that a folder can be shared).
-pub fn name_problem(name: &str) -> Option<&'static str> {
-    if name.trim().is_empty() || name == "." || name == ".." {
-        Some("A name is needed.")
-    } else if name.chars().any(|c| c.is_control() || "<>:\"/\\|?*".contains(c)) {
-        Some("A name cannot hold < > : \" / \\ | ? *")
-    } else if name.ends_with([' ', '.']) {
-        Some("A name cannot end with a space or a dot.")
-    } else if euklid_core::files::is_device_name(name) {
-        Some("Windows keeps this name for a device.")
-    } else {
-        None
-    }
-}
-
 impl Explorer {
     pub fn root(&self) -> Option<&Path> {
         self.root.as_deref()
@@ -275,10 +260,7 @@ impl App {
         self.save_settings_soon();
     }
     pub fn pick_folder(&mut self) {
-        let mut d = rfd::FileDialog::new().set_title("Open Folder");
-        if let Some(p) = self.explorer.root().and_then(Path::parent) {
-            d = d.set_directory(p);
-        }
+        let d = self.dialog_at("Open Folder", None);
         self.pick(d, Pick::Folder, |a, p| a.open_folder(p[0].clone()));
     }
 
@@ -515,8 +497,8 @@ impl App {
         let text = text.trim();
         let mut result: Result<Option<PathBuf>, String> = Ok(None);
         if accept && !text.is_empty() && text != node.name {
-            result = match name_problem(text) {
-                Some(p) => Err(p.into()),
+            result = match euklid_core::files::name_problem(text) {
+                Some(p) => Err(p),
                 None => match what {
                     Editing::New { folder } => {
                         let p = node.path.join(text);
@@ -558,13 +540,8 @@ impl App {
     fn path_moved(&mut self, from: &Path, to: &Path) {
         for f in self.files() {
             let mut f = f.borrow_mut();
-            if let Some(rest) = f.path.as_ref().and_then(|p| p.strip_prefix(from).ok()).map(Path::to_owned) {
-                let new = if rest.as_os_str().is_empty() { to.to_owned() } else { to.join(rest) };
-                let mut doc = f.doc.borrow_mut();
-                if !doc.language_overridden && f.format.kind != euklid_core::encoding::Kind::Raw {
-                    doc.set_language(euklid_core::languages::shown_for_path(&new.to_string_lossy()));
-                }
-                drop(doc);
+            if let Some(new) = f.path.as_ref().and_then(|p| euklid_core::files::renamed(p, from, to)) {
+                f.doc.borrow_mut().set_file(&new.to_string_lossy());
                 f.path = Some(new);
             }
         }
@@ -663,16 +640,6 @@ mod tests {
         let mut v = vec!["b10", "B2", "a", "b2a", "b002", "c"];
         v.sort_by(|a, b| natural(a, b));
         assert_eq!(v, ["a", "B2", "b002", "b2a", "b10", "c"]);
-    }
-
-    #[test]
-    fn names() {
-        for bad in ["", "..", "a/b", "nul.txt", "COM1", "x.", "a:b"] {
-            assert!(name_problem(bad).is_some(), "{bad}");
-        }
-        for good in ["a", ".gitignore", "tệp mới.md", "console", "com"] {
-            assert!(name_problem(good).is_none(), "{good}");
-        }
     }
 
     #[test]

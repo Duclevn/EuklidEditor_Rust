@@ -265,7 +265,7 @@ impl App {
     pub fn options(&self) -> Options {
         let s = &self.settings;
         Options {
-            font_size: s.editor_font_size_px as f32,
+            font_size: s.editor_font_size_px as f32 * if self.only() { s.view_zoom as f32 } else { 1.0 },
             tab_width: s.tab_width as usize,
             insert_spaces: s.insert_spaces,
             word_wrap: s.word_wrap,
@@ -515,9 +515,8 @@ impl App {
         }
         let (text, format) = encoding::decode(bytes);
         let mut doc = Document::new(&text);
-        if format.kind != encoding::Kind::Raw {
-            doc.set_language(languages::shown_for_path(&path.to_string_lossy()));
-        }
+        doc.set_raw(format.kind == encoding::Kind::Raw);
+        doc.set_file(&path.to_string_lossy());
         Ok(OpenFile {
                 reading: false,
                 misses: 0,
@@ -793,14 +792,8 @@ impl App {
         self.save_as_in(f, Save::default(), Box::new(then));
     }
     pub fn save_as_in(&mut self, f: FileRef, how: Save, then: Then) {
-        let mut d = rfd::FileDialog::new().set_title("Save As").set_file_name(match &f.borrow().path {
-            Some(_) => f.borrow().name(),
-            None => format!("{}.txt", f.borrow().untitled),
-        });
-        let folder = f.borrow().path.as_ref().and_then(|p| p.parent().map(Path::to_owned)).or_else(|| self.explorer.root().map(Path::to_owned));
-        if let Some(p) = folder {
-            d = d.set_directory(p);
-        }
+        let (name, path) = (f.borrow().name(), f.borrow().path.clone());
+        let d = self.dialog_at("Save As", path.as_deref()).set_file_name(if path.is_some() { name } else { format!("{name}.txt") });
         self.pick(d, Pick::Save, move |a, got| {
             let Some(p) = got.first().cloned() else { return };
             // The system's dialog has asked about replacing a file.
@@ -851,8 +844,8 @@ impl App {
                     file.misses = 0;
                     let mut doc = file.doc.borrow_mut();
                     doc.mark_saved();
-                    if moved && !doc.language_overridden {
-                        doc.set_language(languages::shown_for_path(&path.to_string_lossy()));
+                    if moved {
+                        doc.set_file(&path.to_string_lossy());
                     }
                 }
                 settings::remember(&mut self.settings.recent_files, &path.to_string_lossy(), settings::MAX_RECENT);
@@ -998,6 +991,11 @@ impl App {
                 Some(e) => doc.reload(&[e]),
                 None => doc.reset(&text),
             },
+        }
+        doc.set_raw(format.kind == encoding::Kind::Raw);
+        if doc.raw() || was.kind == encoding::Kind::Raw {
+            let path = doc.path.clone();
+            doc.set_file(&path);
         }
         drop(doc);
         let name = file.name();
@@ -1315,8 +1313,16 @@ impl App {
         }
     }
     pub fn zoom(&mut self, by: i64) {
-        self.settings.editor_font_size_px = if by == 0 { 14 } else { (self.settings.editor_font_size_px + by).clamp(8, 32) };
-        self.apply_options();
+        if self.only() {
+            self.step_page_zoom(by as i32);
+            return self.apply_options();
+        }
+        let size = if by == 0 { 14 } else { (self.settings.editor_font_size_px + by).clamp(8, 32) };
+        if size != self.settings.editor_font_size_px {
+            self.settings.editor_font_size_px = size;
+            self.apply_options();
+            self.say(format!("Editor font size: {size} px"));
+        }
     }
 
     pub fn recent_rows(&mut self) {

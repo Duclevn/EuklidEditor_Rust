@@ -469,7 +469,7 @@ impl App {
     /// Paints a pane at a size in pixels: the picture and how it scrolls, down and across.
     pub fn draw_pane(&mut self, p: usize, w: u32, h: u32) -> (slint::ModelRc<crate::Strip>, Scroller, Scroller) {
         let k = self.scale();
-        let zoom = self.settings.preview_zoom as f32;
+        let zoom = self.page_zoom() as f32;
         let pane = &mut self.panes[p];
         pane.dirty = false;
         let mut news = false;
@@ -599,14 +599,27 @@ impl App {
             }
             return self.pane_changed(p);
         }
-        const STEPS: [f64; 13] = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
-        let now = self.settings.preview_zoom;
-        self.settings.preview_zoom = match by {
+        self.step_page_zoom(by);
+    }
+    /// Document Only keeps a zoom of its own, for its page and its text.
+    pub fn page_zoom(&self) -> f64 {
+        if self.only() { self.settings.view_zoom } else { self.settings.preview_zoom }
+    }
+    pub fn step_page_zoom(&mut self, by: i32) {
+        const STEPS: [f64; 12] = [0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
+        let now = self.page_zoom();
+        let zoom = match by {
             0 => 1.0,
             1 => STEPS.iter().copied().find(|s| *s > now + 0.01).unwrap_or(3.0),
             _ => STEPS.iter().rev().copied().find(|s| *s < now - 0.01).unwrap_or(0.5),
         };
-        self.say(format!("Preview zoom: {:.0} %", self.settings.preview_zoom * 100.0));
+        if self.only() {
+            self.settings.view_zoom = zoom;
+        } else {
+            self.settings.preview_zoom = zoom;
+            self.say(format!("Preview zoom: {:.0} %", zoom * 100.0));
+        }
+        self.touch_chrome();
         for p in 0..self.panes.len() {
             self.pane_changed(p);
         }

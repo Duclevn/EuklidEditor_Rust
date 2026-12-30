@@ -15,7 +15,7 @@ use slint::private_unstable_api::re_exports::KeyEvent;
 use slint::winit_030::{winit, WinitWindowAccessor};
 use slint::{Model as _, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -179,6 +179,8 @@ pub struct App {
     pub compare: Option<crate::comparing::Compare>,
     pub exporting: crate::exporting::Exporting,
     pub dialogs: Vec<Dialog>,
+    /// Where the last dialog of the system ended.
+    pub last_folder: Option<PathBuf>,
     picks: Option<Picked>,
     clipboard: Option<arboard::Clipboard>,
     clicks: Clicks,
@@ -210,6 +212,10 @@ pub struct App {
     pub term_board: Board,
     pub listed: Option<(PathBuf, Vec<PathBuf>)>,
     pub listing: bool,
+    /// The folder holds more files than are listed.
+    pub listed_more: bool,
+    /// What Go to Symbol says under its list.
+    pub symbols_note: String,
     pub keep_later: Timer,
     /// A file that could not be read after a change is looked at once more.
     pub look_again: Timer,
@@ -284,6 +290,7 @@ impl App {
             compare: None,
             exporting: Default::default(),
             picks: None,
+            last_folder: None,
             clipboard: None,
             clicks: Clicks::default(),
             drag: None,
@@ -308,6 +315,8 @@ impl App {
             term_board: Board::default(),
             listed: None,
             listing: false,
+            listed_more: false,
+            symbols_note: String::new(),
             keep_later: Timer::default(),
             look_again: Timer::default(),
             not_kept: 0,
@@ -487,7 +496,7 @@ impl App {
         self.refresh_terminal_tabs();
         let folder = self.explorer.folder_name();
         // The shown zoom, when it is not the usual one.
-        let zoom = if self.reads(self.active) { self.settings.preview_zoom } else { self.settings.editor_font_size_px as f64 / 14.0 };
+        let zoom = if self.only() { self.settings.view_zoom } else if self.reads(self.active) { self.settings.preview_zoom } else { self.settings.editor_font_size_px as f64 / 14.0 };
         self.model().set_zoom_text(if (zoom - 1.0).abs() > 0.001 { slint::format!("{:.0} %", zoom * 100.0) } else { "".into() });
         let (mut name, mut items) = (String::new(), vec![]);
         let mut can_read = false;
@@ -1211,6 +1220,17 @@ impl App {
 
     // ---- File dialogs of the system ----
 
+    /// A dialog of the system that starts beside `file` (or the active one), else in the workspace, else where the last one ended.
+    pub fn dialog_at(&self, title: &str, file: Option<&Path>) -> rfd::FileDialog {
+        let own = file.map(Path::to_owned).or_else(|| self.active_tab().and_then(|t| t.file.borrow().path.clone()));
+        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+        let folder = [own.as_deref().and_then(Path::parent).map(Path::to_owned), self.explorer.root().map(Path::to_owned), self.last_folder.clone(), home];
+        let d = rfd::FileDialog::new().set_title(title);
+        match folder.into_iter().flatten().find(|p| p.is_dir()) {
+            Some(p) => d.set_directory(p),
+            None => d,
+        }
+    }
     pub fn pick(&mut self, dialog: rfd::FileDialog, how: Pick, then: impl FnOnce(&mut App, Vec<PathBuf>) + 'static) {
         if self.picks.is_some() {
             return;
@@ -1230,6 +1250,9 @@ impl App {
                 with(move |a| {
                     let then = a.picks.take();
                     a.focus(a.place);
+                    if let Some(p) = got.first() {
+                        a.last_folder = if matches!(how, Pick::Folder) { Some(p.clone()) } else { p.parent().map(Path::to_owned) };
+                    }
                     if let (Some(then), false) = (then, got.is_empty()) {
                         then(a, got);
                     }

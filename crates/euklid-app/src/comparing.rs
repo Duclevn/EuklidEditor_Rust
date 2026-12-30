@@ -146,20 +146,17 @@ impl App {
         let here = self.active_tab().map(|t| t.file.clone());
         match here {
             Some(f) if f.borrow().binary.is_none() => self.open_palette(crate::palette::Kind::Compare),
-            _ => self.pick(rfd::FileDialog::new().set_title("Compare Files: choose the first file"), crate::app::Pick::File, |a, first| {
+            _ => self.pick(self.dialog_at("Compare Files: choose the first file", None), crate::app::Pick::File, |a, first| {
                 let left = a.source_of_path(&first[0]);
                 a.compare_with_disk(left);
             }),
         }
     }
     pub fn compare_with_disk(&mut self, left: Source) {
-        let mut d = rfd::FileDialog::new().set_title(format!("Compare {} with", left.title));
-        if let Some(p) = left.path.as_ref().and_then(|p| p.parent()).or(self.explorer.root()) {
-            d = d.set_directory(p);
-        }
+        let d = self.dialog_at(&format!("Compare {} with", left.title), left.path.as_deref());
         self.pick(d, crate::app::Pick::File, move |a, p| {
             let mut right = a.source_of_path(&p[0]);
-            if left.unsaved && left.path.as_ref() == Some(&p[0]) {
+            if left.unsaved && left.path.as_ref().is_some_and(|l| euklid_core::files::identity(l) == euklid_core::files::identity(&p[0])) {
                 // The same file with changes: what is here against what is on disk.
                 right = Source { title: format!("{} (on disk)", left.title), path: Some(p[0].clone()), ..Default::default() };
             }

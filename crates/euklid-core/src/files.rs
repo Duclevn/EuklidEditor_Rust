@@ -7,11 +7,31 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// What a file held when it was read or written: the hash of its bytes.
 pub type Hash = [u8; 32];
 
-/// Whether Windows keeps a name for a device (`nul`, `COM1.txt`).
+/// Whether Windows keeps a name for a device (`nul`, `COM1.txt`, `conout$`).
 pub fn is_device_name(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or("").trim().to_uppercase();
-    ["CON", "PRN", "AUX", "NUL"].contains(&stem.as_str())
-        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit())
+    ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&stem.as_str())
+        || stem.strip_prefix("COM").or(stem.strip_prefix("LPT")).is_some_and(|n| {
+            let mut c = n.chars();
+            c.next().is_some_and(|d| matches!(d, '1'..='9' | '¹' | '²' | '³')) && c.next().is_none()
+        })
+}
+
+/// Why a name cannot be used for a file or folder. The rules of Windows hold everywhere, so that a folder can be shared.
+pub fn name_problem(name: &str) -> Option<String> {
+    if name.is_empty() {
+        return Some("Provide a name.".into());
+    }
+    if name == "." || name == ".." {
+        return Some("Provide a name, not a path.".into());
+    }
+    if name.chars().any(|c| c < ' ' || "<>:\"/\\|?*".contains(c)) {
+        return Some("A name cannot contain control characters or any of < > : \" / \\ | ? *.".into());
+    }
+    if name.ends_with(['.', ' ']) {
+        return Some("A name cannot end with a dot or a space on Windows.".into());
+    }
+    is_device_name(name).then(|| format!("\"{name}\" is a reserved name on Windows."))
 }
 
 pub fn hash(bytes: &[u8]) -> Hash {
@@ -430,20 +450,26 @@ pub fn identity(p: &Path) -> PathBuf {
     if cfg!(windows) { real.to_string_lossy().to_lowercase().into() } else { real }
 }
 
-/// A path below a folder, with `/`. Case counts only where the system says so, and either may be named through a link.
-pub fn below(root: &Path, p: &Path) -> Option<String> {
-    let strip = |root: &Path, p: &Path| {
-        let mut rest = p.components();
-        for r in root.components() {
-            let (a, b) = (r.as_os_str().to_string_lossy(), rest.next()?.as_os_str().to_string_lossy().into_owned());
-            if a != b && !(cfg!(windows) && a.to_lowercase() == b.to_lowercase()) {
-                return None;
-            }
+/// The names of `p` after those of `root`. Case counts only where the system says so.
+fn strip(root: &Path, p: &Path) -> Option<Vec<String>> {
+    let mut rest = p.components();
+    for r in root.components() {
+        let (a, b) = (r.as_os_str().to_string_lossy(), rest.next()?.as_os_str().to_string_lossy().into_owned());
+        if a != b && !(cfg!(windows) && a.to_lowercase() == b.to_lowercase()) {
+            return None;
         }
-        let names: Vec<_> = rest.map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
-        (!names.is_empty() && !names.iter().any(|n| n == "..")).then(|| names.join("/"))
-    };
-    strip(root, p).or_else(|| strip(&fs::canonicalize(root).ok()?, &fs::canonicalize(p).ok()?))
+    }
+    let names: Vec<_> = rest.map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    (!names.iter().any(|n| n == "..")).then_some(names)
+}
+/// A path below a folder, with `/`; either may be named through a link.
+pub fn below(root: &Path, p: &Path) -> Option<String> {
+    let below = |root: &Path, p: &Path| strip(root, p).filter(|n| !n.is_empty()).map(|n| n.join("/"));
+    below(root, p).or_else(|| below(&fs::canonicalize(root).ok()?, &fs::canonicalize(p).ok()?))
+}
+/// Where a file is after `from`, itself or a folder above it, became `to`.
+pub fn renamed(p: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    strip(from, p).map(|names| names.iter().fold(to.to_owned(), |p, n| p.join(n)))
 }
 
 /// `712 bytes`, `3.4 KB`, `12 MB`.

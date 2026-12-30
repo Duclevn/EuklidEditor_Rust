@@ -925,16 +925,17 @@ impl View {
         }
     }
     pub fn fold_all(&mut self, fold: bool) {
-        self.fold_where(fold, |_, _| true);
+        self.fold_where(|_| Some(fold));
     }
-    /// Closes the regions of one depth and opens the ones around them.
+    /// Closes the regions of one depth and opens the ones around them. Deeper ones stay as they are.
     pub fn fold_to_level(&mut self, level: usize) {
-        self.fold_where(true, |_, l| l == level);
+        self.fold_where(|l| (l <= level).then_some(l == level));
     }
-    fn fold_where(&mut self, fold: bool, want: impl Fn(usize, usize) -> bool) {
+    /// `want` says by depth whether a region is to be closed; `None` leaves it.
+    fn fold_where(&mut self, want: impl Fn(usize) -> Option<bool>) {
         self.sync();
-        self.folded.clear();
-        if fold {
+        let was = std::mem::take(&mut self.folded);
+        {
             while self.doc.borrow_mut().idle() {}
             let d = self.doc.borrow();
             let mut open: Vec<usize> = vec![];
@@ -944,15 +945,13 @@ impl View {
                 }
                 if let Some(e) = d.fold_end(l) {
                     open.push(e);
-                    if want(l, open.len()) {
+                    if want(open.len()).unwrap_or_else(|| was.contains_key(&l)) {
                         self.folded.insert(l, e);
                     }
                 }
             }
         }
-        if fold {
-            self.leave_folds();
-        }
+        self.leave_folds();
         self.reflow();
         self.reveal();
     }
@@ -1414,7 +1413,7 @@ impl View {
         let mut it = text.chars();
         let single = it.next().filter(|_| it.next().is_none());
         if let Some(c) = single {
-            if self.options.auto_close && auto_close::handles(c) && self.type_pair(c) {
+            if self.pairs() && auto_close::handles(c) && self.type_pair(c) {
                 return;
             }
         }
@@ -1425,6 +1424,10 @@ impl View {
         }
     }
 
+    /// Brackets close themselves, but never among raw bytes.
+    fn pairs(&self) -> bool {
+        self.options.auto_close && !self.doc.borrow().raw()
+    }
     fn type_pair(&mut self, c: char) -> bool {
         let doc = self.doc.clone();
         let d = doc.borrow();
@@ -1485,10 +1488,14 @@ impl View {
             return;
         }
         let eol = self.doc.borrow().eol.text();
+        if self.doc.borrow().raw() {
+            self.edit_each(EditKind::Step, |_, s| (s.start(), s.end(), eol.into(), eol.len()));
+            return;
+        }
         if self.doc.borrow().language().id == "markdown" && self.markdown_enter() {
             return;
         }
-        let split = self.options.auto_close;
+        let split = self.pairs();
         let indents: HashMap<usize, String> = self.sels.iter().map(|s| (s.start(), self.next_indent(s.start()))).collect();
         self.edit_each(EditKind::Step, |b, s| {
             let ind = &indents[&s.start()];
@@ -1570,7 +1577,7 @@ impl View {
     }
 
     pub fn backspace(&mut self) {
-        let pairs = self.options.auto_close;
+        let pairs = self.pairs();
         let unit = self.indentation().0;
         self.edit_each(EditKind::Deleting, |b, s| {
             if !s.is_empty() {
@@ -1730,7 +1737,7 @@ impl View {
                 LineCommand::InsertBelow => line_commands::insert_line(b, s, m, false, eol),
                 LineCommand::InsertAbove => line_commands::insert_line(b, s, m, true, eol),
                 LineCommand::ExpandSelection => line_commands::expand_line_selection(b, s, m),
-                LineCommand::ToggleComment => line_commands::toggle_comment(b, s, m, &d.language().comment),
+                LineCommand::ToggleComment => line_commands::toggle_comment(b, s, m, &d.comment()),
                 LineCommand::Indent => line_commands::indent_lines(b, s, m, &unit),
                 LineCommand::Outdent => line_commands::outdent_lines(b, s, m, self.indentation().0),
             }

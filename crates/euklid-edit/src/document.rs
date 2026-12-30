@@ -121,6 +121,9 @@ pub struct Document {
     pub read_only: bool,
     language: &'static Language,
     pub language_overridden: bool,
+    /// The file the text is of: its name says what a comment looks like where the language does not.
+    pub path: String,
+    raw: bool,
     /// How the file was found to be indented; the user's own choice clears it.
     pub indentation: Guess,
     syntax: Syntax,
@@ -152,6 +155,8 @@ impl Document {
             read_only: false,
             language: languages::plain_text(),
             language_overridden: false,
+            path: String::new(),
+            raw: false,
             indentation: guess(text.as_bytes()),
             syntax: Syntax::default(),
             bookmarks: BTreeMap::new(),
@@ -395,6 +400,27 @@ impl Document {
         self.syntax = Syntax { lexer: euklid_syntax::lexer(shown), states: vec![State::default()], ..Default::default() };
         // Views paint again.
         self.push_log(vec![], 0, 0, 0);
+    }
+    /// Bytes shown as one letter each: nothing is typed but what the keys say.
+    pub fn raw(&self) -> bool {
+        self.raw
+    }
+    pub fn set_raw(&mut self, raw: bool) {
+        self.raw = raw;
+        if raw {
+            self.indentation = Guess::default();
+            self.set_language(languages::plain_text());
+        }
+    }
+    /// The language that goes with the file's name; bytes stay plain.
+    pub fn set_file(&mut self, path: &str) {
+        self.path = path.into();
+        if !self.raw && !self.language_overridden {
+            self.set_language(languages::shown_for_path(path));
+        }
+    }
+    pub fn comment(&self) -> languages::Comment {
+        languages::comment_for(self.language.label, &self.path)
     }
     pub fn lexer(&self) -> Option<&Arc<Lexer>> {
         self.syntax.lexer.as_ref()

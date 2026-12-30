@@ -81,11 +81,10 @@ impl App {
                 if f.help || (f.path.is_none() && !modified) {
                     continue;
                 }
-                let own = f.path.as_ref().map_or("plaintext", |p| languages::shown_for_path(&p.to_string_lossy()).id);
                 tabs.push(SavedTab {
                     file_path: f.path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
                     untitled_name: f.untitled.clone(),
-                    language: if d.language().id == own { String::new() } else { d.language().id.into() },
+                    language: if d.language_overridden { d.language().id.into() } else { String::new() },
                     encoding: f.format.spec(),
                     disk_hash: f.disk.as_ref().map(files::to_hex).unwrap_or_default(),
                     group: g,
@@ -193,8 +192,9 @@ impl App {
         if let Some(text) = &t.text {
             let mut d = Document::new(text);
             d.mark_unsaved();
+            d.set_raw(format.unwrap_or(f.format).kind == encoding::Kind::Raw);
             if named {
-                d.set_language(languages::shown_for_path(&t.file_path));
+                d.set_file(&t.file_path);
                 // The unsaved text belongs to a file that has changed since: saving asks before it goes over the newer one.
                 if f.conflict.is_none() && f.disk.as_ref().map(files::to_hex).as_deref() != Some(&t.disk_hash) {
                     f.conflict = Some(crate::documents::Conflict::Changed);
@@ -205,15 +205,19 @@ impl App {
             f.format = format.unwrap_or(f.format);
         } else if let Some(x) = format.filter(|x| *x != f.format) {
             if let Ok((text, format)) = std::fs::read(Path::new(&path)).map_err(|e| e.to_string()).and_then(|b| encoding::decode_as(&b, x.kind)) {
-                let language = f.doc.borrow().language();
                 let mut d = Document::new(&text);
-                d.set_language(language);
+                d.set_raw(format.kind == encoding::Kind::Raw);
+                d.set_file(&t.file_path);
                 f.doc = d.shared();
                 f.format = format;
             }
         }
         if let Some(l) = languages::by_id(&t.language) {
-            f.doc.borrow_mut().set_language(l);
+            let mut d = f.doc.borrow_mut();
+            if !d.raw() {
+                d.set_language(l);
+                d.language_overridden = true;
+            }
         }
         Ok(f)
     }
