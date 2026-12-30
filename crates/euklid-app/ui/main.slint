@@ -65,6 +65,8 @@ export component MainWindow inherits Window {
     default-font-family: Palette.ui-font;
     default-font-size: 13px;
 
+    out property <length> bar-height: bar.height;
+
     bar := TitleBar { y: 0; }
     status := Rectangle {
         y: root.height - self.height;
@@ -98,24 +100,78 @@ export component MainWindow inherits Window {
         x: Model.document-only ? 0px : Shape.margin;
         width: root.width - 2 * self.x;
 
+        // What fits beside a text of at least 320px: the panels in the order in which they were asked for, the last one first.
+        // One that does not fit is out of sight until the window is wider; the wish for it stays.
+        property <bool> alone: Model.show-terminal && Model.terminal-maximized && !Model.document-only;
+        property <bool> want-side: Model.show-side && !Model.document-only && !alone;
+        property <bool> want-preview: Model.show-preview && Model.show-editor && !Model.document-only && !alone;
+        property <bool> want-term: Model.show-terminal && !Model.document-only;
+        property <length> content-height: status.y - bar.height;
+        // Below 720px the side bar has 30 % of the window at most.
+        property <length> side-most: root.width < 720px ? floor(root.width * 0.3 / 1px) * 1px : 480px;
+        property <length> room: root.width - 44px;
+        property <int> first: Model.terminal-asked ? 2 : Model.side-asked ? 0 : 1;
+        property <int> second: Model.terminal-asked ? (Model.side-asked ? 0 : 1) : 1 - first;
+        property <int> third: Model.terminal-asked ? 1 - second : 2;
+        pure function need(kind: int) -> length {
+            return kind == 0 ? 181px : kind == 1 ? 281px : Model.terminal-right ? 281px : 0px;
+        }
+        pure function wanted(kind: int) -> bool {
+            return kind == 0 ? want-side && side-most >= 180px : kind == 1 ? want-preview
+                : want-term && content-height >= (Model.terminal-right ? 200px : 406px);
+        }
+        property <bool> first-fits: wanted(first) && room >= 320px + need(first);
+        property <length> after-first: 320px + (first-fits ? need(first) : 0px);
+        property <bool> second-fits: wanted(second) && room >= after-first + need(second);
+        property <length> after-second: after-first + (second-fits ? need(second) : 0px);
+        property <bool> third-fits: wanted(third) && room >= after-second + need(third);
+        pure function fits(kind: int) -> bool {
+            return kind == first ? first-fits : kind == second ? second-fits : third-fits;
+        }
+        property <bool> filled: want-side && Model.side-view == 1 && Model.side-asked && !Model.terminal-asked && side-most < 180px;
+        property <bool> side: filled || fits(0);
+        property <bool> preview: Model.show-preview && !filled && (!Model.show-editor || Model.document-only || fits(1));
+        property <bool> term: alone || (!filled && fits(2));
+        property <bool> hidden: alone || filled;
+        property <bool> column: term && Model.terminal-right && !alone;
+
+        // The gaps give way when the room is just enough.
+        property <int> panes: (side ? 1 : 0) + (preview && Model.show-editor ? 1 : 0) + (column ? 1 : 0);
+        property <length> spare: hidden || Model.document-only ? 100px
+            : room - 320px - (side ? 180px : 0px) - (preview && Model.show-editor ? 280px : 0px) - (column ? 280px : 0px);
+        property <length> gap: spare >= panes * 5px ? 5px : 1px;
+        property <length> after-rail: Model.document-only || side ? 0px : clamp(spare - panes * gap, 0px, 5px);
+
+        property <bool> side-waits: Model.show-side && !Model.document-only && !side;
+        property <bool> preview-waits: Model.show-preview && !preview;
+        property <bool> term-waits: want-term && !term;
+        init => {
+            Model.side-hidden = side-waits;
+            Model.preview-hidden = preview-waits;
+            Model.terminal-hidden = term-waits;
+            Model.search-fills = filled;
+        }
+        changed side-waits => { Model.side-hidden = side-waits; }
+        changed preview-waits => { Model.preview-hidden = preview-waits; }
+        changed term-waits => { Model.terminal-hidden = term-waits; }
+        changed filled => { Model.search-fills = filled; }
+
         rail := Rail { x: 0; visible: !Model.document-only; }
-        property <bool> side: Model.show-side && !Model.document-only;
-        property <length> side-room: side ? min(Model.side-width, max(120px, self.width - 400px)) : 0px;
-        property <length> work-x: Model.document-only ? 0px : 44px + (side ? side-room + 5px : 0px);
+        property <length> side-room: filled ? self.width - 44px : side ? clamp(Model.side-width, 180px, min(side-most, max(180px, room - 320px - gap))) : 0px;
+        property <length> work-x: Model.document-only ? 0px : 44px + (side ? side-room + gap : after-rail);
         property <length> work-width: self.width - work-x;
         if body.side: SideBar { x: 44px; width: body.side-room; height: 100%; }
 
         // The terminal takes the bottom or the right of what is left.
-        property <bool> term: Model.show-terminal && !Model.document-only;
-        property <length> term-height: !term || Model.terminal-right ? 0px : Model.terminal-maximized ? self.height : min(Model.terminal-height > 0px ? Model.terminal-height : max(150px, floor(self.height * 0.35 / 1px) * 1px), max(100px, self.height - 124px));
-        property <length> term-width: !term || !Model.terminal-right ? 0px : Model.terminal-maximized ? work-width : min(Model.terminal-width, max(160px, work-width - 260px));
-        property <length> area-width: term-width > 0px ? work-width - term-width - 5px : work-width;
+        property <length> beside: 320px + (preview && Model.show-editor ? gap + 280px : 0px);
+        property <length> term-height: !term || Model.terminal-right ? 0px : alone ? self.height : min(Model.terminal-height > 0px ? Model.terminal-height : max(150px, floor(self.height * 0.35 / 1px) * 1px), max(100px, self.height - 125px));
+        property <length> term-width: !term || !Model.terminal-right ? 0px : alone ? work-width : clamp(Model.terminal-width, 280px, max(280px, work-width - gap - beside));
+        property <length> area-width: term-width > 0px ? work-width - term-width - gap : work-width;
         property <length> area-height: term-height > 0px ? self.height - term-height - 5px : self.height;
-        property <bool> hidden: term && Model.terminal-maximized;
 
         // Text and preview share the rest.
-        property <length> preview-width: !Model.show-preview ? 0px : !Model.show-editor ? area-width : min(max(280px, floor((area-width - 5px) * Model.preview-ratio / 1px) * 1px), max(180px, area-width - 325px));
-        property <length> text-width: !Model.show-editor ? 0px : preview-width > 0px ? area-width - preview-width - 5px : area-width;
+        property <length> preview-width: !preview ? 0px : !Model.show-editor ? area-width : clamp(round((area-width - gap) * Model.preview-ratio / 1px) * 1px, 280px, max(280px, area-width - gap - 320px));
+        property <length> text-width: !Model.show-editor ? 0px : preview-width > 0px ? area-width - preview-width - gap : area-width;
         property <length> first-width: Model.groups.length > 1 ? (text-width - 5px) * Model.split : text-width;
 
         if !body.hidden && Model.show-editor: Rectangle {
@@ -137,8 +193,8 @@ export component MainWindow inherits Window {
                 dragged(d) => { Model.split = clamp((body.first-width + d) / (body.text-width - 5px), 0.15, 0.85); }
             }
         }
-        if !body.hidden && Model.show-preview: PreviewPane {
-            x: body.work-x + (body.text-width > 0px ? body.text-width + 5px : 0px);
+        if !body.hidden && body.preview: PreviewPane {
+            x: body.work-x + (body.text-width > 0px ? body.text-width + body.gap : 0px);
             y: 0;
             width: body.preview-width;
             height: body.area-height;
@@ -155,29 +211,29 @@ export component MainWindow inherits Window {
             width: Model.terminal-right ? body.term-width : body.work-width;
             height: Model.terminal-right ? body.height : body.term-height;
         }
-        if body.side: Splitter {
+        if body.side && !body.filled: Splitter {
             x: 44px + body.side-room - 1px;
             size: body.side-room;
-            dragged(d) => { Model.side-width = clamp(body.side-room + d, 140px, 700px); }
+            dragged(d) => { Model.side-width = clamp(body.side-room + d, 180px, max(180px, min(body.side-most, body.room - 325px))); }
         }
-        if !body.hidden && Model.show-preview && Model.show-editor: Splitter {
+        if !body.hidden && body.preview && Model.show-editor: Splitter {
             x: body.work-x + body.text-width - 1px;
             height: body.area-height;
             y: 0;
             size: body.preview-width;
-            dragged(d) => { Model.preview-ratio = clamp(body.preview-width - d, 280px, max(280px, body.area-width - 325px)) / (body.area-width - 5px); }
+            dragged(d) => { Model.preview-ratio = clamp(body.preview-width - d, 280px, max(280px, body.area-width - body.gap - 320px)) / (body.area-width - body.gap); }
         }
         if body.term && !body.hidden && !Model.terminal-right: FlatSplitter {
             x: body.work-x;
             width: body.work-width;
             y: body.area-height - 1px;
             size: body.term-height;
-            dragged(d) => { Model.terminal-height-chosen = true; Model.terminal-height = clamp(body.term-height - d, 100px, body.height - 124px); }
+            dragged(d) => { Model.terminal-height-chosen = true; Model.terminal-height = clamp(body.term-height - d, 100px, body.height - 125px); }
         }
         if body.term && !body.hidden && Model.terminal-right: Splitter {
             x: body.work-x + body.area-width - 1px;
             size: body.term-width;
-            dragged(d) => { Model.terminal-width = clamp(body.term-width - d, 160px, body.work-width - 260px); }
+            dragged(d) => { Model.terminal-width = clamp(body.term-width - d, 280px, max(280px, body.work-width - body.gap - body.beside)); }
         }
     }
     if Model.compare-open: ComparePane { }

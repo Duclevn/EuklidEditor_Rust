@@ -148,7 +148,7 @@ pub struct App {
     pub active: usize,
     pub history: History,
     pub untitled: u32,
-    pub closed: Vec<PathBuf>,
+    pub closed: Vec<crate::documents::Closed>,
     pub terminals: Vec<TermTab>,
     pub terminal: usize,
     pub shells: crate::terminals::Shells,
@@ -489,7 +489,8 @@ impl App {
         m.set_terminal_maximized(s.terminal_maximized && s.terminal_visible);
         m.set_terminal_height(s.terminal_height as f32);
         m.set_terminal_height_chosen(s.terminal_height > 0.0);
-        m.set_terminal_width(s.terminal_width as f32);
+        // About 80 columns until the edge is dragged.
+        m.set_terminal_width(if s.terminal_width > 0.0 { s.terminal_width } else { (s.terminal_font_size * 48 + 24) as f64 } as f32);
         m.set_preview_ratio(s.preview_ratio as f32);
         euklid_paint::with_text(|t| {
             t.set_code_family(&s.editor_font_family);
@@ -607,9 +608,9 @@ impl App {
         // Zero is the share of the window that 1.1.1 begins with, until the line is dragged.
         s.terminal_height = if m.get_terminal_height_chosen() { m.get_terminal_height() as f64 } else { 0.0 };
         s.terminal_width = m.get_terminal_width() as f64;
+        s.terminal_maximized = m.get_terminal_maximized();
         s.preview_ratio = m.get_preview_ratio() as f64;
         s.terminal_visible = m.get_show_terminal();
-        s.terminal_maximized = m.get_terminal_maximized();
         s.explorer_visible = m.get_show_side();
         s.workspace_path = self.explorer.root().map_or(String::new(), |p| p.to_string_lossy().into_owned());
         let w = self.ui.window();
@@ -671,6 +672,13 @@ impl App {
         m.set_focus_serial(self.focus_serial);
     }
     pub fn focus_editor(&mut self) {
+        let m = self.model();
+        // A search that fills a narrow window, and a maximized terminal, stand in front of the text.
+        if m.get_search_fills() {
+            m.set_show_side(false);
+            self.settings.explorer_visible = false;
+        }
+        self.leave_maximized();
         self.focus(Place::Editor(self.active));
     }
 
@@ -1147,7 +1155,7 @@ impl App {
     pub fn confirm_first(&mut self, title: &str, text: &str, buttons: &[&str], answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
         self.question(title, text, buttons, buttons.len() - 1, answer);
     }
-    fn question(&mut self, title: &str, text: &str, buttons: &[&str], default: usize, answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
+    pub fn question(&mut self, title: &str, text: &str, buttons: &[&str], default: usize, answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
         self.dialog(Dialog {
             title: title.into(),
             text: text.into(),
@@ -1342,9 +1350,7 @@ impl App {
         if over {
             return self.drop_on_terminal(&files);
         }
-        for p in files {
-            if p.is_dir() { self.open_folder(p) } else { self.open_file(&p, None) }
-        }
+        self.open_paths(&files.into_iter().map(|p| (p, None)).collect::<Vec<_>>());
     }
     /// While something is dragged over a window, its system does not tell the window where the mouse is.
     #[cfg(windows)]
@@ -1396,15 +1402,7 @@ impl App {
         if unsaved.is_empty() || (self.remembers() && self.keep_session().is_ok()) {
             return self.quit();
         }
-        let text = match unsaved.len() {
-            1 => format!("{} has changes that are not saved.", unsaved[0].borrow().name()),
-            n => format!("{n} files have changes that are not saved:\n{}", unsaved.iter().take(10).map(|f| f.borrow().name()).collect::<Vec<_>>().join("\n")),
-        };
-        self.confirm("Save the changes before closing?", &text, &["Save", "Don't Save", "Cancel"], move |a, i| match i {
-            Some(0) => a.save_then(unsaved, |a| a.quit()),
-            Some(1) => a.quit(),
-            _ => {}
-        });
+        self.ask_each(unsaved, Rc::new(|_: &mut App, _: &crate::documents::FileRef| {}), Box::new(|a| a.quit()));
     }
     /// Whether tabs and unsaved work come back at the next start.
     pub fn remembers(&self) -> bool {

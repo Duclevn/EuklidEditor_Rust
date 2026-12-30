@@ -13,6 +13,8 @@ mod finding;
 mod icons;
 mod keys;
 mod palette;
+#[cfg(test)]
+mod panels;
 mod previews;
 mod run;
 mod searching;
@@ -170,9 +172,14 @@ fn main() {
     app.recent_rows();
     app.restore_search_fields();
     app.restore_session();
+    let targeted = !files.is_empty();
     app.open_targets(files);
     app::install(app);
-    ui.window().on_winit_window_event(|_, e| {
+    let watched = std::cell::Cell::new(false);
+    ui.window().on_winit_window_event(move |w, e| {
+        if !watched.get() {
+            watched.set(sign_out::watch(w));
+        }
         let e = e.clone();
         // The key's own event comes right after this one, so it must be seen now.
         ask((), |a| a.on_winit(&e));
@@ -186,13 +193,16 @@ fn main() {
     slint::Timer::single_shot(std::time::Duration::ZERO, move || {
         with(move |a| {
             a.make_titles();
-            sign_out::watch(a.ui.window());
             if s.window_maximized {
                 a.toggle_maximize();
             }
             if s.terminal_visible {
                 a.show_terminal(true);
-                a.focus_editor();
+                if s.terminal_maximized && !targeted {
+                    a.model().set_terminal_maximized(true);
+                } else {
+                    a.focus_editor();
+                }
             }
             if a.groups[0].tabs.is_empty() {
                 a.focus(Place::Editor(0));
@@ -244,10 +254,7 @@ fn wire(ui: &MainWindow) {
                     a.show_tab(g, i);
                     a.tab_menu(x, y);
                 }
-                _ => {
-                    a.groups[g].tabs[i].passing = false;
-                    a.touch_chrome();
-                }
+                _ => {}
             }
         })
     });
@@ -350,8 +357,8 @@ fn wire(ui: &MainWindow) {
     m.on_recent(|folder, i| {
         with(move |a| {
             let list = if folder { &a.settings.recent_folders } else { &a.settings.recent_files };
-            if let Some(p) = list.get(i as usize).map(PathBuf::from) {
-                if folder { a.open_folder(p) } else { a.open_file(&p, None) }
+            if let Some(p) = list.get(i as usize).cloned() {
+                a.open_recent(&p, folder);
             }
         })
     });

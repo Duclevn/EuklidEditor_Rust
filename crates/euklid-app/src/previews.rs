@@ -354,6 +354,12 @@ impl App {
         if on && self.settings.read_mode {
             self.set_reading(false);
         }
+        if on {
+            let m = self.model();
+            m.set_side_asked(false);
+            m.set_terminal_asked(false);
+            self.leave_maximized();
+        }
         let g = self.active;
         if let Some(t) = self.groups[g].current_mut() {
             t.live = on;

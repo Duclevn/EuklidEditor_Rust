@@ -307,19 +307,19 @@ def a_conflict_is_asked_about(w):
     time.sleep(0.2)
     assert p.read_text() == "theirs\n"
     assert text_of(w) == "mine one\n"
-    # Overwrite is what Enter does.
+    # Save As… is what Enter would do, so that no version is lost by one key; Overwrite stands two before it.
     w.key("ctrl+s")
     time.sleep(0.4)
-    w.key("Return")
+    w.key("Left", "Left", "Return")
     w.holds("a.txt", "mine one\n")
-    # Reload takes the text of the file.
+    # Revert takes the text of the file.
     w.key("ctrl+Home")
     w.type("more ")
     p.write_text("theirs again\n")
     time.sleep(1.2)
     w.key("ctrl+s")
     time.sleep(0.4)
-    w.key("Right", "Return")
+    w.key("Left", "Return")
     time.sleep(0.4)
     assert p.read_text() == "theirs again\n"
     assert text_of(w) == "theirs again\n"
@@ -334,7 +334,7 @@ def a_file_that_is_gone(w):
     time.sleep(1.5)
     w.key("ctrl+s")
     time.sleep(0.4)
-    w.key("Return")
+    w.key("Left", "Return")
     w.holds("a.txt", "one\n")
 
 
@@ -347,7 +347,13 @@ def bytes_that_are_no_text(w):
     w.key("ctrl+s")
     time.sleep(0.4)
     assert p.read_bytes() == b"caf\xe9 \xff\r\nb\r\n", "it asks before raw bytes are written"
+    # Enter alone is Cancel.
     w.key("Return")
+    time.sleep(0.4)
+    assert p.read_bytes() == b"caf\xe9 \xff\r\nb\r\n", "Enter alone writes no raw bytes"
+    w.key("ctrl+s")
+    time.sleep(0.4)
+    w.key("Left", "Return")
     w.until(lambda: p.read_bytes() == b"xcaf\xe9 \xff\r\nb\r\n", "the same bytes and one more")
 
 

@@ -29,10 +29,10 @@ impl App {
     pub fn export_pdf(&mut self) {
         if let Some(stop) = self.exporting.running.take() {
             stop.store(true, Ordering::Relaxed);
-            return self.say("The export was called off.");
+            return self.say("Export as PDF cancelled.");
         }
         if !self.can_export() {
-            return self.say("Export as PDF works on documents with a preview, such as Markdown.");
+            return self.say("Export as PDF works on Markdown documents.");
         }
         let Some(file) = self.active_tab().map(|t| t.file.clone()) else { return };
         let (name, own) = (file.borrow().name(), file.borrow().path.clone());
@@ -43,8 +43,8 @@ impl App {
             if to.extension().is_none() {
                 to.set_extension("pdf");
             }
-            if own.as_ref() == Some(&to) {
-                return a.tell("Export as PDF", "Choose another name: this one is the document itself.");
+            if own.as_ref().is_some_and(|p| files::identity(p) == files::identity(&to)) {
+                return a.tell("Export as PDF", "Choose a name other than the Markdown file itself.");
             }
             a.start_export(file, to);
         });
@@ -57,7 +57,7 @@ impl App {
             let d = f.doc.borrow();
             if d.buffer().len() > previews::limit(format) {
                 drop(d);
-                return self.tell("Export as PDF", &format!("The document is larger than {} MiB.", previews::limit(format) >> 20));
+                return self.tell("Export as PDF", &format!("Export as PDF is limited to {} MiB of Markdown, like Preview; this document is larger.", previews::limit(format) >> 20));
             }
             let text = d.text();
             (format, text, f.name(), f.path.as_ref().and_then(|p| p.parent().map(Path::to_owned)))
@@ -73,7 +73,7 @@ impl App {
         let work = move || {
             euklid_paint::with_text(|t| t.set_code_family(&code));
             let r = Request { blocks: previews::blocks(format, &text), theme, folder, title };
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| export(r, &stop))).unwrap_or_else(|_| Err("The document could not be laid out.".into()));
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| export(r, &stop))).unwrap_or_else(|_| Err("The PDF could not be created.".into()));
             let result = match result {
                 Ok(Some((bytes, pages))) if !stop.load(Ordering::Relaxed) => {
                     files::write_atomically(&to, &bytes).map(|_| Some(pages)).map_err(|e| format!("{} could not be written: {e}", to.display()))
@@ -96,7 +96,7 @@ impl App {
         self.exporting.running = None;
         match result {
             Ok(Some(pages)) => {
-                self.say(format!("Exported {} ({pages} {}).", to.display(), if pages == 1 { "page" } else { "pages" }));
+                self.say(format!("Exported to {} ({pages} {})", to.display(), if pages == 1 { "page" } else { "pages" }));
                 self.exporting.done = Some(to);
                 self.touch_chrome();
             }

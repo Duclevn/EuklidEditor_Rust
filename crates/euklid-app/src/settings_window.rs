@@ -132,8 +132,8 @@ impl Draft {
         match self.page {
             0 => vec![
                 r(0, "theme", "Color theme", "", ""),
-                r(3, "previewScrollSync", "Preview", "Scroll the Preview with the editor", ""),
-                r(3, "hotExit", "On exit", "Keep unsaved changes and open tabs on exit", ""),
+                r(3, "previewScrollSync", "Preview", "Scroll the Preview with the editor", "The Preview of a Markdown document follows the first visible line of the editor. Double-click in the Preview to move the editor to that line."),
+                r(3, "hotExit", "On exit", "Keep unsaved changes and open tabs on exit", "Closing Euklid Editor does not ask to save. Unsaved edits up to 16 MiB per tab are backed up and reopened next time."),
             ],
             1 => vec![
                 r(0, "editorFont", "Font family", "", "Only fonts whose letters all have one width are listed. Automatic takes the first of the usual code fonts found on this computer."),
@@ -141,7 +141,7 @@ impl Draft {
                 n("tabWidth", "Tab width", ""),
                 r(3, "insertSpaces", "Indentation", "Insert spaces instead of tabs", ""),
                 r(3, "wordWrap", "Line wrap", "Wrap long lines", ""),
-                r(3, "autoCloseBrackets", "Typing", "Close brackets and quotes as you type", "( [ { \" ' ` get their closing character. A selection is wrapped instead; typing the closing character steps over it."),
+                r(3, "autoCloseBrackets", "Typing", "Close brackets and quotes as you type", "( [ { \" ' ` get their closing character. A selection is wrapped instead; typing the closing character in front of the same one steps over it; Backspace between an empty pair deletes both. A pair is not opened in front of a letter or digit, nor a quote after one (don't)."),
                 r(1, "rulers", "Rulers", "None; for example 80, 120", "Columns where a vertical line is drawn in the editor, separated by commas or spaces (up to eight, from 1 to 500)."),
             ],
             2 => vec![
@@ -150,16 +150,16 @@ impl Draft {
                 n("terminalLineHeight", "Line height", ""),
                 r(0, "terminalColorScheme", "Color scheme", "", ""),
                 r(0, "terminalCursor", "Cursor", "", ""),
-                n("terminalScrollback", "Scrollback", "Lines kept above the screen. Many long lines take more memory."),
+                n("terminalScrollback", "Scrollback", "Lines kept above the screen. Each line costs about 24 bytes per column: 5,000 lines of 120 columns are about 14 MiB."),
             ],
             _ => vec![
-                r(0, "terminalProfile", "Default profile", "", "The profile a new Terminal starts. Profiles are the shells found on this computer and the ones in profiles.json."),
-                r(4, "terminalFolder", "Start folder", "Automatic location", "Where a new Terminal starts when no folder is open."),
+                r(0, "terminalProfile", "Default profile", "", "The profile a new Terminal starts. Profiles are the shells found on this computer and the ones in profiles.json (Run > Open Terminal Profiles (JSON))."),
+                r(4, "terminalFolder", "Start folder", "Automatic location", "New terminals use the active file's folder, then the workspace folder, then this default folder if configured. If none is available, they use the home folder. Enter a path or use Browse to choose this default."),
                 r(3, "terminalSendKeys", "Keys", "Send all keys to the shell", "Off: Ctrl+P, Ctrl+B, F6 and the other window shortcuts work in the Terminal at the prompt (a full-screen program such as vim or tmux always keeps them). On: the shell gets them all; only the Terminal toggle and Focus Editor still leave the Terminal."),
                 r(3, "terminalWin32Input", "Key events", "Full key events for console programs", "On: programs that ask for it (PSReadLine, Claude Code, Pi) see Shift+Enter, Ctrl+Space and key releases, as in Windows Terminal. Off: every key is sent as plain terminal text."),
                 r(3, "terminalPasteGuard", "Paste", "Ask before pasting several lines", "On: a paste of more than one line, or of over 5 KiB, into a shell that does not mark pasted text (Command Prompt, for one) asks first, because each line runs as soon as it is typed."),
                 r(3, "terminalShellIntegration", "Commands", "Mark commands in PowerShell", "On: PowerShell tabs started afterwards mark each prompt, so a bar shows whether the command succeeded and Ctrl+Up / Ctrl+Down jump between commands. A short script is passed on the command line; no profile file is changed."),
-                r(3, "claudeCodeLink", "Claude Code", "Let Claude Code connect to this editor", "On: while a Terminal tab runs, Euklid Editor listens on this computer only (127.0.0.1, with a secret token in a lock file only you can read) so that Claude Code started in the Terminal can open files here and show its changes for you to accept or reject. Applies to Terminal tabs started afterwards."),
+                r(3, "claudeCodeLink", "Claude Code", "Let Claude Code connect to this editor", "On: while a Terminal tab runs, Euklid Editor listens on this computer only (127.0.0.1, with a secret token in a lock file only you can read) so that Claude Code started in the Terminal can open files here and show its changes for you to accept or reject. Nothing leaves this computer. Applies to Terminal tabs started afterwards."),
             ],
         }
     }
@@ -322,9 +322,7 @@ impl App {
         let Some(d) = self.draft.take() else { return };
         self.ui.global::<Model>().set_settings_open(false);
         if how == 1 {
-            self.settings = d.finished(&self.settings);
-            self.settings_changed();
-            self.say("The settings were saved.");
+            self.take_settings(d.finished(&self.settings));
         }
         self.focus_editor();
     }
@@ -342,22 +340,43 @@ impl App {
         self.apply_terminal_look();
         self.touch_all();
     }
+    /// Work kept for the next start goes when that is switched off, and is kept at once when it is switched on.
+    fn take_settings(&mut self, new: Settings) {
+        let kept = std::mem::replace(&mut self.settings, new).hot_exit;
+        self.settings_changed();
+        match (kept, self.settings.hot_exit) {
+            (true, false) if !self.beside => self.forget_session(),
+            (false, true) => self.touch_all(),
+            _ => {}
+        }
+    }
     pub fn ask_reset_settings(&mut self) {
         self.confirm_first(
             "Reset all settings to their defaults?",
-            "Every setting returns to its default, for example the color theme, the editor font and options, all Terminal settings, rulers, the zoom, and the panels and their sizes.\n\nKept: the open folder, the recent files and folders, and the include and exclude patterns of the search. Open tabs and unsaved changes are kept too.",
-            &["Reset", "Cancel"],
+            "Every setting returns to its default, for example the color theme, the editor font and options, all Terminal settings, rulers, bracket closing, Preview scroll sync, the Claude Code link, View only zoom, the panels and their sizes, and the window size (used from the next launch).\n\nKept: the open folder, the recent files and folders, the recently used commands, and the Find in Files include and exclude globs and whether their row shows. Open tabs, unsaved changes and their backups are also kept. Keyboard shortcuts in keybindings.json are not changed unless you choose to reset them too (the file is kept as keybindings.json.bak).",
+            &["Reset", "Reset, Shortcuts Too", "Cancel"],
             |a, i| {
-                if i == Some(0) {
-                    a.draft = None;
-                    a.ui.global::<Model>().set_settings_open(false);
-                    a.settings = a.settings.reset();
-                    a.apply_layout();
-                    a.settings_changed();
-                    a.focus_editor();
+                if let Some(i) = i.filter(|i| *i < 2) {
+                    a.reset_settings(i == 1);
                 }
             },
         );
+    }
+    fn reset_settings(&mut self, keys_too: bool) {
+        self.draft = None;
+        self.ui.global::<Model>().set_settings_open(false);
+        self.take_settings(self.settings.reset());
+        self.apply_layout();
+        self.focus_editor();
+        if keys_too {
+            // The file is kept beside it as a backup rather than deleted.
+            let path = self.config.join("keybindings.json");
+            if path.exists() && std::fs::rename(&path, self.config.join("keybindings.json.bak")).is_err() {
+                return self.say("Settings reset, but keybindings.json could not be moved aside");
+            }
+            self.keys = crate::commands::KeyMap::new(None).0;
+        }
+        self.say(if keys_too { "Settings and keyboard shortcuts reset to defaults" } else { "Settings reset to defaults" });
     }
 }
 
