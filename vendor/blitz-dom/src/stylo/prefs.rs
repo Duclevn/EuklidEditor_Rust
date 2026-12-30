@@ -49,6 +49,7 @@ pub(crate) fn init_stylo_prefs() {
         // Euklid Editor: SVG in a page takes its colours from the page's sheets.
         style_config::set_pref!("layout.css.svg-properties.enabled", true);
         // Euklid Editor: selectors a browser knows.
+        style_config::set_pref!("layout.css.line-clamp.enabled", true);
         style_config::set_pref!("layout.css.has-selector.enabled", true);
         style_config::set_pref!("layout.css.nth-child-of.enabled", true);
         style_config::set_pref!("layout.threads", -1);

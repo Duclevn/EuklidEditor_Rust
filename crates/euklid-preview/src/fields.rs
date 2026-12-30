@@ -22,6 +22,61 @@ fn letters_of_a_field() -> (f64, f64) {
     SIZE.unwrap_or((0.6, 1.85))
 }
 
+/// A `legend` stands across the top line of its `fieldset`: it starts where the box does, and the padding comes below it.
+/// `true` when something moved.
+pub(crate) fn titles(d: &mut BaseDocument) -> bool {
+    let mut open = vec![d.root_element().id];
+    let (mut found, mut rows, mut hidden) = (vec![], vec![], vec![]);
+    while let Some(id) = open.pop() {
+        let Some(n) = d.get_node(id) else { continue };
+        open.extend(n.children.iter());
+        let Some(e) = n.element_data().filter(|e| &*e.name.local == "fieldset") else { continue };
+        if !e.attrs().iter().any(|a| &*a.name.local == "class" && a.value.starts_with("euklid-titled")) {
+            continue;
+        }
+        let mut parts = n.children.iter().filter(|c| d.get_node(**c).is_some_and(|c| c.element_data().is_some()));
+        let (Some(title), Some(room)) = (parts.next(), parts.next()) else { continue };
+        let Some(t) = d.get_node(*title) else { continue };
+        let (own, b) = (t.final_layout(), n.final_layout());
+        let (line, inside) = (b.border.top, b.padding.top);
+        if own.size.height == 0.0 {
+            continue;
+        }
+        // Among boxes in a row it takes no place, so there it stands above them.
+        let flows = |s: &str| !s.contains("Flex") && !s.contains("Grid");
+        if !n.primary_styles().is_none_or(|s| flows(&format!("{:?}", blitz_dom::CopyStyleGetters::clone_display(&**s).inside()))) {
+            let whole = e.attrs().iter().find(|a| &*a.name.local == "style").map(|a| a.value.to_string()).unwrap_or_default();
+            if !whole.contains("padding-top: ") {
+                rows.push((id, format!("{whole};position: relative; padding-top: {}px !important", inside + (own.size.height - line).max(0.0))));
+                found.push((*title, *room, format!("position: absolute; top: {}px; margin: 0", -line), 0.0));
+                hidden.push(*room);
+            }
+            continue;
+        }
+        let above = ((line - own.size.height) / 2.0).max(0.0);
+        let below = inside + (line - own.size.height - above).max(0.0);
+        let old = t.element_data().and_then(|e| e.attrs().iter().find(|a| &*a.name.local == "style").map(|a| a.value.to_string())).unwrap_or_default();
+        let new = format!("margin-top: {}px !important; margin-bottom: 0 !important", above - line - inside);
+        if !old.ends_with(&new) {
+            found.push((*title, *room, format!("{old};{new}"), below));
+        }
+    }
+    let moved = !found.is_empty();
+    let mut m = d.mutate();
+    let style = || QualName::new(None, ns!(), local_name!("style"));
+    for (title, room, own, below) in found {
+        m.set_attribute(title, style(), &own);
+        m.set_attribute(room, style(), &format!("height: {below}px"));
+    }
+    for room in hidden {
+        m.set_attribute(room, style(), "display: none");
+    }
+    for (whole, own) in rows {
+        m.set_attribute(whole, style(), &own);
+    }
+    moved
+}
+
 /// The numbers that attributes of this name have in the page.
 fn numbers(html: &str, name: &str) -> BTreeSet<u32> {
     let mut found = BTreeSet::new();
@@ -54,7 +109,7 @@ pub(crate) fn sheet(html: &str) -> String {
         .euklid-pick {{ display: inline-block; border: 1px solid #767676; border-radius: 3px; background: #efefef; color: black; padding: 2px 7px; }}
         .euklid-choice {{ display: inline-block; padding: 1px 17px 1px 4px; }} .euklid-widest {{ display: block; height: 0; overflow: hidden; visibility: hidden; }}
         .euklid-rows {{ display: block; }} .euklid-rows > span {{ display: block; padding: 0 2px 1px; min-height: 1.2em; }} .euklid-chosen {{ background: #cecece; }}
-        fieldset {{ border-color: rgb(239, 239, 239); }} .euklid-titled {{ margin-top: 0.57em; }} .euklid-titled > legend {{ width: fit-content; margin-top: calc(-0.92em - 2px); }}\n",
+        fieldset {{ border-color: rgb(239, 239, 239); }} .euklid-titled > legend {{ width: fit-content; }} legend[align=center i] {{ margin-inline: auto; }} legend[align=right i] {{ margin-inline-start: auto; }} \n",
         wide(20)
     );
     for n in numbers(html, "size") {
@@ -221,9 +276,9 @@ pub(crate) fn fill(d: &mut BaseDocument) {
                 found.push((id, shown));
             }
             name => {
-                let first = || n.children.iter().filter_map(|c| d.get_node(*c)).find_map(|c| c.element_data());
-                if name == "fieldset" && first().is_some_and(|f| &*f.name.local == "legend") {
-                    titled.push((id, of("class").unwrap_or_default()));
+                let first = || n.children.iter().filter_map(|c| d.get_node(*c)).find(|c| c.element_data().is_some());
+                if let Some(title) = first().filter(|f| name == "fieldset" && f.element_data().is_some_and(|f| &*f.name.local == "legend")) {
+                    titled.push((id, of("class").unwrap_or_default(), title.id));
                 }
                 open.extend(n.children.iter().rev());
             }
@@ -231,8 +286,11 @@ pub(crate) fn fill(d: &mut BaseDocument) {
     }
     let mut m = d.mutate();
     let class = || QualName::new(None, ns!(), local_name!("class"));
-    for (id, own) in titled {
+    for (id, own, title) in titled {
         m.set_attribute(id, class(), format!("euklid-titled {own}").trim());
+        // What the padding of the box is above everything else; `titles` says how much.
+        let room = m.create_element(QualName::new(None, ns!(html), local_name!("div")), vec![]);
+        m.insert_nodes_after(title, &[room]);
     }
     for (id, parts) in found {
         m.remove_and_drop_all_children(id);

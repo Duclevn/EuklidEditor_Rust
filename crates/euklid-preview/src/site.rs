@@ -167,12 +167,14 @@ fn own_sheet(paper: Paper) -> String {
         img[align=right i], object[align=right i], table[align=right i] { float: right; } img[align=left i], table[align=left i] { float: left; }
         img[align=middle i] { vertical-align: middle; } img[align=top i] { vertical-align: top; }
         table[align=center i] { margin-left: auto; margin-right: auto; }
-        table[border]:not([border='0']) > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 1px inset gray; }
+        table[border]:not([border='0']) > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 1px inset; }
         table[rules=all i], table[rules=rows i], table[rules=cols i] { border-collapse: collapse; }
         table[rules=all i] > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 1px solid gray; }
         table[rules=rows i] > :is(thead, tbody, tfoot) > tr { border-top: 1px solid gray; border-bottom: 1px solid gray; }
         table[rules=cols i] > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 0 solid gray; border-left-width: 1px; border-right-width: 1px; }
-        table[border]:not([border='0']) { border: 1px outset gray; }
+        table[border]:not([border='0']) { border: 1px outset; }
+        table[bordercolor] > *, table[bordercolor] > * > tr, table[bordercolor] > * > tr > :is(td, th) { border-color: inherit; }
+        *, *::before, *::after { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
         .euklid-gone { display: inline-block; } .euklid-lost > span { display: inline-block; width: 16px; height: 16px; vertical-align: text-bottom; background: url(LOST) center/contain no-repeat; }
         .euklid-bar { display: inline-block; width: 160px; height: 16px; } .euklid-meter { width: 80px; }
         .euklid-bar > span { display: block; height: 8px; margin: 4px 0; border: 1px solid #b2b2b2; border-radius: 5px; background: #efefef; overflow: hidden; }
@@ -180,7 +182,7 @@ fn own_sheet(paper: Paper) -> String {
     );
     s = s.replace("LOST", LOST);
     for n in 2..=20 {
-        s.push_str(&format!("table[border='{n}'] {{ border-width: {n}px; }}"));
+        s.push_str(&format!("table[border='{n}'][border][border] {{ border-width: {n}px; }}"));
     }
     s
 }
@@ -316,17 +318,25 @@ fn pictures(d: &mut BaseDocument, files: &Files) {
     }
 }
 
+/// Each frame is long after the one before it, so whatever moves in a page has come to its end: what fades in is there.
+fn later() -> blitz_traits::time::Timestamp {
+    static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let n = FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    blitz_traits::time::Timestamp::default() + Duration::from_secs(n)
+}
+
 fn settle(d: &mut BaseDocument) {
     // Each round may ask for more pictures.
     for n in 0..8 {
         d.handle_messages();
-        d.resolve_frame(Default::default());
+        d.resolve_frame(later());
         if n > 1 && !d.has_pending_critical_resources() {
             break;
         }
     }
-    if d.count() {
-        d.resolve_frame(Default::default());
+    let moved = crate::fields::titles(d);
+    if d.count() || moved {
+        d.resolve_frame(later());
     }
 }
 

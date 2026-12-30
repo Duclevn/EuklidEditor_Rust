@@ -31,10 +31,13 @@ use crate::layout::LayoutPassState;
 
 use super::damage::{CONSTRUCT_BOX, CONSTRUCT_DESCENDENT, CONSTRUCT_FC};
 use super::resolve_calc_value;
+use super::table_columns::{self, Need, Wish};
 
 pub struct TableTreeWrapper<'a, 'doc> {
     pub(crate) doc: &'a mut LayoutPassState<'doc>,
     pub(crate) ctx: Arc<TableContext>,
+    /// Euklid Editor: the style with the columns as wide as `set_columns` found them.
+    pub(crate) set: Option<taffy::Style<Atom>>,
 }
 
 // Deliberately not `Clone`: `style` may hold raw pointers into `calc_values`.
@@ -52,6 +55,8 @@ pub struct TableContext {
     pub lines: Option<TableLines>,
     /// Euklid Editor: how many of the rows are captions, above the table and below it.
     pub captions: (usize, usize),
+    /// Euklid Editor: what the `<col>` elements ask for; nothing for a table whose layout is fixed.
+    wishes: Option<Vec<Wish>>,
     pub border_collapse: BorderCollapse,
     /// Backing storage for `calc()` track sizes synthesised by the table layout code.
     /// Taffy stores calc values as raw pointers, so these must outlive the `style`.
@@ -76,6 +81,9 @@ pub struct TableCell {
     /// How many rows and columns it takes
     pub span: (u16, u16),
     pub caption: bool,
+    /// The width it asks for, and its own limits.
+    wish: Wish,
+    limits: (f32, f32),
     style: taffy::Style<Atom>,
 }
 
@@ -258,6 +266,17 @@ pub(crate) fn build_table_context(
     for child_id in children.iter().copied() {
         collect_columns(doc, child_id, wm, &mut columns, &mut column_sizes);
     }
+    let wishes = (!is_fixed).then(|| {
+        let wish = |c: &TrackSizingFunction| {
+            let raw = c.max.into_raw();
+            match raw.tag() {
+                taffy::CompactLength::LENGTH_TAG => Wish::Length(raw.value()),
+                taffy::CompactLength::PERCENT_TAG => Wish::Percent(raw.value()),
+                _ => Wish::None,
+            }
+        };
+        column_sizes.iter().map(wish).collect::<Vec<_>>()
+    });
     // Percentage widths set on first-row cells: (column index, percentage, padding + border)
     let mut percent_columns: Vec<(u16, f32, f32)> = Vec::new();
     let mut calc_values: Vec<LengthPercentage> = Vec::new();
@@ -375,31 +394,6 @@ pub(crate) fn build_table_context(
         }
     }
 
-    // Euklid Editor: the widths that cells ask for are wishes: no column is narrower than what it holds, percentages
-    // count too, and a table that is wider than its columns ask for shares the rest out among them.
-    if !is_fixed && !column_sizes.is_empty() {
-        let is_auto = |c: &TrackSizingFunction| c.max.is_auto();
-        let shared = !style.size.width.is_auto() && !column_sizes.iter().any(is_auto);
-        let lengths = column_sizes
-            .iter()
-            .any(|c| c.max.into_raw().tag() == taffy::CompactLength::LENGTH_TAG);
-        for column in column_sizes.iter_mut().filter(|c| !is_auto(c)) {
-            let raw = column.max.into_raw();
-            let percent = raw.tag() == taffy::CompactLength::PERCENT_TAG;
-            if !percent && raw.tag() != taffy::CompactLength::LENGTH_TAG {
-                continue;
-            }
-            *column = if shared && raw.value() > 0.0 && !(percent && lengths) {
-                style_helpers::minmax(
-                    style_helpers::min_content(),
-                    style_helpers::fr(raw.value() * if percent { 100.0 } else { 1.0 }),
-                )
-            } else {
-                style_helpers::minmax(style_helpers::min_content(), column.max)
-            };
-        }
-    }
-
     let mut lines = None;
     if border_collapse == BorderCollapse::Collapse {
         let found = TableLines::new(
@@ -492,6 +486,7 @@ pub(crate) fn build_table_context(
             border_collapse,
             lines,
             captions,
+            wishes,
             calc_values,
         },
         layout_children,
@@ -605,7 +600,7 @@ fn collect_table_cells(
         if column as usize >= columns.len() {
             columns.resize(column as usize + 1, style_helpers::auto());
         }
-        cells.push(TableCell { node_id, row: row.saturating_sub(1), column, span: (1, 1), caption: false, style });
+        cells.push(TableCell { node_id, row: row.saturating_sub(1), column, span: (1, 1), caption: false, wish: Wish::None, limits: (0.0, f32::MAX), style });
         cursor.place(1, 1);
         return;
     }
@@ -807,13 +802,35 @@ fn collect_table_cells(
                 }
             }
 
+            // Euklid Editor: what it asks for, for `set_columns`.
+            let edges = halves + {
+                let (p, b) = (style.padding.resolve_or_zero(None, resolve_calc_value), style.border.resolve_or_zero(None, resolve_calc_value));
+                p.left + p.right + b.left + b.right
+            };
+            let whole = |w: f32| if style.box_sizing == taffy::BoxSizing::ContentBox { w + edges } else { w };
+            let length = |raw: taffy::CompactLength| (raw.tag() == taffy::CompactLength::LENGTH_TAG).then(|| whole(raw.value()));
+            let limits = (
+                length(style.min_size.width.into_raw()).unwrap_or(0.0),
+                length(style.max_size.width.into_raw()).unwrap_or(f32::MAX),
+            );
+            let wish = match style.size.width.tag() {
+                taffy::CompactLength::LENGTH_TAG => Wish::Length(whole(style.size.width.value())),
+                taffy::CompactLength::PERCENT_TAG => Wish::Percent(style.size.width.value()),
+                _ => Wish::None,
+            };
+
             style.size.width = style_helpers::auto();
+            if !is_fixed {
+                style.max_size.width = style_helpers::auto();
+            }
             cells.push(TableCell {
                 node_id,
                 row: row.saturating_sub(1),
                 column: col,
                 span: (rowspan, colspan),
                 caption: false,
+                wish,
+                limits,
                 style,
             });
 
@@ -887,6 +904,8 @@ fn place_caption(
         column: 0,
         span: (1, 1),
         caption: true,
+        wish: Wish::None,
+        limits: (0.0, f32::MAX),
         style,
     });
 }
@@ -1129,7 +1148,7 @@ impl taffy::LayoutPartialTree for TableTreeWrapper<'_, '_> {
     type CustomIdent = Atom;
 
     fn get_core_container_style(&self, _node_id: taffy::NodeId) -> &taffy::Style<Atom> {
-        &self.ctx.style
+        self.set.as_ref().unwrap_or(&self.ctx.style)
     }
 
     fn resolve_calc_value(&self, calc: CalcHandle, parent_size: f32) -> f32 {
@@ -1188,5 +1207,82 @@ impl taffy::LayoutGridContainer for TableTreeWrapper<'_, '_> {
         detailed_grid_info: DetailedGridInfo<Atom>,
     ) {
         *self.ctx.computed_grid_info.borrow_mut() = Some(detailed_grid_info);
+    }
+}
+
+impl TableTreeWrapper<'_, '_> {
+    /// Euklid Editor: finds how wide the columns are and sets them, and gives the inputs with the width of the table.
+    pub(crate) fn set_columns(&mut self, inputs: taffy::tree::LayoutInput) -> taffy::tree::LayoutInput {
+        use taffy::{AvailableSpace, MaybeResolve as _, RunMode, SizingMode};
+        let ctx = Arc::clone(&self.ctx);
+        let count = ctx.style.grid_template_columns.len();
+        let Some(wishes) = ctx.wishes.as_ref().filter(|_| count > 0) else {
+            return inputs;
+        };
+        let measure = |width: AvailableSpace| taffy::tree::LayoutInput {
+            run_mode: RunMode::ComputeSize,
+            sizing_mode: SizingMode::ContentSize,
+            axis: taffy::RequestedAxis::Horizontal,
+            known_dimensions: taffy::Size::NONE,
+            known_dimensions_are_definite: taffy::Size { width: true, height: true },
+            parent_size: taffy::Size::NONE,
+            available_space: taffy::Size { width, height: AvailableSpace::MaxContent },
+            vertical_margins_are_collapsible: taffy::Line::FALSE,
+        };
+        let mut needs = Vec::with_capacity(ctx.cells.len());
+        for cell in ctx.cells.iter().filter(|c| !c.caption) {
+            let id = crate::taffy_node_id(cell.node_id);
+            let margin = cell.style.margin.resolve_or_zero(None, resolve_calc_value);
+            let mut width = |space| self.doc.compute_child_layout(id, measure(space)).size.width + margin.left + margin.right;
+            let least = width(AvailableSpace::MinContent).max(cell.limits.0);
+            let most = match cell.wish {
+                Wish::Length(w) => w,
+                _ => width(AvailableSpace::MaxContent),
+            };
+            needs.push(Need {
+                column: cell.column as usize,
+                span: (cell.span.1 as usize).max(1),
+                least,
+                most: most.min(cell.limits.1).max(least),
+                wish: cell.wish,
+            });
+        }
+        let parent = inputs.parent_size.width;
+        let gap = ctx.style.gap.width.resolve_or_zero(parent, resolve_calc_value);
+        let columns = table_columns::columns(count, wishes, &mut needs, gap);
+        let (least, most) = table_columns::limits(&columns);
+
+        let sides = |r: taffy::Rect<taffy::LengthPercentage>| {
+            let r = r.resolve_or_zero(parent, resolve_calc_value);
+            r.left + r.right
+        };
+        let edges = sides(ctx.style.padding) + sides(ctx.style.border);
+        let gaps = gap * (count - 1) as f32;
+        let more = if ctx.style.box_sizing == taffy::BoxSizing::ContentBox { edges } else { 0.0 };
+        let own = |d: taffy::Dimension| d.maybe_resolve(parent, resolve_calc_value).map(|w| w + more);
+        let sized = inputs.sizing_mode == SizingMode::InherentSize;
+        let limit = |w: f32| {
+            let w = own(ctx.style.max_size.width.into()).filter(|_| sized).map_or(w, |m| w.min(m));
+            own(ctx.style.min_size.width.into()).filter(|_| sized).map_or(w, |m| w.max(m))
+        };
+        let width = inputs.known_dimensions.width.unwrap_or_else(|| {
+            limit(own(ctx.style.size.width).filter(|_| sized).unwrap_or_else(|| match inputs.available_space.width {
+                AvailableSpace::Definite(w) => w.min(most + gaps + edges),
+                AvailableSpace::MinContent => 0.0,
+                AvailableSpace::MaxContent => most + gaps + edges,
+            }))
+        });
+        // Never narrower than the longest word of a caption.
+        let title = ctx.cells.iter().filter(|c| c.caption).map(|c| {
+            self.doc.compute_child_layout(crate::taffy_node_id(c.node_id), measure(AvailableSpace::MinContent)).size.width
+        });
+        let inner = (width.max(title.fold(0.0, f32::max)) - gaps - edges).max(least);
+        let widths = table_columns::share(inner, &columns);
+        let mut style = ctx.style.clone();
+        style.grid_template_columns = widths.into_iter().map(|w| { let track: TrackSizingFunction = style_helpers::length(w); track.into() }).collect();
+        self.set = Some(style);
+        let mut inputs = inputs;
+        inputs.known_dimensions.width = Some(inner + gaps + edges);
+        inputs
     }
 }

@@ -1129,6 +1129,16 @@ impl LayoutPassState<'_> {
         }
 
         let height = height / scale;
+        // Euklid Editor: `line-clamp` shows the first lines only.
+        let most_lines = self.nodes[node_id].primary_styles().and_then(|s| {
+            let lines = s.slow_clone_line_clamp().max_lines.lines;
+            lines.into_rust().map(|n| (n.0 as usize).max(1))
+        });
+        let shown_lines = most_lines.filter(|&n| n < trailing_empty_line.unwrap_or(line_count));
+        let height = match shown_lines.and_then(|n| inline_layout.layout.get(n - 1)) {
+            Some(last) => height.min(last.metrics().block_max_coord / scale),
+            None => height,
+        };
         #[cfg(feature = "floats")]
         let height = if is_bfc_root {
             height.max(float_height_contribution)
@@ -1178,6 +1188,14 @@ impl LayoutPassState<'_> {
         };
         if perform_layout {
             inline_layout.block_offset = block_offset;
+            let cuts = self.nodes[node_id].primary_styles().is_some_and(|s| {
+                use style::values::specified::text::TextOverflowSide;
+                matches!(s.get_text().text_overflow.second, TextOverflowSide::Ellipsis)
+                    && s.clone_overflow_x() != style::values::computed::Overflow::Visible
+            });
+            inline_layout.shown_lines = shown_lines;
+            inline_layout.cut_at = (cuts || shown_lines.is_some())
+                .then(|| (final_size.width - content_box_inset.horizontal_axis_sum()) * scale);
         }
         let line_box_top = container_pb.top + block_offset;
 

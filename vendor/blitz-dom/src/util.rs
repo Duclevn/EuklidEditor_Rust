@@ -339,3 +339,24 @@ macro_rules! matches_tag {
         ::core::matches!(*$tag, $($crate::local_name!($name))|+)
     };
 }
+
+/// Euklid Editor: Stylo knows `line-clamp` here only by its new name, and pages use the old one.
+pub(crate) fn names_it_knows(css: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    const OLD: &[u8] = b"-webkit-line-clamp";
+    const NEW: &[u8] = b"line-clamp";
+    if css.len() < OLD.len() || !css.windows(OLD.len()).any(|w| w == OLD) {
+        return css.into();
+    }
+    let mut new = Vec::with_capacity(css.len());
+    let mut rest = css;
+    while let Some((first, others)) = rest.split_first() {
+        if let Some(after) = rest.strip_prefix(OLD) {
+            new.extend_from_slice(NEW);
+            rest = after;
+        } else {
+            new.push(*first);
+            rest = others;
+        }
+    }
+    new.into()
+}

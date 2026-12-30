@@ -164,10 +164,7 @@ impl ElementCx<'_, '_> {
             side(border.border_left_style, &border.border_left_color),
         ];
         // Euklid Editor: the line of a `fieldset` has a gap where its title stands.
-        let title = (self.element.name.local == blitz_dom::local_name!("fieldset"))
-            .then(|| self.node.children.iter().filter_map(|c| self.context.dom.get_node(*c)).find(|c| c.element_data().is_some()))
-            .flatten()
-            .filter(|c| c.element_data().is_some_and(|e| e.name.local == blitz_dom::local_name!("legend")));
+        let title = super::title_of(self.context.dom, self.node);
         if let Some(title) = title {
             use kurbo::Shape as _;
             let l = title.final_layout();
@@ -655,6 +652,16 @@ impl ElementCx<'_, '_> {
                     for i in 0..count as usize {
                         let a = from + step * i as f64;
                         stripe(start, start + wide, a, (a + dash).min(to));
+                    }
+                }
+                // As Chromium: `inset` is a ridge here and `outset` a groove, each light and dark by halves.
+                BorderStyle::Inset | BorderStyle::Outset | BorderStyle::Ridge | BorderStyle::Groove if wide >= 2.0 => {
+                    let edge = |light: bool| beveled_edge_color(color, Edge::Top, !light, false);
+                    let ridge = matches!(line.style, BorderStyle::Inset | BorderStyle::Ridge);
+                    let half = (wide / 2.0).floor();
+                    for (a, b, light) in [(start, start + half, ridge), (start + half, start + wide, !ridge)] {
+                        let r = if runs_down { Rect::new(a, from, b, to) } else { Rect::new(from, a, to, b) };
+                        scene.fill(Fill::NonZero, self.transform, edge(light), None, &r, AntiAliasing::Enabled);
                     }
                 }
                 _ => stripe(start, start + wide, from, to),

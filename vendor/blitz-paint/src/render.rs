@@ -319,6 +319,8 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         };
         let element = node.element_data();
         let clips_both_axes = element.and_then(|e| e.raster_image_data()).is_some()
+            // Euklid Editor: a drawing as a picture has round corners as well.
+            || element.is_some_and(|e| *e.name.local == *"img" && e.svg_data().is_some())
             || element.and_then(|e| e.sub_doc_data()).is_some()
             || element.and_then(|e| e.text_input_data()).is_some()
             || contain_paint;
@@ -781,6 +783,11 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         // Also! we can cache the bezpaths themselves, saving us a bunch of work
         let mut frame = create_css_rect(&style, &layout, scale);
         let element = node.element_data().unwrap();
+        // Euklid Editor: the border and the ground of a `fieldset` start at the middle of its title.
+        if let Some(title) = title_of(self.dom, node) {
+            let tall = title.final_layout().size.height as f64 * scale - (frame.padding_box().y0 - frame.border_box.y0);
+            frame.border_box.y0 += (tall / 2.0).max(0.0).floor();
+        }
         // Euklid Editor: a caption stands outside the border and the ground of its table.
         if let blitz_dom::node::SpecialElementData::TableRoot(table) = &element.special_data {
             for (i, cell) in table.cells.iter().enumerate().filter(|(_, c)| c.caption) {
@@ -1166,16 +1173,45 @@ impl ElementCx<'_, '_> {
 
             // Render text
             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
+            let options = TextPaintOptions {
+                scale: self.scale,
+                brush_override: None,
+                hint: self.visual_zoom == 1.0,
+            };
+            // Euklid Editor: lines that `line-clamp` hides are not drawn, and `…` stands for what does not fit.
+            if text_layout.cut_at.is_some() || text_layout.shown_lines.is_some() {
+                let shown = text_layout.shown_lines.unwrap_or(usize::MAX);
+                for (i, line) in text_layout.layout.lines().enumerate().take(shown) {
+                    let end = text_layout.cut_at.and_then(|wide| crate::text::line_end(&line, wide, i + 1 == shown));
+                    if let Some(end) = &end {
+                        let m = line.metrics();
+                        let tall = (m.block_max_coord - m.block_min_coord) as f64;
+                        let (top, bottom) = (m.block_min_coord as f64 - tall, m.block_max_coord as f64 + tall);
+                        scene.push_clip_layer(Fill::NonZero, transform, &Rect::new(-1.0e5, top, end.x as f64, bottom));
+                    }
+                    crate::text::stroke_text(
+                        scene,
+                        std::iter::once(line),
+                        self.context.dom,
+                        transform,
+                        options,
+                        self.node.id,
+                        &mut draw_text_context,
+                    );
+                    if let Some(end) = end {
+                        scene.pop_layer();
+                        let color = self.style.clone_color().as_srgb_color();
+                        crate::text::draw_line_end(scene, &end, color, transform);
+                    }
+                }
+                return;
+            }
             crate::text::stroke_text(
                 scene,
                 text_layout.layout.lines(),
                 self.context.dom,
                 transform,
-                TextPaintOptions {
-                    scale: self.scale,
-                    brush_override: None,
-                    hint: self.visual_zoom == 1.0,
-                },
+                options,
                 self.node.id,
                 &mut draw_text_context,
             );
@@ -1710,6 +1746,15 @@ fn insets_from_taffy_rect(input: taffy::Rect<f64>) -> Insets {
 }
 
 /// Convert Stylo and Taffy types into Kurbo types
+/// Euklid Editor: the `legend` that a `fieldset` starts with.
+fn title_of<'a>(dom: &'a BaseDocument, node: &Node) -> Option<&'a Node> {
+    if node.element_data()?.name.local != blitz_dom::local_name!("fieldset") {
+        return None;
+    }
+    let first = node.children.iter().filter_map(|c| dom.get_node(*c)).find(|c| c.element_data().is_some())?;
+    (first.element_data()?.name.local == blitz_dom::local_name!("legend")).then_some(first)
+}
+
 fn create_css_rect(style: &ComputedValues, layout: &Layout, scale: f64) -> CssBox {
     // Resolve and rescale
     // We have to scale since document pixels are not same same as rendered pixels

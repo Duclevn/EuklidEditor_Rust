@@ -763,8 +763,9 @@ impl ElementData {
             .iter()
             .find(|attr| attr.name.expanded() == nsname!("style"));
         self.style_attribute = style.map(|attr| {
+            let css = crate::util::names_it_knows(attr.value.as_bytes());
             ServoArc::new(guard.wrap(parse_style_attribute(
-                &attr.value,
+                std::str::from_utf8(&css).unwrap_or_default(),
                 url_extra_data,
                 None,
                 QuirksMode::NoQuirks,

@@ -330,28 +330,46 @@ fn resolve_color_stops<T>(
 ) -> (f32, f32) {
     let mut hint: Option<f32> = None;
 
+    // Euklid Editor: where each stop and hint stands (CSS Images 4, 3.5.3): the first at the start and the last at the
+    // end where they say nothing, none before the one ahead of it, and what is between two places spread evenly.
+    let mut places: Vec<Option<f32>> = items
+        .iter()
+        .map(|item| match item {
+            GenericGradientItem::SimpleColorStop(_) => None,
+            GenericGradientItem::ComplexColorStop { position, .. }
+            | GenericGradientItem::InterpolationHint(position) => item_resolver(gradient_length, position),
+        })
+        .collect();
+    if let Some(first) = places.first_mut() {
+        first.get_or_insert(0.0);
+    }
+    if let Some(last) = places.last_mut() {
+        last.get_or_insert(1.0);
+    }
+    let mut furthest = f32::MIN;
+    for place in places.iter_mut().flatten() {
+        furthest = furthest.max(*place);
+        *place = furthest;
+    }
+    let mut from = 0;
+    while from < places.len() {
+        let next = (from + 1..places.len()).find(|&i| places[i].is_some());
+        let Some(next) = next else { break };
+        let (a, b) = (places[from].unwrap_or(0.0), places[next].unwrap_or(1.0));
+        for i in from + 1..next {
+            places[i] = Some(a + (b - a) * (i - from) as f32 / (next - from) as f32);
+        }
+        from = next;
+    }
+
     for (idx, item) in items.iter().enumerate() {
-        let (color, offset) = match item {
-            GenericGradientItem::SimpleColorStop(color) => {
-                let step = 1.0 / (items.len() as f32 - 1.0);
-                (
-                    color.resolve_to_absolute(current_color).as_dynamic_color(),
-                    step * idx as f32,
-                )
+        let offset = places[idx].unwrap_or(0.0);
+        let color = match item {
+            GenericGradientItem::SimpleColorStop(color) | GenericGradientItem::ComplexColorStop { color, .. } => {
+                color.resolve_to_absolute(current_color).as_dynamic_color()
             }
-            GenericGradientItem::ComplexColorStop { color, position } => {
-                let offset = item_resolver(gradient_length, position);
-                if let Some(offset) = offset {
-                    (
-                        color.resolve_to_absolute(current_color).as_dynamic_color(),
-                        offset,
-                    )
-                } else {
-                    continue;
-                }
-            }
-            GenericGradientItem::InterpolationHint(position) => {
-                hint = item_resolver(gradient_length, position);
+            GenericGradientItem::InterpolationHint(_) => {
+                hint = Some(offset);
                 continue;
             }
         };

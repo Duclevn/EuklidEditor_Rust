@@ -34,6 +34,10 @@ pub struct TextLayout {
     /// `final_layout`. Paint draws text from the unrounded origin so that it keeps its sub-pixel
     /// position while box edges stay snapped. Set by the layout rounding pass.
     pub content_box_subpixel_offset: taffy::Point<f32>,
+    /// Euklid Editor: how many lines are shown, where `line-clamp` shows fewer than there are.
+    pub shown_lines: Option<usize>,
+    /// Euklid Editor: how wide the box is (in the units of `layout`) where `…` stands for what does not fit.
+    pub cut_at: Option<f32>,
     /// Maps DOM offsets in the formatting context to byte offsets in `text`.
     pub offset_map: TextOffsetMap,
 }
