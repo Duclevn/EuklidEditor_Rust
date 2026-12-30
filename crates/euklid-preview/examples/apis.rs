@@ -16,7 +16,7 @@ fn colors() -> DiagramColors {
     DiagramColors { background: color("#FDF9F6"), text: color("#26272B"), fill: color("#F2EDEA"), stroke: color("#D9D4D1"), accent: color("#C2410C"), line: color("#5B5B5B") }
 }
 fn theme() -> Theme {
-    let (white, black, grey) = (color("#FFFFFF"), color("#202020"), color("#808080"));
+    let (white, black, grey) = if std::env::var_os("DARK").is_some() { (color("#202024"), color("#E8E8E8"), color("#404040")) } else { (color("#FFFFFF"), color("#202020"), color("#808080")) };
     Theme {
         background: white,
         foreground: black,
@@ -30,7 +30,7 @@ fn theme() -> Theme {
         subtle: white,
         paper: white,
         paper_border: grey,
-        api_paper: white,
+        api_paper: color("#FFFFFF"),
         api_border: grey,
         selection: grey,
         error: black,
@@ -87,7 +87,7 @@ fn words(p: &mut Page) -> String {
     p.selected_text().unwrap_or_default()
 }
 
-/// The whole page, with the variables SHOTS for the folder, and WIDTH.
+/// The whole page, with the variables DARK, SHOTS for the folder, and WIDTH.
 fn picture(p: &mut Page, name: &str) {
     let Ok(dir) = std::env::var("SHOTS") else { return };
     p.clear_selection();

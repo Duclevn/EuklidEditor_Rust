@@ -1,0 +1,142 @@
+##### As it comes
+Words
+ 1 
+OAS 2.0
+One
+Text with code, bold, lean and a link.
+Two
+Loại
+Ngày
+Sách
+14
+Báo
+2
+quoted
+{"a": 1}
+indented
+a
+b
+c
+end
+html
+x
+Three
+
+default
+
+GET
+/a
+##### With every operation open
+Words
+ 1 
+OAS 2.0
+One
+Text with code, bold, lean and a link.
+Two
+Loại
+Ngày
+Sách
+14
+Báo
+2
+quoted
+{"a": 1}
+indented
+a
+b
+c
+end
+html
+x
+Three
+
+default
+
+GET
+/a
+A code
+a
+b
+c
+d
+x = 1
+p
+q
+Parameters
+Name
+Description
+p
+string
+(query)
+Some code and
+list
+more
+p
+Responses
+Response content type
+application/json
+Code
+Description
+200
+ok x
+a
+b
+c
+d
+##### With the schemas in place of the examples
+Words
+ 1 
+OAS 2.0
+One
+Text with code, bold, lean and a link.
+Two
+Loại
+Ngày
+Sách
+14
+Báo
+2
+quoted
+{"a": 1}
+indented
+a
+b
+c
+end
+html
+x
+Three
+
+default
+
+GET
+/a
+A code
+a
+b
+c
+d
+x = 1
+p
+q
+Parameters
+Name
+Description
+p
+string
+(query)
+Some code and
+list
+more
+p
+Responses
+Response content type
+application/json
+Code
+Description
+200
+ok x
+a
+b
+c
+d

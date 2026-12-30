@@ -140,6 +140,9 @@ impl Flow<'_> {
             let (dx, dw) = (bx + first, bw - first);
             let mut first = r.about.is_empty();
             self.words(&r.about, dx, dw, 16.0);
+            if r.about.len() > 1 && r.facts.is_empty() {
+                self.y += self.px(16.0);
+            }
             for (n, t) in &r.facts {
                 if !std::mem::take(&mut first) {
                     self.y += self.px(16.0);
@@ -201,7 +204,7 @@ impl Flow<'_> {
         y
     }
     /// Words that are a picture there: they are seen and not selected.
-    fn own_words(&mut self, s: &str, style: SpanStyle, x: f32, y: f32) {
+    pub(super) fn own_words(&mut self, s: &str, style: SpanStyle, x: f32, y: f32) {
         let l = Rc::new(self.shape(&Rich::plain(s), style, None, Align::Start, 1.5));
         let at = self.out.text.len();
         self.item(Rect::new(x, y, l.width(), l.height()), Shape::Text { layout: l, range: at..at, own: Some(s.into()) });

@@ -25,7 +25,7 @@ Everything known to behave otherwise than in 1.1.1 is listed under [Differences]
 | One window per profile; files handed to the open window; `--profile`, `--new-window`, `--wait` | Yes | tried with `git commit` |
 | Own title bar with menus, command centre, window buttons | Yes | snapping on Windows not tried |
 | Closing by X, File > Exit, Alt+F4 and the end of the session | Yes | |
-| Export as PDF | Yes | also from HTML, OpenAPI, Mermaid, PlantUML and SVG; text can be selected, headings are the outline |
+| Export as PDF | Yes | Markdown documents, as in 1.1.1; text can be selected, headings are the outline |
 
 ## Editing and finding
 

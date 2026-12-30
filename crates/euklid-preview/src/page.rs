@@ -416,6 +416,7 @@ impl Flow<'_> {
                     Mark::Code if base.font == FontKind::Sans => {
                         s.font = FontKind::Fixed;
                         s.weight = 600;
+                        s.size = 14.0 * self.shop.k;
                         s.color = Color::rgb(0x90, 0x12, 0xfe);
                     }
                     Mark::Code => {

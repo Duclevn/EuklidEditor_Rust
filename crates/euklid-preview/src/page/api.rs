@@ -3,6 +3,7 @@ use super::*;
 use crate::openapi::{self, Doc, Part, Seen};
 use crate::structured::Value;
 
+mod notes;
 mod model;
 mod parts;
 mod schema;
@@ -92,7 +93,26 @@ impl Flow<'_> {
         let old = (self.x, self.width, self.room, self.color, self.face, self.body);
         (self.x, self.width, self.room) = (x, width, (x, width));
         (self.color, self.face, self.body) = (INK, FontKind::Sans, size);
-        self.blocks(v, self.px(size));
+        // On its light sheet whatever the theme of everything else is.
+        let theme = self.shop.theme.clone();
+        let grey = Color::rgb(0x6b, 0x6b, 0x6b);
+        let line = Color::rgb(0xd0, 0xd1, 0xd4);
+        let paper = theme.api_paper;
+        self.shop.theme = Theme {
+            foreground: INK,
+            muted: grey,
+            quote: grey,
+            link: INK,
+            code_background: Color::BLACK.with_alpha(13),
+            border: line,
+            rule: line,
+            subtle: Color::BLACK.with_alpha(8),
+            background: paper,
+            paper,
+            ..theme.clone()
+        };
+        self.notes(v, 0, false);
+        self.shop.theme = theme;
         (self.x, self.width, self.room, self.color, self.face, self.body) = old;
     }
 

@@ -1,0 +1,31 @@
+# Made up for these tests. Every kind of text that a description can hold.
+swagger: "2.0"
+info:
+  title: Words
+  version: "1"
+  description: |
+    # One
+    Text with `code`, **bold**, *lean* and [a link](/x).
+    ## Two
+    | Loại | Ngày |
+    |---|--:|
+    | Sách | 14 |
+    | Báo | 2 |
+
+    > quoted
+
+    ```json
+    {"a": 1}
+    ```
+
+        indented
+
+    1. a
+    2. b
+       - c
+
+    ---
+    end
+    <b>html</b><br>x <h3>Three</h3>
+paths:
+  /a: {get: {description: "A `code`\n\n| a | b |\n|---|---|\n| c | d |\n\n```\nx = 1\n```\n\n* p\n* q\n", parameters: [{name: p, in: query, type: string, description: "Some `code` and\n\n* list\n* more\n"}], responses: {"200": {description: "ok `x`\n\n| a | b |\n|---|---|\n| c | d |"}}}}
