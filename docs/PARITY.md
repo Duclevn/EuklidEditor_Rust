@@ -215,6 +215,7 @@ their licence does not allow it.
 - HTML, not drawn as a browser does, and the status bar says so: vertical writing (it runs across), `filter`, small
   capitals, pictures as borders, text in CSS columns (one column), formulas in MathML (plain text). Without a word of it:
   `::first-letter` and `::first-line`, `ruby`, `list-style-image`, `@container`, a shadow under text is not blurred.
+- HTML: the sheet of a page ends with the pane; in 1.1.1 it is a little higher, so that there are two bars to scroll.
 - HTML: nothing moves. What a page fades or slides in is there from the start; what it repeats without end stands still.
   1.1.1 plays such movements.
 - HTML: what 1.1.1 takes away and a browser heeds is heeded: `hidden`, the styles of `<body>`, `placeholder` and `size`.

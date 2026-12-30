@@ -535,7 +535,8 @@ mod on_windows {
         run(&mut t, |t, _| t.screen_text().contains("6x7=AMD64") || t.screen_text().contains("6x7=ARM64"));
         assert!(!t.has_running_command());
         t.text("ping -n 30 127.0.0.1\r");
-        run(&mut t, |t, _| t.has_running_command());
+        // A program hears Ctrl+C once it is at the console, some milliseconds after Windows has started it.
+        run(&mut t, |t, _| t.has_running_command() && t.screen_text().contains("TTL="));
         t.key(&KeyEvent::text("c", Mods { ctrl: true, ..Default::default() }));
         run(&mut t, |t, _| !t.has_running_command());
         t.text("exit 3\r");

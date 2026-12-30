@@ -584,7 +584,11 @@ pub struct SiteView {
     turns: u32,
     laid: Option<Arc<Laid>>,
     picture: Option<(Want, Picture)>,
+    /// Of the pane, and of the sheet in it that the page lies on.
+    pane: (u32, u32),
     size: (u32, u32),
+    /// The corner of the sheet in the pane.
+    corner: (f32, f32),
     scale: f32,
     at: (f64, f64),
     colors: Colors,
@@ -605,7 +609,15 @@ impl Drop for SiteView {
     }
 }
 
+/// Around the sheet of a page, its widest, and how round its corners are, in CSS pixels.
+const SPACE: f32 = 16.0;
+const WIDEST: f32 = 1100.0;
+const ROUND: f32 = 6.0;
+
 impl SiteView {
+    fn edge(&self) -> f32 {
+        self.scale.round().max(1.0)
+    }
     pub fn new(colors: Colors, wake: Wake) -> Self {
         let shared = Shared::default();
         start(&shared, &wake);
@@ -617,7 +629,9 @@ impl SiteView {
             turns: 0,
             laid: None,
             picture: None,
+            pane: (0, 0),
             size: (0, 0),
+            corner: (0.0, 0.0),
             scale: 1.0,
             at: (0.0, 0.0),
             colors,
@@ -736,7 +750,8 @@ impl SiteView {
     fn show_found(&mut self) {
         let (Some(g), Some(l)) = (self.found.get(self.current), &self.laid) else { return };
         let Some(b) = strips(&l.words, g).first().copied() else { return };
-        let r = self.on_screen(&b);
+        let mut r = self.on_screen(&b);
+        (r.x, r.y) = (r.x - self.corner.0, r.y - self.corner.1);
         let (w, h) = (self.size.0 as f32, self.size.1 as f32);
         if r.y < h / 8.0 || r.y > h * 7.0 / 8.0 {
             self.at.1 += (r.y - h / 3.0) as f64;
@@ -749,10 +764,11 @@ impl SiteView {
     }
     fn on_screen(&self, b: &[f32; 4]) -> Rect {
         let s = self.scale;
-        Rect::new(b[0] * s - self.at.0 as f32, b[1] * s - self.at.1 as f32, (b[2] - b[0]) * s, (b[3] - b[1]) * s)
+        let (x, y) = (self.corner.0 - self.at.0 as f32, self.corner.1 - self.at.1 as f32);
+        Rect::new(b[0] * s + x, b[1] * s + y, (b[2] - b[0]) * s, (b[3] - b[1]) * s)
     }
     fn on_page(&self, x: f32, y: f32) -> (f32, f32) {
-        ((x + self.at.0 as f32) / self.scale, (y + self.at.1 as f32) / self.scale)
+        ((x - self.corner.0 + self.at.0 as f32) / self.scale, (y - self.corner.1 + self.at.1 as f32) / self.scale)
     }
     fn letter(&self, x: f32, y: f32) -> Option<usize> {
         let (x, y) = self.on_page(x, y);
@@ -786,9 +802,16 @@ impl SiteView {
 
 impl Viewer for SiteView {
     fn resize(&mut self, width: u32, height: u32, k: f32, zoom: f32) {
-        if ((width, height), k * zoom) != (self.size, self.scale) {
+        if ((width, height), k * zoom) != (self.pane, self.scale) {
             let old = self.scale;
-            (self.size, self.scale) = ((width, height), k * zoom);
+            (self.pane, self.scale) = ((width, height), k * zoom);
+            // A sheet with an edge, as wide as other documents at most.
+            let edge = self.edge();
+            let around = (SPACE * self.scale).round();
+            let w = (width as f32 - 2.0 * around).min(WIDEST * self.scale).round().max(edge * 2.0 + 1.0);
+            let h = (height as f32 - 2.0 * around).max(edge * 2.0 + 1.0);
+            self.corner = (((width as f32 - w) / 2.0).round() + edge, around + edge);
+            self.size = ((w - 2.0 * edge) as u32, (h - 2.0 * edge) as u32);
             self.at.1 *= (self.scale / old) as f64;
             self.clamp();
             self.ask();
@@ -800,11 +823,14 @@ impl Viewer for SiteView {
     fn paint(&mut self, c: &mut Canvas) {
         self.take();
         let ground = self.page.as_ref().map_or(self.colors.surface, |p| p.paper.ground);
-        c.clear(ground);
+        c.clear(self.colors.surface);
+        let sheet = Rect::new(self.corner.0, self.corner.1, self.size.0 as f32, self.size.1 as f32);
+        c.set_clip(Some(sheet));
+        c.fill_rect(sheet, ground);
         if let Some((w, p)) = &self.picture {
             // One of another size does until the new one is there.
             let s = self.scale / w.scale;
-            let r = Rect::new(-self.at.0 as f32, w.top as f32 * s - self.at.1 as f32, p.width as f32 * s, p.height as f32 * s);
+            let r = Rect::new(sheet.x - self.at.0 as f32, sheet.y + w.top as f32 * s - self.at.1 as f32, p.width as f32 * s, p.height as f32 * s);
             if s == 1.0 {
                 c.draw_image(&p.data, p.width, p.height, r.x as i32, r.y as i32);
             } else {
@@ -815,7 +841,7 @@ impl Viewer for SiteView {
             for (n, g) in self.found.iter().enumerate() {
                 for b in strips(&l.words, g) {
                     let r = self.on_screen(&b);
-                    if r.bottom() >= 0.0 && r.y <= self.size.1 as f32 {
+                    if r.bottom() >= sheet.y && r.y <= sheet.bottom() {
                         c.fill_rect(r, Color { a: if n == self.current { 150 } else { 70 }, ..self.colors.accent });
                     }
                 }
@@ -826,6 +852,11 @@ impl Viewer for SiteView {
                 }
             }
         }
+        c.set_clip(None);
+        let edge = self.edge();
+        let outer = Rect::new(sheet.x - edge, sheet.y - edge, sheet.w + 2.0 * edge, sheet.h + 2.0 * edge);
+        c.round_off(outer, ROUND * self.scale, self.colors.surface);
+        c.stroke_round_rect(outer, ROUND * self.scale, edge, self.colors.data.border);
         self.ask();
     }
     fn again(&self) -> Option<Duration> {
@@ -835,7 +866,9 @@ impl Viewer for SiteView {
     }
     fn extent(&self) -> Extent {
         let t = self.total();
-        Extent { width: t.0.max(self.size.0 as f64), height: t.1.max(self.size.1 as f64), x: self.at.0, y: self.at.1 }
+        // As if the page filled the pane: the bar has the same way to go.
+        let (w, h) = (self.pane.0 as f64 - self.size.0 as f64, self.pane.1 as f64 - self.size.1 as f64);
+        Extent { width: t.0.max(self.size.0 as f64) + w, height: t.1.max(self.size.1 as f64) + h, x: self.at.0, y: self.at.1 }
     }
     fn scroll_to(&mut self, x: f64, y: f64) {
         self.at = (x, y);
@@ -867,7 +900,7 @@ impl Viewer for SiteView {
         }
         p.3 = true;
         let from = p.2;
-        let over = if y < 0.0 { y } else { (y - self.size.1 as f32).max(0.0) };
+        let over = if y < 0.0 { y } else { (y - self.pane.1 as f32).max(0.0) };
         if over != 0.0 {
             self.scroll_to(self.at.0, self.at.1 + over as f64 / 2.0);
         }

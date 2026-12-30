@@ -131,12 +131,14 @@ struct Room {
     v: SiteView,
     size: (u32, u32),
 }
+/// Around the page: the space and the edge of its sheet.
+const OFF: f32 = 17.0;
 impl Room {
     fn new(html: &str) -> Self {
         let mut v = SiteView::new(Colors::default(), Arc::new(|| {}));
         v.show(html.into(), None, PAPER);
-        v.resize(600, 400, 1.0, 1.0);
-        let mut r = Self { v, size: (600, 400) };
+        v.resize(634, 434, 1.0, 1.0);
+        let mut r = Self { v, size: (634, 434) };
         r.wait();
         r
     }
@@ -170,23 +172,23 @@ fn a_page_is_read_like_the_others() {
     }
     html.push_str("<p id=down>cuối cùng");
     let mut r = Room::new(&html);
-    assert_eq!(r.v.extent().height, 6120.0);
+    assert_eq!(r.v.extent().height, 6120.0 + 34.0);
     // Find.
     let f = euklid_core::find::Finder::new("đoạn 5", euklid_core::find::Options { whole_word: true, ..Default::default() }).unwrap();
     r.v.find(Some(&f));
     assert_eq!(r.v.found(), (0, 1));
     r.v.scroll_to(0.0, 0.0);
     // A link in the page goes there; one that leads out is none, as in 1.1.1.
-    assert_eq!(r.v.pointer(5.0, 8.0), Pointer::Hand);
-    assert_ne!(r.v.pointer(40.0, 8.0), Pointer::Hand);
-    r.v.press(5.0, 8.0, 1);
-    assert!(r.v.release(5.0, 8.0).is_none());
+    assert_eq!(r.v.pointer(OFF + 5.0, OFF + 8.0), Pointer::Hand);
+    assert_ne!(r.v.pointer(OFF + 40.0, OFF + 8.0), Pointer::Hand);
+    r.v.press(OFF + 5.0, OFF + 8.0, 1);
+    assert!(r.v.release(OFF + 5.0, OFF + 8.0).is_none());
     assert_eq!(r.v.extent().y, 6120.0 - 400.0);
     r.wait();
     // Words are picked.
     r.v.scroll_to(0.0, 0.0);
     r.wait();
-    r.v.press(20.0, 30.0, 2);
+    r.v.press(OFF + 20.0, OFF + 30.0, 2);
     assert_eq!(r.v.selected_text().as_deref(), Some("đoạn"));
     r.v.select_all();
     let all = r.v.selected_text().unwrap();
@@ -197,9 +199,9 @@ fn a_page_is_read_like_the_others() {
     r.wait();
     assert_eq!(r.v.extent().y, 2000.0);
     // Another size of letters keeps the part that is in view.
-    r.v.resize(600, 400, 1.0, 2.0);
+    r.v.resize(668, 468, 1.0, 2.0);
     r.wait();
-    assert_eq!(r.v.extent().height, 12240.0);
+    assert_eq!(r.v.extent().height, 12240.0 + 68.0);
     assert!((r.v.extent().y - 4000.0).abs() < 60.0, "{}", r.v.extent().y);
 }
 
@@ -342,8 +344,8 @@ fn a_part_opens_and_shuts() {
     assert!(!words(&mut r).contains("hai") && !words(&mut r).contains("trần"));
     let shut = r.v.extent().height;
     let click = |r: &mut Room| {
-        r.v.press(200.0, 10.0, 1);
-        r.v.release(200.0, 10.0);
+        r.v.press(OFF + 200.0, OFF + 10.0, 1);
+        r.v.release(OFF + 200.0, OFF + 10.0);
         r.wait();
     };
     r.v.scroll_to(0.0, 5.0);
