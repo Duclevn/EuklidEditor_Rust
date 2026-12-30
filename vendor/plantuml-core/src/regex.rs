@@ -161,22 +161,24 @@ pub fn compile(pattern: &str) -> fancy_regex::Regex {
     (*compile_shared(pattern)).clone()
 }
 
-/// The same engine, shared: command patterns are compiled once per process and the `Rc` keeps a
-/// single regex (and its internal cache pool) alive across the diagram that builds the commands.
-fn compile_shared(pattern: &str) -> std::rc::Rc<fancy_regex::Regex> {
-    thread_local! {
-        static CACHE: std::cell::RefCell<
-            std::collections::HashMap<String, std::rc::Rc<fancy_regex::Regex>>,
-        > = std::cell::RefCell::new(std::collections::HashMap::new());
-    }
-    if let Some(e) = CACHE.with(|c| c.borrow().get(pattern).cloned()) {
-        return e;
+// Euklid Editor: kept for the whole program and not for each thread, since each diagram is drawn on a thread of its own.
+/// The same engine, shared: command patterns are compiled once per process.
+fn compile_shared(pattern: &str) -> std::sync::Arc<fancy_regex::Regex> {
+    static CACHE: std::sync::LazyLock<
+        std::sync::RwLock<std::collections::HashMap<String, std::sync::Arc<fancy_regex::Regex>>>,
+    > = std::sync::LazyLock::new(Default::default);
+    if let Some(e) = CACHE.read().unwrap_or_else(|e| e.into_inner()).get(pattern) {
+        return e.clone();
     }
     let full = format!("(?i){}", skip_case_folding(&transform(pattern)));
-    let engine = std::rc::Rc::new(
+    let engine = std::sync::Arc::new(
         fancy_regex::Regex::new(&full).unwrap_or_else(|e| panic!("invalid regex {full}: {e}")),
     );
-    CACHE.with(|c| c.borrow_mut().insert(pattern.to_string(), engine.clone()));
+    let mut all = CACHE.write().unwrap_or_else(|e| e.into_inner());
+    // Patterns that hold words of a diagram would pile up.
+    if all.len() < 4000 {
+        all.insert(pattern.to_string(), engine.clone());
+    }
     engine
 }
 
@@ -247,7 +249,7 @@ pub struct Concat {
 }
 
 #[derive(Clone)]
-struct OnceCellEngine(OnceCell<std::rc::Rc<Engine>>);
+struct OnceCellEngine(OnceCell<std::sync::Arc<Engine>>);
 
 impl std::fmt::Debug for OnceCellEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

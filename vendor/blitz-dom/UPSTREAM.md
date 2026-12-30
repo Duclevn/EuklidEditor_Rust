@@ -13,4 +13,6 @@ From crates.io (DioxusLabs/blitz), MIT or Apache-2.0. Changes, each marked "Eukl
   `src/layout/`).
 - Generic families are the ones a browser on Windows has (`src/text/parley/stylo_to_parley.rs`).
 - `:has()` and `:nth-child(… of …)` are read (`src/stylo/prefs.rs`). Sizes that are no number do not reach the line breaker.
+- What stands in a table or a row without a cell gets one (`with_cells_for_the_rest`, CSS 2.2, 17.2.1); before, it was
+  not shown.
 - Tests, benches and what only they need are left out.

@@ -28,6 +28,7 @@ Changed here, each marked "Euklid Editor" in the source:
   their own shape; the letter in a circle of a participant; `<<sdlreceive>>`; `circle` and `()`; hidden arrows of `split`;
   the words of `end fork {or}`; a warning is told once.
 - `src/tim/resolver.rs`: the clock is the real one. `src/abel/link.rs`: a length below 1 is no fault of the program.
+- `src/regex.rs`: the patterns of the commands are compiled once for the program and not for each thread.
 - The examples and the tests of Graphviz itself are left out.
 
 The changes were checked against PlantUML 1.2026.9: `crates/euklid-preview/tests/plantuml.rs` compares the

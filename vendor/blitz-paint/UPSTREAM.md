@@ -6,4 +6,5 @@ From crates.io (DioxusLabs/blitz), MIT or Apache-2.0. Changes, each marked "Eukl
   border and the ground of its table.
 - Inline elements have their grounds, pictures and borders, a box for each line they stand on.
 - Boxes to tick are blue and grey as a browser has them.
+- `paint_element` paints one element by itself, for the HTML that stands inside an SVG.
 - Tests are left out.

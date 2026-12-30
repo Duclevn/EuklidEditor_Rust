@@ -1,7 +1,7 @@
 //! The style of an SVG file worked out as a browser does it: rules with all their selectors, variables, `light-dark`,
 //! every way to write a colour, sizes and transforms given in CSS. The drawing engine knows only the older half of that and
 //! leaves out or blackens the rest, so it gets the file with plain values on each element and no rules.
-use roxmltree::{Document, Node, ParsingOptions};
+use roxmltree::{Document, Node, NodeId, ParsingOptions};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 use std::rc::Rc;
@@ -11,6 +11,7 @@ const XLINK: &str = "http://www.w3.org/1999/xlink";
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 /// A value that grows past this through its variables counts as wrong.
 const LONGEST: usize = 64 << 10;
+const XHTML: &str = "http://www.w3.org/1999/xhtml";
 const COLORS: [&str; 7] = ["fill", "stroke", "color", "stop-color", "flood-color", "lighting-color", "background-color"];
 
 // ---- Rules ----
@@ -859,7 +860,7 @@ pub fn settled(svg: &str) -> Option<String> {
     let view = view.unwrap_or([0.0, 0.0, size.0, size.1]);
 
     let mut sheet = Sheet { rules: vec![], size };
-    for s in doc.descendants().filter(|n| n.has_tag_name((SVG, "style")) || n.has_tag_name(("http://www.w3.org/1999/xhtml", "style"))) {
+    for s in doc.descendants().filter(|n| n.has_tag_name((SVG, "style")) || n.has_tag_name((XHTML, "style"))) {
         let css = s.attribute("type").is_none_or(|t| matches!(t.trim().to_ascii_lowercase().as_str(), "" | "text/css"));
         if css && s.attribute("media").is_none_or(|m| sheet.media(m)) {
             let text: String = s.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect();
@@ -873,6 +874,7 @@ pub fn settled(svg: &str) -> Option<String> {
         at.entry(key(&r.selector)).or_default().push(i);
     }
 
+    let mut labels = if svg.contains("foreignObject") { labels(root, size, view) } else { HashMap::new() };
     let mut out = String::with_capacity(svg.len() + svg.len() / 4);
     enum Step<'a, 'i> {
         Into(Node<'a, 'i>, From),
@@ -904,8 +906,11 @@ pub fn settled(svg: &str) -> Option<String> {
         if !n.is_element() || n.tag_name().namespace() != Some(SVG) || name == "style" {
             continue;
         }
-        let here = element(&mut out, n, from, &sheet, &at, view, size);
-        if n.has_children() {
+        let label = labels.remove(&n.id());
+        let here = element(&mut out, n, from, &sheet, &at, view, size, label.is_some());
+        if let Some((x, y, drawn)) = label {
+            let _ = write!(out, "><g transform=\"translate({x} {y})\" stroke=\"none\" fill-rule=\"nonzero\" clip-rule=\"nonzero\" paint-order=\"normal\">{drawn}</g></g>");
+        } else if n.has_children() {
             out.push('>');
             steps.push(Step::End(name));
             let mut kids: Vec<_> = n.children().collect();
@@ -918,6 +923,130 @@ pub fn settled(svg: &str) -> Option<String> {
     Some(out)
 }
 
+/// The HTML in it drawn as shapes, by the element that holds it, with its place.
+fn labels(root: Node, size: (f32, f32), view: [f32; 4]) -> HashMap<NodeId, (f32, f32, String)> {
+    let mut all = HashMap::new();
+    // What a browser shows of an element that holds HTML.
+    let boxes: Vec<(Node, [f32; 4])> = root
+        .descendants()
+        .filter(|n| n.has_tag_name((SVG, "foreignObject")) && !n.ancestors().skip(1).any(|a| a.has_tag_name((SVG, "foreignObject"))))
+        .filter(|n| n.children().any(|c| c.is_element() && c.tag_name().namespace() == Some(XHTML) || c.has_tag_name((SVG, "svg"))))
+        .map(|n| {
+            let own = n.attribute("style").map(|s| declarations(&without_comments(s))).unwrap_or_default();
+            let get = |k: &str, whole: f32| {
+                let v = own.iter().rev().find(|d| d.0 == k).map(|d| d.1.as_str()).or(n.attribute(k));
+                v.and_then(|v| sized(v.trim(), whole, 16.0)).filter(|v| v.is_finite()).unwrap_or(0.0)
+            };
+            (n, [get("x", view[2]), get("y", view[3]), get("width", view[2]).clamp(0.0, 1e6), get("height", view[3]).clamp(0.0, 1e6)])
+        })
+        .collect();
+    if boxes.is_empty() {
+        return all;
+    }
+    // Only the elements around them, since rules may ask for these, and without what they draw.
+    let mut around: HashSet<NodeId> = HashSet::new();
+    for (n, _) in &boxes {
+        for a in n.ancestors() {
+            if !around.insert(a.id()) {
+                break;
+            }
+        }
+    }
+    let numbers: HashMap<NodeId, usize> = boxes.iter().enumerate().map(|(i, b)| (b.0.id(), i)).collect();
+    let mut page = String::from("<html xmlns=\"http://www.w3.org/1999/xhtml\"><head>");
+    for s in root.descendants().filter(|n| n.tag_name().name() == "style") {
+        page.push_str("<style>");
+        s.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).for_each(|t| escaped(&mut page, t));
+        page.push_str("</style>");
+    }
+    page.push_str("</head><body>");
+    if !html(&mut page, root, &around, &numbers, 0) {
+        return all;
+    }
+    page.push_str("</body></html>");
+    let places = boxes.iter().map(|b| crate::foreign::Place { size: (b.1[2], b.1[3]) }).collect();
+    let Some(drawn) = crate::foreign::drawn(page, size, places) else { return all };
+    all.extend(boxes.iter().zip(drawn).map(|((n, b), d)| (n.id(), (b[0], b[1], d))));
+    all
+}
+
+/// Properties that text in HTML takes from the attributes of the drawing around it.
+const HANDED: [&str; 14] = [
+    "color", "font", "font-family", "font-size", "font-style", "font-variant", "font-weight", "font-stretch", "letter-spacing", "word-spacing", "text-decoration", "visibility", "direction", "writing-mode",
+];
+
+/// Writes an element as HTML. `false` when they are nested deeper than anyone writes.
+fn html(out: &mut String, n: Node, around: &HashSet<NodeId>, numbers: &HashMap<NodeId, usize>, deep: usize) -> bool {
+    if n.is_text() {
+        escaped(out, n.text().unwrap_or(""));
+        return true;
+    }
+    if !n.is_element() {
+        return true;
+    }
+    if deep > 300 {
+        return false;
+    }
+    let (way, number) = (around.contains(&n.id()), numbers.get(&n.id()));
+    let space = n.tag_name().namespace();
+    let name = match n.tag_name().name() {
+        // This one would be taken for a picture.
+        "svg" if way => "g",
+        "script" | "style" => return true,
+        name => name,
+    };
+    let _ = write!(out, "<{name}");
+    if way {
+        out.push_str(" data-euklid-way=\"\"");
+    } else {
+        let parent = n.parent_element().filter(|p| !around.contains(&p.id())).and_then(|p| p.tag_name().namespace()).unwrap_or(XHTML);
+        if space.unwrap_or("") != parent {
+            out.push_str(" xmlns=\"");
+            escaped(out, space.unwrap_or(""));
+            out.push('"');
+        }
+    }
+    if let Some(i) = number {
+        let _ = write!(out, " data-euklid-box=\"{i}\"");
+    }
+    let mut style = String::new();
+    for a in n.attributes() {
+        let key = match a.namespace() {
+            None => a.name(),
+            Some(XLINK) if a.name() == "href" && space == Some(SVG) => "href",
+            _ => continue,
+        };
+        if key.starts_with("on") || way && matches!(key, "width" | "height" | "x" | "y" | "transform" | "style") {
+            continue;
+        }
+        if way && HANDED.contains(&key) {
+            let _ = write!(style, "{key}:{}{};", a.value(), if key == "font-size" && a.value().trim().parse::<f32>().is_ok() { "px" } else { "" });
+            continue;
+        }
+        let _ = write!(out, " {key}=\"");
+        escaped(out, a.value());
+        out.push('"');
+    }
+    if way {
+        style.push_str(n.attribute("style").unwrap_or(""));
+        if !style.is_empty() {
+            out.push_str(" style=\"");
+            escaped(out, &style);
+            out.push('"');
+        }
+    }
+    out.push('>');
+    for c in n.children() {
+        // Between the elements around a label there is only the drawing.
+        let wanted = !way || (number.is_some() && c.is_element() && (c.tag_name().namespace() == Some(XHTML) || c.has_tag_name((SVG, "svg")))) || around.contains(&c.id());
+        if wanted && !html(out, c, around, numbers, deep + 1) {
+            return false;
+        }
+    }
+    let _ = write!(out, "</{name}>");
+    true
+}
+
 /// Whether text in HTML stands in it without a `switch` that offers something else. For what `settled` gave.
 pub fn lacks_text(plain: &str) -> bool {
     let Ok(doc) = Document::parse(plain) else { return false };
@@ -926,7 +1055,7 @@ pub fn lacks_text(plain: &str) -> bool {
 }
 
 /// Writes the start of an element up to its bracket.
-fn element(out: &mut String, n: Node, mut from: From, sheet: &Sheet, at: &HashMap<String, Vec<usize>>, view: [f32; 4], size: (f32, f32)) -> From {
+fn element(out: &mut String, n: Node, mut from: From, sheet: &Sheet, at: &HashMap<String, Vec<usize>>, view: [f32; 4], size: (f32, f32), group: bool) -> From {
     let name = n.tag_name().name();
     let top = n.parent().is_none_or(|p| p.is_root());
     // The rules for it, in the order in which the later ones win.
@@ -1004,7 +1133,8 @@ fn element(out: &mut String, n: Node, mut from: From, sheet: &Sheet, at: &HashMa
             Some(XML) if a.name() == "space" => "xml:space",
             _ => continue,
         };
-        if matches!(key, "style" | "class") || key.starts_with("on") {
+        // What a drawing says it needs is no longer asked; every browser draws it.
+        if matches!(key, "style" | "class" | "requiredFeatures") || key.starts_with("on") {
             continue;
         }
         let v = a.value();
@@ -1105,9 +1235,14 @@ fn element(out: &mut String, n: Node, mut from: From, sheet: &Sheet, at: &HashMa
     attributes.retain(|a| !lines.iter().any(|l| l.0 == a.0 && l.1.is_some()) && a.0 != "vector-effect");
     values.extend(lines.into_iter().filter(|l| l.1.is_some()));
 
-    let _ = write!(out, "<{name}");
+    // What HTML it held is drawn by shapes in a group.
+    if group {
+        attributes.retain(|a| !matches!(a.0, "x" | "y" | "width" | "height" | "requiredExtensions" | "overflow"));
+        values.retain(|v| !v.0.starts_with("overflow"));
+    }
+    let _ = write!(out, "<{}", if group { "g" } else { name });
     // The engine leaves it out, and what is in it is not copied; only that there was text is kept.
-    if name == "foreignObject" && n.descendants().any(|t| t.is_text() && t.text().is_some_and(|t| !t.trim().is_empty())) {
+    if !group && name == "foreignObject" && n.descendants().any(|t| t.is_text() && t.text().is_some_and(|t| !t.trim().is_empty())) {
         out.push_str(" data-text=\"\"");
     }
     if top {

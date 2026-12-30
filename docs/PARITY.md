@@ -172,8 +172,9 @@ their licence does not allow it.
 - Pictures: icons (ICO) are shown. Of an animated picture the first one is shown, and the status bar says so; 1.1.1 shows
   neither. Up to 64 million pixels are drawn, against 16 million. A double click changes between fit and actual size.
 - SVG files can be fitted, zoomed and moved. Mermaid and PlantUML files too. Style that 1.1.1 strips or that stops it
-  altogether is drawn: CSS rules, variables, `light-dark`, colours of today, backgrounds, gradients. Text in HTML inside an
-  SVG is not drawn, as in 1.1.1; the status bar says so.
+  altogether is drawn: CSS rules, variables, `light-dark`, colours of today, backgrounds, gradients. Labels in
+  HTML inside an SVG (`foreignObject`), as draw.io, Mermaid and Figma write them, are drawn, in the SVG preview and in
+  pictures of Markdown and HTML; the SVG preview of 1.1.1 leaves them out.
 - OpenAPI in a `.json` file with a mistake in the JSON shows the mistake and the text. A version that is a number
   (`swagger: 2.0` without quotes) makes no API; the file is shown as a tree. Both as in 1.1.1.
 - PDF: notes and texts on a page that bring no picture are drawn; letters outside Western Europe in such texts are not, and

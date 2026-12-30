@@ -250,6 +250,18 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
         }
     }
 
+    // Euklid Editor: for the HTML inside an SVG, whose boxes are drawn one by one.
+    /// Paints one element and what is in it, with its upper left corner at the origin.
+    pub fn paint_element(&self, scene: &mut impl PaintScene, node_id: NodeId) {
+        let Some(node) = self.dom.get_node(node_id) else {
+            return;
+        };
+        let at = node.final_layout().location;
+        let back = Affine::translate(Vec2::new(-at.x as f64, -at.y as f64) * self.scale);
+        let all = Rect::new(-1e6, -1e6, 1e6, 1e6);
+        self.render_element(scene, node_id, back, all);
+    }
+
     fn node_transform(&self, node: &Node, parent: Affine) -> Affine {
         let location = node.final_layout().location;
         parent

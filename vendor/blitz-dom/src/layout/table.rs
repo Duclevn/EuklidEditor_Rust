@@ -212,7 +212,9 @@ fn percent_plus_length(
 pub(crate) fn build_table_context(
     doc: &mut BaseDocument,
     table_root_node_id: NodeId,
+    boxes: &mut thin_vec::ThinVec<NodeId>,
 ) -> (TableContext, Vec<NodeId>) {
+    let wrapped = super::construct::with_cells_for_the_rest(doc, table_root_node_id, false, boxes);
     let mut cells: Vec<TableCell> = Vec::new();
     let mut oof_children: Vec<(NodeId, taffy::Position)> = Vec::new();
     let mut rows: Vec<TableRow> = Vec::new();
@@ -222,7 +224,8 @@ pub(crate) fn build_table_context(
     let wm = table_wm(doc, table_root_node_id);
     let root_node = &mut doc.nodes[table_root_node_id];
 
-    let children = std::mem::take(&mut root_node.children);
+    let own_children = std::mem::take(&mut root_node.children);
+    let children = wrapped.unwrap_or_else(|| own_children.clone());
 
     let Some(stylo_styles) = root_node.primary_styles() else {
         panic!("Ignoring table because it has no styles");
@@ -307,6 +310,7 @@ pub(crate) fn build_table_context(
                 &mut rows,
                 &mut column_sizes,
                 &mut percent_columns,
+                boxes,
             );
         }
     }
@@ -475,7 +479,7 @@ pub(crate) fn build_table_context(
         .chain(oof_children.iter().map(|(node_id, _)| *node_id))
         .collect();
     let root_node = &mut doc.nodes[table_root_node_id];
-    root_node.children = children;
+    root_node.children = own_children;
 
     (
         TableContext {
@@ -584,7 +588,27 @@ fn collect_table_cells(
     rows: &mut Vec<TableRow>,
     columns: &mut Vec<TrackSizingFunction>,
     percent_columns: &mut Vec<(u16, f32, f32)>,
+    boxes: &mut thin_vec::ThinVec<NodeId>,
 ) {
+    // Euklid Editor: what stands in a table without a cell of its own.
+    if doc.nodes[node_id].is_anonymous() {
+        let own_row = doc.nodes[node_id].parent.and_then(|p| doc.nodes[p].display_style()).is_none_or(|d| d.inside() != DisplayInside::TableRow);
+        if own_row {
+            *row += 1;
+            cursor.start_row();
+            rows.push(TableRow { node_id, group: None, height: None, is_constrained: false });
+        }
+        let mut style = table_taffy_style(&doc.nodes[node_id].primary_styles().unwrap(), wm);
+        style.grid_column = taffy::Line { start: style_helpers::auto(), end: style_helpers::span(1) };
+        style.grid_row = taffy::Line { start: style_helpers::line(*row as i16), end: style_helpers::span(1) };
+        let column = cursor.next_free();
+        if column as usize >= columns.len() {
+            columns.resize(column as usize + 1, style_helpers::auto());
+        }
+        cells.push(TableCell { node_id, row: row.saturating_sub(1), column, span: (1, 1), caption: false, style });
+        cursor.place(1, 1);
+        return;
+    }
     let node = &mut doc.nodes[node_id];
 
     if !node.is_element() {
@@ -633,6 +657,7 @@ fn collect_table_cells(
                     rows,
                     columns,
                     percent_columns,
+                    boxes,
                 );
             }
             doc.nodes[node_id].children = children;
@@ -658,7 +683,9 @@ fn collect_table_cells(
                 is_constrained: height.is_some(),
             });
 
-            let children = std::mem::take(&mut doc.nodes[node_id].children);
+            let wrapped = super::construct::with_cells_for_the_rest(doc, node_id, true, boxes);
+            let own_children = std::mem::take(&mut doc.nodes[node_id].children);
+            let children = wrapped.unwrap_or_else(|| own_children.clone());
             for child_id in children.iter().copied() {
                 collect_table_cells(
                     doc,
@@ -673,9 +700,10 @@ fn collect_table_cells(
                     rows,
                     columns,
                     percent_columns,
+                    boxes,
                 );
             }
-            doc.nodes[node_id].children = children;
+            doc.nodes[node_id].children = own_children;
         }
         DisplayInside::TableCell => {
             // node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);

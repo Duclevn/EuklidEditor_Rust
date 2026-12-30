@@ -170,7 +170,7 @@ fn own_sheet(paper: Paper) -> String {
         input { width: 153px; padding: 1px 2px; } textarea { font-size: 13.333px; border: 1px solid #767676; }
         input:is([type=submit i], [type=reset i], [type=button i], [type=image i], [type=file i]) { width: auto; }
         input:is([type=submit i], [type=reset i], [type=button i]), button { padding: 1px 6px; border-radius: 3px; }
-        input:is([type=checkbox i], [type=radio i]) { width: 13px; height: 13px; border: none; } input[type=radio i] { border-radius: 13px; }
+        input:is([type=checkbox i], [type=radio i]) { width: 13px; height: 13px; border: none; padding: 0; } input[type=radio i] { border-radius: 13px; }
         input[type=checkbox i] { border-radius: 2px; } input[type=color i] { width: 44px; } input[type=range i] { width: 129px; height: 16px; }
         .euklid-select { display: inline-block; white-space: pre; padding: 1px 4px; background: white; color: black; }
         .euklid-lost::before { content: ''; display: inline-block; width: 16px; height: 16px; vertical-align: text-bottom; background: url(LOST) center/contain no-repeat; }
@@ -185,17 +185,32 @@ fn own_sheet(paper: Paper) -> String {
     s
 }
 
-fn read(p: &Page, size: (u32, u32), scale: f32) -> HtmlDocument {
+/// The HTML of an SVG (`foreign.rs`), laid out; `more` are rules that come first. `None` when it is nested without end.
+pub(crate) fn inside_a_drawing(page: &str, size: (u32, u32), paper: Paper, more: &str) -> Option<HtmlDocument> {
+    let config = config(size, 1.0, &format!("{}{more}", own_sheet(paper)), None);
+    let mut d = HtmlDocument::from_xml(page, config);
+    if depth(&d) > 400 {
+        return None;
+    }
+    complete(&mut d, &Files(None));
+    settle(&mut d);
+    Some(d)
+}
+
+fn config(size: (u32, u32), scale: f32, sheet: &str, folder: Option<PathBuf>) -> DocumentConfig {
     let _ = blitz_dom::util::SVG_STYLES.set(crate::svg_style::settled);
-    let sheet = own_sheet(p.paper);
-    let config = DocumentConfig {
+    DocumentConfig {
         viewport: Some(Viewport::new(size.0, size.1, scale, ColorScheme::Light)),
         base_url: Some("page:///".into()),
-        ua_stylesheets: vec![UserAgentStylesheet::default_sheet(), UserAgentStylesheet::parse(&sheet)],
-        net_provider: Some(Arc::new(Files(p.folder.clone()))),
+        ua_stylesheets: vec![UserAgentStylesheet::default_sheet(), UserAgentStylesheet::parse(sheet)],
+        net_provider: Some(Arc::new(Files(folder))),
         font_ctx: Some(fonts()),
         ..Default::default()
-    };
+    }
+}
+
+fn read(p: &Page, size: (u32, u32), scale: f32) -> HtmlDocument {
+    let config = config(size, scale, &own_sheet(p.paper), p.folder.clone());
     let mut d = HtmlDocument::from_html(&p.html, config);
     complete(&mut d, &Files(p.folder.clone()));
     d

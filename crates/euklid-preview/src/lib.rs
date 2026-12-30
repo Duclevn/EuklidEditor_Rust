@@ -3,6 +3,7 @@
 pub mod delimited;
 pub mod draw;
 pub mod flow;
+mod foreign;
 pub mod format;
 pub mod grid;
 pub mod html;
