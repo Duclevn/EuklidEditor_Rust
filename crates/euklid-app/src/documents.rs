@@ -78,10 +78,17 @@ impl OpenFile {
     }
 }
 
+/// A file whose last tab was closed, and where it was read.
+pub struct Closed {
+    path: PathBuf,
+    at: (usize, usize),
+    scroll: (f32, f64),
+}
+const MAX_CLOSED: usize = 20;
+
 pub struct Tab {
     pub file: FileRef,
     pub view: View,
-    pub passing: bool,
     /// Live preview stands beside the text of this tab.
     pub live: bool,
     /// Shown as text for now, though Read mode is on.
@@ -157,7 +164,7 @@ fn is_gone(p: &Path) -> bool {
 
 /// Two lists of tabs are drawn the same.
 fn same(a: &TabInfo, b: &TabInfo) -> bool {
-    a.title == b.title && a.tip == b.tip && a.active == b.active && a.modified == b.modified && a.passing == b.passing && a.has_icon == b.has_icon && a.line_icon == b.line_icon
+    a.title == b.title && a.tip == b.tip && a.active == b.active && a.modified == b.modified && a.has_icon == b.has_icon && a.line_icon == b.line_icon
 }
 /// Changes only the rows that differ, so that a tab under the mouse stays the same element.
 /// Makes the rows of a model these, and tells only of those that differ.
@@ -282,6 +289,7 @@ impl App {
                 t.view.set_options(o.clone());
             }
         }
+        self.compare_look();
         self.touch_all();
         self.save_settings_soon();
     }
@@ -373,7 +381,7 @@ impl App {
         fill(&g.line, vec![spoken.as_str().into()]);
         let file = t.file.borrow();
         let (notice, first, second) = match (file.conflict, file.format.kind) {
-            (Some(Conflict::Changed), _) => (format!("{} changed on disk. Your changes here are not saved.", file.name()), "Reload", "Keep Mine"),
+            (Some(Conflict::Changed), _) => (format!("{} changed on disk. Your changes here are not saved.", file.name()), "Revert", "Keep My Changes"),
             (Some(Conflict::Gone), _) => (format!("{} is no longer on disk.", file.name()), "Save", "Close"),
             (None, encoding::Kind::Raw) => {
                 let text = if encoding::raw_looks_like_text(&file.doc.borrow().buffer().text(0, floor(file.doc.borrow().buffer(), 65536))) {
@@ -410,7 +418,6 @@ impl App {
                         has_icon: true,
                         active: i == self.groups[g].current,
                         modified: f.unsaved(),
-                        passing: t.passing,
                         tip: f.path.as_ref().map_or_else(|| name.clone(), |p| p.to_string_lossy().into_owned()).into(),
                         title: self.tab_title(&f, root.as_deref()).into(),
                     }
@@ -477,7 +484,8 @@ impl App {
 
     pub fn new_file(&mut self, text: &str) {
         self.untitled += 1;
-        self.new_file_named(text, &format!("Untitled-{}", self.untitled));
+        let name = if self.untitled == 1 { "Untitled".into() } else { format!("Untitled {}", self.untitled) };
+        self.new_file_named(text, &name);
     }
     pub fn new_file_named(&mut self, text: &str, name: &str) {
         let untitled = name.to_owned();
@@ -485,13 +493,14 @@ impl App {
         if !text.is_empty() {
             file.borrow().doc.borrow_mut().mark_unsaved();
         }
-        self.add_tab(file, false);
+        self.add_tab(file);
     }
 
     pub fn read_file(path: &Path) -> Result<OpenFile, String> {
-        let m = std::fs::metadata(path).map_err(|e| e.to_string())?;
-        if m.is_dir() {
-            return Err("It is a folder.".into());
+        let m = std::fs::metadata(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "The file was not found.".into() } else { e.to_string() })?;
+        // Reading a pipe or a device could last for ever.
+        if !m.is_file() {
+            return Err("The selected path is not a regular file.".into());
         }
         if m.len() > MAX_BYTES {
             return Err(format!("It has {} MiB; the editor opens files up to {} MiB.", m.len() >> 20, MAX_BYTES >> 20));
@@ -547,41 +556,58 @@ impl App {
         doc.set_language(languages::by_id("markdown").unwrap_or(languages::plain_text()));
         doc.read_only = true;
         let file = Rc::new(RefCell::new(OpenFile { untitled: title.into(), doc: doc.shared(), help: true, ..self.empty_file() }));
-        self.add_tab(file, false);
+        self.add_tab(file);
     }
 
+    /// Opens a file, or shows the tab of this group that holds it. One that is open in the other group gets a second view here.
     pub fn open_file(&mut self, path: &Path, at: Option<(usize, usize)>) {
-        self.open_file_as(path, at, false);
+        if let Err(e) = self.try_open(path, at) {
+            self.tell("Open Failed", &format!("{}\n{e}", path.display()));
+        }
     }
-    /// Opens a file, or shows the tab that holds it. `passing` tabs give way to the next one opened so.
-    pub fn open_file_as(&mut self, path: &Path, at: Option<(usize, usize)>, passing: bool) {
+    /// Several at once: what cannot be opened is told in one message, and the last folder among them is opened.
+    pub fn open_paths(&mut self, paths: &[(PathBuf, Option<(usize, usize)>)]) {
+        const LISTED: usize = 10;
+        if let [(p, at)] = paths {
+            return if p.is_dir() { self.open_folder(p.clone()) } else { self.open_file(p, *at) };
+        }
+        let mut failed = vec![];
+        for (p, at) in paths.iter().filter(|(p, _)| !p.is_dir()) {
+            if let Err(e) = self.try_open(p, *at) {
+                failed.push(format!("{}\n{e}", p.display()));
+            }
+        }
+        if let Some((folder, _)) = paths.iter().rev().find(|(p, _)| p.is_dir()) {
+            self.open_folder(folder.clone());
+        }
+        let n = failed.len();
+        if n > 0 {
+            failed.truncate(LISTED);
+            if n > LISTED {
+                failed.push(format!("…and {} more.", n - LISTED));
+            }
+            let head = if n == 1 { "1 file could not be opened:".into() } else { format!("{n} files could not be opened:") };
+            self.tell("Open Failed", &format!("{head}\n\n{}", failed.join("\n\n")));
+        }
+    }
+    fn try_open(&mut self, path: &Path, at: Option<(usize, usize)>) -> Result<(), String> {
         let path = tidy(path);
         let from = self.location();
         let open = self.file_at(&path);
         match open {
             Some(f) => {
                 let here = self.active;
-                let found = [here].into_iter().chain((0..self.groups.len()).filter(|&g| g != here)).find_map(|g| {
-                    self.groups[g].tabs.iter().position(|t| Rc::ptr_eq(&t.file, &f)).map(|i| (g, i))
-                });
-                if let Some((g, i)) = found {
-                    self.show_tab(g, i);
-                    if !passing {
-                        self.groups[g].tabs[i].passing = false;
-                    }
+                match self.groups[here].tabs.iter().position(|t| Rc::ptr_eq(&t.file, &f)) {
+                    Some(i) => self.show_tab(here, i),
+                    None => self.add_tab(f),
                 }
             }
-            None => match Self::read_file(&path) {
-                Ok(f) => {
-                    self.add_tab(Rc::new(RefCell::new(f)), passing);
-                    settings::remember(&mut self.settings.recent_files, &path.to_string_lossy(), settings::MAX_RECENT);
-                    self.save_settings_soon();
-                }
-                Err(e) => {
-                    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                    return self.tell(&format!("{name} could not be opened"), &e);
-                }
-            },
+            None => {
+                let f = Self::read_file(&path)?;
+                self.add_tab(Rc::new(RefCell::new(f)));
+                settings::remember(&mut self.settings.recent_files, &path.to_string_lossy(), settings::MAX_RECENT);
+                self.save_settings_soon();
+            }
         }
         if let (Some((line, column)), Some(v)) = (at, self.active_view()) {
             v.go_to(line, column);
@@ -590,30 +616,29 @@ impl App {
         self.note_jump(from);
         self.reveal_in_tree(&path);
         self.focus_editor();
+        Ok(())
     }
 
-    fn add_tab(&mut self, file: FileRef, passing: bool) {
+    fn add_tab(&mut self, file: FileRef) {
         let mut view = View::new(file.borrow().doc.clone(), self.options(), self.editor_theme.clone());
         let g = &mut self.groups[self.active];
         view.set_focused(self.place == Place::Editor(self.active));
         // An empty file waits to be written, not read.
         let as_text = file.borrow().doc.borrow().buffer().len() == 0;
-        let tab = Tab { file, view, passing, live: false, as_text };
-        let old = g.tabs.iter().position(|t| t.passing && !t.file.borrow().modified());
-        // An untouched new file gives way too.
+        let tab = Tab { file, view, live: false, as_text };
+        // An untouched new file gives way.
         let blank = (g.tabs.len() == 1).then_some(0).filter(|_| {
             let f = g.tabs[0].file.borrow();
             f.path.is_none() && !f.modified() && f.doc.borrow().buffer().len() == 0 && tab.file.borrow().path.is_some()
         });
-        match old.filter(|_| passing).or(blank) {
+        match blank {
             Some(i) => {
                 g.tabs[i] = tab;
                 g.current = i;
             }
             None => {
-                let i = (g.current + 1).min(g.tabs.len());
-                g.tabs.insert(i, tab);
-                g.current = i;
+                g.tabs.push(tab);
+                g.current = g.tabs.len() - 1;
             }
         }
         g.dirty = true;
@@ -656,7 +681,7 @@ impl App {
         match g.tabs.iter().position(|t| Rc::ptr_eq(&t.file, &file)) {
             Some(i) => g.current = i,
             None => {
-                g.tabs.push(Tab { file, view, passing: false, live: false, as_text: false });
+                g.tabs.push(Tab { file, view, live: false, as_text: false });
                 g.current = g.tabs.len() - 1;
             }
         }
@@ -674,7 +699,7 @@ impl App {
         let (from, to) = (self.active, 1 - self.active);
         let i = self.groups[from].current;
         let tab = self.groups[from].tabs.remove(i);
-        self.groups[from].current = i.saturating_sub(1);
+        self.groups[from].current = i.min(self.groups[from].tabs.len().saturating_sub(1));
         let g = &mut self.groups[to];
         match g.tabs.iter().position(|t| Rc::ptr_eq(&t.file, &tab.file)) {
             Some(i) => g.current = i,
@@ -690,15 +715,25 @@ impl App {
         self.touch_all();
         self.focus_editor();
     }
+    /// The tabs of the right group follow those of the left. A file that both show keeps the left tab, which takes the carets
+    /// and the place of the right one when that had the keyboard.
     pub fn single_group(&mut self) {
-        while self.groups.len() > 1 {
-            let tabs = std::mem::take(&mut self.groups[1].tabs);
-            for t in tabs {
-                if !self.groups[0].tabs.iter().any(|o| Rc::ptr_eq(&o.file, &t.file)) {
-                    self.groups[0].tabs.push(t);
-                }
+        if self.groups.len() < 2 {
+            return;
+        }
+        let front = self.active_tab().map(|t| t.file.clone());
+        let tabs = std::mem::take(&mut self.groups[1].tabs);
+        for t in tabs {
+            let twin = self.groups[0].tabs.iter_mut().find(|o| Rc::ptr_eq(&o.file, &t.file));
+            match twin {
+                Some(o) if self.active == 1 && front.as_ref().is_some_and(|f| Rc::ptr_eq(f, &t.file)) => o.view.copy_state(&t.view),
+                Some(_) => {}
+                None => self.groups[0].tabs.push(t),
             }
-            self.remove_group(1);
+        }
+        self.remove_group(1);
+        if let Some(i) = front.and_then(|f| self.groups[0].tabs.iter().position(|t| Rc::ptr_eq(&t.file, &f))) {
+            self.show_tab(0, i);
         }
         self.focus(Place::Editor(0));
     }
@@ -721,13 +756,7 @@ impl App {
         let file = t.file.clone();
         let views = self.groups.iter().flat_map(|g| &g.tabs).filter(|t| Rc::ptr_eq(&t.file, &file)).count();
         if views == 1 && file.borrow().unsaved() {
-            let name = file.borrow().name();
-            self.confirm(&format!("Save the changes to {name}?"), "They are lost if you don't save them.", &["Save", "Don't Save", "Cancel"], move |a, answer| match answer {
-                Some(0) => a.save_then(vec![file.clone()], move |a| a.drop_view(&file)),
-                Some(1) => a.drop_view(&file),
-                _ => {}
-            });
-            return;
+            return self.ask_each(vec![file], Rc::new(|a: &mut App, f: &FileRef| a.drop_view(f)), Box::new(|_| {}));
         }
         self.drop_tab(g, i);
     }
@@ -739,12 +768,17 @@ impl App {
         }
     }
     fn drop_tab(&mut self, g: usize, i: usize) {
-        let t = self.groups[g].tabs.remove(i);
-        if let Some(p) = &t.file.borrow().path {
-            self.closed.retain(|c| c != p);
-            self.closed.push(p.clone());
+        let mut t = self.groups[g].tabs.remove(i);
+        if !self.groups.iter().flat_map(|g| &g.tabs).any(|o| Rc::ptr_eq(&o.file, &t.file)) {
+            if let Some(p) = &t.file.borrow().path {
+                let id = files::identity(p);
+                self.closed.retain(|c| files::identity(&c.path) != id);
+                self.closed.push(Closed { path: p.clone(), at: t.view.caret_line_column(), scroll: t.view.scroll() });
+                let over = self.closed.len().saturating_sub(MAX_CLOSED);
+                self.closed.drain(..over);
+            }
+            self.history.remove_document(t.file.borrow().id);
         }
-        self.history.remove_document(t.file.borrow().id);
         let group = &mut self.groups[g];
         if group.current > i || group.current >= group.tabs.len() {
             group.current = group.current.saturating_sub(1);
@@ -757,22 +791,71 @@ impl App {
         self.touch_chrome();
         self.focus_editor();
     }
-    /// Closes the tabs one question at a time.
+    /// Opens the file closed last that is still there, where it was left.
+    pub fn reopen_closed(&mut self) {
+        while let Some(c) = self.closed.pop() {
+            if !c.path.is_file() {
+                continue;
+            }
+            let was_open = self.file_at(&c.path).is_some();
+            self.open_file(&c.path, None);
+            if let (false, Some(v)) = (was_open, self.active_view()) {
+                v.go_to(c.at.0, c.at.1);
+                v.scroll_to(c.scroll.0, c.scroll.1);
+            }
+            break;
+        }
+    }
+
+    /// Closes some tabs of the group in front. Only the last view of unsaved text asks.
     pub fn close_tabs(&mut self, files: Vec<FileRef>) {
-        let (dirty, clean): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| f.borrow().unsaved());
-        for f in clean {
-            self.drop_view(&f);
+        let g = self.active;
+        self.close_views(files.into_iter().map(|f| (g, f)).collect());
+    }
+    /// Every tab of every group.
+    pub fn close_all(&mut self) {
+        let all = self.groups.iter().enumerate().flat_map(|(g, x)| x.tabs.iter().map(move |t| (g, t.file.clone()))).collect();
+        self.close_views(all);
+    }
+    fn close_views(&mut self, views: Vec<(usize, FileRef)>) {
+        let left = |f: &FileRef| {
+            let all = self.groups.iter().flat_map(|g| &g.tabs).filter(|t| Rc::ptr_eq(&t.file, f)).count();
+            all > views.iter().filter(|(_, o)| Rc::ptr_eq(o, f)).count()
+        };
+        let asks: Vec<bool> = views.iter().map(|(_, f)| f.borrow().unsaved() && !left(f)).collect();
+        let mut dirty: Vec<FileRef> = vec![];
+        // From the right, so that a group that goes away leaves the numbers of those still to come.
+        for ((g, f), asks) in views.into_iter().zip(asks).rev() {
+            if asks {
+                if !dirty.iter().any(|o| Rc::ptr_eq(o, &f)) {
+                    dirty.insert(0, f);
+                }
+            } else if let Some(i) = self.groups.get(g).and_then(|g| g.tabs.iter().position(|t| Rc::ptr_eq(&t.file, &f))) {
+                self.drop_tab(g, i);
+            }
         }
         if dirty.is_empty() {
             return;
         }
-        let names = dirty.iter().take(10).map(|f| f.borrow().name()).collect::<Vec<_>>().join("\n");
-        self.confirm("Save the changes before closing?", &names, &["Save", "Don't Save", "Cancel"], move |a, i| match i {
-            Some(0) => {
-                let then = dirty.clone();
-                a.save_then(dirty, move |a| then.iter().for_each(|f| a.drop_view(f)));
+        self.ask_each(dirty, Rc::new(|a: &mut App, f: &FileRef| a.drop_view(f)), Box::new(|_| {}));
+    }
+    /// Asks about the changes of each file in turn. `each` follows once a file is saved or its changes are given up, `then` once
+    /// all are; Cancel, or a file that is not saved, ends it there.
+    pub fn ask_each(&mut self, mut files: Vec<FileRef>, each: Rc<dyn Fn(&mut App, &FileRef)>, then: Then) {
+        if files.is_empty() {
+            return then(self);
+        }
+        let file = files.remove(0);
+        let text = format!("Save changes to {} before closing?", file.borrow().name());
+        self.confirm("Unsaved Changes", &text, &["Save", "Discard", "Cancel"], move |a, answer| match answer {
+            Some(0) => a.save_then(vec![file.clone()], move |a| {
+                each(a, &file);
+                a.ask_each(files, each, then);
+            }),
+            Some(1) => {
+                each(a, &file);
+                a.ask_each(files, each, then);
             }
-            Some(1) => dirty.iter().for_each(|f| a.drop_view(f)),
             _ => {}
         });
     }
@@ -796,7 +879,7 @@ impl App {
     }
     pub fn save_as_in(&mut self, f: FileRef, how: Save, then: Then) {
         let (name, path) = (f.borrow().name(), f.borrow().path.clone());
-        let d = self.dialog_at("Save As", path.as_deref()).set_file_name(if path.is_some() { name } else { format!("{name}.txt") });
+        let d = self.dialog_at("Save As", path.as_deref()).set_file_name(name);
         self.pick(d, Pick::Save, move |a, got| {
             let Some(p) = got.first().cloned() else { return };
             // The system's dialog has asked about replacing a file.
@@ -811,17 +894,17 @@ impl App {
         let id = files::identity(path);
         let own = f.borrow().path.as_ref().is_some_and(|p| files::identity(p) == id);
         if self.files().iter().any(|o| !Rc::ptr_eq(o, f) && o.borrow().path.as_ref().is_some_and(|p| files::identity(p) == id)) {
-            return self.tell(&format!("{name} was not saved"), "That file is already open in another tab.");
+            return self.tell("Save Failed", "That file is already open in another tab.");
         }
         let format = how.format.unwrap_or(f.borrow().format);
         if format.kind == encoding::Kind::Raw && f.borrow().modified() && !how.raw_agreed {
             let text = if encoding::raw_looks_like_text(&f.borrow().doc.borrow().text()) {
-                "This file is not valid UTF-8, so it is open as raw bytes. Saving writes exactly these bytes with your edit; nothing is encoded anew. To edit it in a known encoding such as Windows-1252, cancel and use Reopen with Encoding."
+                "This file is not valid UTF-8, so it is open as raw bytes. Saving writes exactly these bytes with your edit; nothing is re-encoded. To edit it in a known encoding such as Windows-1252 instead, cancel and use Reopen with Encoding (click the encoding in the status bar). Save these bytes?"
             } else {
-                "This document is open as raw bytes. An edit can break a PDF, a picture, an archive or another binary file."
+                "This document is in raw-byte mode. Editing PDF, image, archive, or other binary data can corrupt its structure. Save these edited bytes?"
             };
             let (f, path) = (f.clone(), path.to_owned());
-            return self.confirm("Save these bytes?", text, &["Save", "Cancel"], move |a, i| {
+            return self.confirm_first("Save Raw Bytes", text, &["Save", "Cancel"], move |a, i| {
                 if i == Some(0) {
                     a.save_to(&f, &path, Save { raw_agreed: true, ..how }, then);
                 }
@@ -830,7 +913,8 @@ impl App {
         let encoded = encoding::encode(&f.borrow().doc.borrow().text(), format);
         let bytes = match encoded {
             Ok(b) => b,
-            Err(e) => return self.tell(&format!("{name} was not saved"), &e),
+            Err(e) if how.format.is_some() => return self.tell(&format!("Cannot Save as {}", format.label()), &e),
+            Err(e) => return self.tell("Save Failed", &e),
         };
         let known = f.borrow().disk.filter(|_| own && !how.force);
         let written = files::write_checked(path, &bytes, |p| known.is_none_or(|k| std::fs::read(p).is_ok_and(|b| files::hash(&b) == k)));
@@ -859,24 +943,24 @@ impl App {
             }
             Ok(false) => {
                 let gone = is_gone(path);
-                let (title, text, buttons) = if gone {
-                    (format!("{name} is no longer on disk"), "It was deleted or moved. Save your text there again, or as another file?", &["Save", "Save As…", "Cancel"][..])
+                let (text, buttons, default) = if gone {
+                    (format!("{name} was deleted or moved on disk.\n\nSave your version there again, or as another file?"), &["Save", "Save As…", "Cancel"][..], 1)
                 } else {
                     (
-                        format!("{name} changed on disk"),
-                        "Another program wrote the file since it was opened here. Overwrite it with your text, read the file again (your changes are lost), or save your text as another file?",
-                        &["Overwrite", "Reload", "Save As…", "Cancel"][..],
+                        format!("{name} changed on disk after it was opened or last saved.\n\nOverwrite it with your version, revert to the version on disk (your unsaved changes are lost), or save your version as another file?"),
+                        &["Overwrite", "Revert", "Save As…", "Cancel"][..],
+                        2,
                     )
                 };
                 let (f, path) = (f.clone(), path.to_owned());
-                self.confirm(&title, text, buttons, move |a, i| match (i, gone) {
+                self.question("File Changed on Disk", &text, buttons, default, move |a, i| match (i, gone) {
                     (Some(0), _) => a.save_to(&f, &path, Save { force: true, raw_agreed: true, ..how }, then),
                     (Some(1), false) => a.revert(&f),
                     (Some(1), true) | (Some(2), false) => a.save_as_in(f, how, then),
                     _ => {}
                 });
             }
-            Err(e) => self.tell(&format!("{name} was not saved"), &e.to_string()),
+            Err(e) => self.tell("Save Failed", &e.to_string()),
         }
     }
 
@@ -1019,7 +1103,7 @@ impl App {
                 f.borrow_mut().stamp = at;
                 self.touch_all();
             }
-            Err(e) => self.tell("The file could not be read", &e.to_string()),
+            Err(e) => self.tell("Revert Failed", &format!("{} could not be reloaded. {e}", f.borrow().name())),
         }
     }
     pub fn notice_action(&mut self, g: usize, second: bool) {
@@ -1081,9 +1165,6 @@ impl App {
         self.wake_caret();
         let Some(t) = self.groups[g].current_mut() else { return };
         let file = t.file.clone();
-        if file.borrow().modified() {
-            t.passing = false;
-        }
         for o in &mut self.groups {
             if o.current().is_some_and(|t| Rc::ptr_eq(&t.file, &file)) {
                 o.dirty = true;

@@ -37,7 +37,6 @@ export struct TabInfo {
     active: bool,
     modified: bool,
     // The tab of a file opened by one click: shown in italics until it is edited or kept.
-    passing: bool,
 }
 export struct TreeRow {
     name: string,
@@ -121,6 +120,7 @@ export struct CompareInfo {
     can-step: bool,
     // Changes that Claude Code proposes and that wait, this one included; 0 for a comparison.
     review: int,
+    can-accept: bool,
     vertical: Scroller,
     horizontal: Scroller,
 }
@@ -169,6 +169,15 @@ export global Model {
     in property <bool> show-side: true;
     in property <int> side-view;
     in-out property <length> side-width: 232px;
+    /// Which of the panels was asked for last: that one stays when they do not all fit.
+    in property <bool> side-asked;
+    in property <bool> terminal-asked;
+    /// Wanted, and out of sight because the window is too small. Set by the window.
+    in-out property <bool> side-hidden;
+    in-out property <bool> preview-hidden;
+    in-out property <bool> terminal-hidden;
+    /// The search takes the whole of a narrow window.
+    in-out property <bool> search-fills;
     in property <bool> show-terminal;
     in property <bool> terminal-right;
     in property <bool> terminal-maximized;
@@ -305,6 +314,10 @@ export global Model {
     in property <string> find-result;
     in property <bool> find-error;
     in property <int> find-serial;
+    /// The last time the bar took the keys: one that only moves to the other group leaves them.
+    in-out property <int> find-taken;
+    /// The bar stands at the bottom, where it covers no match.
+    in property <bool> find-low;
     callback find-edited();
     callback find-toggle(int);
     callback find-key(bool, KeyEvent) -> EventResult;

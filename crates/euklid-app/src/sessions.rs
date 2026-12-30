@@ -159,7 +159,7 @@ impl App {
             }
             let g = t.group;
             let view = View::new(file.borrow().doc.clone(), self.options(), self.editor_theme.clone());
-            self.groups[g].tabs.push(Tab { file, view, passing: false, live, as_text: false });
+            self.groups[g].tabs.push(Tab { file, view, live, as_text: false });
             if t.current {
                 current[g] = self.groups[g].tabs.len() - 1;
             }
@@ -191,7 +191,7 @@ impl App {
             Some(Err(_)) if t.text.is_some() => OpenFile { path: Some(path.clone()), disk: files::from_hex(&t.disk_hash), conflict: Some(crate::documents::Conflict::Gone), ..self.empty_file() },
             Some(Err(e)) => return Err(e),
             None => {
-                let n = t.untitled_name.rsplit('-').next().and_then(|n| n.parse().ok()).unwrap_or(0);
+                let n = t.untitled_name.strip_prefix("Untitled").map_or(0, |n| n.trim().parse().unwrap_or(1));
                 self.untitled = self.untitled.max(n);
                 OpenFile { untitled: t.untitled_name.clone(), ..self.empty_file() }
             }

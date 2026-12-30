@@ -73,7 +73,6 @@ export component Tab inherits Rectangle {
         vertical-alignment: center;
         text: info.title;
         font-size: 13px;
-        font-italic: info.passing;
         color: info.active ? Palette.tabs-active-foreground : area.has-hover ? Palette.foreground : Palette.tabs-foreground;
         overflow: elide;
     }
@@ -247,8 +246,14 @@ component FindBar inherits Rectangle {
         edited => { Model.find-edited(); }
         key(e) => { return Model.find-key(false, e); }
         property <int> serial: Model.find-serial;
-        changed serial => { self.take-focus(); }
-        init => { self.take-focus(); }
+        function answer() {
+            if Model.find-taken != self.serial {
+                Model.find-taken = self.serial;
+                self.take-focus();
+            }
+        }
+        changed serial => { self.answer(); }
+        init => { self.answer(); }
     }
     HorizontalLayout {
         x: query.x + query.width - self.width - 4px;
@@ -596,7 +601,7 @@ export component EditorGroup inherits Rectangle {
         if root.group.kind == 2 && root.group.stage.contents: ContentsBar { room: body.width; pane: root.index + 1; scrolled: root.group.bars[0].value * 1px; parent-height: body.height; }
         if root.group.kind == 1: StartPage { }
         if root.group.badge != "" && Model.find-group != root.index: Badge { text: root.group.badge; x: parent.width - self.width - (root.group.bars[0].total > root.group.bars[0].page ? 21px : 10px); y: 8px; }
-        if Model.find-group == root.index && root.group.kind != 1: FindBar { y: 0; width: min(460px, max(min(360px, body.width - 8px), body.width - 24px)); x: max(4px, body.width - self.width - 18px); }
+        if Model.find-group == root.index && root.group.kind != 1: FindBar { y: Model.find-low ? max(0px, body.height - self.height - 4px) : 0; width: min(460px, max(min(360px, body.width - 8px), body.width - 24px)); x: max(4px, body.width - self.width - 18px); }
     }
 }
 
@@ -895,7 +900,7 @@ export component ComparePane inherits Rectangle {
             if Model.compare.notice != "" || Model.compare.review > 0: HorizontalLayout {
                 spacing: 8px;
                 Text { text: Model.compare.notice; color: Palette.foreground; font-size: 13px; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
-                if Model.compare.review > 0: PushButton { tabbed: true; text: "Accept"; clicked => { Model.compare-act(4); } }
+                if Model.compare.review > 0: PushButton { tabbed: true; text: "Accept"; enabled: Model.compare.can-accept; clicked => { Model.compare-act(4); } }
                 if Model.compare.review > 0: PushButton { tabbed: true; text: "Reject"; clicked => { Model.compare-act(5); } }
             }
         }

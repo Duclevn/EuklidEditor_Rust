@@ -45,10 +45,12 @@ fn html(text: &str, o: &Options) -> String {
     use comrak::nodes::NodeValue;
     let arena = comrak::Arena::new();
     let root = comrak::parse_document(&arena, text, o);
-    for n in root.descendants() {
+    // From the end, so that it is known of each tag whether something closes it.
+    let mut closed = vec![];
+    for n in root.descendants().collect::<Vec<_>>().into_iter().rev() {
         match &mut n.data_mut().value {
-            NodeValue::HtmlInline(t) => harmless(t),
-            NodeValue::HtmlBlock(b) => harmless(&mut b.literal),
+            NodeValue::HtmlInline(t) => harmless(t, &mut closed),
+            NodeValue::HtmlBlock(b) => harmless(&mut b.literal, &mut closed),
             _ => {}
         }
     }
@@ -58,15 +60,26 @@ fn html(text: &str, o: &Options) -> String {
 }
 
 /// `<script>`, `<title>` and their like are words, as on GitHub: one that is not closed would swallow all that follows.
-fn harmless(html: &mut String) {
-    const TAGS: [&str; 9] = ["title", "textarea", "style", "xmp", "iframe", "noembed", "noframes", "script", "plaintext"];
-    let mut at = 0;
-    while let Some(i) = html[at..].find('<') {
-        at += i + 1;
-        let name = html[at..].strip_prefix('/').unwrap_or(&html[at..]);
-        let len = name.bytes().take_while(u8::is_ascii_alphanumeric).count();
-        if TAGS.iter().any(|t| name[..len].eq_ignore_ascii_case(t)) {
-            html.replace_range(at - 1..at, "&lt;");
+/// So are those that a reader never sees the inside of when nothing closes them: `object #<Object>` is a sentence.
+fn harmless(html: &mut String, closed: &mut Vec<&'static str>) {
+    const WORDS: [&str; 10] = ["frameset", "title", "textarea", "style", "xmp", "iframe", "noembed", "noframes", "script", "plaintext"];
+    const HIDE: [&str; 8] = ["object", "template", "noscript", "canvas", "video", "audio", "select", "svg"];
+    let mut end = html.len();
+    while let Some(at) = html[..end].rfind('<') {
+        end = at;
+        let rest = &html[at + 1..];
+        let closes = rest.starts_with('/');
+        let name = rest.strip_prefix('/').unwrap_or(rest);
+        let name = &name[..name.bytes().take_while(u8::is_ascii_alphanumeric).count()];
+        let is = |t: &&&str| name.eq_ignore_ascii_case(t);
+        let word = WORDS.iter().find(is).is_some() || HIDE.iter().find(is).is_some_and(|t| {
+            if closes && !closed.contains(t) {
+                closed.push(t);
+            }
+            !closed.contains(t)
+        });
+        if word {
+            html.replace_range(at..at + 1, "&lt;");
         }
     }
 }

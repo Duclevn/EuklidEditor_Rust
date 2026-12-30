@@ -237,10 +237,22 @@ pub fn encode_win32(e: &KeyEvent) -> Vec<u8> {
     format!("\x1b[{vk};{sc};{unit};1;{state};1_\x1b[{vk};{sc};{unit};0;{state};1_").into_bytes()
 }
 
-/// Composed text as characters without a key.
+/// Composed text as characters without a key. Enter, Tab and the like stay keys: PowerShell's line editor takes a bare
+/// carriage return for the letter m.
 pub fn encode_win32_text(t: &str) -> Vec<u8> {
     let mut s = String::new();
     for u in t.encode_utf16() {
+        let named = match u {
+            13 => Some(NamedKey::Enter),
+            9 => Some(NamedKey::Tab),
+            8 | 127 => Some(NamedKey::Backspace),
+            27 => Some(NamedKey::Escape),
+            _ => None,
+        };
+        if let Some(k) = named {
+            s += &String::from_utf8(encode_win32(&KeyEvent::named(k, Mods::default()))).unwrap_or_default();
+            continue;
+        }
         s += &format!("\x1b[0;0;{u};1;0;1_\x1b[0;0;{u};0;0;1_");
     }
     s.into_bytes()
@@ -285,5 +297,6 @@ mod tests {
         assert_eq!(w(KeyEvent::named(NamedKey::Enter, SHIFT)), "\x1b[13;28;13;1;16;1_\x1b[13;28;13;0;16;1_");
         assert_eq!(w(KeyEvent::text("c", CTRL)), "\x1b[67;46;3;1;8;1_\x1b[67;46;3;0;8;1_");
         assert_eq!(w(KeyEvent::text("ế", Mods::default())), "\x1b[0;0;7871;1;0;1_\x1b[0;0;7871;0;0;1_");
+        assert_eq!(String::from_utf8(encode_win32_text("a\r")).unwrap(), "\x1b[0;0;97;1;0;1_\x1b[0;0;97;0;0;1_\x1b[13;28;13;1;0;1_\x1b[13;28;13;0;0;1_");
     }
 }

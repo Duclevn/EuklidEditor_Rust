@@ -7,23 +7,32 @@ component RailButton inherits Rectangle {
     in property <string> tip;
     in property <bool> current;
     in property <string> command;
+    /// Wanted, and out of sight for now.
+    in property <bool> waits;
+    in property <string> why: Model.show-terminal && Model.terminal-maximized ? " (hidden while the Terminal is maximized)" : " (temporarily hidden: enlarge the window to restore)";
     width: 44px;
     height: 40px;
     accessible-role: tab;
     accessible-label: tip;
     accessible-item-selected: current;
     accessible-action-default => { Model.command(root.command); }
-    Rectangle { x: 0; width: 2px; background: Palette.rail-accent; visible: root.current; }
+    Rectangle { x: 0; width: 2px; background: Palette.rail-accent; visible: root.current && !root.waits; }
+    if root.current && root.waits: Rectangle {
+        x: 0;
+        width: 2px;
+        clip: true;
+        for i in 7: Rectangle { x: 0; y: i * 6px; width: 2px; height: 4px; background: Palette.rail-icon; }
+    }
     Image {
         x: 12px;
         width: 22px;
         height: 22px;
         source: root.icon;
-        colorize: root.current || touch.has-hover ? Palette.rail-active : Palette.rail-icon;
+        colorize: (root.current && !root.waits) || touch.has-hover ? Palette.rail-active : Palette.rail-icon;
     }
     touch := TouchArea {
         clicked => { Model.command(root.command); }
-        changed has-hover => { Tips.show(self.has-hover ? root.tip : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height); }
+        changed has-hover => { Tips.show(self.has-hover ? root.tip + (root.waits ? root.why : "") : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height); }
     }
 }
 
@@ -33,15 +42,15 @@ export component Rail inherits Rectangle {
     background: Palette.rail-background;
     border-top-left-radius: Shape.surface;
     border-bottom-left-radius: Shape.surface;
-    border-top-right-radius: Model.show-side ? 0px : Shape.surface;
-    border-bottom-right-radius: Model.show-side ? 0px : Shape.surface;
+    border-top-right-radius: Model.show-side && !Model.side-hidden ? 0px : Shape.surface;
+    border-bottom-right-radius: Model.show-side && !Model.side-hidden ? 0px : Shape.surface;
     VerticalLayout {
         padding-top: 4px;
         padding-bottom: 4px;
         spacing: 2px;
-        RailButton { icon: Icons.files; tip: "Explorer"; command: "rail.explorer"; current: Model.show-side && Model.side-view == 0; }
-        RailButton { icon: Icons.search; tip: "Search"; command: "rail.search"; current: Model.show-side && Model.side-view == 1; }
-        RailButton { icon: Icons.terminal; tip: "Terminal"; command: "view.toggleTerminal"; current: Model.show-terminal; }
+        RailButton { icon: Icons.files; tip: "Explorer"; command: "rail.explorer"; current: Model.show-side && Model.side-view == 0; waits: self.current && Model.side-hidden; }
+        RailButton { icon: Icons.search; tip: "Search"; command: "rail.search"; current: Model.show-side && Model.side-view == 1; waits: self.current && Model.side-hidden; }
+        RailButton { icon: Icons.terminal; tip: "Terminal"; command: "view.toggleTerminal"; current: Model.show-terminal; waits: Model.terminal-hidden; }
         Rectangle { }
         RailButton { icon: Icons.settings; tip: "Settings"; command: "settings.open"; }
     }

@@ -74,6 +74,7 @@ fn boxes_have_no_gaps() {
     assert!(ink.len() >= 3 * w - 1);
 }
 
+#[track_caller]
 fn run(t: &mut Terminal, until: impl Fn(&Terminal, &[Notice]) -> bool) -> Vec<Notice> {
     let mut n = vec![];
     let start = Instant::now();

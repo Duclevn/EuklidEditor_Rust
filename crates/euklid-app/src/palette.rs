@@ -24,6 +24,8 @@ pub enum Kind {
     Editors,
     Symbols,
     Compare,
+    /// Every command that has keys.
+    Keys,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -151,6 +153,23 @@ impl App {
                     e.keys = self.keys.shown_key(id);
                     v.push(e);
                 }
+            }
+            Kind::Keys => {
+                let mut bound: Vec<Entry> = COMMANDS
+                    .iter()
+                    .filter_map(|c| {
+                        let keys = self.keys.shown_key(c.id);
+                        let (category, name) = (crate::commands::category(c.id), crate::commands::palette_name(c.id));
+                        let mut e = entry(What::Command(c.id.into()), if category.is_empty() { name.to_string() } else { format!("{category}: {name}") });
+                        e.keys = keys;
+                        (!e.keys.is_empty()).then_some(e)
+                    })
+                    .collect();
+                bound.sort_by_key(|e| e.text.to_lowercase());
+                let mut first = entry(What::Command("settings.openKeybindings".into()), "Customize Keyboard Shortcuts…");
+                first.detail = "keybindings.json".into();
+                v.push(first);
+                v.extend(bound);
             }
             Kind::Files => {
                 let root = self.explorer.root().map(Path::to_owned);
@@ -368,6 +387,7 @@ impl App {
             Kind::Editors => "Select an open editor".into(),
             Kind::Symbols => "Go to a symbol in the editor".into(),
             Kind::Compare => format!("Compare {} with…", name()),
+            Kind::Keys => "Keyboard Shortcuts (Enter runs the command)".into(),
         };
         let before = match &kind {
             Kind::Themes => self.settings.theme_name.clone(),
@@ -623,6 +643,9 @@ impl App {
                     self.picked.insert(0, f.clone());
                     self.picked.truncate(20);
                 }
+                if p.kind == Kind::Recent {
+                    return self.open_recent(&f.to_string_lossy(), false);
+                }
                 self.open_file(&f, at.map(|(_, l, c)| (l - 1, c.max(1) - 1)));
             }
             What::CompareWith(g, i) => {
@@ -635,7 +658,7 @@ impl App {
                     self.compare_with_disk(here);
                 }
             }
-            What::Folder(p) => self.open_folder(p),
+            What::Folder(p) => self.open_recent(&p.to_string_lossy(), true),
             What::Line(l, c) => {
                 let from = self.location();
                 let g = self.active;
@@ -695,12 +718,13 @@ impl App {
         let at = crate::documents::stamp(&path);
         let bytes = match std::fs::read(&path) {
             Ok(b) => b,
-            Err(e) => return self.tell("The file was not reopened", &e.to_string()),
+            Err(e) => return self.tell("Reopen Failed", &e.to_string()),
         };
         let read = euklid_core::encoding::decode_as(&bytes, f.kind);
         match read {
-            Err(e) => self.tell("The file was not reopened", &e),
+            Err(e) => self.tell("Reopen Failed", &e),
             Ok((text, format)) => {
+                let (name, label) = (path.file_name().unwrap_or_default().to_string_lossy().into_owned(), f.label());
                 let go = move |a: &mut App| {
                     {
                         let mut o = file.borrow_mut();
@@ -716,7 +740,7 @@ impl App {
                 };
                 let modified = self.active_tab().is_some_and(|t| t.file.borrow().modified());
                 if modified {
-                    self.confirm("Reopen the file?", "Your changes since the last save are lost.", &["Reopen", "Cancel"], move |a, i| {
+                    self.confirm_first("Unsaved Changes", &format!("Reopening {name} as {label} reads the file on disk again and discards the changes you have not saved."), &["Discard and Reopen", "Cancel"], move |a, i| {
                         if i == Some(0) {
                             go(a);
                         }

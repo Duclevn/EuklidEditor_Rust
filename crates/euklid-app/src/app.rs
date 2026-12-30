@@ -148,7 +148,7 @@ pub struct App {
     pub active: usize,
     pub history: History,
     pub untitled: u32,
-    pub closed: Vec<PathBuf>,
+    pub closed: Vec<crate::documents::Closed>,
     pub terminals: Vec<TermTab>,
     pub terminal: usize,
     pub shells: crate::terminals::Shells,
@@ -230,9 +230,8 @@ pub struct App {
     pub not_kept: u32,
     /// Counts the sessions that were written.
     pub kept: u64,
-    pub found: Vec<std::ops::Range<usize>>,
     /// Find in Selection.
-    pub find_range: Option<std::ops::Range<usize>>,
+    pub finding: crate::finding::Finding,
 }
 
 pub const MENU_ROW: f32 = 29.0;
@@ -333,8 +332,7 @@ impl App {
             look_again: Timer::default(),
             not_kept: 0,
             kept: 0,
-            found: vec![],
-            find_range: None,
+            finding: Default::default(),
         };
         app.apply_theme();
         app.apply_layout();
@@ -386,6 +384,8 @@ impl App {
     fn flush(&mut self) {
         self.scheduled = false;
         let _time = time::Part::new("flush");
+        self.find_follow();
+        self.scheduled = false;
         for g in 0..self.groups.len() {
             if std::mem::take(&mut self.groups[g].dirty) {
                 self.paint_group(g);
@@ -476,6 +476,7 @@ impl App {
         for p in &mut self.panes {
             p.set_theme(&self.theme);
         }
+        self.compare_look();
         self.touch_all();
     }
 
@@ -489,7 +490,8 @@ impl App {
         m.set_terminal_maximized(s.terminal_maximized && s.terminal_visible);
         m.set_terminal_height(s.terminal_height as f32);
         m.set_terminal_height_chosen(s.terminal_height > 0.0);
-        m.set_terminal_width(s.terminal_width as f32);
+        // About 80 columns until the edge is dragged.
+        m.set_terminal_width(if s.terminal_width > 0.0 { s.terminal_width } else { (s.terminal_font_size * 48 + 24) as f64 } as f32);
         m.set_preview_ratio(s.preview_ratio as f32);
         euklid_paint::with_text(|t| {
             t.set_code_family(&s.editor_font_family);
@@ -511,6 +513,11 @@ impl App {
         let zoom = if self.only() { self.settings.view_zoom } else if self.reads(self.active) { self.settings.preview_zoom } else { self.settings.editor_font_size_px as f64 / 14.0 };
         self.model().set_zoom_text(if (zoom - 1.0).abs() > 0.001 { slint::format!("{:.0} %", zoom * 100.0) } else { "".into() });
         let (mut name, mut items) = (String::new(), vec![]);
+        let waiting = self.reviews_aside();
+        if waiting > 0 {
+            let text = if waiting == 1 { "Review Claude Code's change".to_owned() } else { format!("Review {waiting} changes of Claude Code") };
+            items.push(StatusItem { id: "review.show".into(), text: text.into(), tip: "Claude Code waits for your answer".into() });
+        }
         let mut can_read = false;
         let active = self.active;
         let reading = self.reads(active);
@@ -606,10 +613,13 @@ impl App {
         s.explorer_width = m.get_side_width() as f64;
         // Zero is the share of the window that 1.1.1 begins with, until the line is dragged.
         s.terminal_height = if m.get_terminal_height_chosen() { m.get_terminal_height() as f64 } else { 0.0 };
-        s.terminal_width = m.get_terminal_width() as f64;
+        // Zero is about 80 columns, until the edge is dragged.
+        let usual = (s.terminal_font_size * 48 + 24) as f64;
+        let width = m.get_terminal_width() as f64;
+        s.terminal_width = if s.terminal_width == 0.0 && (width - usual).abs() < 1.0 { 0.0 } else { width };
+        s.terminal_maximized = m.get_terminal_maximized();
         s.preview_ratio = m.get_preview_ratio() as f64;
         s.terminal_visible = m.get_show_terminal();
-        s.terminal_maximized = m.get_terminal_maximized();
         s.explorer_visible = m.get_show_side();
         s.workspace_path = self.explorer.root().map_or(String::new(), |p| p.to_string_lossy().into_owned());
         let w = self.ui.window();
@@ -652,7 +662,11 @@ impl App {
         if matches!(p, Place::Editor(_)) && self.compare.is_some() {
             // The editors are wanted: what lies over them goes.
             self.place = p;
-            self.close_compare();
+            if self.reviews() > 0 {
+                self.review_aside();
+            } else {
+                self.close_compare();
+            }
         }
         let target = match p {
             Place::Editor(g) => {
@@ -671,6 +685,13 @@ impl App {
         m.set_focus_serial(self.focus_serial);
     }
     pub fn focus_editor(&mut self) {
+        let m = self.model();
+        // A search that fills a narrow window, and a maximized terminal, stand in front of the text.
+        if m.get_search_fills() {
+            m.set_show_side(false);
+            self.settings.explorer_visible = false;
+        }
+        self.leave_maximized();
         self.focus(Place::Editor(self.active));
     }
 
@@ -1147,7 +1168,7 @@ impl App {
     pub fn confirm_first(&mut self, title: &str, text: &str, buttons: &[&str], answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
         self.question(title, text, buttons, buttons.len() - 1, answer);
     }
-    fn question(&mut self, title: &str, text: &str, buttons: &[&str], default: usize, answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
+    pub fn question(&mut self, title: &str, text: &str, buttons: &[&str], default: usize, answer: impl FnOnce(&mut App, Option<usize>) + 'static) {
         self.dialog(Dialog {
             title: title.into(),
             text: text.into(),
@@ -1342,9 +1363,7 @@ impl App {
         if over {
             return self.drop_on_terminal(&files);
         }
-        for p in files {
-            if p.is_dir() { self.open_folder(p) } else { self.open_file(&p, None) }
-        }
+        self.open_paths(&files.into_iter().map(|p| (p, None)).collect::<Vec<_>>());
     }
     /// While something is dragged over a window, its system does not tell the window where the mouse is.
     #[cfg(windows)]
@@ -1396,15 +1415,7 @@ impl App {
         if unsaved.is_empty() || (self.remembers() && self.keep_session().is_ok()) {
             return self.quit();
         }
-        let text = match unsaved.len() {
-            1 => format!("{} has changes that are not saved.", unsaved[0].borrow().name()),
-            n => format!("{n} files have changes that are not saved:\n{}", unsaved.iter().take(10).map(|f| f.borrow().name()).collect::<Vec<_>>().join("\n")),
-        };
-        self.confirm("Save the changes before closing?", &text, &["Save", "Don't Save", "Cancel"], move |a, i| match i {
-            Some(0) => a.save_then(unsaved, |a| a.quit()),
-            Some(1) => a.quit(),
-            _ => {}
-        });
+        self.ask_each(unsaved, Rc::new(|_: &mut App, _: &crate::documents::FileRef| {}), Box::new(|a| a.quit()));
     }
     /// Whether tabs and unsaved work come back at the next start.
     pub fn remembers(&self) -> bool {

@@ -5,7 +5,7 @@
 
 Needs Xvfb, xdotool and xclip. Everything happens in a folder of its own that is thrown away; pictures of what failed stay
 beside it when `scrot` is there."""
-import json, os, shutil, subprocess, sys, tempfile, time
+import base64, json, os, shutil, socket, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -27,7 +27,7 @@ class Window:
 
     def start(self, *arguments):
         self.log = open(self.base / "log.txt", "w+")
-        env = {**os.environ, "DISPLAY": SCREEN, "EUKLID_CONFIG": str(self.config), "EUKLID_LOG": "frames", "LC_ALL": "C.UTF-8", "XMODIFIERS": "", "SHELL": "/bin/bash"}
+        env = {**os.environ, "DISPLAY": SCREEN, "EUKLID_CONFIG": str(self.config), "EUKLID_LOG": "frames", "CLAUDE_CONFIG_DIR": str(self.base / "claude"), "LC_ALL": "C.UTF-8", "XMODIFIERS": "", "SHELL": "/bin/bash"}
         self.run = subprocess.Popen([BINARY, *map(str, arguments)], env=env, cwd=self.work, stdout=self.log, stderr=self.log)
         self.until(lambda: " frame " in self.said(), "the first frame")
         time.sleep(0.4)
@@ -146,6 +146,128 @@ def replacing(w):
     w.type("bar")
     w.key("ctrl+alt+Return", "Escape", "ctrl+s")
     w.holds("a.txt", "bar bar bar food\n")
+
+
+class Agent:
+    """What Claude Code does over the link: it finds the lock file and asks through a WebSocket."""
+
+    def __init__(self, w):
+        folder = w.base / "claude" / "ide"
+        w.until(lambda: any(folder.glob("*.lock")), "the lock file")
+        lock = next(folder.glob("*.lock"))
+        token = json.loads(lock.read_text())["authToken"]
+        self.s = socket.create_connection(("127.0.0.1", int(lock.stem)), 5)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.s.sendall(f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{lock.stem}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: mcp\r\nx-claude-code-ide-authorization: {token}\r\n\r\n".encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            head += self.s.recv(1)
+        assert b" 101 " in head, head
+        self.id = 0
+
+    def ask(self, tool, **arguments):
+        self.id += 1
+        data = json.dumps({"jsonrpc": "2.0", "id": self.id, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}).encode()
+        size = bytes([0x80 | len(data)]) if len(data) < 126 else b"\xfe" + struct.pack(">H", len(data))
+        self.s.sendall(b"\x81" + size + bytes(4) + data)
+
+    def answer(self, seconds=5.0):
+        """The texts of the next answer, or None when there is none in that time."""
+        self.s.settimeout(seconds)
+        def take(n):
+            got = b""
+            while len(got) < n:
+                more = self.s.recv(n - len(got))
+                assert more, "the link was closed"
+                got += more
+            return got
+        while True:
+            try:
+                kind, size = take(2)
+            except TimeoutError:
+                return None
+            if size == 126:
+                size = struct.unpack(">H", take(2))[0]
+            text = take(size)
+            message = json.loads(text) if kind == 0x81 else {}
+            if message.get("id") == self.id:
+                return [c["text"] for c in message["result"]["content"]]
+
+
+# "Review Claude Code's change" in the status bar.
+REVIEW_WAITS = (900, 846)
+
+
+def a_change_is_reviewed(w):
+    """A change of Claude Code is answered by nothing but an answer, and never lost over a look elsewhere."""
+    w.file("a.txt", "one\r\ntwo\r\n")
+    w.file("b.txt", "other\n")
+    w.start()
+    w.open("b.txt")
+    w.key("ctrl+grave")
+    time.sleep(1)
+    agent = Agent(w)
+    path = str(w.work / "a.txt")
+    change = dict(old_file_path=path, new_file_path=path, tab_name="t")
+    # Keys that were meant for the terminal.
+    agent.ask("openDiff", new_file_contents="one\nTWO\n", **change)
+    time.sleep(0.15)
+    w.key("Escape", "ctrl+Return")
+    assert agent.answer(0.8) is None, "a key pressed at once answers nothing"
+    # A look at another file, and back by the status bar.
+    w.open("b.txt")
+    assert agent.answer(0.5) is None, "to look elsewhere is no answer"
+    w.click(*REVIEW_WAITS)
+    time.sleep(0.8)
+    w.key("ctrl+Return")
+    assert agent.answer() == ["FILE_SAVED", "one\r\nTWO\r\n"]
+    assert w.file("a.txt").read_bytes() == b"one\r\nTWO\r\n"
+    agent.ask("openDiff", new_file_contents="no\n", **change)
+    time.sleep(1)
+    w.key("Escape")
+    assert agent.answer()[0] == "DIFF_REJECTED"
+    assert w.file("a.txt").read_bytes() == b"one\r\nTWO\r\n"
+    # Unsaved words are not written over.
+    w.open("a.txt")
+    w.key("ctrl+Home")
+    w.type("mine ")
+    agent.ask("openDiff", new_file_contents="no\n", **change)
+    assert agent.answer()[0] == "DIFF_REJECTED"
+
+
+def replacing_in_a_part(w):
+    """Replace All in the chosen lines stays there when the text above changes, and ends with the tab."""
+    five = "".join(f"foo {n}\n" for n in range(1, 6))
+    w.file("a.txt", five)
+    w.file("b.txt", five)
+    w.start()
+    w.open("a.txt")
+    w.key("ctrl+Home", "Down", "shift+Down", "shift+Down", "ctrl+h", "alt+l")
+    w.type("foo")
+    # Two lines more above it, typed with the bar open.
+    w.key("Down", "ctrl+Home")
+    w.type("foo 0\nfoo 0\n")
+    w.key("ctrl+h", "Tab")
+    w.type("bar")
+    w.key("ctrl+alt+Return")
+    time.sleep(0.3)
+    w.key("ctrl+s")
+    after = "foo 0\nfoo 0\nfoo 1\nbar 2\nbar 3\nfoo 4\nfoo 5\n"
+    w.holds("a.txt", after)
+    # Another tab: the whole text again.
+    w.open("b.txt")
+    w.key("ctrl+h", "Tab", "ctrl+alt+Return", "Escape")
+    time.sleep(0.3)
+    w.key("ctrl+s")
+    w.holds("b.txt", five.replace("foo", "bar"))
+    # One after the other, from the caret on.
+    w.open("a.txt")
+    w.key("ctrl+End", "ctrl+h")
+    w.type("bar")
+    w.key("Tab", "ctrl+a")
+    w.type("x")
+    w.key("Return", "Return", "Escape", "ctrl+s")
+    w.holds("a.txt", after.replace("bar", "x"))
 
 
 def the_tree_takes_the_keys(w):
@@ -307,19 +429,19 @@ def a_conflict_is_asked_about(w):
     time.sleep(0.2)
     assert p.read_text() == "theirs\n"
     assert text_of(w) == "mine one\n"
-    # Overwrite is what Enter does.
+    # Save As… is what Enter would do, so that no version is lost by one key; Overwrite stands two before it.
     w.key("ctrl+s")
     time.sleep(0.4)
-    w.key("Return")
+    w.key("Left", "Left", "Return")
     w.holds("a.txt", "mine one\n")
-    # Reload takes the text of the file.
+    # Revert takes the text of the file.
     w.key("ctrl+Home")
     w.type("more ")
     p.write_text("theirs again\n")
     time.sleep(1.2)
     w.key("ctrl+s")
     time.sleep(0.4)
-    w.key("Right", "Return")
+    w.key("Left", "Return")
     time.sleep(0.4)
     assert p.read_text() == "theirs again\n"
     assert text_of(w) == "theirs again\n"
@@ -334,7 +456,7 @@ def a_file_that_is_gone(w):
     time.sleep(1.5)
     w.key("ctrl+s")
     time.sleep(0.4)
-    w.key("Return")
+    w.key("Left", "Return")
     w.holds("a.txt", "one\n")
 
 
@@ -347,7 +469,13 @@ def bytes_that_are_no_text(w):
     w.key("ctrl+s")
     time.sleep(0.4)
     assert p.read_bytes() == b"caf\xe9 \xff\r\nb\r\n", "it asks before raw bytes are written"
+    # Enter alone is Cancel.
     w.key("Return")
+    time.sleep(0.4)
+    assert p.read_bytes() == b"caf\xe9 \xff\r\nb\r\n", "Enter alone writes no raw bytes"
+    w.key("ctrl+s")
+    time.sleep(0.4)
+    w.key("Left", "Return")
     w.until(lambda: p.read_bytes() == b"xcaf\xe9 \xff\r\nb\r\n", "the same bytes and one more")
 
 

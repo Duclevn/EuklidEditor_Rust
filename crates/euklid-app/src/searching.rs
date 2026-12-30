@@ -83,8 +83,7 @@ impl App {
         }
         let ui = self.ui.clone_strong();
         let m = ui.global::<crate::Model>();
-        m.set_show_side(true);
-        m.set_side_view(1);
+        self.show_side(1);
         if let Some(r) = replace {
             m.set_search_show_replace(r && !self.only());
         }
@@ -387,14 +386,14 @@ impl App {
             None => {}
             Some(n) => {
                 self.show_results();
-                self.search_open(i, n, kind == 0);
+                self.search_open(i, n);
             }
         }
     }
-    fn search_open(&mut self, i: usize, n: usize, passing: bool) {
+    fn search_open(&mut self, i: usize, n: usize) {
         let f = &self.search.results[i].file;
         let (path, x) = (self.search.root.join(&f.path), f.matches[n].clone());
-        self.open_file_as(&path, Some((x.line, x.column)), passing);
+        self.open_file(&path, Some((x.line, x.column)));
         if let Some(v) = self.active_view() {
             let range = {
                 let d = v.document().borrow();
@@ -419,7 +418,7 @@ impl App {
         let now = self.search.current;
         match name {
             "Enter" => match now.and_then(|r| self.search.rows.get(r).copied()) {
-                Some((i, Some(m))) => self.search_open(i, m, false),
+                Some((i, Some(m))) => self.search_open(i, m),
                 _ => self.search_now(),
             },
             "Ctrl+Alt+Enter" => self.search_replace_all(),

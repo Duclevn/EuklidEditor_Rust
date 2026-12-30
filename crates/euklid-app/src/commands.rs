@@ -309,40 +309,6 @@ pub struct KeyMap {
     by_key: HashMap<String, String>,
 }
 
-/// The keys in use now, as a Markdown document.
-pub fn shortcuts_page(keys: &KeyMap) -> String {
-    const PARTS: [(&str, &str); 9] = [
-        ("file.", "Files"),
-        ("workspace.", "Folder"),
-        ("edit.", "Editing"),
-        ("markdown.", "Markdown"),
-        ("search.", "Find in Files"),
-        ("go.", "Going around"),
-        ("view.", "View"),
-        ("terminal.", "Terminal"),
-        ("", "Other"),
-    ];
-    let mut text = String::from("# Keyboard Shortcuts\n\nThese are the keys in use now. To change one, choose **File → Edit Keyboard Shortcuts (JSON)** and use its command ID.\n\n");
-    let part_of = |id: &str| PARTS.iter().position(|p| id.starts_with(p.0)).unwrap_or(PARTS.len() - 1);
-    for (n, (_, title)) in PARTS.iter().enumerate() {
-        let (with, without): (Vec<_>, Vec<_>) = COMMANDS.iter().filter(|c| part_of(c.id) == n).partition(|c| !keys.first_key(c.id).is_empty());
-        if with.is_empty() && without.is_empty() {
-            continue;
-        }
-        text += &format!("## {title}\n\n| Command | Keys | Command ID |\n|---|---|---|\n");
-        for c in with.iter().chain(&without) {
-            let shown: Vec<String> = keys.keys.get(c.id).into_iter().flatten().map(|k| {
-                // A backtick needs two around it.
-                let k = k.replace(' ', ", ");
-                if k.contains('`') { format!("`` {k} ``") } else { format!("`{k}`") }
-            }).collect();
-            text += &format!("| {} | {} | `{}` |\n", c.name.trim_end_matches('…'), shown.join(" or ").replace('|', "\\|"), c.id);
-        }
-        text.push('\n');
-    }
-    text
-}
-
 pub enum Found {
     Command(String),
     /// The beginning of a chord.

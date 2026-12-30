@@ -251,6 +251,45 @@ mod sys {
         }
     }
 
+    /// What a file carries beside its text: marks of a download, notes of other programs. A new file would come without them.
+    fn copy_streams(from: &Path, to: &Path) -> io::Result<()> {
+        // SAFETY: plain data; the name ends with a zero and lives through the call.
+        let (find, mut data) = unsafe {
+            let mut data: WIN32_FIND_STREAM_DATA = std::mem::zeroed();
+            (FindFirstStreamW(wide(from).as_ptr(), FindStreamInfoStandard, &mut data as *mut _ as _, 0), data)
+        };
+        if find == INVALID_HANDLE_VALUE {
+            // None at all, or a file system without them.
+            return Ok(());
+        }
+        let mut result = Ok(());
+        loop {
+            let end = data.cStreamName.iter().position(|&c| c == 0).unwrap_or(data.cStreamName.len());
+            // `:name:$DATA`, and `::$DATA` for the text itself.
+            let name = String::from_utf16_lossy(&data.cStreamName[..end]);
+            if let Some(n) = name.strip_suffix(":$DATA").filter(|n| n.len() > 1) {
+                let at = |p: &Path| {
+                    let mut s = p.as_os_str().to_owned();
+                    s.push(n);
+                    PathBuf::from(s)
+                };
+                result = (|| {
+                    let mut from = OpenOptions::new().read(true).share_mode(SHARE_ALL).open(at(from))?;
+                    let mut to = OpenOptions::new().write(true).create(true).truncate(true).share_mode(SHARE_ALL).open(at(to))?;
+                    io::copy(&mut from, &mut to)
+                })()
+                .map(|_| ());
+            }
+            // SAFETY: the search is open and the data is ours.
+            if result.is_err() || unsafe { FindNextStreamW(find, &mut data as *mut _ as _) } == 0 {
+                break;
+            }
+        }
+        // SAFETY: opened above.
+        unsafe { FindClose(find) };
+        result
+    }
+
     fn rename_over(f: &File, target: &[u16], posix: bool) -> u32 {
         let name = &target[..target.len() - 1];
         let bytes = std::mem::size_of_val(name);
@@ -317,6 +356,9 @@ mod sys {
         let (temp, mut f) = temporary(target, &options)?;
         let result = (|| {
             f.write_all(bytes)?;
+            if exists {
+                copy_streams(target, &temp).map_err(|e| io::Error::new(e.kind(), format!("What the file carries beside its text could not be kept, so it was not replaced. {e}")))?;
+            }
             f.sync_all()?;
             if let Some(d) = &old {
                 let kept = d.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED);
@@ -629,8 +671,13 @@ mod tests {
         assert!(std::process::Command::new("icacls").arg(&p).args(["/inheritance:r", "/grant:r"]).arg(format!("{user}:F")).status().unwrap().success());
         let list = |p: &Path| String::from_utf8_lossy(&std::process::Command::new("icacls").arg(p).output().unwrap().stdout).into_owned();
         let before = list(&p);
+        let beside = |n: &str| PathBuf::from(format!("{}:{n}", p.display()));
+        fs::write(beside("ghi chú"), "một").unwrap();
+        fs::write(beside("Zone.Identifier"), "[ZoneTransfer]\r\nZoneId=3\r\n").unwrap();
         std::thread::sleep(std::time::Duration::from_millis(30));
         write_atomically(&p, b"new").unwrap();
+        assert_eq!(fs::read_to_string(beside("ghi chú")).unwrap(), "một");
+        assert_eq!(fs::read_to_string(beside("Zone.Identifier")).unwrap(), "[ZoneTransfer]\r\nZoneId=3\r\n");
         let m = fs::metadata(&p).unwrap();
         assert_eq!((fs::read(&p).unwrap(), m.creation_time(), m.file_attributes() & 2), (b"new".to_vec(), made, 2));
         assert_eq!(list(&p), before);

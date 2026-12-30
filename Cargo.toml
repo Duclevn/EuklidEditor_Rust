@@ -35,6 +35,9 @@ alacritty_terminal = { path = "vendor/alacritty_terminal" }
 plantuml-core = { path = "vendor/plantuml-core" }
 # Its layout engine; UPSTREAM.md lists the changes.
 oxidot = { path = "vendor/oxidot" }
+# Formulas, set as KaTeX sets them; UPSTREAM.md lists the changes.
+ratex-layout = { path = "vendor/ratex-layout" }
+ratex-parser = { path = "vendor/ratex-parser" }
 # Letters drawn by the system's rasterizer, with whole-pixel advances at 100 %; every change is marked "Euklid Editor".
 parley_engine = { path = "vendor/parley_engine" }
 i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }
@@ -89,8 +92,6 @@ opt-level = 3
 [profile.release.package.str_indices]
 opt-level = 3
 [profile.release.package.regex-automata]
-opt-level = 3
-[profile.release.package."fancy-regex@0.16.2"]
 opt-level = 3
 [profile.release.package."fancy-regex@0.20.2"]
 opt-level = 3

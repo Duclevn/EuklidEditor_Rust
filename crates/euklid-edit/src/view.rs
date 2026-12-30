@@ -178,6 +178,7 @@ pub struct View {
     whole_word: Option<(usize, String)>,
     adjacent: Option<(usize, f32)>,
     pub(crate) highlights: Vec<Range<usize>>,
+    pub(crate) scope: Option<Range<usize>>,
     pub(crate) diff: Option<Rc<DiffLines>>,
     brace_cache: Option<(u64, usize, Option<(usize, Option<usize>)>)>,
 }
@@ -236,6 +237,7 @@ impl View {
             whole_word: None,
             adjacent: None,
             highlights: vec![],
+            scope: None,
             diff: None,
             brace_cache: None,
         };
@@ -727,8 +729,12 @@ impl View {
     pub fn caret_rect(&mut self, index: usize) -> Rect {
         self.sync();
         let Some(s) = self.sels.get(index).copied() else { return Rect::new(0.0, 0.0, 0.0, 0.0) };
-        let (row, mut cell) = self.place(s.caret);
-        if index == self.main {
+        self.rect_at(s.caret, index == self.main)
+    }
+    /// Where a caret at `pos` would stand; behind what is being composed with `composing`.
+    fn rect_at(&mut self, pos: usize, composing: bool) -> Rect {
+        let (row, mut cell) = self.place(pos);
+        if composing {
             if let Some((t, cur)) = self.preedit.clone() {
                 let l = self.layout_of(t);
                 cell += l.x_of(cur);
@@ -740,6 +746,13 @@ impl View {
             let top = y.round();
             Rect::new(x.round(), top as f32, self.px(2.0).max(1.0), ((y + self.line_height as f64).round() - top) as f32)
         }
+    }
+    /// The box around the main selection, in pixels of the view; as wide as the view when it goes over several rows.
+    pub fn selection_rect(&mut self) -> Rect {
+        self.sync();
+        let s = self.main_selection();
+        let (a, b) = (self.rect_at(s.start(), false), self.rect_at(s.end(), false));
+        if a.y == b.y { Rect::new(a.x, a.y, b.x - a.x, a.h) } else { Rect::new(0.0, a.y, self.width as f32, b.bottom() - a.y) }
     }
     /// The carets on screen.
     pub fn visible_carets(&mut self) -> Vec<Rect> {
@@ -2101,6 +2114,10 @@ impl View {
     /// Ranges shown as matches of the Find bar.
     pub fn set_highlights(&mut self, r: Vec<Range<usize>>) {
         self.highlights = r;
+    }
+    /// The part of the text the Find bar is limited to.
+    pub fn set_scope(&mut self, r: Option<Range<usize>>) {
+        self.scope = r;
     }
     pub fn go_to_bookmark(&mut self, forward: bool) -> bool {
         self.sync();

@@ -100,7 +100,7 @@ impl Default for Settings {
             explorer_width: 232.0,
             preview_ratio: 0.4,
             terminal_height: 0.0,
-            terminal_width: 420.0,
+            terminal_width: 0.0,
             terminal_placement: "bottom".into(),
             terminal_follow_workspace: "ask".into(),
             terminal_color_scheme: String::new(),
@@ -182,11 +182,12 @@ impl Settings {
         self.view_zoom = finite(self.view_zoom, 1.0).clamp(0.5, 3.0);
         self.preview_zoom = finite(self.preview_zoom, 1.0).clamp(0.5, 3.0);
         self.preview_ratio = finite(self.preview_ratio, 0.4).clamp(0.1, 0.9);
-        self.explorer_width = finite(self.explorer_width, 232.0).clamp(140.0, 700.0);
+        self.explorer_width = finite(self.explorer_width, 232.0).clamp(180.0, 480.0);
         // 240 is what the first builds wrote without any drag.
         let height = finite(self.terminal_height, 0.0);
         self.terminal_height = if height <= 0.0 || height == 240.0 { 0.0 } else { height.clamp(100.0, 4000.0) };
-        self.terminal_width = finite(self.terminal_width, 420.0).clamp(160.0, 4000.0);
+        let width = finite(self.terminal_width, 0.0);
+        self.terminal_width = if width <= 0.0 { 0.0 } else { width.clamp(280.0, 4000.0) };
         self.terminal_font_family = font_family(&self.terminal_font_family);
         self.recent_files.truncate(MAX_RECENT);
         self.recent_folders.truncate(MAX_RECENT);

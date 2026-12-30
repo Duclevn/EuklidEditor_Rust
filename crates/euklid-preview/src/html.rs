@@ -29,6 +29,15 @@ struct Marks {
 /// has an end.
 const DEEP: u32 = 60;
 
+/// Elements that [`Builder::element`] does something with.
+const KNOWN: [&str; 76] = [
+    "script", "style", "head", "template", "noscript", "iframe", "object", "embed", "canvas", "video", "audio", "svg", "select", "textarea", "br",
+    "strong", "b", "th", "em", "i", "cite", "dfn", "var", "u", "ins", "s", "del", "strike", "mark", "small", "sup", "sub", "kbd", "code", "samp",
+    "tt", "span", "a", "img", "input", "h1", "h2", "h3", "h4", "h5", "h6", "p", "hr", "pre", "blockquote", "div", "section", "article", "main",
+    "header", "footer", "nav", "aside", "center", "figure", "figcaption", "address", "fieldset", "hgroup", "form", "dt", "dd", "legend", "caption",
+    "ul", "ol", "menu", "li", "dl", "table", "details",
+];
+
 #[derive(Default)]
 struct Builder {
     out: Vec<Block>,
@@ -155,11 +164,31 @@ impl Builder {
     }
 
     fn children(&mut self, e: ElementRef, m: &Marks) {
-        for n in e.children() {
-            match n.value() {
-                Node::Text(t) => self.text(t, m),
-                Node::Element(_) => self.element(ElementRef::wrap(n).unwrap(), m),
-                _ => {}
+        // Elements that mean nothing here are gone through without going down: `<name/>` opens one that nothing closes, and
+        // a document can hold hundreds.
+        let mut open = vec![(e.children(), m.clone())];
+        while let Some((nodes, m)) = open.last_mut() {
+            let Some(n) = nodes.next() else {
+                open.pop();
+                continue;
+            };
+            let Some(c) = ElementRef::wrap(n) else {
+                if let Node::Text(t) = n.value() {
+                    self.text(t, m);
+                }
+                continue;
+            };
+            if KNOWN.contains(&c.value().name()) {
+                self.element(c, m);
+                continue;
+            }
+            let mut inner = m.clone();
+            inner.line = line_of(c.value()).or(inner.line);
+            if style(c.value(), &mut inner) {
+                if let Some(id) = c.value().attr("id").filter(|i| !i.is_empty() && self.rich.is_blank()) {
+                    self.id = id.into();
+                }
+                open.push((c.children(), inner));
             }
         }
     }
@@ -233,7 +262,7 @@ impl Builder {
         }
         let id = v.attr("id").or(v.attr("name").filter(|_| name == "a")).unwrap_or("");
         match name {
-            "script" | "style" | "head" | "template" | "noscript" | "iframe" | "object" | "embed" | "canvas" | "video" | "audio" | "svg" | "select" | "button" | "textarea" | "form" => {}
+            "script" | "style" | "head" | "template" | "noscript" | "iframe" | "object" | "embed" | "canvas" | "video" | "audio" | "svg" | "select" | "textarea" => {}
             "br" => {
                 // Not the room between two pictures.
                 let least = self.rich.insets.last().map_or(0, |i| i.0);
@@ -301,7 +330,14 @@ impl Builder {
                     .find_map(|c| c.strip_prefix("language-"))
                     .unwrap_or("")
                     .to_owned();
-                let text = text_of(e);
+                let mut text = String::new();
+                for n in e.descendants() {
+                    match n.value() {
+                        Node::Text(t) => text.push_str(t),
+                        Node::Element(b) if b.name() == "br" => text.push('\n'),
+                        _ => {}
+                    }
+                }
                 let text = text.strip_suffix('\n').unwrap_or(&text).to_owned();
                 if code.is_some_and(|c| c.value().attr("data-math-style").is_some()) || language == "math" {
                     return self.put(Kind::Math(text), m.line, id);
@@ -316,7 +352,7 @@ impl Builder {
                 let b = self.sub(e, &m);
                 self.put(Kind::Quote(b, None), m.line, id);
             }
-            "div" | "section" | "article" | "main" | "header" | "footer" | "nav" | "aside" | "center" | "figure" | "figcaption" | "address" | "fieldset" | "hgroup" => {
+            "div" | "section" | "article" | "main" | "header" | "footer" | "nav" | "aside" | "center" | "figure" | "figcaption" | "address" | "fieldset" | "hgroup" | "form" | "dt" | "dd" | "legend" | "caption" => {
                 let class = v.attr("class").unwrap_or("");
                 if let Some(words) = class.strip_prefix(crate::markdown::CALL_OUT) {
                     let alert = crate::markdown::alert_of(words);
@@ -338,48 +374,56 @@ impl Builder {
                 self.flush();
             }
             "ul" | "ol" | "menu" => {
-                let mut items = vec![];
+                let mut items: Vec<ListItem> = vec![];
                 let mut loose = false;
-                for li in e.children().filter_map(ElementRef::wrap).filter(|c| c.value().name() == "li") {
-                    let mut im = m.clone();
-                    im.line = line_of(li.value()).or(m.line);
-                    loose |= li.children().filter_map(ElementRef::wrap).any(|c| c.value().name() == "p");
-                    let mut blocks = self.sub(li, &im);
-                    if let (Some(id), Some(b)) = (li.value().attr("id"), blocks.first_mut()) {
-                        b.id = id.into();
+                // What stands in a list and in no item, as a list right in a list often does, goes with the item before.
+                let mut stray = Builder { line: m.line, ..Default::default() };
+                let settle = |stray: &mut Builder, items: &mut Vec<ListItem>| {
+                    stray.flush();
+                    let blocks = std::mem::take(&mut stray.out);
+                    match items.last_mut() {
+                        _ if blocks.is_empty() => {}
+                        Some(i) => i.blocks.extend(blocks),
+                        None => items.push(ListItem { task: None, blocks }),
                     }
-                    let task = match blocks.first_mut().map(|b| &mut b.kind) {
-                        Some(Kind::Paragraph(r, _)) => match r.insets.first() {
-                            Some((0, Inset::Check(on))) => {
-                                let on = *on;
-                                r.insets.remove(0);
-                                trim(r);
-                                Some(on)
-                            }
-                            _ => None,
-                        },
-                        _ => None,
-                    };
-                    items.push(ListItem { task, blocks });
+                };
+                for n in e.children() {
+                    match (n.value(), ElementRef::wrap(n)) {
+                        (Node::Text(t), _) => stray.text(t, &m),
+                        (_, Some(li)) if li.value().name() == "li" => {
+                            settle(&mut stray, &mut items);
+                            loose |= li.children().filter_map(ElementRef::wrap).any(|c| c.value().name() == "p");
+                            items.push(self.item(li, &m));
+                        }
+                        (_, Some(c)) => stray.element(c, &m),
+                        _ => {}
+                    }
                 }
+                settle(&mut stray, &mut items);
                 let start = (name == "ol").then(|| v.attr("start").and_then(|s| s.parse().ok()).unwrap_or(1));
                 self.put(Kind::List { start, loose, items }, m.line, id);
             }
+            // An item without a list.
+            "li" => {
+                self.flush();
+                let item = self.item(e, outer);
+                match self.out.last_mut().map(|b| &mut b.kind) {
+                    Some(Kind::List { start: None, items, .. }) => items.push(item),
+                    _ => self.put(Kind::List { start: None, loose: false, items: vec![item] }, m.line, id),
+                }
+            }
             "dl" => {
-                let mut name = Rich::default();
-                for c in e.children().filter_map(ElementRef::wrap) {
-                    match c.value().name() {
-                        "dt" => name = Self::rich(c, &m).0,
-                        "dd" => {
-                            let b = self.sub(c, &m);
-                            self.put(Kind::Definition(std::mem::take(&mut name), b), m.line, "");
-                        }
-                        _ => {}
-                    }
+                let mut name: Option<Rich> = None;
+                self.definitions(e, &m, &mut name);
+                if let Some(n) = name {
+                    self.put(Kind::Definition(n, vec![]), m.line, "");
                 }
             }
             "table" => {
                 let mut rows = vec![];
+                for c in e.children().filter_map(ElementRef::wrap).filter(|c| c.value().name() == "caption") {
+                    self.element(c, &Marks { align: Align::Center, ..m.clone() });
+                }
                 for tr in e.descendants().filter_map(ElementRef::wrap).filter(|r| r.value().name() == "tr") {
                     // Rows of a table inside a cell belong to that table.
                     let owner = tr.ancestors().filter_map(ElementRef::wrap).find(|a| a.value().name() == "table");
@@ -425,13 +469,56 @@ impl Builder {
                 b.flush();
                 self.put(Kind::Details { open: v.attr("open").is_some(), summary, blocks: b.out }, m.line, id);
             }
-            _ => {
-                if !id.is_empty() && self.rich.is_blank() {
-                    self.id = id.into();
+            // Not in `KNOWN`.
+            _ => self.children(e, &m),
+        }
+    }
+    fn item(&self, li: ElementRef, m: &Marks) -> ListItem {
+        let mut m = m.clone();
+        m.line = line_of(li.value()).or(m.line);
+        style(li.value(), &mut m);
+        let mut blocks = self.sub(li, &m);
+        if let (Some(id), Some(b)) = (li.value().attr("id"), blocks.first_mut()) {
+            b.id = id.into();
+        }
+        let task = match blocks.first_mut().map(|b| &mut b.kind) {
+            Some(Kind::Paragraph(r, _)) => match r.insets.first() {
+                Some((0, Inset::Check(on))) => {
+                    let on = *on;
+                    r.insets.remove(0);
+                    trim(r);
+                    Some(on)
                 }
-                self.children(e, &m);
+                _ => None,
+            },
+            _ => None,
+        };
+        ListItem { task, blocks }
+    }
+    /// Names and what they mean, also those in a `<div>` for each pair.
+    fn definitions(&mut self, e: ElementRef, m: &Marks, name: &mut Option<Rich>) {
+        for n in e.children() {
+            let Some(c) = ElementRef::wrap(n) else {
+                if let Node::Text(t) = n.value() {
+                    self.text(t, m);
+                }
+                continue;
+            };
+            match c.value().name() {
+                "dt" => {
+                    if let Some(n) = name.replace(Self::rich(c, m).0) {
+                        self.put(Kind::Definition(n, vec![]), m.line, "");
+                    }
+                }
+                "dd" => {
+                    let b = self.sub(c, m);
+                    self.put(Kind::Definition(name.take().unwrap_or_default(), b), m.line, "");
+                }
+                "div" if c.children().filter_map(ElementRef::wrap).any(|d| matches!(d.value().name(), "dt" | "dd")) => self.definitions(c, m, name),
+                _ => self.element(c, m),
             }
         }
+        self.flush();
     }
     fn with(&mut self, e: ElementRef, mut m: Marks, k: Mark) {
         m.list.push(k);

@@ -48,7 +48,7 @@ async function worker() {
     const msg = { type: "preview.update", protocolVersion: 4, generation: g, bufferId: g, formatHint: format, file: { name, extension: "." + name.split(".").pop().slice(0, 30), saved: true },
       source: { kind: "text", text }, theme: "light", previewTokens: { colors, printColors: colors },
       mermaidTheme: { nodeFill: "#F2EDEA", nodeStroke: "#D9D4D1", primaryStroke: "#C2410C", line: "#5B5B5B", text: "#26272B" },
-      settings: { showFrontMatter: true, showTableOfContents: false, rawHtml: false, remoteImages: false, mathAlternateDelimiters: false, codeWrapping: true, formatOverride: "auto", maximumTextBytes: 5242880, maximumStructuredBytes: 5242880 } };
+      settings: { showFrontMatter: true, showTableOfContents: false, rawHtml: process.env.RAWHTML === "1", remoteImages: false, mathAlternateDelimiters: false, codeWrapping: true, formatOverride: "auto", maximumTextBytes: 5242880, maximumStructuredBytes: 5242880 } };
     let rec = { file };
     try {
       await page.evaluate(m => window.__send(m), msg);

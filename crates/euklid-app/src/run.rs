@@ -5,7 +5,7 @@ use crate::documents::tidy;
 use euklid_core::line_commands::{CaseTransform, LineTool};
 use euklid_core::text_tools;
 use euklid_edit::{Eol, LineCommand, View};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 
 fn line_command(id: &str) -> Option<LineCommand> {
@@ -258,11 +258,29 @@ impl App {
         }
     }
 
+    /// Shows the Explorer or the search: it was asked for last, so another panel gives way to it where the window is small.
+    pub fn show_side(&mut self, view: i32) {
+        let m = self.model();
+        m.set_side_view(view);
+        m.set_show_side(true);
+        m.set_side_asked(true);
+        m.set_terminal_asked(false);
+        self.settings.explorer_visible = true;
+        self.leave_maximized();
+    }
+    pub fn leave_maximized(&mut self) {
+        self.model().set_terminal_maximized(false);
+    }
+
     fn toggle_side(&mut self, view: i32) {
         let m = self.model();
-        let on = !(m.get_show_side() && m.get_side_view() == view);
-        m.set_side_view(view);
-        m.set_show_side(on);
+        // One that the window hides comes forward.
+        let on = !(m.get_show_side() && m.get_side_view() == view) || m.get_side_hidden();
+        if on {
+            self.show_side(view);
+        } else {
+            m.set_show_side(false);
+        }
         self.settings.explorer_visible = on;
         if on {
             self.show_tree();
@@ -276,19 +294,32 @@ impl App {
     fn next_pane(&mut self, forward: bool) {
         let m = self.model();
         let mut panes = vec![];
-        if m.get_show_side() && !m.get_document_only() {
+        if m.get_show_side() && !m.get_side_hidden() && !m.get_document_only() {
             panes.push(Place::Tree);
         }
         if self.only() { panes.push(Place::Editor(self.active)) } else { panes.extend((0..self.groups.len()).map(Place::Editor)) }
-        if m.get_show_preview() {
+        if m.get_show_preview() && !m.get_preview_hidden() {
             panes.push(Place::Preview);
         }
-        if m.get_show_terminal() && !m.get_document_only() {
+        if m.get_show_terminal() && !m.get_terminal_hidden() && !m.get_document_only() {
             panes.push(Place::Terminal);
         }
         let n = panes.len();
         let i = panes.iter().position(|p| *p == self.place).unwrap_or(0);
         self.focus(panes[if forward { (i + 1) % n } else { (i + n - 1) % n }]);
+    }
+
+    /// One that is gone leaves the list.
+    pub fn open_recent(&mut self, path: &str, folder: bool) {
+        let p = Path::new(path);
+        if if folder { p.is_dir() } else { p.is_file() } {
+            return if folder { self.open_folder(p.to_owned()) } else { self.open_file(p, None) };
+        }
+        let list = if folder { &mut self.settings.recent_folders } else { &mut self.settings.recent_files };
+        list.retain(|x| x != path);
+        self.recent_rows();
+        self.save_settings_soon();
+        self.tell("Open Recent", &format!("{path}\nwas not found, so it was removed from the recent list."));
     }
 
     fn cycle_tab(&mut self, forward: bool) {
@@ -310,8 +341,8 @@ impl App {
         }
         if let Some((kind, rest)) = id.split_once(':') {
             match kind {
-                "open" => return self.open_file(Path::new(rest), None),
-                "folder" => return self.open_folder(PathBuf::from(rest)),
+                "open" => return self.open_recent(rest, false),
+                "folder" => return self.open_recent(rest, true),
                 "setting" => return self.settings_chosen(rest),
                 "shell" => return self.profile_chosen(rest.parse().unwrap_or(0)),
                 "agent" => return self.agent_chosen(rest),
@@ -341,7 +372,7 @@ impl App {
             "file.new" => self.new_file(""),
             "file.open" => {
                 let d = self.dialog_at("Open File", None);
-                self.pick(d, Pick::Files, |a, list| list.iter().for_each(|p| a.open_file(p, None)));
+                self.pick(d, Pick::Files, |a, list| a.open_paths(&list.iter().map(|p| (p.clone(), None)).collect::<Vec<_>>()));
             }
             "workspace.openFolder" => self.pick_folder(),
             "workspace.closeFolder" => self.close_folder(),
@@ -371,7 +402,7 @@ impl App {
                         return self.revert(&f);
                     }
                     let name = f.borrow().name();
-                    self.confirm(&format!("Revert {name}?"), "Your changes since the last save are lost.", &["Revert", "Cancel"], move |a, i| {
+                    self.confirm_first("Revert File", &format!("Discard your unsaved changes to {name} and reload it from disk?"), &["Revert", "Cancel"], move |a, i| {
                         if i == Some(0) {
                             a.revert(&f);
                         }
@@ -381,7 +412,7 @@ impl App {
             "file.close" => self.close_tab(self.active, self.groups[self.active].current),
             "file.closeOthers" => {
                 let Some(keep) = self.active_tab().map(|t| t.file.clone()) else { return };
-                let list = self.files().into_iter().filter(|f| !Rc::ptr_eq(f, &keep)).collect();
+                let list = self.groups[self.active].tabs.iter().map(|t| t.file.clone()).filter(|f| !Rc::ptr_eq(f, &keep)).collect();
                 self.close_tabs(list);
             }
             "file.closeRight" => {
@@ -403,13 +434,10 @@ impl App {
             }
             "terminal.stop" => self.stop_terminal(),
             "file.closeAll" => {
-                let list = self.files();
-                self.close_tabs(list);
+                self.close_all();
             }
             "file.reopenClosed" => {
-                if let Some(p) = self.closed.pop() {
-                    self.open_file(&p, None);
-                }
+                self.reopen_closed();
             }
             "file.copyPath" => {
                 let p = self.active_tab().and_then(|t| t.file.borrow().path.clone());
@@ -558,8 +586,9 @@ impl App {
             }
             "rail.explorer" => self.toggle_side(0),
             "view.toggleExplorer" => {
-                let on = !self.model().get_show_side();
-                self.model().set_show_side(on);
+                let m = self.model();
+                let on = !m.get_show_side() || m.get_side_hidden();
+                if on { self.show_side(m.get_side_view()) } else { m.set_show_side(false) }
                 self.settings.explorer_visible = on;
                 if on { self.show_tree() } else { self.focus_editor() }
                 self.touch_chrome();
@@ -567,7 +596,7 @@ impl App {
             }
             "rail.search" => {
                 let m = self.model();
-                if m.get_show_side() && m.get_side_view() == 1 {
+                if m.get_show_side() && m.get_side_view() == 1 && !m.get_side_hidden() {
                     m.set_show_side(false);
                     self.focus_editor();
                     self.touch_chrome();
@@ -583,13 +612,13 @@ impl App {
             }
             "view.focusEditor" => self.focus_editor(),
             "view.focusExplorer" => {
-                self.model().set_show_side(true);
-                self.model().set_side_view(0);
+                self.show_side(0);
                 self.focus(Place::Tree);
             }
             "view.focusTerminal" => self.show_terminal(true),
             "view.togglePreview" => {
-                let on = self.active_tab().is_some_and(|t| !t.live);
+                let hidden = self.model().get_preview_hidden();
+                let on = self.active_tab().is_some_and(|t| !t.live) || hidden;
                 self.show_live(on);
             }
             "view.toggleReading" => {
@@ -598,7 +627,7 @@ impl App {
             }
             "view.backToReading" => self.show_as_text(false),
             "view.focusPreview" => {
-                if self.pane_in_use().is_none() {
+                if self.pane_in_use().is_none() || self.model().get_preview_hidden() {
                     self.show_live(true);
                     self.update_previews();
                     self.focus(Place::Preview);
@@ -639,8 +668,7 @@ impl App {
             "view.previousEditor" => self.cycle_tab(false),
             "workspace.revealActiveFile" => {
                 let p = self.active_tab().and_then(|t| t.file.borrow().path.clone());
-                self.model().set_show_side(true);
-                self.model().set_side_view(0);
+                self.show_side(0);
                 if let Some(p) = p {
                     self.reveal_in_tree(&p);
                 }
@@ -760,10 +788,7 @@ impl App {
             "terminal.addToAgent" => self.add_to_agent(),
             "terminal.sendSelectionToClaude" => self.send_selection_to_claude(),
             "help.documentation" => self.open_help("User Guide", include_str!("../assets/USER-GUIDE.md")),
-            "help.keyboardShortcuts" => {
-                let text = crate::commands::shortcuts_page(&self.keys);
-                self.open_help("Keyboard Shortcuts", &text);
-            }
+            "help.keyboardShortcuts" => self.open_palette(crate::palette::Kind::Keys),
             "help.about" => self.about(),
             _ => {}
         }
@@ -808,6 +833,7 @@ impl App {
                     }
                 }
             }
+            "review.show" => self.review_again(),
             "eol" => self.open_palette(crate::palette::Kind::Ends),
             "encoding" => self.open_palette(crate::palette::Kind::Encoding),
             _ => self.run(id),

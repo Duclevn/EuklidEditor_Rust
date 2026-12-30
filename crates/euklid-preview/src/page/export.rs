@@ -582,6 +582,31 @@ mod tests {
     }
 
     #[test]
+    fn what_is_seen_and_selected_leads_to_its_lines() {
+        let text = "# Head\n\nOne *two*.\n\n- a\n- b\n- c\n\n```rust\nlet a = 1;\nlet b = 2;\n```\n\nLast words.\n";
+        let mut p = Page::new(theme(), || {});
+        p.set_blocks(crate::markdown::parse(text));
+        p.resize(500, 2000, 1.0);
+        while p.work(Duration::from_secs(1)) {}
+        assert_eq!(p.source_lines(), Some((0, usize::MAX, false)));
+        let lines: Vec<&str> = text.lines().collect();
+        // Each word on its own, by the place where it is drawn.
+        for (word, first, last) in [("Head", 0, 1), ("One", 2, 3), ("b", 5, 5), ("Last", 13, usize::MAX)] {
+            let place = p.slots.iter().enumerate().find_map(|(i, s)| {
+                let l = s.laid.as_ref()?;
+                let at = l.text.split_inclusive('\n').scan(0, |n, t| {
+                    *n += t.len();
+                    Some((*n - t.len(), t.trim_end()))
+                }).find(|t| t.1.starts_with(word))?.0;
+                Some((i, at))
+            });
+            let (block, at) = place.unwrap_or_else(|| panic!("no {word}"));
+            p.selection = Some((Place { block, at }, Place { block, at: at + word.len() }));
+            assert_eq!(p.source_lines(), Some((first, last, true)), "{word}: {:?}", lines[first]);
+        }
+    }
+
+    #[test]
     fn cuts_never_go_through_a_line() {
         let mut p = Page::new(theme(), || {});
         p.shop.print = true;

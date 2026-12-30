@@ -235,6 +235,9 @@ impl App {
     }
 
     pub fn show_terminal(&mut self, on: bool) {
+        if on && !self.model().get_show_terminal() {
+            self.model().set_terminal_asked(true);
+        }
         self.model().set_show_terminal(on);
         self.settings.terminal_visible = on;
         if on {
@@ -283,6 +286,7 @@ impl App {
         }
         if !self.model().get_show_terminal() {
             self.model().set_show_terminal(true);
+            self.model().set_terminal_asked(true);
         }
         self.show_offer();
         self.focus(Place::Terminal);

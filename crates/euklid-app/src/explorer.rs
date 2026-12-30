@@ -233,7 +233,7 @@ impl App {
     pub fn open_folder(&mut self, path: PathBuf) {
         let path = tidy(&path);
         if !path.is_dir() {
-            return self.tell("The folder could not be opened", &path.to_string_lossy());
+            return self.tell("Open Folder Failed", &format!("The selected folder could not be opened.\n{}", path.display()));
         }
         self.explorer.open.clear();
         self.explorer.editing = None;
@@ -242,7 +242,7 @@ impl App {
         self.explorer.reload();
         self.search_folder_changed();
         settings::remember(&mut self.settings.recent_folders, &path.to_string_lossy(), settings::MAX_RECENT);
-        self.model().set_show_side(true);
+        self.show_side(self.model().get_side_view());
         self.model().set_tree_open(true);
         self.show_tree();
         self.recent_rows();
@@ -293,19 +293,12 @@ impl App {
             self.show_tree();
         } else {
             self.show_tree();
-            if m.control && self.groups.len() == 1 {
-                self.add_group();
-                self.active = 1;
-            }
-            // One click shows the file; a double click keeps its tab.
-            self.open_file_as(&n.path, None, kind == 0);
-            if kind == 2 {
-                if let Some(t) = self.groups[self.active].current_mut() {
-                    t.passing = false;
+            // With Ctrl or Shift a click only marks the row.
+            if !m.control && !m.shift {
+                self.open_file(&n.path, None);
+                if kind == 0 {
+                    self.focus(Place::Tree);
                 }
-                self.touch_chrome();
-            } else {
-                self.focus(Place::Tree);
             }
         }
     }
@@ -338,7 +331,7 @@ impl App {
                 if node.folder {
                     self.explorer.toggle(i, !open);
                 } else {
-                    self.open_file_as(&node.path, None, name == "Space");
+                    self.open_file(&node.path, None);
                     if name == "Space" {
                         self.focus(Place::Tree);
                     }
@@ -458,8 +451,7 @@ impl App {
 
     pub fn tree_new(&mut self, folder: bool) {
         let Some(root) = self.explorer.root.clone() else { return self.say("Open a folder first.") };
-        self.model().set_show_side(true);
-        self.model().set_side_view(0);
+        self.show_side(0);
         if !self.model().get_tree_open() {
             self.model().set_tree_open(true);
             self.explorer.current = None;
@@ -551,9 +543,9 @@ impl App {
         self.touch_chrome();
     }
     pub fn tree_delete(&mut self) {
+        const TRASH: &str = if cfg!(windows) { "Recycle Bin" } else { "Trash" };
         let Some(n) = self.explorer.current.and_then(|i| self.explorer.nodes.get(i)).cloned() else { return };
-        let what = if n.folder { "The folder and all it holds go" } else { "The file goes" };
-        self.confirm(&format!("Delete {}?", n.name), &format!("{what} to the recycle bin."), &["Delete", "Cancel"], move |a, i| {
+        self.confirm("Delete", &format!("Move “{}” to the {TRASH}?", n.name), &["Yes", "Cancel"], move |a, i| {
             if i == Some(0) {
                 match trash::delete(&n.path) {
                     Ok(()) => a.tree_deleted(),
@@ -572,8 +564,9 @@ impl App {
         self.check_disk();
     }
     fn delete_for_good(&mut self, n: &Node, why: &str) {
+        const TRASH: &str = if cfg!(windows) { "Recycle Bin" } else { "Trash" };
         let (path, name) = (n.path.clone(), n.name.clone());
-        self.confirm_first(&format!("Delete {name} permanently?"), &format!("It could not be moved to the recycle bin ({why}). Deleting it permanently cannot be undone."), &["Delete Permanently", "Cancel"], move |a, i| {
+        self.confirm_first("Delete Permanently", &format!("“{name}” cannot be moved to the {TRASH} ({why}). Delete it permanently? This cannot be undone."), &["Yes", "Cancel"], move |a, i| {
             if i == Some(0) {
                 // A link goes itself, never what it stands for.
                 let link = is_link(&path);

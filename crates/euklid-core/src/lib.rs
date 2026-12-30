@@ -19,6 +19,7 @@ pub mod line_commands;
 pub mod markdown_edit;
 pub mod navigation;
 pub mod outline;
+mod pcre;
 pub mod session;
 pub mod settings;
 pub mod terminal;

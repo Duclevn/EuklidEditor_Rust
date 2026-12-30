@@ -183,12 +183,9 @@ impl App {
         self.come_forward();
     }
     pub fn open_targets(&mut self, targets: Vec<Target>) {
-        for t in targets {
-            if t.path.is_dir() {
-                self.open_folder(t.path);
-            } else {
-                self.open_file(&t.path, t.at);
-            }
+        let list: Vec<_> = targets.into_iter().map(|t| (t.path, t.at)).collect();
+        if !list.is_empty() {
+            self.open_paths(&list);
         }
     }
     /// Lets go of the starts whose files are all closed.
