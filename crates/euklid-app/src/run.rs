@@ -70,20 +70,7 @@ fn text_tool(id: &str) -> Option<text_tools::Kind> {
 }
 
 /// Commands of the original that this version does not do yet. They are shown but cannot be chosen.
-pub const LATER: &[&str] = &[
-    "terminal.nextProblem",
-    "terminal.previousProblem",
-    "terminal.runActiveFile",
-    "terminal.runSelection",
-    "terminal.openProfiles",
-    "terminal.openOutputInEditor",
-    "terminal.sendSelectionToClaude",
-    "terminal.insertFileReference",
-    "terminal.addNote",
-    "terminal.addToAgent",
-    "help.documentation",
-    "help.keyboardShortcuts",
-];
+pub const LATER: &[&str] = &["terminal.sendSelectionToClaude"];
 
 impl App {
     /// Whether a command can run now, and whether it is on.
@@ -140,7 +127,11 @@ impl App {
             "view.focusOtherEditorGroup" => self.groups.len() > 1,
             _ if id.starts_with("markdown.") => markdown,
             _ if id.starts_with("edit.") || id.starts_with("tools.") => tab.is_some(),
-            "terminal.newTab" | "terminal.selectColorScheme" | "terminal.togglePlacement" | "terminal.toggleMaximized" => true,
+            "terminal.newTab" | "terminal.selectColorScheme" | "terminal.togglePlacement" | "terminal.toggleMaximized" | "terminal.openProfiles" => true,
+            "terminal.runActiveFile" => tab.is_some_and(|t| t.file.borrow().path.as_ref().is_some_and(|p| euklid_core::terminal::typing::can_run(&p.to_string_lossy()))),
+            "terminal.runSelection" => tab.is_some() && !self.reads(self.active),
+            "terminal.insertFileReference" | "terminal.addNote" => has_path,
+            "terminal.addToAgent" => tab.is_some(),
             _ if id.starts_with("terminal.") => !self.terminals.is_empty(),
             _ => true,
         };
@@ -169,12 +160,14 @@ impl App {
             .map(|w| if w == "-" { Item::Line } else { Item::Command(w.into()) })
             .collect();
         items.retain(|i| !matches!(i, Item::Command(c) if LATER.contains(&c.as_str())));
+        items.extend(self.agent_items("editor"));
         self.open_menu(items, x + dx, y + dy);
     }
     pub fn tab_menu(&mut self, x: f32, y: f32) {
         let items = "file.close file.closeOthers file.closeAll file.reopenClosed - file.copyPath workspace.revealActiveFile terminal.openActiveFileFolder - view.splitEditor view.moveEditorToOtherGroup"
             .split(' ')
             .map(|w| if w == "-" { Item::Line } else { Item::Command(w.into()) })
+            .chain(self.agent_items("tab"))
             .collect();
         self.open_menu(items, x, y);
     }
@@ -267,9 +260,12 @@ impl App {
                 "folder" => return self.open_folder(PathBuf::from(rest)),
                 "setting" => return self.settings_chosen(rest),
                 "shell" => {
-                    let s = crate::terminals::shells().into_iter().nth(rest.parse().unwrap_or(0));
+                    let (list, _) = self.profiles();
+                    let agents = crate::terminal_tools::agent_shells(&list);
+                    let s = list.into_iter().chain(agents).nth(rest.parse().unwrap_or(0));
                     return self.new_terminal(s, None);
                 }
+                "agent" => return self.agent_chosen(rest),
                 _ => {}
             }
         }
@@ -604,7 +600,7 @@ impl App {
             "tree.terminal" => {
                 if let Some(p) = self.tree_path() {
                     let d = if p.is_dir() { p } else { p.parent().unwrap_or(&p).to_owned() };
-                    self.new_terminal(None, Some(d));
+                    self.open_in_terminal(d);
                 }
             }
             "tree.system" => {
@@ -641,17 +637,8 @@ impl App {
                     }),
                 });
             }
-            "terminal.closeOtherTabs" => {
-                let keep = self.terminals[self.terminal].id;
-                while let Some(i) = self.terminals.iter().position(|t| t.id != keep) {
-                    self.drop_terminal(i);
-                }
-            }
-            "terminal.closeAllTabs" => {
-                while !self.terminals.is_empty() {
-                    self.drop_terminal(0);
-                }
-            }
+            "terminal.closeOtherTabs" => self.close_terminals(Some(self.terminals[self.terminal].id)),
+            "terminal.closeAllTabs" => self.close_terminals(None),
             "terminal.restart" => self.restart_terminal(),
             "terminal.clear" => {
                 self.terminals[self.terminal].term.clear();
@@ -682,7 +669,22 @@ impl App {
             }
             "terminal.openActiveFileFolder" => {
                 let p = self.active_tab().and_then(|t| t.file.borrow().path.as_ref()?.parent().map(Path::to_owned));
-                self.new_terminal(None, p);
+                if let Some(p) = p {
+                    self.open_in_terminal(p);
+                }
+            }
+            "terminal.runActiveFile" => self.run_active_file(),
+            "terminal.runSelection" => self.run_selection(),
+            "terminal.nextProblem" | "terminal.previousProblem" => self.go_to_problem(id == "terminal.nextProblem"),
+            "terminal.openOutputInEditor" => self.output_to_editor(),
+            "terminal.openProfiles" => self.open_profiles(),
+            "terminal.insertFileReference" => self.insert_file_reference(),
+            "terminal.addNote" => self.add_note(),
+            "terminal.addToAgent" => self.add_to_agent(),
+            "help.documentation" => self.open_help("User Guide", include_str!("../assets/USER-GUIDE.md")),
+            "help.keyboardShortcuts" => {
+                let text = crate::commands::shortcuts_page(&self.keys);
+                self.open_help("Keyboard Shortcuts", &text);
             }
             "help.about" => self.confirm(
                 "Euklid Editor",
@@ -710,6 +712,10 @@ impl App {
             let (keys, problems) = crate::commands::KeyMap::new(std::fs::read_to_string(&path).ok().as_deref());
             self.keys = keys;
             self.say(if problems.is_empty() { "The keyboard shortcuts are in use.".into() } else { problems.join(" ") });
+        }
+        if path == tidy(&self.config.join("profiles.json")) {
+            let problems = self.profiles().1;
+            self.say(if problems.is_empty() { "The Terminal's profiles are in use.".into() } else { problems.join(". ") });
         }
         let known = self.explorer.nodes.iter().any(|n| n.path == path);
         if !known && self.explorer.root().is_some_and(|r| path.starts_with(r)) {

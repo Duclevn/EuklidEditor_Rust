@@ -144,7 +144,7 @@ impl App {
     pub fn reads(&self, g: usize) -> bool {
         let Some(t) = self.groups.get(g).and_then(|g| g.current()) else { return false };
         let f = t.file.borrow();
-        f.binary.is_some() || (self.settings.read_mode && !t.as_text && f.path.is_some() && format_of(&f).is_some())
+        f.binary.is_some() || f.help || (self.settings.read_mode && !t.as_text && f.path.is_some() && format_of(&f).is_some())
     }
     /// Whether the file of a group would be read, but for its text being asked for.
     pub fn could_read(&self, g: usize) -> bool {
@@ -396,6 +396,17 @@ impl App {
         }
         self.pane_changed(p);
     }
+    /// A page or a mail address opens in the program of the system for it, once the user agrees.
+    pub fn ask_open_address(&mut self, url: &str) {
+        let u = url.to_owned();
+        self.confirm("Open this link outside Euklid Editor?", url, &["Open", "Cancel"], move |a, i| {
+            if i == Some(0) {
+                if let Err(e) = open::that_detached(&u) {
+                    a.tell("The link could not be opened", &e.to_string());
+                }
+            }
+        });
+    }
     fn follow_link(&mut self, p: usize, url: &str) {
         if url.starts_with('#') {
             if !self.panes[p].page.go_to_anchor(url) {
@@ -405,22 +416,14 @@ impl App {
         }
         let web = url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:");
         if web {
-            let u = url.to_owned();
-            self.confirm("Open this link outside Euklid Editor?", url, &["Open", "Cancel"], move |a, i| {
-                if i == Some(0) {
-                    if let Err(e) = open::that_detached(&u) {
-                        a.tell("The link could not be opened", &e.to_string());
-                    }
-                }
-            });
-            return;
+            return self.ask_open_address(url);
         }
         if url.contains("://") {
             return self.say("Links of this kind are not opened.");
         }
         let (path, anchor) = url.split_once('#').map_or((url, None), |(p, a)| (p, Some(a.to_owned())));
         let folder = self.panes[p].file.as_ref().and_then(|f| f.borrow().path.as_ref()?.parent().map(|p| p.to_owned()));
-        let path = PathBuf::from(crate::terminals::percent_decode(path));
+        let path = PathBuf::from(euklid_core::terminal::links::percent_decode(path));
         let path = if path.is_absolute() { path } else { folder.unwrap_or_default().join(path) };
         if !path.is_file() {
             return self.say(format!("{} was not found.", path.display()));
@@ -445,6 +448,10 @@ impl App {
     }
 
     pub fn preview_key(&mut self, p: usize, name: &str) -> bool {
+        if name == "Esc" && self.model().get_find_group() >= 0 {
+            self.close_find();
+            return true;
+        }
         let k = self.scale();
         let height = if p == 0 { self.panes[0].size.1 } else { self.groups[p - 1].size.1 };
         let screen = (height * k - 40.0 * k) as f64;

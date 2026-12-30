@@ -1425,23 +1425,24 @@ impl Page {
     // ---- Finding ----
 
     /// Marks every place with the text; returns how many.
-    pub fn find(&mut self, query: &str) -> usize {
+    /// Marks what a finder finds in the whole document; `None` marks nothing. The first one from the view on is current.
+    pub fn find(&mut self, finder: Option<&euklid_core::find::Finder>) -> usize {
         self.found.clear();
         self.found_at = 0;
-        if !query.is_empty() {
+        if let Some(f) = finder {
             while self.next < self.slots.len() {
                 self.work(Duration::from_secs(1));
             }
-            if let Ok(f) = euklid_core::find::Finder::new(query, Default::default()) {
-                for (i, s) in self.slots.iter().enumerate() {
-                    let Some(l) = &s.laid else { continue };
-                    let mut at = 0;
-                    for line in l.text.split_inclusive('\n') {
-                        self.found.extend(f.ranges(line.trim_end_matches('\n')).into_iter().map(|r| (i, at + r.start..at + r.end)));
-                        at += line.len();
-                    }
+            for (i, s) in self.slots.iter().enumerate() {
+                let Some(l) = &s.laid else { continue };
+                let mut at = 0;
+                for line in l.text.split_inclusive('\n') {
+                    self.found.extend(f.ranges(line.trim_end_matches('\n')).into_iter().map(|r| (i, at + r.start..at + r.end)));
+                    at += line.len();
                 }
             }
+            let top = self.first_visible();
+            self.found_at = self.found.iter().position(|f| f.0 >= top).unwrap_or(0);
         }
         self.found.len()
     }
@@ -1454,6 +1455,13 @@ impl Page {
         self.found_at = if forward { (self.found_at + 1) % n } else { (self.found_at + n - 1) % n };
         self.show_found();
         Some(self.found_at)
+    }
+    pub fn found_count(&self) -> usize {
+        self.found.len()
+    }
+    /// The current match, counted from 0.
+    pub fn found_at(&self) -> usize {
+        self.found_at
     }
     pub fn show_found(&mut self) {
         let Some((i, g)) = self.found.get(self.found_at).cloned() else { return };

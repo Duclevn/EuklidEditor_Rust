@@ -35,7 +35,7 @@ export component Tab inherits Rectangle {
             Tips.show(self.has-hover ? root.info.tip : "", root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height);
         }
     }
-    if info.has-icon: Image { x: 10px; width: 16px; height: 16px; source: info.icon; }
+    if info.has-icon: Image { x: 10px; width: 16px; height: 16px; source: info.icon; colorize: info.line-icon ? title.color : transparent; }
     title := Text {
         x: info.has-icon ? 32px : 12px;
         width: root.width - self.x - 28px;
@@ -129,14 +129,15 @@ component FindBar inherits Rectangle {
         x: 5px;
         y: 6px;
         width: 22px;
+        visible: !Model.find-simple;
         icon: Model.find-replace ? Icons.chevron-down : Icons.chevron-right;
         tip: "Replace";
         clicked => { Model.find-action("replace-row"); }
     }
     query := LineInput {
-        x: 30px;
+        x: Model.find-simple ? 6px : 30px;
         y: 5px;
-        width: root.width - 30px - 210px;
+        width: root.width - self.x - (Model.find-simple ? 160px : 210px);
         placeholder: "Find";
         text <=> Model.find-text;
         error: Model.find-error;
@@ -168,8 +169,8 @@ component FindBar inherits Rectangle {
             horizontal-stretch: 1;
             overflow: elide;
         }
-        IconButton { width: 25px; icon: Icons.in-selection; tip: "Find in Selection (Alt+L)"; checked: Model.find-selection; clicked => { Model.find-toggle(3); } }
-        IconButton { width: 25px; icon: Icons.bookmark-plus; tip: "Bookmark Matching Lines"; clicked => { Model.find-action("bookmark"); } }
+        if !Model.find-simple: IconButton { width: 25px; icon: Icons.in-selection; tip: "Find in Selection (Alt+L)"; checked: Model.find-selection; clicked => { Model.find-toggle(3); } }
+        if !Model.find-simple: IconButton { width: 25px; icon: Icons.bookmark-plus; tip: "Bookmark Matching Lines"; clicked => { Model.find-action("bookmark"); } }
         IconButton { width: 25px; icon: Icons.arrow-up; tip: "Previous Match (Shift+Enter)"; clicked => { Model.find-action("previous"); } }
         IconButton { width: 25px; icon: Icons.arrow-down; tip: "Next Match (Enter)"; clicked => { Model.find-action("next"); } }
         IconButton { width: 25px; icon: Icons.x; tip: "Close (Esc)"; clicked => { Model.find-action("close"); } }
@@ -308,7 +309,7 @@ export component EditorGroup inherits Rectangle {
             moved(v) => { Model.editor-scroll(root.index, true, v); }
         }
         if root.group.kind == 1: StartPage { }
-        if Model.find-group == root.index && root.group.kind == 0: FindBar { y: 0; width: min(460px, body.width - 24px); x: body.width - self.width - 18px; }
+        if Model.find-group == root.index && root.group.kind != 1: FindBar { y: 0; width: min(Model.find-simple ? 400px : 460px, body.width - 24px); x: body.width - self.width - 18px; }
     }
 }
 
@@ -365,6 +366,7 @@ export component PreviewPane inherits Rectangle {
         thumb-hover: Palette.side-scrollbar-hover;
         moved(v) => { Model.preview-scroll(true, v); }
     }
+    if Model.find-group == 2: FindBar { y: head.height; width: min(400px, root.width - 24px); x: root.width - self.width - 18px; }
 }
 
 export component TerminalPane inherits Rectangle {
@@ -411,15 +413,30 @@ export component TerminalPane inherits Rectangle {
             VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Close Panel"; clicked => { Model.command("view.toggleTerminal"); } } }
         }
     }
+    offer := Rectangle {
+        visible: Model.terminal-offer != "";
+        y: head.height;
+        height: 36px;
+        background: Palette.surface;
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 6px;
+            spacing: 10px;
+            Text { text: Model.terminal-offer; color: Palette.foreground; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; accessible-role: text; }
+            VerticalLayout { alignment: center; PushButton { height: 24px; text: "Open in Preview"; clicked => { Model.terminal-offer-answer(true); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Dismiss"; clicked => { Model.terminal-offer-answer(false); } } }
+        }
+    }
     surface := Surface {
         x: 8px;
-        y: head.height + 4px;
+        y: head.height + 4px + (offer.visible ? offer.height : 0px);
         width: root.width - 8px;
         height: root.height - self.y;
         picture: Model.terminal-picture;
         spot: Model.terminal-spot;
-        cursor: Model.terminal-cursor;
+        cursor: Model.terminal-link ? MouseCursor.pointer : MouseCursor.text;
         pointer(k, b, x, y, m) => { Model.terminal-pointer(k, b, x, y, m); if (k == 0) { self.take-focus(); } }
+        left => { Model.terminal-left(); }
         wheel(x, y, m) => { Model.terminal-wheel(x, y, m); }
         resized => { Model.terminal-size(self.width, self.height); }
         key(e) => { return Model.terminal-key(e); }
@@ -442,6 +459,7 @@ export component TerminalPane inherits Rectangle {
         value: Model.terminal-scroll.value;
         moved(v) => { Model.terminal-scrolled(v); }
     }
+    if Model.find-group == 3: FindBar { y: head.height; width: min(400px, root.width - 24px); x: root.width - self.width - 18px; }
 }
 
 component CompareSide inherits Rectangle {

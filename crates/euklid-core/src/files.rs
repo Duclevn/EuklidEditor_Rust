@@ -7,6 +7,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// What a file held when it was read or written: the hash of its bytes.
 pub type Hash = [u8; 32];
 
+/// Whether Windows keeps a name for a device (`nul`, `COM1.txt`).
+pub fn is_device_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").trim().to_uppercase();
+    ["CON", "PRN", "AUX", "NUL"].contains(&stem.as_str())
+        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit())
+}
+
 pub fn hash(bytes: &[u8]) -> Hash {
     use sha2::Digest;
     sha2::Sha256::digest(bytes).into()

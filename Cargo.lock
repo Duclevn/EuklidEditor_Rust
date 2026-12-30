@@ -1516,8 +1516,10 @@ name = "euklid-term"
 version = "0.1.0"
 dependencies = [
  "alacritty_terminal",
+ "euklid-core",
  "euklid-paint",
  "portable-pty",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

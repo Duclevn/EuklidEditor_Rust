@@ -19,4 +19,5 @@ pub mod navigation;
 pub mod outline;
 pub mod session;
 pub mod settings;
+pub mod terminal;
 pub mod text_tools;

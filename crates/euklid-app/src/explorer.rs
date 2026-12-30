@@ -86,16 +86,13 @@ fn list(folder: &Path, depth: usize) -> Vec<Node> {
 
 /// Why a name cannot be used, by the rules of Windows (so that a folder can be shared).
 pub fn name_problem(name: &str) -> Option<&'static str> {
-    let stem = name.split('.').next().unwrap_or("").trim().to_uppercase();
     if name.trim().is_empty() || name == "." || name == ".." {
         Some("A name is needed.")
     } else if name.chars().any(|c| c.is_control() || "<>:\"/\\|?*".contains(c)) {
         Some("A name cannot hold < > : \" / \\ | ? *")
     } else if name.ends_with([' ', '.']) {
         Some("A name cannot end with a space or a dot.")
-    } else if ["CON", "PRN", "AUX", "NUL"].contains(&stem.as_str())
-        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit())
-    {
+    } else if euklid_core::files::is_device_name(name) {
         Some("Windows keeps this name for a device.")
     } else {
         None
@@ -209,6 +206,7 @@ impl App {
         self.recent_rows();
         self.touch_chrome();
         self.save_settings_soon();
+        self.follow_workspace();
     }
     pub fn close_folder(&mut self) {
         self.explorer.root = None;
@@ -436,7 +434,10 @@ impl App {
         if i >= 0 {
             items.extend([t("tree.rename", "Rename…"), t("tree.delete", "Delete"), Item::Line, t("tree.copyPath", "Copy Path"), t("tree.copyRelativePath", "Copy Relative Path")]);
         }
-        items.extend([t("tree.terminal", "Open in Terminal"), t("tree.system", "Show in File Manager"), Item::Line, t("tree.reload", "Refresh")]);
+        if i >= 0 {
+            items.extend(self.agent_items("tree"));
+        }
+        items.extend([Item::Line, t("tree.terminal", "Open in Terminal"), t("tree.system", "Show in File Manager"), Item::Line, t("tree.reload", "Refresh")]);
         self.open_menu(items, x, y);
     }
     /// The chosen line's path, or the open folder.

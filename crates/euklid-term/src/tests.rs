@@ -35,7 +35,7 @@ fn marks_survive_scrolling_and_wrapping() {
     let check = |t: &mut Terminal| {
         let m = t.marks.last().copied().unwrap();
         let l = t.line_of(m.line);
-        let text = t.line_at(alacritty_terminal::index::Point::new(l, alacritty_terminal::index::Column(0))).0;
+        let text = t.line_at(alacritty_terminal::index::Point::new(l, alacritty_terminal::index::Column(0))).text;
         assert!(text.starts_with("prompt "), "{text}");
     };
     if !t.marks.is_empty() {
@@ -52,7 +52,7 @@ fn marks_survive_scrolling_and_wrapping() {
 fn finds_and_selects() {
     let mut t = term();
     t.feed("Đây là file main.rs và Main.RS\r\n".as_bytes(), &mut vec![]);
-    assert_eq!(t.find("main.rs"), 2);
+    assert_eq!(t.find("main.rs", false, false, false), Ok(2));
     t.select_all();
     assert_eq!(t.selection().unwrap().trim_end(), "Đây là file main.rs và Main.RS");
     assert!(t.guard("a\nb").is_some() && t.guard("a\n").is_none());
@@ -138,4 +138,40 @@ fn a_flood_of_output() {
         t.paint(&mut Canvas::new(&mut px, 800, 500));
     }
     println!("a frame: {:?}", s.elapsed() / 20);
+}
+
+#[test]
+fn lines_of_the_last_command() {
+    let mut t = term();
+    let mut n = vec![];
+    let lines = |t: &Terminal| t.output_lines(5000).into_iter().map(|l| l.text).collect::<Vec<_>>();
+    t.feed(b"$ make", &mut n);
+    t.mark_command();
+    t.feed("\r\na.c:1: x\r\nthư mục/b.c:2\r\n$ clear; make".as_bytes(), &mut n);
+    let l = t.output_lines(5000);
+    assert_eq!(l[1].text, "thư mục/b.c:2");
+    let at = l[1].text.find("b.c").unwrap();
+    assert_eq!((l[1].cell(at).column.0, l[1].byte(l[1].cell(at))), (8, at));
+    t.mark_command();
+    t.feed(b"\r\n\x1b[H\x1b[2J\x1b[3Jc.c:3\r\nd.c:4\r\n", &mut n);
+    assert_eq!(lines(&t), ["c.c:3", "d.c:4"]);
+    // The command wraps: its own rows are no output.
+    t.feed(format!("$ cat {}", "x".repeat(300)).as_bytes(), &mut n);
+    t.command = Some(t.absolute(alacritty_terminal::index::Line(2)) + 1);
+    t.feed(b"\r\ne.c:5", &mut n);
+    assert_eq!(lines(&t), ["e.c:5"]);
+}
+
+#[test]
+fn prompts_without_typed_text() {
+    let mut t = term();
+    let mut n = vec![];
+    t.feed(b"user@host:~$ ", &mut n);
+    assert!(t.at_empty_prompt());
+    t.text("l");
+    assert!(!t.at_empty_prompt());
+    t.type_in("\r");
+    assert!(t.at_empty_prompt());
+    t.feed(b"\r\nName: ", &mut n);
+    assert!(!t.at_empty_prompt());
 }

@@ -22,6 +22,8 @@ export struct TabInfo {
     tip: string,
     icon: image,
     has-icon: bool,
+    // An icon of one color, drawn in the color of the text.
+    line-icon: bool,
     active: bool,
     modified: bool,
     // The tab of a file opened by one click: shown in italics until it is edited or kept.
@@ -186,10 +188,14 @@ export global Model {
     in property <SurfaceBox> terminal-spot;
     in property <Scroller> terminal-scroll;
     in property <bool> terminal-running;
-    in property <MouseCursor> terminal-cursor: text;
+    in property <bool> terminal-link;
     callback terminal-tab(int, int, length, length);
     callback terminal-tab-close(int);
     callback terminal-pointer(int, int, length, length, KeyboardModifiers);
+    callback terminal-left();
+    // Files that a command wrote, offered to the preview; empty for none.
+    in property <string> terminal-offer;
+    callback terminal-offer-answer(bool);
     callback terminal-wheel(length, length, KeyboardModifiers);
     callback terminal-size(length, length);
     callback terminal-key(KeyEvent) -> EventResult;
@@ -206,7 +212,10 @@ export global Model {
     callback status-click(string, length, length);
 
     // Find bar (one, over the active group)
+    // 0 and 1 are the editor groups, 2 the preview, 3 the terminal
     in property <int> find-group: -1;
+    // It only finds: over a drawn document or the terminal
+    in property <bool> find-simple;
     in property <bool> find-replace;
     in-out property <string> find-text;
     in-out property <string> replace-text;

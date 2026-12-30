@@ -274,7 +274,7 @@ impl App {
             }
             "terminalProfile" => {
                 add("", AUTOMATIC_PROFILE);
-                let shells = crate::terminals::shells();
+                let shells = self.profiles().0;
                 shells.iter().for_each(|t| add(&t.name, &t.name));
                 let now = &d.s.terminal_default_profile;
                 if !now.is_empty() && !shells.iter().any(|t| t.name.eq_ignore_ascii_case(now)) {

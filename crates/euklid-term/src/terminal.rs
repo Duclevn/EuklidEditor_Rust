@@ -12,6 +12,7 @@ use alacritty_terminal::term::search::{Match, RegexIter, RegexSearch};
 use alacritty_terminal::term::{Config, Osc52, Term, TermMode};
 use alacritty_terminal::vte::ansi::{CursorShape, Processor, Rgb};
 use euklid_paint::cells::{CellMetrics, CellStyle};
+use euklid_core::terminal::agents::Program;
 use euklid_paint::with_text;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -112,7 +113,7 @@ pub struct Terminal {
     trimmed: i64,
     pub(crate) marks: Vec<Mark>,
     /// Where the output of the running or last command starts.
-    command: Option<i64>,
+    pub(crate) command: Option<i64>,
     /// A command was started and its end was not reported yet.
     running: bool,
     win32: bool,
@@ -135,6 +136,25 @@ pub struct Terminal {
     mouse_last: Point,
     selecting: bool,
     exited: bool,
+    /// Something was typed since the last Enter.
+    half_typed: bool,
+}
+
+/// A line of the output, with the cell of each character.
+pub struct OutputLine {
+    pub text: String,
+    cells: Vec<(usize, Point)>,
+    end: Line,
+}
+impl OutputLine {
+    /// The cell of the character at (or around) a byte of the text.
+    pub fn cell(&self, byte: usize) -> Point {
+        self.cells[self.cells.partition_point(|c| c.0 <= byte).saturating_sub(1)].1
+    }
+    /// Where the character of a cell starts in the text.
+    pub fn byte(&self, p: Point) -> usize {
+        self.cells.get(self.cells.partition_point(|c| c.1 <= p).saturating_sub(1)).map_or(0, |c| c.0)
+    }
 }
 
 const SLACK: usize = 4096;
@@ -177,6 +197,7 @@ impl Terminal {
             mouse_last: Point::new(Line(-1), Column(0)),
             selecting: false,
             exited: false,
+            half_typed: false,
         };
         t.measure();
         t
@@ -203,7 +224,7 @@ impl Terminal {
         if let Some(shell) = self.pty.as_ref().and_then(Pty::foreground_is_shell) {
             return !shell;
         }
-        self.running
+        !self.programs().is_empty()
     }
 
     // ---- Look and size ----
@@ -443,6 +464,12 @@ impl Terminal {
                 }
             }
             Found::Win32Input(on) => self.win32 = on,
+            Found::Cleared(history) => {
+                // What the command writes starts at the top of the screen now, and no prompt is left on it.
+                let top = self.absolute(Line(0));
+                self.command = self.command.map(|_| top);
+                self.marks.retain(|m| !history && m.line < top);
+            }
         }
     }
 
@@ -500,12 +527,14 @@ impl Terminal {
         if e.key == Key::Named(crate::NamedKey::Enter) && !self.term.mode().contains(TermMode::ALT_SCREEN) {
             self.mark_command();
         }
+        self.half_typed = !matches!(b.as_slice(), [b'\r' | 3]) && e.key != Key::Named(crate::NamedKey::Enter);
         self.typed();
         self.write(b);
     }
     /// Text typed or committed by an input method.
     pub fn text(&mut self, t: &str) {
         self.preedit.clear();
+        self.half_typed = true;
         self.typed();
         let b = if self.windows_keys() { encode_win32_text(t) } else { t.as_bytes().to_vec() };
         self.write(b);
@@ -531,6 +560,7 @@ impl Terminal {
         // No escape can end the marks early, and line breaks are what Enter sends.
         let t = text.replace('\x1b', "").replace("\r\n", "\r").replace('\n', "\r");
         self.typed();
+        self.half_typed = true;
         if self.term.mode().contains(TermMode::BRACKETED_PASTE) {
             self.write(format!("\x1b[200~{t}\x1b[201~"));
         } else if self.windows_keys() {
@@ -538,6 +568,16 @@ impl Terminal {
         } else {
             self.write(t);
         }
+    }
+
+    /// Types a text of the window as it stands; a line break in it is Enter.
+    pub fn type_in(&mut self, text: &str) {
+        self.half_typed = !text.ends_with('\r');
+        if !self.half_typed && !self.term.mode().contains(TermMode::ALT_SCREEN) {
+            self.mark_command();
+        }
+        self.typed();
+        self.write(if self.windows_keys() { encode_win32_text(text) } else { text.as_bytes().to_vec() });
     }
 
     /// A full-screen program runs, or one that reads the mouse: it keeps its keys.
@@ -738,20 +778,19 @@ impl Terminal {
         let t = self.text_between(from, end.unwrap_or(g.bottommost_line()).min(g.bottommost_line()));
         (!t.is_empty()).then_some(t)
     }
-    /// The whole line of text (its wrapped rows joined) at a cell, and the cell's place in it.
-    pub fn line_at(&self, p: Point) -> (String, usize, Point) {
+    /// The whole line of text (its wrapped rows joined) around a cell.
+    pub fn line_at(&self, p: Point) -> OutputLine {
         let start = self.term.line_search_left(p);
         let end = self.term.line_search_right(p);
         let mut text = String::new();
-        let mut at = 0;
+        let mut cells = vec![];
         let mut q = start;
         let g = self.term.grid();
-        while q <= end {
-            if q == p {
-                at = text.len();
-            }
+        // A line without an end (a program that writes no line break) is read in part.
+        while q <= end && text.len() < 16 * 1024 {
             let c = &g[q];
             if !c.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+                cells.push((text.len(), q));
                 text.push(c.c);
                 text.extend(c.zerowidth().into_iter().flatten());
             }
@@ -761,7 +800,54 @@ impl Terminal {
                 q.column += 1;
             }
         }
-        (text, at, start)
+        text.truncate(text.trim_end().len());
+        OutputLine { text, cells, end: end.line }
+    }
+    /// The lines that the last command wrote (everything when none was run), the newest `most` rows of them.
+    pub fn output_lines(&self, most: usize) -> Vec<OutputLine> {
+        let g = self.term.grid();
+        let mut at = self.command.map_or(g.topmost_line(), |c| self.line_of(c)).max(g.topmost_line());
+        let wraps = |l: Line| l >= g.topmost_line() && g[l][g.last_column()].flags.contains(Flags::WRAPLINE);
+        // The command itself may go on below the row where Enter was pressed; it names files too.
+        while self.command.is_some() && at <= g.bottommost_line() && wraps(at - 1) {
+            at += 1;
+        }
+        at = at.max(g.bottommost_line() - most as i32);
+        let mut lines = vec![];
+        while at <= g.bottommost_line() {
+            let l = self.line_at(Point::new(at, Column(0)));
+            at = l.end + 1;
+            if !l.text.is_empty() {
+                lines.push(l);
+            }
+        }
+        lines
+    }
+    /// The number a line keeps while the output goes on.
+    pub fn number_of(&self, p: Point) -> i64 {
+        self.absolute(p.line)
+    }
+    /// Selects cells and shows them in the middle of the view.
+    pub fn show_range(&mut self, from: Point, to: Point) {
+        let mut s = Selection::new(SelectionType::Simple, from, Side::Left);
+        s.update(to, Side::Right);
+        self.term.selection = Some(s);
+        let rows = self.term.screen_lines() as i32;
+        self.scroll_to_offset((rows / 2 - from.line.0).max(0) as usize);
+    }
+    /// Whether the shell waits at a prompt with nothing typed: only then may the window type a command unasked.
+    pub fn at_empty_prompt(&self) -> bool {
+        if self.half_typed || self.full_screen_program() {
+            return false;
+        }
+        let g = self.term.grid();
+        let at = g.cursor.point;
+        let row = |a: usize, b: usize| (a..b).map(|c| g[at.line][Column(c)].c).collect::<String>();
+        euklid_core::terminal::links::is_empty_prompt(&row(0, at.column.0), &row(at.column.0, g.columns()))
+    }
+    /// The programs that the shell started and that run now.
+    pub fn programs(&self) -> Vec<Program> {
+        self.process_id().filter(|_| self.is_running()).map(crate::programs::started_by).unwrap_or_default()
     }
     /// The address of an OSC 8 link at a cell.
     pub fn hyperlink_at(&self, p: Point) -> Option<String> {
@@ -774,20 +860,27 @@ impl Terminal {
 
     // ---- Find ----
 
-    /// Finds plain text everywhere, at most a thousand places; returns how many.
-    pub fn find(&mut self, text: &str) -> usize {
+    /// Finds a text or a regular expression everywhere, at most a thousand places; returns how many. An expression that
+    /// can't be read is an error.
+    pub fn find(&mut self, text: &str, case: bool, word: bool, regex: bool) -> Result<usize, ()> {
         self.matches.clear();
         if text.is_empty() {
-            return 0;
+            return Ok(0);
         }
-        let mut pattern = String::from("(?i)");
+        let mut pattern = String::from(if case { "(?-i)" } else { "(?i)" });
+        if word {
+            pattern.push_str(r"\b(?:");
+        }
         for c in text.chars() {
-            if !c.is_alphanumeric() && c != ' ' && c.is_ascii() {
+            if !regex && !c.is_alphanumeric() && c != ' ' && c.is_ascii() {
                 pattern.push('\\');
             }
             pattern.push(c);
         }
-        let Ok(mut r) = RegexSearch::new(&pattern) else { return 0 };
+        if word {
+            pattern.push_str(r")\b");
+        }
+        let mut r = RegexSearch::new(&pattern).map_err(|_| ())?;
         let g = self.term.grid();
         let (a, b) = (Point::new(g.topmost_line(), Column(0)), Point::new(g.bottommost_line(), g.last_column()));
         self.matches = RegexIter::new(a, b, Direction::Right, &self.term, &mut r).take(1000).collect();
@@ -795,7 +888,14 @@ impl Terminal {
         if !self.matches.is_empty() {
             self.show_match();
         }
+        Ok(self.matches.len())
+    }
+    pub fn match_count(&self) -> usize {
         self.matches.len()
+    }
+    /// The current match, counted from 0.
+    pub fn match_at(&self) -> usize {
+        self.current_match
     }
     pub fn find_next(&mut self, forward: bool) -> usize {
         let n = self.matches.len();

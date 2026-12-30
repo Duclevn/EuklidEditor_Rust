@@ -19,6 +19,8 @@ pub enum Found {
     CommandEnd(Option<i32>),
     /// CSI ? 9001 h / l
     Win32Input(bool),
+    /// CSI 2 J, or with the scrollback CSI 3 J
+    Cleared(bool),
 }
 
 #[derive(Default)]
@@ -74,6 +76,9 @@ impl Scanner {
                     if (0x40..=0x7e).contains(&b) {
                         if matches!(b, b'h' | b'l') && self.held.first() == Some(&b'?') && self.held[1..].split(|&c| c == b';').any(|p| p == b"9001") {
                             found(i + 1, Found::Win32Input(b == b'h'));
+                        }
+                        if b == b'J' && matches!(self.held.as_slice(), b"2" | b"3") {
+                            found(i + 1, Found::Cleared(self.held == b"3"));
                         }
                         self.at = At::Ground;
                     } else if b == 0x1b {

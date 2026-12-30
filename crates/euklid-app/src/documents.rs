@@ -34,6 +34,8 @@ pub struct OpenFile {
     pub binary: Option<Arc<Vec<u8>>>,
     /// The text before it was last read again from disk, for Compare Files.
     pub before_reload: Option<std::rc::Rc<(String, Format)>>,
+    /// A page of the help: it is read, and never written or remembered.
+    pub help: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Conflict {
@@ -249,6 +251,7 @@ impl App {
                     let f = t.file.borrow();
                     let name = f.name();
                     TabInfo {
+                        line_icon: false,
                         icon: self.icons.file(&name),
                         has_icon: true,
                         active: i == self.groups[g].current,
@@ -312,6 +315,7 @@ impl App {
             conflict: None,
             binary: None,
             before_reload: None,
+            help: false,
         }
     }
 
@@ -348,6 +352,7 @@ impl App {
                 conflict: None,
                 binary: Some(Arc::new(bytes)),
                 before_reload: None,
+            help: false,
             });
         }
         let (text, format) = encoding::decode(bytes);
@@ -366,7 +371,21 @@ impl App {
             conflict: None,
             binary: None,
             before_reload: None,
+            help: false,
         })
+    }
+
+    /// Shows a page of the help in a tab, or goes to the tab that has it.
+    pub fn open_help(&mut self, title: &str, text: &str) {
+        let open = self.groups.iter().enumerate().find_map(|(g, x)| x.tabs.iter().position(|t| t.file.borrow().help && t.file.borrow().untitled == title).map(|i| (g, i)));
+        if let Some((g, i)) = open {
+            return self.show_tab(g, i);
+        }
+        let mut doc = Document::new(text);
+        doc.set_language(languages::by_id("markdown").unwrap_or(languages::plain_text()));
+        doc.read_only = true;
+        let file = Rc::new(RefCell::new(OpenFile { untitled: title.into(), doc: doc.shared(), help: true, ..self.empty_file() }));
+        self.add_tab(file, false);
     }
 
     pub fn open_file(&mut self, path: &Path, at: Option<(usize, usize)>) {

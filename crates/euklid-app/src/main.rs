@@ -16,6 +16,7 @@ mod run;
 mod searching;
 mod sessions;
 mod settings_window;
+mod terminal_tools;
 mod terminals;
 mod theme;
 
@@ -213,6 +214,8 @@ fn wire(ui: &MainWindow) {
     });
     m.on_terminal_tab_close(|i| with(move |a| a.close_terminal(i as usize)));
     m.on_terminal_pointer(|k, b, x, y, m| with(move |a| a.terminal_pointer(k, b, x, y, m)));
+    m.on_terminal_offer_answer(|open| with(move |a| a.answer_offer(open)));
+    m.on_terminal_left(|| with(|a| a.terminal_left()));
     m.on_terminal_wheel(|_, y, m| with(move |a| a.terminal_wheel(y, 0.0, 0.0, m)));
     m.on_terminal_size(|w, h| with(move |a| a.terminal_resized(w, h)));
     m.on_terminal_key(move |e| used(ask(false, |a| a.key(Place::Terminal, &e))));

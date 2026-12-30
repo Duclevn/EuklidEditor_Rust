@@ -129,6 +129,10 @@ pub struct App {
     pub terminal: usize,
     pub term_size: (f32, f32),
     pub term_dirty: bool,
+    /// The cell of the terminal whose link was looked for last.
+    pub term_hover: Option<euklid_term::Point>,
+    /// Where the mouse was over the terminal last.
+    pub term_mouse: Option<(f32, f32)>,
     pub term_tabs: Rc<VecModel<crate::TabInfo>>,
     pub explorer: Explorer,
     pub menu: Option<OpenMenu>,
@@ -202,6 +206,8 @@ impl App {
             terminal: 0,
             term_size: (0.0, 0.0),
             term_dirty: false,
+            term_hover: None,
+            term_mouse: None,
             term_tabs,
             explorer: Explorer::default(),
             menu: None,
@@ -622,7 +628,11 @@ impl App {
             match self.keys.look_up(&whole) {
                 Found::Command(id) if matches!(place, Place::Field(_) | Place::Tree | Place::Compare(_)) && Self::field_keeps(&id) => return false,
                 Found::Command(id) => {
-                    self.chord.clear();
+                    if !self.chord.is_empty() {
+                        self.chord.clear();
+                        self.message_text.clear();
+                        self.touch_chrome();
+                    }
                     if place == Place::Field(Field::Dialog) {
                         return true;
                     }
@@ -1013,6 +1023,9 @@ impl App {
             E::KeyboardInput { event, .. } => self.raw = keys::raw(event),
             E::ModifiersChanged(m) => {
                 let m = m.state();
+                if self.held.0 != m.control_key() {
+                    self.hover_terminal(self.term_mouse.filter(|_| m.control_key()));
+                }
                 self.held = (m.control_key(), m.alt_key(), m.shift_key());
             }
             E::Focused(on) => {

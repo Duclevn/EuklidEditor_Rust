@@ -63,7 +63,7 @@ closing and Markdown work there; the terminal does not run in Wine.
 | Bookmark matching lines | Yes | |
 | Preserve case when replacing | Core | |
 | Find and replace in files | Yes | not carried over: Preserve case, undo of the whole replacement |
-| Go to File, Command Palette, Go to Line | Yes | `name:12` in Go to File is missing |
+| Go to File, Command Palette, Go to Line | Yes | `name:12` opens at a line |
 | Go to Symbol | Yes | also `@` in Go to File, and `name:12` for a line |
 | Back and Forward | Yes | |
 
@@ -86,15 +86,15 @@ closing and Markdown work there; the terminal does not run in Wine.
 | Bottom or right, maximised | Yes | |
 | Selection, copy, paste with a question before several lines | Yes | |
 | Kitty keyboard, win32-input-mode | Core | |
-| Marks per command, jump between commands, last output | Partly | the PowerShell script is not carried over yet |
-| Find in the terminal | Core | |
-| Colour schemes, fonts, cursor, scrollback | Partly | no settings window yet |
-| Profiles in `profiles.json`, detected agents | No | shells are found by themselves |
-| Ctrl+click on paths and links; problems with F8 | No | |
-| Run file (F5), run selection (F9) | No | |
-| Written files offered in the preview | No | |
-| Change Folder after Open Folder | No | |
-| Add to Agent, notes, file references | No | |
+| Marks per command, jump between commands, last output | Yes | tried with marks in the output; the PowerShell script needs Windows |
+| Find in the terminal | Yes | |
+| Colour schemes, fonts, cursor, scrollback | Yes | |
+| Profiles in `profiles.json`, detected agents | Yes | |
+| Ctrl+click on paths and links; problems with F8 | Yes | |
+| Run file (F5), run selection (F9) | Yes | bash tried; the commands for PowerShell, cmd and WSL are tested as text only |
+| Written files offered in the preview | Yes | |
+| Change Folder after Open Folder | Yes | |
+| Add to Agent, notes, file references | Yes | tried with a stand-in for Claude Code |
 | Link to Claude Code (open files, review changes) | No | |
 
 ## Preview
@@ -114,7 +114,7 @@ closing and Markdown work there; the terminal does not run in Wine.
 | Document Only | Partly | |
 | Scrolls with the text; double click goes to the line | Yes | |
 | Zoom, selection, copy | Yes | |
-| Find in a preview | Core | |
+| Find in a preview | Yes | |
 
 ## Settings and help
 
@@ -124,7 +124,7 @@ closing and Markdown work there; the terminal does not run in Wine.
 | Settings window | Yes | |
 | Default, Dark and Light themes | Yes | the original's files, unchanged |
 | `keybindings.json` in VS Code's format | Yes | |
-| Keyboard shortcuts and User Guide windows | No | |
+| Keyboard Shortcuts and User Guide | Yes | as tabs to read, not as windows of their own |
 | Screen readers | Partly | the window's controls are named; the text itself is not read out yet |
 
 ## What cannot be the same
