@@ -9,10 +9,10 @@ not be run here; their public checklists were followed by hand.
 
 1. The window is quick: a key is on the screen about 4 ms after it is pressed, also in a file of 107 MB (table below).
 2. No part of the program is a browser engine, and nothing from the network is loaded by a preview.
-3. The largest debt is **size**: two functions of over 400 lines, and a program of about 80 MB, most of it the engines for
-   Mermaid, PlantUML and formulas.
-4. The window has **few tests of its own**: nine runs of the real program in `tools/window_test.py`, for a program with some
-   200 commands. The rest was tried by hand.
+3. The largest debt is **size**: two functions of over 400 lines, and a program of 70 MB on Windows, where the engine for
+   Mermaid takes most, about 13 MB.
+4. The window has **few tests of its own**: nine runs of the real program in `tools/window_test.py`, for a program with
+   163 commands. The rest was tried by hand.
 5. **Windows** was only reached through Wine. The code for ConPTY, file attributes, the recycle bin, snapping and input
    methods waits for a real computer.
 
@@ -42,7 +42,8 @@ Release build, Linux, 4 virtual cores, software drawing, window of 1280 × 860. 
 | Each letter in the find bar over 107 MB | 27 ms (46 ms at most) |
 | Memory, one small file | 45 MB |
 
-These are times inside the program; the screen adds its own. The Qt version was not measured, so there is no comparison yet.
+These are times inside the program; the screen adds its own. The Windows build under Wine takes about 7 ms for a key.
+ The Qt version was not measured, so there is no comparison yet.
 
 ## Interface: what was found
 
@@ -75,7 +76,7 @@ These are times inside the program; the screen adds its own. The Qt version was 
 | A10 | Structure | `euklid-syntax/src/generic.rs` (`line`) | Medium | M | One function of 460 lines colours most languages | cut out strings, numbers and comments |
 | A11 | Structure | `euklid-app/src/app.rs` (`App`) | Medium | L | Everything hangs on one structure, and `RefCell` faults only show when they happen | keep borrows short; move terminals and panes into types of their own |
 | A12 | Dependencies | `vendor/` | Medium | M | Two changed copies of other people's crates (`plantuml-little`, `graphviz-anywhere`) do not get updates by themselves | offer the changes to their authors |
-| A13 | Size | `Cargo.toml` | Low | M | About 80 MB; Mermaid's engine is the largest part | leave out diagram kinds nobody uses, or accept it |
+| A13 | Size | `Cargo.toml` | Low | M | 70 MB on Windows, 83 MB on Linux; Mermaid's engine is the largest part | leave out diagram kinds nobody uses, or accept it |
 | A14 | Dependencies | `Cargo.lock` | Low | S | Several versions of `skrifa`, `read-fonts`, `windows-sys` and `hashbrown` through others | look again when Slint and resvg are updated |
 | A15 | Consistency | all crates | Low | S | Some 40 hints of Clippy, one unused dependency, three unused functions | **fixed**, three hints of style are left |
 
@@ -101,4 +102,4 @@ These are times inside the program; the screen adds its own. The Qt version was 
 ## Open questions
 
 - HTML files: stay with the reduced form, or a separate CSS engine (see [PARITY.md](PARITY.md))?
-- Is 80 MB fine for a program without a browser engine, when 1.1.1 needs WebView2 beside it?
+- Is 70 MB fine for a program without a browser engine, when 1.1.1 needs WebView2 beside it?

@@ -10,7 +10,7 @@ What the Qt version does, and where the Rust version stands. Read from the 1.1.1
 - **Choice**: needs a decision, see the end.
 
 "Tried" means Linux unless a line says otherwise. On Windows only Wine has been used so far: opening, typing, saving,
-closing and Markdown work there; the terminal does not run in Wine.
+closing, Markdown, PDF and handing files to the open window work there; the terminal does not run in Wine.
 
 ## Files and windows
 
