@@ -19,6 +19,7 @@ mod searching;
 mod sessions;
 mod shells;
 mod settings_window;
+mod sign_out;
 mod single;
 mod taskbar;
 mod terminal_tools;
@@ -185,6 +186,7 @@ fn main() {
     slint::Timer::single_shot(std::time::Duration::ZERO, move || {
         with(move |a| {
             a.make_titles();
+            sign_out::watch(a.ui.window());
             if s.window_maximized {
                 a.toggle_maximize();
             }

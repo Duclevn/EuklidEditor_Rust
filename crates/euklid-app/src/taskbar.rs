@@ -8,7 +8,7 @@ pub fn show_progress(_window: &slint::Window, _state: u8, _percent: u8) {}
 pub fn blink(_window: &slint::Window) {}
 
 #[cfg(windows)]
-pub use windows::{blink, show_progress};
+pub use windows::{blink, handle, show_progress};
 
 #[cfg(windows)]
 mod windows {
@@ -19,7 +19,7 @@ mod windows {
     use windows_sys::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
     use windows_sys::Win32::UI::WindowsAndMessaging::{FlashWindowEx, FLASHWINFO, FLASHW_TIMERNOFG, FLASHW_TRAY};
 
-    fn handle(w: &slint::Window) -> Option<HWND> {
+    pub fn handle(w: &slint::Window) -> Option<HWND> {
         use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
         use slint::winit_030::WinitWindowAccessor;
         w.with_winit_window(|w| match w.window_handle().ok()?.as_raw() {
