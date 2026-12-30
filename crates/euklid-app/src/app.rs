@@ -137,6 +137,13 @@ pub struct App {
     pub watching: crate::watching::Watching,
     pub term_dirty: bool,
     /// The cell of the terminal whose link was looked for last.
+    /// The pane and the value of a tree that its menu is about.
+    /// Files dropped on the window a moment ago.
+    dropped: Vec<PathBuf>,
+    /// The mouse, as the window heard of it last.
+    #[cfg_attr(windows, allow(dead_code))]
+    pointer: Option<(f32, f32)>,
+    pub tree_place: Option<(usize, String)>,
     pub term_hover: Option<euklid_term::Point>,
     /// Where the mouse was over the terminal last.
     pub term_mouse: Option<(f32, f32)>,
@@ -218,6 +225,9 @@ impl App {
             claude: Default::default(),
             watching: Default::default(),
             term_dirty: false,
+            dropped: vec![],
+            pointer: None,
+            tree_place: None,
             term_hover: None,
             term_mouse: None,
             term_tabs,
@@ -387,8 +397,7 @@ impl App {
             t.term.set_theme(self.term_theme.clone());
         }
         for p in &mut self.panes {
-            p.page.set_theme(crate::previews::page_theme(&self.theme));
-            p.dirty = true;
+            p.set_theme(&self.theme);
         }
         self.touch_all();
     }
@@ -409,18 +418,42 @@ impl App {
     /// The title, the tabs and the status bar.
     fn refresh_chrome(&mut self) {
         self.refresh_tabs();
+        if self.only() {
+            for f in self.files() {
+                f.borrow().doc.borrow_mut().read_only = true;
+            }
+        }
         self.refresh_terminal_tabs();
         let folder = self.explorer.folder_name();
+        // The shown zoom, when it is not the usual one.
+        let zoom = if self.reads(self.active) { self.settings.preview_zoom } else { self.settings.editor_font_size_px as f64 / 14.0 };
+        self.model().set_zoom_text(if (zoom - 1.0).abs() > 0.001 { slint::format!("{:.0} %", zoom * 100.0) } else { "".into() });
         let (mut name, mut items) = (String::new(), vec![]);
         let mut can_read = false;
         let active = self.active;
-        if let Some(t) = self.groups[active].current_mut() {
+        'items: {
+            let Some(t) = self.groups[active].current_mut() else { break 'items };
             let file = t.file.borrow();
             name = file.name();
             let language = file.doc.borrow().language();
             can_read = crate::previews::format_of(&file).is_some();
             let format = file.format.label();
+            let bytes = file.binary.as_ref().map(|b| b.len());
             drop(file);
+            let mut add = |id: &str, text: String, tip: &str| items.push(StatusItem { id: id.into(), text: text.into(), tip: tip.into() });
+            if self.exporting.done.is_some() {
+                add("export.open", "Open PDF".into(), "");
+                add("export.show", "Show in Folder".into(), "");
+            }
+            if let Some(n) = bytes {
+                // Lines, columns and an encoding mean nothing here.
+                let facts = self.panes[active + 1].facts.clone();
+                if !facts.is_empty() {
+                    add("", facts, "");
+                }
+                add("", euklid_core::files::size_text(n as u64), "");
+                break 'items;
+            }
             let (line, column) = t.view.caret_line_column();
             let n = t.view.selections().len();
             let chosen: usize = t.view.selected_texts().iter().map(|s| s.chars().count()).sum();
@@ -430,11 +463,6 @@ impl App {
             }
             let (width, spaces) = t.view.indentation();
             let doc = t.view.document().borrow();
-            let mut add = |id: &str, text: String, tip: &str| items.push(StatusItem { id: id.into(), text: text.into(), tip: tip.into() });
-            if self.exporting.done.is_some() {
-                add("export.open", "Open PDF".into(), "");
-                add("export.show", "Show in Folder".into(), "");
-            }
             add("edit.goToLine", place, "Go to Line");
             add("edit.selectIndentation", if spaces { format!("Spaces: {width}") } else { format!("Tab Size: {width}") }, "Indentation");
             add("encoding", format, "Encoding");
@@ -1056,13 +1084,53 @@ impl App {
                 self.save_settings_soon();
             }
             E::ScaleFactorChanged { .. } => self.touch_all(),
+            E::CursorMoved { position, .. } => {
+                let k = self.scale() as f64;
+                self.pointer = Some(((position.x / k) as f32, (position.y / k) as f32));
+            }
             E::DroppedFile(p) => {
-                let p = p.clone();
-                if p.is_dir() { self.open_folder(p) } else { self.open_file(&p, None) }
+                // Each file of one drop comes by itself; they belong together.
+                if self.dropped.is_empty() {
+                    Timer::single_shot(Duration::from_millis(30), || with(|a| a.take_dropped()));
+                }
+                self.dropped.push(p.clone());
             }
             _ => {}
         }
     }
+    /// Files dropped on the terminal are typed there; elsewhere they open.
+    fn take_dropped(&mut self) {
+        let files = std::mem::take(&mut self.dropped);
+        let m = self.model();
+        let over = m.get_show_terminal() && !m.get_document_only() && !self.terminals.is_empty() && self.pointer_in_window().is_some_and(|(x, y)| {
+            let (x, y) = (x - m.get_terminal_x(), y - m.get_terminal_y());
+            x >= 0.0 && y >= 0.0 && x < self.term_size.0 && y < self.term_size.1
+        });
+        if over {
+            return self.drop_on_terminal(&files);
+        }
+        for p in files {
+            if p.is_dir() { self.open_folder(p) } else { self.open_file(&p, None) }
+        }
+    }
+    /// While something is dragged over a window, its system does not tell the window where the mouse is.
+    #[cfg(windows)]
+    fn pointer_in_window(&self) -> Option<(f32, f32)> {
+        use windows_sys::Win32::{Foundation::POINT, UI::WindowsAndMessaging::GetCursorPos};
+        let mut p = POINT { x: 0, y: 0 };
+        // SAFETY: the call writes one POINT.
+        if unsafe { GetCursorPos(&mut p) } == 0 {
+            return None;
+        }
+        let at = self.ui.window().with_winit_window(|w| w.inner_position().ok())??;
+        let k = self.scale();
+        Some(((p.x - at.x) as f32 / k, (p.y - at.y) as f32 / k))
+    }
+    #[cfg(not(windows))]
+    fn pointer_in_window(&self) -> Option<(f32, f32)> {
+        self.pointer
+    }
+
     pub fn drag_window(&mut self) {
         if self.menu.is_some() {
             return self.close_menu();

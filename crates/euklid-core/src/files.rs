@@ -146,10 +146,29 @@ fn replace(from: &Path, to: &Path, exists: bool) -> io::Result<()> {
     fs::rename(from, to).map_err(|_| last)
 }
 
+/// `712 bytes`, `3.4 KB`, `12 MB`.
+pub fn size_text(bytes: u64) -> String {
+    if bytes < 1024 {
+        return format!("{bytes} {}", if bytes == 1 { "byte" } else { "bytes" });
+    }
+    let (mut n, mut unit) = (bytes as f64 / 1024.0, "KB");
+    for u in ["MB", "GB"] {
+        if n >= 1000.0 {
+            (n, unit) = (n / 1024.0, u);
+        }
+    }
+    if n < 9.95 { format!("{n:.1} {unit}") } else { format!("{n:.0} {unit}") }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn sizes() {
+        let t = [1, 712, 1024, 3500, 102_400, 1_023_500, 12 << 20, 3 << 30].map(size_text);
+        assert_eq!(t, ["1 byte", "712 bytes", "1.0 KB", "3.4 KB", "100 KB", "1000 KB", "12 MB", "3.0 GB"].map(String::from));
+    }
     #[test]
     fn replaces_whole_files() {
         let dir = tempfile::tempdir().unwrap();

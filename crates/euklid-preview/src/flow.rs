@@ -112,9 +112,6 @@ pub enum Kind {
     /// A name and what it means.
     Definition(Rich, Vec<Block>),
     Problem(String),
-    /// A picture by itself, with its size below.
-    Picture(Bytes),
-    PdfPage { document: Pages, index: usize },
     /// Blocks `gap` apart, moved right by `indent`; with a colour, in a frame of that colour.
     Group { blocks: Vec<Block>, gap: f32, indent: f32, frame: Option<Color> },
 }
@@ -134,28 +131,3 @@ impl Block {
     }
 }
 
-/// A file's bytes. Two are the same when they are one.
-#[derive(Clone)]
-pub struct Bytes(pub std::sync::Arc<Vec<u8>>);
-#[derive(Clone)]
-pub struct Pages(pub std::sync::Arc<crate::pdf::Document>);
-impl PartialEq for Bytes {
-    fn eq(&self, o: &Self) -> bool {
-        std::sync::Arc::ptr_eq(&self.0, &o.0)
-    }
-}
-impl PartialEq for Pages {
-    fn eq(&self, o: &Self) -> bool {
-        std::sync::Arc::ptr_eq(&self.0, &o.0)
-    }
-}
-impl std::fmt::Debug for Bytes {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "Bytes({:p})", self.0)
-    }
-}
-impl std::fmt::Debug for Pages {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "Pages({:p})", self.0)
-    }
-}

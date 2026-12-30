@@ -61,6 +61,14 @@ export struct SettingRow {
     tip: string,
 }
 export struct Scroller { total: float, page: float, value: float }
+// The bar over a picture: how large it is shown, and what stands behind it (0 light, 1 dark, 2 a grid).
+export struct StageInfo {
+    shown: bool,
+    scale: string,
+    fits: bool,
+    actual: bool,
+    back: int,
+}
 export struct GroupInfo {
     tabs: [TabInfo],
     picture: image,
@@ -71,8 +79,9 @@ export struct GroupInfo {
     active: bool,
     // What the group shows: 0 text, 1 the start page, 2 a picture or a document without text
     kind: int,
-    // The mouse is over something to press
-    hand: bool,
+    // 0 arrow, 1 hand, 2 text, 3 something to move about
+    pointer: int,
+    stage: StageInfo,
     notice: string,
     notice-action: string,
     notice-second: string,
@@ -138,6 +147,8 @@ export global Model {
     in property <bool> reading;
     in property <bool> can-read;
     in property <bool> document-only;
+    // The zoom of what is shown, empty at 100 %.
+    in property <string> zoom-text;
     in-out property <float> split: 0.5;
     in property <bool> show-editor: true;
 
@@ -179,7 +190,10 @@ export global Model {
     in property <image> preview-picture;
     in property <Scroller> preview-vertical;
     in property <Scroller> preview-horizontal;
-    in property <bool> preview-hand;
+    in property <int> preview-pointer-kind;
+    in property <StageInfo> preview-stage;
+    // The pane (0 beside the text, 1 and 2 the groups) and the button.
+    callback stage-action(int, int);
     callback preview-pointer(int, int, length, length, KeyboardModifiers);
     callback preview-wheel(length, length, KeyboardModifiers);
     callback preview-size(length, length);
@@ -203,6 +217,9 @@ export global Model {
     callback terminal-offer-answer(bool);
     callback terminal-wheel(length, length, KeyboardModifiers);
     callback terminal-size(length, length);
+    // Where the terminal's text stands in the window, for files dropped on it.
+    in-out property <length> terminal-x;
+    in-out property <length> terminal-y;
     callback terminal-key(KeyEvent) -> EventResult;
     callback terminal-typed(string);
     callback terminal-composing(string);

@@ -497,7 +497,7 @@ fn flatten(b: Block, r: &mut Rich) {
                 flatten(Block::new(Kind::Paragraph(whole, Align::Start)), r);
             }
         }
-        Kind::Table(_) | Kind::Rule | Kind::Problem(_) | Kind::Picture(_) | Kind::PdfPage { .. } => {}
+        Kind::Table(_) | Kind::Rule | Kind::Problem(_) => {}
     }
 }
 

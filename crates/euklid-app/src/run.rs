@@ -69,7 +69,17 @@ fn text_tool(id: &str) -> Option<text_tools::Kind> {
     })
 }
 
+/// Document Only shows one document and changes nothing, so only these commands are left there.
+const IN_DOCUMENT_ONLY: &[&str] = &[
+    "view.toggleViewOnly", "file.open", "file.openRecent", "file.clearRecent", "file.copyPath", "file.exportPdf", "commandPalette.open",
+    "theme.select", "view.zoomIn", "view.zoomOut", "view.zoomReset", "view.toggleWordWrap", "edit.copy", "edit.selectAll", "edit.find",
+    "edit.goToLine", "help.about", "help.keyboardShortcuts", "help.documentation", "terminal.addToAgent",
+];
+
 impl App {
+    pub fn only(&self) -> bool {
+        self.model().get_document_only()
+    }
     /// Whether a command can run now, and whether it is on.
     pub fn state_of(&self, id: &str) -> (bool, bool) {
         let tab = self.active_tab();
@@ -98,6 +108,8 @@ impl App {
         let markdown = doc.as_ref().is_some_and(|d| d.language().id == "markdown");
         let reads = self.reads(self.active);
         let enabled = match id {
+            _ if self.only() && !IN_DOCUMENT_ONLY.contains(&id) => false,
+            "edit.replace" | "view.togglePreview" if self.only() => false,
             "edit.copy" | "edit.selectAll" | "edit.find" | "edit.goToLine" => tab.is_some(),
             _ if reads && (id.starts_with("edit.") || id.starts_with("markdown.") || id == "language.select" || id == "file.saveWithEncoding" || id == "file.reopenWithEncoding") => false,
             "view.togglePreview" => tab.is_some_and(|t| crate::previews::format_of(&t.file.borrow()).is_some()),
@@ -217,7 +229,7 @@ impl App {
         if m.get_show_side() && !m.get_document_only() {
             panes.push(Place::Tree);
         }
-        panes.extend((0..self.groups.len()).map(Place::Editor));
+        if self.only() { panes.push(Place::Editor(self.active)) } else { panes.extend((0..self.groups.len()).map(Place::Editor)) }
         if m.get_show_preview() {
             panes.push(Place::Preview);
         }
@@ -242,6 +254,9 @@ impl App {
         self.close_menu();
         if !self.state_of(id).0 && crate::commands::find(id).is_some() {
             return;
+        }
+        if let Some(what) = id.strip_prefix("preview.") {
+            return self.preview_item(what);
         }
         if let Some((kind, rest)) = id.split_once(':') {
             match kind {
@@ -382,7 +397,7 @@ impl App {
                 }
             }
             "edit.copy" if self.pane_in_use().is_some() => {
-                if let Some(t) = self.panes[self.pane_in_use().unwrap()].page.selected_text() {
+                if let Some(t) = self.panes[self.pane_in_use().unwrap()].selected_text() {
                     self.copy_text(t);
                 }
             }
@@ -407,7 +422,7 @@ impl App {
             }
             "edit.selectAll" if self.pane_in_use().is_some() => {
                 let p = self.pane_in_use().unwrap();
-                self.panes[p].page.select_all();
+                self.panes[p].select_all();
                 self.pane_changed(p);
             }
             "edit.selectAll" => self.on_view(|v| v.select_all()),
@@ -473,8 +488,13 @@ impl App {
             "view.showAllEditors" => self.open_palette(crate::palette::Kind::Editors),
 
             "view.toggleViewOnly" => {
-                let m = self.model();
-                m.set_document_only(!m.get_document_only());
+                let on = !self.only();
+                self.close_find();
+                self.model().set_document_only(on);
+                for f in self.files() {
+                    f.borrow().doc.borrow_mut().read_only = on;
+                }
+                self.touch_all();
                 self.focus_editor();
             }
             "rail.explorer" => self.toggle_side(0),
@@ -548,11 +568,11 @@ impl App {
                 self.settings.show_line_endings ^= true;
                 self.apply_options();
             }
-            "view.zoomIn" if self.pane_in_use().is_some() => self.preview_zoom(1),
+            "view.zoomIn" if self.pane_in_use().is_some() => self.preview_zoom(self.pane_in_use().unwrap(), 1),
             "view.zoomIn" => self.zoom(1),
-            "view.zoomOut" if self.pane_in_use().is_some() => self.preview_zoom(-1),
+            "view.zoomOut" if self.pane_in_use().is_some() => self.preview_zoom(self.pane_in_use().unwrap(), -1),
             "view.zoomOut" => self.zoom(-1),
-            "view.zoomReset" if self.pane_in_use().is_some() => self.preview_zoom(0),
+            "view.zoomReset" if self.pane_in_use().is_some() => self.preview_zoom(self.pane_in_use().unwrap(), 0),
             "view.zoomReset" => self.zoom(0),
 
             "go.back" => self.travel(true),
@@ -738,19 +758,8 @@ impl App {
     }
 
     pub fn surface_origin(&self) -> (f32, f32) {
-        let m = self.model();
-        let only = m.get_document_only();
-        let mut x = 4.0;
-        if !only {
-            x += 44.0;
-            if m.get_show_side() {
-                x += m.get_side_width() + 5.0;
-            }
-        }
-        if self.active == 1 {
-            x += self.groups[0].size.0 + 5.0;
-        }
-        (x, if only { 36.0 } else { 70.0 })
+        let p = slint::ComponentHandle::global::<crate::Pressed>(&self.ui);
+        (p.get_x(), p.get_y())
     }
     #[allow(dead_code)]
     pub fn key_text(k: slint::platform::Key) -> slint::SharedString {

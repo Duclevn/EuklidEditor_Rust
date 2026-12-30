@@ -228,13 +228,14 @@ fn wire(ui: &MainWindow) {
     m.on_preview_key(move |e| used(ask(false, |a| a.key(Place::Preview, &e))));
     m.on_preview_pointer(|k, b, x, y, _| {
         with(move |a| {
-            let hand = a.preview_pointer(0, Place::Preview, k, b, x, y);
-            a.model().set_preview_hand(hand);
+            let pointer = a.preview_pointer(0, Place::Preview, k, b, x, y);
+            a.model().set_preview_pointer_kind(pointer);
         })
     });
     m.on_preview_wheel(|dx, dy, m| with(move |a| a.preview_wheel(0, dx, dy, m)));
     m.on_preview_size(|w, h| with(move |a| a.preview_resized(w, h)));
-    m.on_preview_scroll(|_, v| with(move |a| a.preview_scrolled(0, v)));
+    m.on_preview_scroll(|across, v| with(move |a| a.preview_scrolled(0, across, v)));
+    m.on_stage_action(|p, what| with(move |a| a.stage_action(p as usize, what)));
     m.on_preview_focus(|on| with(move |a| a.focus_changed(Place::Preview, on)));
 
     m.on_terminal_tab(|i, b, x, y| {

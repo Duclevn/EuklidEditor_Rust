@@ -323,7 +323,6 @@ impl Pen<'_, '_> {
             Shape::Picture(p) => self.picture(p, r),
             Shape::Diagram(d) => self.drawing(d, r),
             // A PDF isn't exported to a PDF.
-            Shape::Sheet(..) => {}
             Shape::Check(on) => {
                 let b = Rect::new(r.x, r.y, (14.0 * k).min(r.w), (14.0 * k).min(r.h));
                 if *on {

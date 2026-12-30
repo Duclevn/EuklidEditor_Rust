@@ -1,6 +1,7 @@
 //! A document laid out as one long page, and painted.
 use crate::draw::{self, DiagramColors, Drawing, Formula, Picture};
 use crate::flow::*;
+use crate::viewer::{line_around, word_around};
 use euklid_paint::parley::{self, layout::Cursor, Affinity};
 use euklid_paint::tiny_skia::{PathBuilder, Stroke};
 use euklid_paint::{with_text, Align as TextAlign, Canvas, Color, FontKind, Inline, Rect, Span, SpanStyle};
@@ -48,7 +49,6 @@ enum Shape {
     Edge { radius: f32, width: f32, color: Color },
     Picture(Picture),
     Diagram(Drawing),
-    Sheet(Pages, usize),
     Check(bool),
     Triangle { open: bool, color: Color },
 }
@@ -93,6 +93,8 @@ struct Laid {
 
 struct Slot {
     block: Block,
+    /// Tells `<details>` of the same name apart.
+    seed: u64,
     laid: Option<Laid>,
     y: f32,
     /// Known, or a guess from the length of the text.
@@ -125,17 +127,9 @@ struct Shop {
     diagrams: HashMap<Key, Work>,
     jobs: Option<mpsc::Sender<Job>>,
     folds: HashMap<u64, bool>,
-    wake: std::sync::Arc<dyn Fn() + Send + Sync>,
-    sheets: Vec<(SheetKey, Option<Picture>)>,
-    asked: std::collections::HashSet<SheetKey>,
-    painters: Option<mpsc::Sender<SheetJob>>,
-    sheets_done: (mpsc::Sender<SheetResult>, mpsc::Receiver<SheetResult>),
+    /// Every other `<details>` is open or closed, whatever the document says.
+    every: Option<bool>,
 }
-/// A document, a page, a width in pixels.
-type SheetKey = (usize, usize, u32);
-type SheetJob = (Pages, usize, u32);
-/// `None` when the page was not painted because it was no longer wanted.
-type SheetResult = (SheetKey, Option<Option<Picture>>);
 #[derive(Clone)]
 enum Drawn {
     Pixels(Picture),
@@ -163,6 +157,8 @@ pub struct Page {
     selecting: Option<Place>,
     found: Vec<(usize, Range<usize>)>,
     found_at: usize,
+    /// Which parts were open before something was looked for.
+    before_find: Option<(HashMap<u64, bool>, Option<bool>)>,
 }
 
 const BASE: f32 = 16.0;
@@ -220,59 +216,8 @@ impl Shop {
         self.images.insert(source.to_owned(), drawn.clone());
         drawn
     }
-    fn picture(&mut self, b: &Bytes) -> Result<Picture, String> {
-        let key = format!("{b:?}");
-        if let Some(Some(Drawn::Pixels(p))) = self.images.get(&key) {
-            return Ok(p.clone());
-        }
-        let p = crate::image::decode(&b.0)?;
-        self.images.insert(key, Some(Drawn::Pixels(p.clone())));
-        Ok(p)
-    }
-    /// A page of a PDF, painted at a width; asked for when it is not there yet. A page of another width does meanwhile.
-    fn sheet(&mut self, d: &Pages, index: usize, width: u32) -> Option<Picture> {
-        let id = std::sync::Arc::as_ptr(&d.0) as usize;
-        if let Some(i) = self.sheets.iter().position(|s| s.0 == (id, index, width)) {
-            let s = self.sheets.remove(i);
-            self.sheets.push(s);
-            return self.sheets.last().unwrap().1.clone();
-        }
-        if self.asked.insert((id, index, width)) {
-            if self.painters.is_none() {
-                let (jobs, work) = mpsc::channel::<SheetJob>();
-                let (done, wake) = (self.sheets_done.0.clone(), self.wake.clone());
-                std::thread::spawn(move || {
-                    while let Ok(j) = work.recv() {
-                        // Pages scrolled past long ago are not wanted any more.
-                        let mut all = vec![j];
-                        all.extend(work.try_iter());
-                        let skip = all.len().saturating_sub(4);
-                        for (n, (d, index, width)) in all.into_iter().enumerate() {
-                            let p = if n < skip { None } else { Some(d.0.paint(index, width)) };
-                            if done.send(((std::sync::Arc::as_ptr(&d.0) as usize, index, width), p)).is_err() {
-                                return;
-                            }
-                            wake();
-                        }
-                    }
-                });
-                self.painters = Some(jobs);
-            }
-            let _ = self.painters.as_ref().unwrap().send((d.clone(), index, width));
-        }
-        self.sheets.iter().rev().find(|s| s.0 .0 == id && s.0 .1 == index).and_then(|s| s.1.clone())
-    }
-    fn take_sheets(&mut self) {
-        while let Ok((key, p)) = self.sheets_done.1.try_recv() {
-            self.asked.remove(&key);
-            if let Some(p) = p {
-                self.sheets.retain(|s| (s.0 .0, s.0 .1) != (key.0, key.1));
-                self.sheets.push((key, p));
-                if self.sheets.len() > 12 {
-                    self.sheets.remove(0);
-                }
-            }
-        }
+    fn is_open(&self, id: u64, unless_told: bool) -> bool {
+        self.folds.get(&id).copied().or(self.every).unwrap_or(unless_told)
     }
     fn diagram(&mut self, language: &str, source: &str) -> &Work {
         let key = (language.to_owned(), source.to_owned());
@@ -651,7 +596,7 @@ impl Flow<'_> {
             Kind::Details { open, summary, blocks } => {
                 self.folds += 1;
                 let id = hash(&summary.text, self.seed ^ self.folds);
-                let open = self.shop.print || *self.shop.folds.get(&id).unwrap_or(open);
+                let open = self.shop.print || self.shop.is_open(id, *open);
                 let d = self.px(8.0);
                 let h = self.px(BASE * 1.5);
                 let c = self.color;
@@ -702,35 +647,6 @@ impl Flow<'_> {
                 self.width += d;
             }
             Kind::Problem(t) => self.problem(t, ""),
-            Kind::Picture(bytes) => {
-                let (rx, rw) = self.room;
-                match self.shop.picture(bytes) {
-                    Ok(p) => {
-                        let (w, h) = (p.width as f32 * k, p.height as f32 * k);
-                        let fit = (rw / w).min(1.0);
-                        let r = Rect::new((rx + (rw - w * fit) / 2.0).round(), self.y, (w * fit).round().max(1.0), (h * fit).round().max(1.0));
-                        let label = format!("{} × {} pixels", p.width, p.height);
-                        self.item(Rect::new(r.x - k, r.y - k, r.w + 2.0 * k, r.h + 2.0 * k), Shape::Edge { radius: 0.0, width: k, color: theme.border });
-                        self.item(r, Shape::Picture(p));
-                        self.y += r.h + self.px(10.0);
-                        let mut base = self.base(12.0);
-                        base.color = theme.muted;
-                        let (_, h) = self.text(&Rich::plain(&label), base, rx, Some(rw), Align::Center, 1.4);
-                        self.y += h;
-                    }
-                    Err(e) => self.problem(&e, ""),
-                }
-            }
-            Kind::PdfPage { document, index } => {
-                let (rx, rw) = self.room;
-                let (w, h) = document.0.pages[*index];
-                let scale = (rw / w).min(k * 1.25);
-                let r = Rect::new((rx + (rw - w * scale) / 2.0).round(), self.y, (w * scale).round().max(1.0), (h * scale).round().max(1.0));
-                self.item(r, Shape::Fill { radius: 0.0, color: Color::hex("#FFFFFF").unwrap() });
-                self.item(r, Shape::Sheet(document.clone(), *index));
-                self.item(r, Shape::Edge { radius: 0.0, width: k, color: theme.paper_border });
-                self.y += r.h;
-            }
         }
     }
 
@@ -977,11 +893,7 @@ impl Page {
                 diagrams: HashMap::new(),
                 jobs: None,
                 folds: HashMap::new(),
-                wake: wake.clone(),
-                sheets: vec![],
-                asked: Default::default(),
-                painters: None,
-                sheets_done: mpsc::channel(),
+                every: None,
             },
             done,
             send_done,
@@ -994,6 +906,7 @@ impl Page {
             selecting: None,
             found: vec![],
             found_at: 0,
+            before_find: None,
         }
     }
 
@@ -1047,6 +960,7 @@ impl Page {
                 old.entry(format!("{:?}", s.block.kind)).or_default().push(l);
             }
         }
+        let mut names: HashMap<String, u64> = HashMap::new();
         self.slots = blocks
             .into_iter()
             .map(|block| {
@@ -1057,7 +971,12 @@ impl Page {
                         l.lines.iter_mut().for_each(|n| n.1 = n.1 + line - first);
                     }
                 }
-                Slot { block, laid, y: 0.0, height: 0.0, top: 0.0 }
+                let seed = first_summary(&block).map_or(0, |t| {
+                    let n = names.entry(t.to_owned()).or_default();
+                    *n += 1;
+                    *n << 32
+                });
+                Slot { block, seed, laid, y: 0.0, height: 0.0, top: 0.0 }
             })
             .collect();
         self.selection = None;
@@ -1111,7 +1030,7 @@ impl Page {
             color,
             pane: None,
             folds: 0,
-            seed: 0,
+            seed: self.slots[i].seed,
         };
         f.block(&self.slots[i].block);
         let y = f.y;
@@ -1151,7 +1070,6 @@ impl Page {
     /// Lays out what is in view, then the rest while `budget` lasts. True when there is more to do.
     pub fn work(&mut self, budget: Duration) -> bool {
         let start = Instant::now();
-        self.shop.take_sheets();
         while let Ok((key, r)) = self.done.try_recv() {
             self.shop.diagrams.insert(
                 key,
@@ -1326,18 +1244,39 @@ impl Page {
         }
         None
     }
+    /// Whether a point is on text that can be selected.
+    pub fn is_text(&self, x: f32, y: f32) -> bool {
+        let Some((i, y)) = self.block_at(y) else { return false };
+        let Some(l) = &self.slots[i].laid else { return false };
+        l.items.iter().any(|it| matches!(&it.shape, Shape::Text { range, .. } if !range.is_empty()) && it.rect.contains(x, y))
+    }
     /// The source line under a point.
     pub fn line_at(&self, y: f32) -> Option<usize> {
         let (i, y) = self.block_at(y)?;
         let s = &self.slots[i];
         s.laid.as_ref().and_then(|l| l.lines.iter().rev().find(|p| p.0 <= y + 1.0).map(|p| p.1)).or(s.block.line)
     }
+    pub fn has_folds(&self) -> bool {
+        self.slots.iter().any(|s| folds_in(std::slice::from_ref(&s.block)) > 0)
+    }
+    /// Opens or closes every `<details>`.
+    pub fn fold_all(&mut self, open: bool) {
+        self.shop.folds.clear();
+        self.shop.every = Some(open);
+        self.relayout();
+        self.clamp();
+    }
+    /// The nearest place with a name at or above a point.
+    pub fn anchor_at(&self, y: f32) -> Option<&str> {
+        let (i, y) = self.block_at(y)?;
+        self.slots[i].laid.as_ref()?.anchors.iter().rev().find(|a| a.0 <= y + 1.0).map(|a| a.1.as_str())
+    }
     pub fn fold(&mut self, id: u64) {
         for i in 0..self.slots.len() {
             let has = self.slots[i].laid.as_ref().is_some_and(|l| l.hot.iter().any(|h| h.1 == Action::Fold(id)));
             if has {
-                let open = details_open(&self.slots[i].block, id, 0, &mut 0);
-                let now = *self.shop.folds.get(&id).unwrap_or(&open.unwrap_or(false));
+                let open = details_open(&self.slots[i].block, id, self.slots[i].seed, &mut 0);
+                let now = self.shop.is_open(id, open.unwrap_or(false));
                 self.shop.folds.insert(id, !now);
                 self.lay(i);
                 self.place();
@@ -1367,14 +1306,7 @@ impl Page {
         self.selection = None;
         if let (Some(p), true) = (p, clicks >= 2) {
             let t = &self.slots[p.block].laid.as_ref().unwrap().text;
-            let (a, b) = if clicks == 2 {
-                let word = |c: char| c.is_alphanumeric() || c == '_';
-                let a = t[..p.at].char_indices().rev().take_while(|c| word(c.1)).last().map_or(p.at, |c| c.0);
-                let b = p.at + t[p.at..].chars().take_while(|c| word(*c)).map(char::len_utf8).sum::<usize>();
-                (a, b)
-            } else {
-                (t[..p.at].rfind('\n').map_or(0, |i| i + 1), t[p.at..].find('\n').map_or(t.len(), |i| p.at + i))
-            };
+            let Range { start: a, end: b } = if clicks == 2 { word_around(t, p.at) } else { line_around(t, p.at) };
             self.selection = (a < b).then_some((Place { at: a, ..p }, Place { at: b, ..p }));
             self.selecting = None;
         }
@@ -1429,6 +1361,20 @@ impl Page {
     pub fn find(&mut self, finder: Option<&euklid_core::find::Finder>) -> usize {
         self.found.clear();
         self.found_at = 0;
+        match (finder.is_some(), &self.before_find) {
+            (true, None) if self.has_folds() => {
+                // What is folded away is looked through as well.
+                self.before_find = Some((std::mem::take(&mut self.shop.folds), self.shop.every));
+                self.shop.every = Some(true);
+                self.relayout();
+            }
+            (false, Some(_)) => {
+                (self.shop.folds, self.shop.every) = self.before_find.take().unwrap();
+                self.relayout();
+                self.clamp();
+            }
+            _ => {}
+        }
         if let Some(f) = finder {
             while self.next < self.slots.len() {
                 self.work(Duration::from_secs(1));
@@ -1540,15 +1486,6 @@ impl Page {
                             }
                         });
                     }
-                    Shape::Sheet(d, n) => {
-                        if let Some(p) = self.shop.sheet(d, *n, r.w as u32) {
-                            if p.width == r.w as u32 {
-                                c.draw_image(&p.data, p.width, p.height, r.x as i32, r.y.round() as i32);
-                            } else {
-                                c.draw_image_scaled(&p.data, p.width, p.height, r, true);
-                            }
-                        }
-                    }
                     Shape::Check(on) => {
                         let b = Rect::new(r.x.round() + 0.5, r.y.round() + 0.5, (14.0 * k).min(r.w), (14.0 * k).min(r.h));
                         if *on {
@@ -1613,6 +1550,16 @@ fn details_open(b: &Block, id: u64, seed: u64, n: &mut u64) -> Option<bool> {
     }
 }
 
+/// The first `<details>` in a block.
+fn first_summary(b: &Block) -> Option<&str> {
+    match &b.kind {
+        Kind::Details { summary, .. } => Some(&summary.text),
+        Kind::Quote(v, _) | Kind::Definition(_, v) | Kind::Group { blocks: v, .. } => v.iter().find_map(first_summary),
+        Kind::List { items, .. } => items.iter().flat_map(|i| &i.blocks).find_map(first_summary),
+        _ => None,
+    }
+}
+
 fn folds_in(v: &[Block]) -> u64 {
     v.iter()
         .map(|b| match &b.kind {
@@ -1636,8 +1583,6 @@ fn guess(k: &Kind, columns: f32) -> f32 {
         Kind::List { items, .. } => items.iter().map(|i| all(&i.blocks)).sum(),
         Kind::Table(rows) => rows.len() as f32 * 1.6,
         Kind::Rule | Kind::Details { .. } => 1.0,
-        Kind::Picture(_) => 20.0,
-        Kind::PdfPage { document, index } => document.0.pages[*index].1 / 24.0,
         Kind::Diagram { .. } => 12.0,
         Kind::Math(_) | Kind::Problem(_) => 3.0,
     }

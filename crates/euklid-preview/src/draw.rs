@@ -50,6 +50,13 @@ impl Drawing {
         resvg::render(&self.tree, Transform::from_scale(scale, scale), &mut p.as_mut());
         Some(Picture { width: w, height: h, data: Arc::new(p.take()) })
     }
+    /// The part at `x`, `y`, `width`, `height` of it drawn at `scale`.
+    pub fn paint_part(&self, scale: f32, [x, y, w, h]: [i64; 4]) -> Option<Picture> {
+        let (w, h) = (u32::try_from(w).ok()?, u32::try_from(h).ok()?);
+        let mut p = Pixmap::new(w, h)?;
+        resvg::render(&self.tree, Transform::from_row(scale, 0.0, 0.0, scale, -x as f32, -y as f32), &mut p.as_mut());
+        Some(Picture { width: w, height: h, data: Arc::new(p.take()) })
+    }
 }
 
 /// The colours a diagram takes from the theme.

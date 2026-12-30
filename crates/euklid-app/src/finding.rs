@@ -37,7 +37,7 @@ const TERMINAL: i32 = 3;
 
 impl App {
     /// The drawn document the bar belongs to.
-    fn found_pane(&self) -> Option<usize> {
+    pub fn found_pane(&self) -> Option<usize> {
         match self.model().get_find_group() {
             PREVIEW => Some(0),
             g @ 0..=1 if self.reads(g as usize) => Some(g as usize + 1),
@@ -61,7 +61,7 @@ impl App {
     }
     fn end_simple_find(&mut self) {
         if let Some(p) = self.found_pane() {
-            self.panes[p].page.find(None);
+            self.panes[p].find(None);
             self.pane_changed(p);
         }
         if self.model().get_find_group() == TERMINAL {
@@ -77,19 +77,23 @@ impl App {
         let options = (m.get_find_case(), m.get_find_word(), m.get_find_regex());
         let (at, n, problem) = if let Some(p) = self.found_pane() {
             let finder = self.finder();
-            let page = &mut self.panes[p].page;
-            let r = match (finder, step) {
+            let pane = &mut self.panes[p];
+            let problem = match (finder, step) {
                 (Err(e), _) => {
-                    page.find(None);
-                    (0, 0, e)
+                    pane.find(None);
+                    e
                 }
                 (Ok(f), None) => {
-                    let n = page.find(Some(&f));
-                    page.show_found();
-                    (page.found_at(), n, String::new())
+                    pane.find(Some(&f));
+                    String::new()
                 }
-                (Ok(_), Some(forward)) => (page.find_step(forward).unwrap_or(0), page.found_count(), String::new()),
+                (Ok(_), Some(forward)) => {
+                    pane.find_step(forward);
+                    String::new()
+                }
             };
+            let (at, n) = pane.found();
+            let r = (at, n, problem);
             self.pane_changed(p);
             r
         } else if m.get_find_group() == TERMINAL {
@@ -109,14 +113,29 @@ impl App {
         };
         let m = self.model();
         m.set_find_error(!problem.is_empty() && !m.get_find_text().is_empty());
+        if problem.is_empty() || m.get_find_text().is_empty() {
+            self.show_matches(at, n);
+        } else {
+            m.set_find_result(problem.into());
+        }
+        self.touch();
+        true
+    }
+
+    fn show_matches(&self, at: usize, n: usize) {
+        let m = self.model();
         m.set_find_result(match n {
             _ if m.get_find_text().is_empty() => "".into(),
-            _ if !problem.is_empty() => problem.into(),
             0 => "No results".into(),
             _ => slint::format!("{} of {n}", at + 1),
         });
-        self.touch();
-        true
+    }
+    /// The bar follows a document that is still being looked through.
+    pub fn show_pane_matches(&mut self, p: usize) {
+        if !self.model().get_find_error() {
+            let (at, n) = self.panes[p].found();
+            self.show_matches(at, n);
+        }
     }
 
     fn finder(&self) -> Result<Finder, String> {
@@ -133,14 +152,16 @@ impl App {
             return self.open_simple_find(TERMINAL, chosen);
         }
         if self.place == Place::Preview && !replace {
-            return self.open_simple_find(PREVIEW, self.panes[0].page.selected_text());
+            let chosen = self.panes[0].selected_text();
+            return self.open_simple_find(PREVIEW, chosen);
         }
         if self.reads(g) {
-            if self.active_tab().is_some_and(|t| t.file.borrow().binary.is_some()) {
+            if !self.panes[g + 1].has_text() {
                 return self.say("There is no text to search in this document.");
             }
             if !replace {
-                return self.open_simple_find(g as i32, self.panes[g + 1].page.selected_text());
+                let chosen = self.panes[g + 1].selected_text();
+                return self.open_simple_find(g as i32, chosen);
             }
             self.show_as_text(true);
         }

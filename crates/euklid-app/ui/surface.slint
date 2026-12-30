@@ -7,6 +7,12 @@ export global Blink {
     in-out property <bool> on: true;
 }
 
+// Where the surface stands in the window that was pressed or typed in last: menus open from there.
+export global Pressed {
+    in-out property <length> x;
+    in-out property <length> y;
+}
+
 // A picture painted by Rust that takes the mouse, the keys and the input method.
 export component Surface inherits Rectangle {
     in property <image> picture;
@@ -26,6 +32,10 @@ export component Surface inherits Rectangle {
     callback composing(string);
     callback focus-changed(bool);
     public function take-focus() { input.focus(); }
+    function note-place() {
+        Pressed.x = root.absolute-position.x;
+        Pressed.y = root.absolute-position.y;
+    }
     clip: true;
     changed width => { root.resized(); }
     changed height => { root.resized(); }
@@ -48,6 +58,7 @@ export component Surface inherits Rectangle {
     touch := TouchArea {
         mouse-cursor: root.cursor;
         pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.note-place(); }
             root.pointer(e.kind == PointerEventKind.down ? 0 : e.kind == PointerEventKind.move ? 2 : 1,
                 e.button == PointerEventButton.left ? 0 : e.button == PointerEventButton.middle ? 1 : e.button == PointerEventButton.right ? 2 : 3,
                 self.mouse-x, self.mouse-y, e.modifiers);
@@ -70,7 +81,7 @@ export component Surface inherits Rectangle {
         text-cursor-width: 0px;
         single-line: true;
         // Clicks belong to the area below.
-        key-pressed(e) => { return root.key(e); }
+        key-pressed(e) => { root.note-place(); return root.key(e); }
         edited => {
             root.typed(self.text);
             self.text = "";

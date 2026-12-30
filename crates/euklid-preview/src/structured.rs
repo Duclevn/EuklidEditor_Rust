@@ -157,9 +157,9 @@ pub fn yaml(text: &str) -> Vec<Block> {
     let mut out = vec![];
     match &v {
         // One block for each key at the top, so that a long file is laid out a part at a time.
-        Value::Map(m) => out.extend(m.iter().map(|(k, x)| group(vec![node(Some(k), x, false, 1, &mut nodes)], 2.0, 0.0))),
-        Value::List(l) => out.extend(l.iter().enumerate().map(|(i, x)| group(vec![node(Some(&i.to_string()), x, true, 1, &mut nodes)], 2.0, 0.0))),
-        _ => out.push(node(None, &v, false, 0, &mut nodes)),
+        Value::Map(m) => out.extend(m.iter().map(|(k, x)| group(vec![node(Some(k), x, false, &step("$", k, false), 1, &mut nodes)], 2.0, 0.0))),
+        Value::List(l) => out.extend(l.iter().enumerate().map(|(i, x)| (i.to_string(), x)).map(|(i, x)| group(vec![node(Some(&i), x, true, &step("$", &i, true), 1, &mut nodes)], 2.0, 0.0))),
+        _ => out.push(node(None, &v, false, "$", 0, &mut nodes)),
     }
     if nodes > MAX_NODES {
         out.push(Block::new(Kind::Problem("The tree stops here: the document has more than 20,000 values.".into())));
@@ -174,7 +174,36 @@ fn key(r: &mut Rich, k: Option<&str>, index: bool) {
     }
 }
 
-fn node(k: Option<&str>, v: &Value, index: bool, depth: usize, nodes: &mut usize) -> Block {
+/// The JSONPath of a value in the one at `path`.
+fn step(path: &str, key: &str, index: bool) -> String {
+    let mut c = key.chars();
+    let word = c.next().is_some_and(|c| c.is_ascii_alphabetic() || "_$".contains(c)) && c.all(|c| c.is_ascii_alphanumeric() || "_$".contains(c));
+    match index {
+        true => format!("{path}[{key}]"),
+        false if word => format!("{path}.{key}"),
+        false => format!("{path}[{}]", serde_json::to_string(key).unwrap_or_default()),
+    }
+}
+/// The value at a path that the tree gave, as text: a word as it is, the rest as JSON.
+pub fn value_at(text: &str, path: &str) -> Option<String> {
+    fn walk(v: &Value, at: &str, path: &str) -> Option<String> {
+        if at == path {
+            return Some(match v {
+                Value::Text(s) => s.clone(),
+                v => v.json(0),
+            });
+        }
+        let inside = |p: String, v: &Value| path.starts_with(&p).then(|| walk(v, &p, path)).flatten();
+        match v {
+            Value::Map(m) => m.iter().find_map(|(k, v)| inside(step(at, k, false), v)),
+            Value::List(l) => l.iter().enumerate().find_map(|(i, v)| inside(step(at, &i.to_string(), true), v)),
+            _ => None,
+        }
+    }
+    walk(&parse(text).ok()?, "$", path)
+}
+
+fn node(k: Option<&str>, v: &Value, index: bool, path: &str, depth: usize, nodes: &mut usize) -> Block {
     *nodes += 1;
     let mut r = Rich::default();
     if *nodes > MAX_NODES || depth > MAX_DEPTH {
@@ -193,7 +222,7 @@ fn node(k: Option<&str>, v: &Value, index: bool, depth: usize, nodes: &mut usize
                 v => r.push(&v.json(0), &[Mark::Mono, Mark::Color(WORD)]),
             }
             // Under the text of a summary, past the triangle.
-            return group(vec![para(r)], 0.0, 16.0);
+            return Block { id: path.to_owned(), ..group(vec![para(r)], 0.0, 16.0) };
         }
     };
     let list = matches!(v, Value::List(_));
@@ -208,12 +237,12 @@ fn node(k: Option<&str>, v: &Value, index: bool, depth: usize, nodes: &mut usize
     }
     let mut inside = vec![];
     for (k, v) in children {
-        inside.push(node(Some(&k), v, list, depth + 1, nodes));
+        inside.push(node(Some(&k), v, list, &step(path, &k, list), depth + 1, nodes));
         if *nodes > MAX_NODES {
             break;
         }
     }
-    Block::new(Kind::Details { open: depth < 2, summary: r, blocks: vec![group(inside, 2.0, 16.0)] })
+    Block { id: path.to_owned(), ..Block::new(Kind::Details { open: depth < 2, summary: r, blocks: vec![group(inside, 2.0, 16.0)] }) }
 }
 
 const STRING: Color = Color { r: 0x4C, g: 0x8C, b: 0x4A, a: 255 };
@@ -710,6 +739,14 @@ mod tests {
         s
     }
 
+    #[test]
+    fn paths() {
+        let t = "a:\n  b-c: [1, {d: x}]\nab: 2\n";
+        assert_eq!(value_at(t, r#"$.a["b-c"][1].d"#).as_deref(), Some("x"));
+        assert_eq!(value_at(t, r#"$.a["b-c"][1]"#).as_deref(), Some("{\n  \"d\": \"x\"\n}"));
+        assert_eq!(value_at(t, "$.ab").as_deref(), Some("2"));
+        assert_eq!(value_at(t, "$.b"), None);
+    }
     #[test]
     fn yaml_tree() {
         let v = yaml("name: Euklid\nport: 8080\nitems:\n  - a\n  - on: yes\nempty: {}\n");

@@ -1,5 +1,5 @@
 import { Palette, Shape, Icons } from "theme.slint";
-import { Model, TabInfo, GroupInfo, RecentRow } from "model.slint";
+import { Model, TabInfo, GroupInfo, StageInfo, RecentRow } from "model.slint";
 import { IconButton, ScrollBar, AcrossBar, LineInput, PushButton, Switch, Tips } from "widgets.slint";
 import { Surface } from "surface.slint";
 
@@ -106,11 +106,11 @@ component StartPage inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     spacing: 8px;
-                    PushButton { text: "New File"; primary: true; clicked => { Model.command("file.new"); } }
-                    PushButton { text: "Open File"; clicked => { Model.command("file.open"); } }
-                    PushButton { text: "Open Folder"; clicked => { Model.command("workspace.openFolder"); } }
+                    if !Model.document-only: PushButton { text: "New File"; primary: true; clicked => { Model.command("file.new"); } }
+                    PushButton { text: "Open File"; primary: Model.document-only; clicked => { Model.command("file.open"); } }
+                    if !Model.document-only: PushButton { text: "Open Folder"; clicked => { Model.command("workspace.openFolder"); } }
                 }
-                if Model.recent-folders.length > 0: StartList { title: "Recent folders"; rows: Model.recent-folders; folders: true; }
+                if Model.recent-folders.length > 0 && !Model.document-only: StartList { title: "Recent folders"; rows: Model.recent-folders; folders: true; }
                 if Model.recent-files.length > 0: StartList { title: "Recent files"; rows: Model.recent-files; }
             }
         }
@@ -194,6 +194,72 @@ component FindBar inherits Rectangle {
     }
 }
 
+global Pointers {
+    pure public function of(kind: int) -> MouseCursor {
+        return kind == 1 ? MouseCursor.pointer : kind == 2 ? MouseCursor.text : kind == 3 ? MouseCursor.grab : MouseCursor.default;
+    }
+}
+
+component StageChoice inherits Rectangle {
+    in property <string> text;
+    in property <string> tip;
+    in property <bool> chosen;
+    callback clicked;
+    height: 24px;
+    width: label.preferred-width + 16px;
+    border-radius: Shape.control;
+    background: touch.pressed ? Palette.pressed : chosen ? Palette.selected : touch.has-hover ? Palette.hover : transparent;
+    accessible-role: button;
+    accessible-label: tip != "" ? tip : text;
+    accessible-checkable: true;
+    accessible-checked: chosen;
+    accessible-action-default => { root.clicked(); }
+    label := Text { text: root.text; font-size: 12px; color: root.chosen || touch.has-hover ? Palette.foreground : Palette.muted; accessible-role: none; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Over a picture or a drawing: its size and what stands behind it.
+component StageBar inherits Rectangle {
+    in property <int> pane;
+    in property <StageInfo> info;
+    background: Palette.surface;
+    clip: true;
+    HorizontalLayout {
+        x: 8px;
+        width: self.preferred-width;
+        alignment: start;
+        spacing: 2px;
+        VerticalLayout { alignment: center; IconButton { icon: Icons.zoom-out; tip: "Zoom Out"; clicked => { Model.stage-action(root.pane, 2); } } }
+        Text { width: 48px; text: root.info.scale; color: Palette.foreground; font-size: 12px; vertical-alignment: center; horizontal-alignment: center; }
+        VerticalLayout { alignment: center; IconButton { icon: Icons.zoom-in; tip: "Zoom In"; clicked => { Model.stage-action(root.pane, 3); } } }
+        Rectangle { width: 6px; }
+        VerticalLayout { alignment: center; StageChoice { text: "Fit"; tip: "Fit to Window"; chosen: root.info.fits; clicked => { Model.stage-action(root.pane, 0); } } }
+        VerticalLayout { alignment: center; StageChoice { text: "Actual Size"; chosen: root.info.actual && !root.info.fits; clicked => { Model.stage-action(root.pane, 1); } } }
+    }
+    if root.width >= 400px: HorizontalLayout {
+        x: parent.width - self.width - 8px;
+        width: self.preferred-width;
+        spacing: 2px;
+        if root.width >= 480px: Text { text: "Background"; color: Palette.muted; font-size: 12px; vertical-alignment: center; }
+        if root.width >= 480px: Rectangle { width: 6px; }
+        for name[i] in ["Light", "Dark", "Grid"]: VerticalLayout {
+            alignment: center;
+            StageChoice { text: name; tip: "Background: " + name; chosen: root.info.back == i; clicked => { Model.stage-action(root.pane, 4 + i); } }
+        }
+    }
+    // One button goes through them when there is no room for three.
+    if root.width < 400px: VerticalLayout {
+        x: parent.width - self.width - 8px;
+        width: self.preferred-width;
+        alignment: center;
+        StageChoice {
+            text: root.info.back == 0 ? "Light" : root.info.back == 1 ? "Dark" : "Grid";
+            tip: "Change Background";
+            clicked => { Model.stage-action(root.pane, 4 + mod(root.info.back + 1, 3)); }
+        }
+    }
+}
+
 export component EditorGroup inherits Rectangle {
     in property <GroupInfo> group;
     in property <int> index;
@@ -263,13 +329,19 @@ export component EditorGroup inherits Rectangle {
             if root.group.notice-second != "": VerticalLayout { alignment: center; PushButton { height: 24px; text: root.group.notice-second; clicked => { Model.notice-action(root.index, 1); } } }
         }
     }
-    body := Rectangle {
+    if root.group.kind == 2 && root.group.stage.shown: StageBar {
         y: strip.height + notice.height;
+        height: 36px;
+        pane: root.index + 1;
+        info: root.group.stage;
+    }
+    body := Rectangle {
+        y: strip.height + notice.height + (root.group.kind == 2 && root.group.stage.shown ? 36px : 0px);
         height: root.height - self.y;
         clip: true;
         surface := Surface {
             visible: root.group.kind != 1;
-            cursor: root.group.kind == 0 ? MouseCursor.text : root.group.hand ? MouseCursor.pointer : MouseCursor.default;
+            cursor: root.group.kind == 0 ? MouseCursor.text : Pointers.of(root.group.pointer);
             picture: root.group.picture;
             carets: root.group.carets;
             spot: root.group.spot;
@@ -331,11 +403,17 @@ export component PreviewPane inherits Rectangle {
             VerticalLayout { alignment: center; IconButton { icon: Icons.x; tip: "Close Preview"; clicked => { Model.command("view.togglePreview"); } } }
         }
     }
-    surface := Surface {
+    if Model.preview-stage.shown: StageBar {
         y: head.height;
+        height: 36px;
+        pane: 0;
+        info: Model.preview-stage;
+    }
+    surface := Surface {
+        y: head.height + (Model.preview-stage.shown ? 36px : 0px);
         height: root.height - self.y;
         picture: Model.preview-picture;
-        cursor: Model.preview-hand ? MouseCursor.pointer : MouseCursor.default;
+        cursor: Pointers.of(Model.preview-pointer-kind);
         pointer(k, b, x, y, m) => { Model.preview-pointer(k, b, x, y, m); if (k == 0) { self.take-focus(); } }
         wheel(x, y, m) => { Model.preview-wheel(x, y, m); }
         resized => { Model.preview-size(self.width, self.height); }
@@ -347,7 +425,7 @@ export component PreviewPane inherits Rectangle {
     }
     ScrollBar {
         x: root.width - 12px;
-        y: head.height;
+        y: surface.y;
         height: root.height - self.y;
         total: Model.preview-vertical.total;
         page: Model.preview-vertical.page;
@@ -446,7 +524,13 @@ export component TerminalPane inherits Rectangle {
         focus-changed(on) => { Model.terminal-focus(on); }
         property <int> serial: Model.focus-serial;
         changed serial => { if (Model.focus-target == 12) { self.take-focus(); } }
+        property <length> left-edge: self.absolute-position.x;
+        property <length> top-edge: self.absolute-position.y;
+        changed left-edge => { Model.terminal-x = left-edge; }
+        changed top-edge => { Model.terminal-y = top-edge; }
         init => {
+            Model.terminal-x = self.left-edge;
+            Model.terminal-y = self.top-edge;
             Model.terminal-size(self.width, self.height);
             if (Model.focus-target == 12) { self.take-focus(); }
         }

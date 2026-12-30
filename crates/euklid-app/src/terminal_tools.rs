@@ -426,6 +426,15 @@ impl App {
         Some((path, root, a, b))
     }
     /// Writes at the prompt without Enter; an agent that is busy takes it too.
+    /// The names are typed where the program in the terminal reads, a shell or not, and nothing is run.
+    pub fn drop_on_terminal(&mut self, files: &[PathBuf]) {
+        let Some(t) = self.terminals.get(self.terminal) else { return };
+        let names: Vec<String> = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+        let Some(text) = self.say_or(typing::dropped_paths(&names, shell_kind(&t.shell.program))) else { return };
+        let now = self.terminal;
+        self.terminals[now].term.type_in(&text);
+        self.focus(Place::Terminal);
+    }
     fn write_at_prompt(&mut self, text: Typed) {
         let Some(text) = self.say_or(text) else { return };
         self.when_shell_ready(move |a, id| {

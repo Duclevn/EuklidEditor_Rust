@@ -8,6 +8,8 @@ pub mod image;
 pub mod markdown;
 pub mod page;
 pub mod pdf;
+pub mod stage;
 pub mod structured;
+pub mod viewer;
 
 pub use page::{Action, Page, Theme};

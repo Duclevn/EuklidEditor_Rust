@@ -224,10 +224,11 @@ impl App {
             return;
         }
         if reads {
-            let (picture, bar) = self.draw_pane(i + 1, w, h);
+            let (picture, bar, across) = self.draw_pane(i + 1, w, h);
+            info.stage = self.panes[i + 1].stage();
             info.picture = picture;
             info.vertical = bar;
-            info.horizontal = Default::default();
+            info.horizontal = across;
             info.kind = 2;
             info.notice = "".into();
             self.groups[i].carets.set_vec(vec![]);
@@ -706,6 +707,7 @@ impl App {
                 }
                 settings::remember(&mut self.settings.recent_files, &path.to_string_lossy(), settings::MAX_RECENT);
                 self.file_saved(path);
+                self.end_waits();
                 self.touch_all();
                 then(self);
             }
@@ -1003,10 +1005,10 @@ impl App {
                 self.active = g;
                 self.touch_chrome();
             }
-            let hand = self.preview_pointer(g + 1, Place::Editor(g), kind, button, x, y);
-            if self.group_model.row_data(g).is_some_and(|i| i.hand != hand) {
+            let pointer = self.preview_pointer(g + 1, Place::Editor(g), kind, button, x, y);
+            if self.group_model.row_data(g).is_some_and(|i| i.pointer != pointer) {
                 let mut i = self.group_model.row_data(g).unwrap();
-                i.hand = hand;
+                i.pointer = pointer;
                 self.group_model.set_row_data(g, i);
             }
             return;
@@ -1090,7 +1092,7 @@ impl App {
     }
     pub fn editor_scroll(&mut self, g: usize, across: bool, value: f32) {
         if self.reads(g) {
-            return self.preview_scrolled(g + 1, value);
+            return self.preview_scrolled(g + 1, across, value);
         }
         let k = self.scale();
         if let Some(v) = self.groups.get_mut(g).and_then(Group::view_mut) {

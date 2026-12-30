@@ -1,6 +1,6 @@
 //! Pictures: PNG, JPEG, GIF, BMP, WebP, TIFF, ICO.
 use crate::draw::Picture;
-use image::{DynamicImage, ImageReader, Limits};
+use image::{DynamicImage, ImageDecoder, ImageReader, Limits};
 use std::io::Cursor;
 use std::sync::Arc;
 
@@ -30,5 +30,12 @@ pub fn decode(bytes: &[u8]) -> Result<Picture, String> {
     let mut limits = Limits::default();
     limits.max_alloc = Some(MAX_PIXELS * 8);
     r.limits(limits);
-    r.decode().map(premultiplied).map_err(|e| e.to_string())
+    let mut d = r.into_decoder().map_err(|e| e.to_string())?;
+    // Cameras lay pictures on their side and say so.
+    let turned = d.orientation().ok();
+    let mut i = DynamicImage::from_decoder(d).map_err(|e| e.to_string())?;
+    if let Some(t) = turned {
+        i.apply_orientation(t);
+    }
+    Ok(premultiplied(i))
 }

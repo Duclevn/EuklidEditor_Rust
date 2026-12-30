@@ -10,6 +10,7 @@ pub struct Options {
     pub regex: bool,
 }
 
+#[derive(Clone)]
 pub struct Finder {
     regex: Regex,
     is_regex: bool,

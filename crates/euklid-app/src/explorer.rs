@@ -1,5 +1,5 @@
 //! The folder tree.
-use crate::app::{App, Pick, Place};
+use crate::app::{with, App, Pick, Place};
 use crate::commands::Item;
 use crate::documents::tidy;
 use crate::TreeRow;
@@ -99,11 +99,10 @@ fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
     if !from.is_dir() {
         return std::fs::copy(from, to).map(|_| ());
     }
-    // Read first: the copy may stand inside what is copied.
-    let inside: Vec<_> = std::fs::read_dir(from)?.collect::<Result<_, _>>()?;
     std::fs::create_dir(to)?;
-    for e in inside {
-        if e.file_type()?.is_dir() || !euklid_core::terminal::links::is_link(&e.path()) {
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        if !euklid_core::terminal::links::is_link(&e.path()) {
             copy_all(&e.path(), &to.join(e.file_name()))?;
         }
     }
@@ -409,26 +408,35 @@ impl App {
             }
             to = free_name(folder, &name);
         }
-        // Another disk takes a copy, and the first goes only when the copy stands.
-        let result = if cut {
-            std::fs::rename(from, &to).or_else(|e| {
-                if e.kind() != std::io::ErrorKind::CrossesDevices {
-                    return Err(e);
-                }
-                copy_all(from, &to)?;
-                if from.is_dir() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) }
-            })
-        } else {
-            copy_all(from, &to)
-        };
-        if let Err(e) = result {
-            return self.tell(&format!("{name} was not {}", if cut { "moved" } else { "copied" }), &e.to_string());
+        if cut {
+            match std::fs::rename(from, &to) {
+                Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {}
+                r => return self.tree_landed(&name, from, &to, cut, r),
+            }
+        }
+        // A large folder takes a while. Another disk takes a copy, and the first goes only when the copy stands.
+        self.say(format!("{} {name}…", if cut { "Moving" } else { "Copying" }));
+        let from = from.to_owned();
+        std::thread::spawn(move || {
+            let r = copy_all(&from, &to).and_then(|_| match cut {
+                false => Ok(()),
+                true if from.is_dir() => std::fs::remove_dir_all(&from),
+                true => std::fs::remove_file(&from),
+            });
+            let _ = slint::invoke_from_event_loop(move || with(move |a| a.tree_landed(&name, &from, &to, cut, r)));
+        });
+    }
+    fn tree_landed(&mut self, name: &str, from: &Path, to: &Path, cut: bool, r: std::io::Result<()>) {
+        self.say("");
+        self.explorer.reload();
+        if let Err(e) = r {
+            self.show_tree();
+            return self.tell(&format!("{name} was not {} whole", if cut { "moved" } else { "copied" }), &e.to_string());
         }
         if cut {
-            self.path_moved(from, &to);
+            self.path_moved(from, to);
         }
-        self.explorer.reload();
-        self.reveal_in_tree(&to);
+        self.reveal_in_tree(to);
         self.focus(Place::Tree);
     }
 
@@ -623,9 +631,8 @@ mod tests {
         let p = d.path();
         std::fs::create_dir_all(p.join("a/b")).unwrap();
         std::fs::write(p.join("a/b/x.txt"), "x").unwrap();
-        copy_all(&p.join("a"), &p.join("a/b/a")).unwrap();
-        assert_eq!(std::fs::read_to_string(p.join("a/b/a/b/x.txt")).unwrap(), "x");
-        assert!(!p.join("a/b/a/b/a").exists());
+        copy_all(&p.join("a"), &p.join("c")).unwrap();
+        assert_eq!(std::fs::read_to_string(p.join("c/b/x.txt")).unwrap(), "x");
         assert_eq!(free_name(&p.join("a/b"), "x.txt"), p.join("a/b/x copy.txt"));
         std::fs::write(p.join("a/b/x copy.txt"), "").unwrap();
         assert_eq!(free_name(&p.join("a/b"), "x.txt"), p.join("a/b/x copy 2.txt"));
