@@ -79,14 +79,16 @@ export component MainWindow inherits Window {
             text: Model.status-message;
             on: Model.status-folder;
             tip: "Workspace folder";
-            width: min(self.preferred-width, parent.width - items.preferred-width - 24px);
+            width: min(self.preferred-width, parent.width - items.width - 24px);
             clicked => { Model.command("status.folder"); }
         }
         items := HorizontalLayout {
             x: parent.width - self.width - 3px;
-            width: self.preferred-width;
+            width: min(self.preferred-width, parent.width - 90px);
             spacing: 11px;
             for item in Model.status-items: StatusLabel {
+                // Only a remark gives way when there is little room.
+                min-width: item.id != "" ? self.preferred-width : 0px;
                 text: item.text;
                 on: item.id != "";
                 tip: item.tip;

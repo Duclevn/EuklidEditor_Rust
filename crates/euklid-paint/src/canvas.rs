@@ -287,6 +287,21 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// Paints over what stands outside the round corners of `r`.
+    pub fn round_off(&mut self, r: Rect, radius: f32, c: Color) {
+        let k = radius * 0.4477;
+        for (x, y, dx, dy) in [(r.x, r.y, 1.0, 1.0), (r.right(), r.y, -1.0, 1.0), (r.x, r.bottom(), 1.0, -1.0), (r.right(), r.bottom(), -1.0, -1.0)] {
+            let mut b = PathBuilder::new();
+            b.move_to(x, y);
+            b.line_to(x + dx * radius, y);
+            b.cubic_to(x + dx * k, y, x, y + dy * k, x, y + dy * radius);
+            b.close();
+            if let Some(p) = b.finish() {
+                self.fill_path(&p, c);
+            }
+        }
+    }
+
     pub fn stroke_round_rect(&mut self, r: Rect, radius: f32, width: f32, c: Color) {
         if self.read_round(r, radius, width, c) {
             return;

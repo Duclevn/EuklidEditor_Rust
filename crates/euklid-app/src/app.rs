@@ -559,6 +559,11 @@ impl App {
                 add("", euklid_core::files::size_text(n as u64), "");
                 break 'items;
             }
+            // What a page asks for and does not get.
+            let facts = [active + 1, 0].iter().filter_map(|&p| self.panes.get(p)).find_map(|p| p.of_a_page(&t.file));
+            if let Some(facts) = facts {
+                add("", facts, "What the preview leaves out");
+            }
             let (line, column) = t.view.caret_line_column();
             let n = t.view.selections().len();
             let chosen: usize = t.view.selected_chars();
@@ -1341,6 +1346,7 @@ impl App {
             E::Focused(on) => {
                 self.model().set_active(*on);
                 if *on {
+                    self.watch_returned();
                     self.check_disk();
                 } else {
                     self.close_menu();

@@ -331,6 +331,11 @@ impl Pane {
         self.dirty = true;
     }
     /// Turns to another file, or to none. True when it is shown for the first time.
+    /// What an HTML page that is shown here asks for and does not get.
+    pub fn of_a_page(&self, file: &FileRef) -> Option<String> {
+        let here = self.now.site.is_some() && self.now.file.as_ref().is_some_and(|f| Rc::ptr_eq(f, file));
+        (here && !self.facts.is_empty()).then(|| self.facts.clone())
+    }
     fn turn_to(&mut self, file: Option<FileRef>, theme: &Theme, open: impl Fn(&FileRef) -> bool) -> bool {
         self.kept.retain(|s| s.file.as_ref().is_some_and(&open));
         let old = match file.as_ref().and_then(|f| self.kept.iter().position(|s| s.is(f))) {
@@ -666,6 +671,15 @@ impl App {
         let zoom = self.page_zoom() as f32;
         if let Some((why, slow)) = self.panes[p].now.site.as_ref().and_then(|s| s.failed()) {
             self.show_plainly(p, why, slow);
+        }
+        if let Some(why) = self.panes[p].now.stage.as_mut().and_then(|s| s.failed()) {
+            let now = &mut self.panes[p].now;
+            if let Some(file) = now.file.clone() {
+                now.stage = None;
+                now.page.set_folder(None);
+                now.page.set_look(Look::Page);
+                now.page.set_blocks(as_code("xml", &file.borrow().doc.borrow().text(), Some(why)));
+            }
         }
         let pane = &mut self.panes[p];
         pane.dirty = false;

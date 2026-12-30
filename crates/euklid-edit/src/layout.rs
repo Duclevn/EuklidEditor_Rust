@@ -1,6 +1,6 @@
 //! Where the letters of a line stand, and which rows its lines take on screen.
 
-use euklid_paint::cells::{char_cells, cluster_cells, clusters, is_complex, CellStyle};
+use euklid_paint::cells::{char_cells, cluster_cells, clusters, control_picture, is_complex, CellStyle};
 use euklid_paint::with_text;
 use std::rc::Rc;
 use unicode_segmentation::UnicodeSegmentation;
@@ -12,6 +12,16 @@ pub struct LineLayout {
     stops: Option<Vec<(u32, f32)>>,
     /// Width in cells.
     pub cells: f32,
+}
+
+/// In cells. A letter that another font has to lend is as wide as it is there.
+fn width(cluster: &str, first: char, style: CellStyle, cell: f32) -> f32 {
+    let cells = cluster_cells(cluster) as f32;
+    if cells == 0.0 || control_picture(first).is_some() {
+        return cells;
+    }
+    let w = with_text(|t| t.cluster_width(cluster, style)) / cell;
+    if w <= 0.0 || (w - cells).abs() < 0.04 { cells } else { w }
 }
 
 impl LineLayout {
@@ -37,7 +47,7 @@ impl LineLayout {
                 x += w;
             } else {
                 stops.push((at as u32, x));
-                x += cluster_cells(c) as f32;
+                x += width(c, first, style, cell);
             }
         }
         Rc::new(Self { text, stops: Some(stops), cells: x })
@@ -210,8 +220,8 @@ mod tests {
         assert_eq!(t.x_of(1), 1.0);
         assert_eq!(t.x_of(2), 4.0);
         assert_eq!(t.x_of(5), 5.0);
-        assert_eq!(t.x_of(8), 7.0);
-        assert_eq!(t.cells, 8.0);
+        // Chinese comes from another font: a square of the size of the letters.
+        assert!((t.x_of(8) - 6.75).abs() < 0.1 && (t.cells - 7.75).abs() < 0.1, "{} {}", t.x_of(8), t.cells);
         assert_eq!((t.byte_near(5.4), t.byte_near(6.2)), (5, 8));
         assert_eq!(l("e\u{302}\u{301}x").x_of(5), 1.0);
     }

@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Does random things with files in the real program, ends it in the middle, starts it again, and compares every text with
+what a simple model says it has to be: nothing typed may be lost, and nothing on disk may be written over unasked.
+
+random_files.py [seed] [steps]        with EUKLID_TEST_DISPLAY and EUKLID_BINARY as in window_test.py
+"""
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import window_test as T
+
+
+class Model:
+    def __init__(self, w, seed):
+        self.w, self.r, self.n = w, random.Random(seed), 0
+        self.disk, self.text, self.base, self.order = {}, {}, {}, []
+        self.untitled, self.front, self.did = 0, None, []
+        for i in range(4):
+            name = f"tệp{i}.txt" if i % 2 else f"f{i}.md"
+            self.disk[name] = f"dòng một {i}\nline two\n"
+            w.file(name, self.disk[name])
+
+    def word(self):
+        self.n += 1
+        return f"w{self.n}{self.r.choice(['', ' ê', ' ớ', '(', 'x y'])} "
+
+    def note(self, what):
+        self.did.append(what)
+
+    def dirty(self, name):
+        return name not in self.disk or self.base.get(name) is None or self.text[name] != self.base[name]
+
+    # ---- What it does ----
+
+    def show(self, name=None):
+        name = name or self.r.choice(self.order or list(self.disk))
+        if name in self.disk:
+            self.w.open(name)
+            if name not in self.text:
+                self.text[name] = self.base[name] = self.disk[name]
+                self.order.append(name)
+        else:
+            for _ in range(12):
+                if T.text_of(self.w) == self.text[name]:
+                    break
+                self.w.key("ctrl+Tab")
+            else:
+                raise AssertionError(f"no tab holds {self.text[name]!r}")
+        self.front = name
+        return name
+
+    def open(self):
+        self.note(f"open {self.show(self.r.choice(list(self.disk)))}")
+
+    def new(self):
+        self.untitled += 1
+        name = f"new {self.untitled}"
+        self.w.key("ctrl+n")
+        time.sleep(0.2)
+        t = self.word()
+        self.w.type(t)
+        self.text[name], self.front = t, name
+        self.order.append(name)
+        self.note(f"new {name} {t!r}")
+
+    def type(self):
+        name, t = self.show(), self.word()
+        self.w.key(self.r.choice(["ctrl+Home", "ctrl+End"]))
+        at_end = self.r.random() < 0.5
+        self.w.key("ctrl+End" if at_end else "ctrl+Home")
+        self.w.type(t)
+        # A bracket brings its other half.
+        close = ")" if "(" in t else ""
+        old = self.text[name]
+        if close and T.text_of(self.w) == (old + t.replace("( ", "( )") if at_end else t.replace("( ", "( )") + old):
+            t = t.replace("( ", "( )")
+        self.text[name] = old + t if at_end else t + old
+        self.note(f"type {t!r} in {name} at the {'end' if at_end else 'start'}")
+
+    def save(self):
+        files = [n for n in self.order if n in self.disk]
+        if not files:
+            return
+        name = self.show(self.r.choice(files))
+        conflict = self.disk[name] != self.base[name]
+        self.w.key("ctrl+s")
+        time.sleep(0.4)
+        if conflict and self.dirty(name):
+            assert (self.w.work / name).read_text() == self.disk[name], "it asks before it writes over another version"
+            if self.r.random() < 0.5:
+                self.w.key("Escape")
+                return self.note(f"not saved over {name}")
+            self.w.key("Left", "Left", "Return")
+        self.disk[name] = self.base[name] = self.text[name]
+        self.w.holds(name, self.text[name])
+        self.note(f"save {name}")
+
+    def elsewhere(self):
+        """Another program writes a file."""
+        name = self.r.choice(list(self.disk))
+        clean = name in self.text and not self.dirty(name)
+        self.disk[name] = f"{self.word()}from elsewhere\n" + (self.disk[name] if self.r.random() < 0.5 else "")
+        p = self.w.work / name
+        if self.r.random() < 0.5:
+            p.write_text(self.disk[name])
+        else:
+            q = p.with_suffix(".swp")
+            q.write_text(self.disk[name])
+            q.replace(p)
+        time.sleep(1.3)
+        if clean:
+            self.text[name] = self.base[name] = self.disk[name]
+        self.note(f"elsewhere {name}, {'clean' if clean else 'not open or changed'}")
+
+    def crash(self):
+        time.sleep(2.6)
+        self.w.run.kill()
+        self.w.run.wait()
+        self.again("crash")
+
+    def quit(self):
+        self.w.click(1257, 18)
+        self.w.ends()
+        self.again("quit")
+
+    def again(self, what):
+        for name in list(self.text):
+            if name in self.disk and not self.dirty(name):
+                self.text[name] = self.base[name] = self.disk[name]
+        # Something else writes a file while nobody looks.
+        if self.r.random() < 0.4:
+            name = self.r.choice(list(self.disk))
+            clean = name in self.text and not self.dirty(name)
+            self.disk[name] += "while it was closed\n"
+            (self.w.work / name).write_text(self.disk[name])
+            if clean:
+                self.text[name] = self.base[name] = self.disk[name]
+            what += f", {name} written meanwhile"
+        self.w.start()
+        time.sleep(0.5)
+        self.note(what)
+        self.check()
+
+    def check(self):
+        for name in list(self.text):
+            self.show(name)
+            time.sleep(0.15)
+            t = T.text_of(self.w)
+            assert t == self.text[name], f"{name} holds {t!r}, not {self.text[name]!r}"
+        for name, t in self.disk.items():
+            t2 = (self.w.work / name).read_text()
+            assert t2 == t, f"on disk {name} holds {t2!r}, not {t!r}"
+
+    def step(self):
+        f = self.r.choices([self.open, self.new, self.type, self.save, self.elsewhere, self.crash, self.quit], [2, 1, 6, 4, 3, 1, 1])[0]
+        if f == self.new and self.untitled >= 5:
+            return
+        f()
+
+
+def main():
+    seed = int(sys.argv[1]) if len(sys.argv) > 1 else 1
+    steps = int(sys.argv[2]) if len(sys.argv) > 2 else 60
+    screen = subprocess.Popen(["Xvfb", T.SCREEN, "-screen", "0", "1280x860x24", "-nolisten", "tcp", "-noreset"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.8)
+    base = Path(tempfile.mkdtemp(prefix="euklid-files-"))
+    w = T.Window(base, windowBounds=[0, 0, 1280, 860])
+    m = Model(w, seed)
+    try:
+        w.start()
+        for i in range(steps):
+            m.step()
+            assert w.run.poll() is None, "the program ended"
+        m.check()
+        assert not (w.config / "crash.log").exists(), (w.config / "crash.log").read_text()
+        print(f"ok      seed {seed}, {steps} steps")
+    except AssertionError as e:
+        print(f"FAILED  seed {seed} after {len(m.did)} steps: {e}")
+        print("        " + "\n        ".join(m.did[-12:]))
+        subprocess.run(["import", "-window", "root", f"/tmp/random-files-{seed}.png"], env={**os.environ, "DISPLAY": T.SCREEN})
+        sys.exit(1)
+    finally:
+        w.stop()
+        screen.terminate()
+        shutil.rmtree(base, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -147,7 +147,9 @@ impl Store {
     /// A tab whose text is lost keeps its file and says so; without a file it is left out.
     pub fn read(&self) -> Session {
         if !self.manifest().exists() {
-            return Session::default();
+            // Texts without a list: the program ended between the two.
+            let s = self.rescue();
+            return if s.tabs.is_empty() { Session::default() } else { s };
         }
         let Some(mut s) = Self::small(&self.manifest(), MAX_MANIFEST).and_then(|b| serde_json::from_slice::<Session>(&b).ok()) else {
             return self.rescue();
@@ -230,6 +232,16 @@ mod tests {
             assert!(s.rescued && texts == ["bản nháp 0", "bản nháp 1", "bản nháp 2"], "{broken}: {texts:?}");
             store.write(&mut s).unwrap();
         }
+    }
+
+    #[test]
+    fn texts_without_a_list_come_back() {
+        let d = tempfile::tempdir().unwrap();
+        let store = Store::new(d.path().join("Session"));
+        store.write(&mut Session { tabs: vec![SavedTab { untitled_name: "Untitled".into(), text: Some("bản nháp".into()), ..Default::default() }], ..Default::default() }).unwrap();
+        std::fs::remove_file(store.manifest()).unwrap();
+        let s = store.read();
+        assert!(s.rescued && s.tabs.len() == 1 && s.tabs[0].text.as_deref() == Some("bản nháp"));
     }
 
     #[test]

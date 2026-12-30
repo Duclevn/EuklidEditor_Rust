@@ -313,6 +313,31 @@ def the_disk_changes(w):
     w.holds("a.txt", "một\n2\nba\nbốn")
 
 
+def a_folder_that_comes_back(w):
+    """As a change of branch does it: the folder goes, comes back, and its files change once more later."""
+    d = w.work / "sub"
+    d.mkdir()
+    (d / "a.txt").write_text("one\n")
+    w.start()
+    w.open("a.txt")
+    time.sleep(0.3)
+    shutil.rmtree(d)
+    d.mkdir()
+    (d / "a.txt").write_text("two\n")
+    time.sleep(1.5)
+    assert text_of(w) == "two\n"
+    (d / "a.txt").write_text("three\n")
+    time.sleep(1.5)
+    assert text_of(w) == "three\n"
+    # Gone for longer than a moment.
+    shutil.rmtree(d)
+    time.sleep(1.5)
+    d.mkdir()
+    (d / "a.txt").write_text("four\n")
+    time.sleep(1.5)
+    assert text_of(w) == "four\n"
+
+
 def the_terminal(w):
     w.start()
     w.key("ctrl+shift+t")
@@ -515,6 +540,25 @@ def a_crash_loses_nothing(w):
     assert text_of(w) == "chưa lưu saved\n"
 
 
+def two_texts_of_one_name(w):
+    """Two outputs of one Terminal, and one text shown in both groups."""
+    import hashlib
+    kept = w.config / "Session"
+    kept.mkdir()
+    tabs = []
+    for text, group in (("first", 0), ("second", 0), ("second", 1)):
+        name = hashlib.sha256(text.encode()).hexdigest()[:32]
+        (kept / f"{name}.txt").write_text(text)
+        tabs.append({"untitledName": "bash output", "backupId": name, "group": group, "current": text == "second"})
+    (kept / "session.json").write_text(json.dumps({"tabs": tabs}))
+    w.start()
+    w.click(1257, 18)
+    w.ends()
+    after = json.loads((kept / "session.json").read_text())["tabs"]
+    texts = [(kept / f"{t['backupId']}.txt").read_text() for t in after]
+    assert texts == ["first", "second", "second"], texts
+
+
 def replacing_in_files(w):
     w.file("a.txt", "foo Foo FOO food\n")
     b = w.work / "sub" / "b.txt"
@@ -562,6 +606,21 @@ def previews_of_every_kind(w):
         w.key("ctrl+shift+b")
         time.sleep(0.5)
     assert not (w.config / "crash.log").exists(), (w.config / "crash.log").read_text()
+
+
+def a_broken_drawing_shows_its_text(w):
+    p = w.file("d.svg", '<svg xmlns="http://www.w3.org/2000/svg"><g>chưa đóng</svg>')
+    w.settings["readMode"] = True
+    (w.config / "settings.json").write_text(json.dumps(w.settings))
+    w.start()
+    w.open("d.svg")
+    time.sleep(0.8)
+    w.click(700, 500)
+    w.key("ctrl+a", "ctrl+c")
+    w.until(lambda: "<g>chưa đóng" in w.clipboard(), "the text of the drawing")
+    # Once it is whole it is drawn: nothing is left to copy as text.
+    p.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="700"><rect width="900" height="700"/></svg>')
+    w.until(lambda: w.first_ink() != (0, 0) and w.first_ink()[0] < 140, "the drawing")
 
 
 def tables_and_trees(w):

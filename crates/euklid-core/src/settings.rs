@@ -230,12 +230,21 @@ impl Settings {
 
     /// Reads the file. The message says what a person should know about a file that is not right.
     pub fn load(path: &Path) -> (Self, Option<String>) {
-        let Ok(bytes) = std::fs::read(path) else { return (Self::default(), None) };
+        let mut read = std::fs::read(path);
+        // An indexer or an antivirus holds it for a moment. Taken for missing, it would be written over with the defaults.
+        for wait in [20, 80, 200, 400] {
+            if read.as_ref().is_ok() || read.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(wait));
+            read = std::fs::read(path);
+        }
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let parsed = if bytes.len() > 1 << 20 {
-            Err("it is larger than 1 MiB".to_owned())
-        } else {
-            std::str::from_utf8(&bytes).map_err(|_| "it is not UTF-8".to_owned()).and_then(Self::parse)
+        let parsed = match read {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Self::default(), None),
+            Err(e) => Err(e.to_string()),
+            Ok(b) if b.len() > 1 << 20 => Err("it is larger than 1 MiB".to_owned()),
+            Ok(b) => std::str::from_utf8(&b).map_err(|_| "it is not UTF-8".to_owned()).and_then(Self::parse),
         };
         match parsed {
             Ok((s, wrong)) if wrong.is_empty() => (s, None),
@@ -402,6 +411,10 @@ mod tests {
         assert_eq!(Settings::load(&path), (s, None));
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_file(dir.join("settings.json.bad")).unwrap();
-        std::fs::remove_dir(&dir).unwrap();
+        // What cannot be read is not taken for missing.
+        assert_eq!(Settings::load(&path).1, None);
+        std::fs::create_dir(&path).unwrap();
+        assert!(Settings::load(&path).1.is_some_and(|n| n.contains("kept as")));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

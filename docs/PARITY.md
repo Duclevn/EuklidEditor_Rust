@@ -187,6 +187,11 @@ their licence does not allow it.
 - PDF: notes and texts on a page that bring no picture are drawn; letters outside Western Europe in such texts are not, and
   the status bar says that something is missing.
 - Pictures below the document's folder may be SVG, or lie on a network drive when the document does.
+- An SVG file that cannot be drawn shows why and its text.
+- OpenAPI in a `.json` file: a number beyond the largest (`1e999`) or half of a letter pair (`"\ud800"`) counts as a mistake;
+  1.1.1 reads both.
+- Markdown of more than 20,000 lines is drawn; 1.1.1 shows its text with a notice. Code blocks are coloured whatever their
+  length, against 128 KiB for one and 512 KiB for a document there.
 - Markdown: bare addresses are links, `~x~` strikes, footnotes work, `\\|` in a table cell is read as GitHub does, names of
   front matter are centred. In code blocks nothing is rewritten; 1.1.1 removes `style=…` there.
 - Mermaid: mind maps, architecture, the hand-drawn look and formulas are drawn. PlantUML: themes and `scale` are heeded; not
@@ -210,6 +215,7 @@ their licence does not allow it.
 - HTML, not drawn as a browser does, and the status bar says so: vertical writing (it runs across), `filter`, small
   capitals, pictures as borders, text in CSS columns (one column), formulas in MathML (plain text). Without a word of it:
   `::first-letter` and `::first-line`, `ruby`, `list-style-image`, `@container`, a shadow under text is not blurred.
+- HTML: the sheet of a page ends with the pane; in 1.1.1 it is a little higher, so that there are two bars to scroll.
 - HTML: nothing moves. What a page fades or slides in is there from the start; what it repeats without end stands still.
   1.1.1 plays such movements.
 - HTML: what 1.1.1 takes away and a browser heeds is heeded: `hidden`, the styles of `<body>`, `placeholder` and `size`.
