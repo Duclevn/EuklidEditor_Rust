@@ -61,8 +61,8 @@ closing and Markdown work there; the terminal does not run in Wine.
 |---|---|---|
 | Find and replace with case, whole word, regular expressions, in the selection | Yes | |
 | Bookmark matching lines | Yes | |
-| Preserve case when replacing | Core | |
-| Find and replace in files | Yes | not carried over: Preserve case, undo of the whole replacement |
+| Preserve case when replacing | Yes | in the find bar (Alt+P) and in Find in Files |
+| Find and replace in files | Yes | not carried over: undo of the whole replacement |
 | Go to File, Command Palette, Go to Line | Yes | `name:12` opens at a line |
 | Go to Symbol | Yes | also `@` in Go to File, and `name:12` for a line |
 | Back and Forward | Yes | |

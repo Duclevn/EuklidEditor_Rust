@@ -191,6 +191,7 @@ fn wire(ui: &MainWindow) {
 
     m.on_tree_click(|i, k, m| with(move |a| a.tree_click(i as usize, k, m)));
     m.on_tree_menu(|i, x, y| with(move |a| a.tree_menu(i, x, y)));
+    m.on_tree_drag(|from, to, done| with(move |a| a.tree_drag(from as usize, to, done)));
     m.on_tree_key(move |e| used(ask(false, |a| a.key(Place::Tree, &e))));
     m.on_tree_commit(|t, ok| with(move |a| a.tree_commit(&t, ok)));
 

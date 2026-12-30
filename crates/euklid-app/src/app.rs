@@ -618,7 +618,7 @@ impl App {
         let raw = self.raw.clone();
         let Some(name) = keys::name(e, &raw) else { return false };
         // In the tree F2 renames; elsewhere it goes to the next bookmark.
-        if place == Place::Tree && self.chord.is_empty() && name == "F2" {
+        if place == Place::Tree && self.chord.is_empty() && matches!(name.as_str(), "F2" | "Ctrl+X" | "Ctrl+C" | "Ctrl+V") {
             return self.tree_key(&name);
         }
         if place == Place::Field(Field::Settings) {

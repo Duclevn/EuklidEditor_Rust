@@ -269,6 +269,7 @@ impl App {
         let g = self.model().get_find_group().max(0) as usize;
         let Ok(f) = self.finder() else { return };
         let with = self.model().get_replace_text().to_string();
+        let keep_case = self.model().get_find_keep_case();
         let range = self.find_range.clone();
         let Some(v) = self.groups.get_mut(g).and_then(|g| g.view_mut()) else { return };
         let mut budget = euklid_core::find::MAX_REPLACEMENT;
@@ -286,7 +287,7 @@ impl App {
                 let ok = f.each(&text, |r, c| {
                     let (a, z) = (start + r.start, start + r.end);
                     if a >= within.start && z <= within.end && (all || (a, z) == (s.start(), s.end())) {
-                        match f.expand(&with, c, false, &mut budget) {
+                        match f.expand(&with, c, keep_case, &mut budget) {
                             Some(t) => edits.push(Edit::new(a, z - a, t)),
                             None => return false,
                         }
@@ -350,6 +351,7 @@ impl App {
             0 => m.set_find_case(!m.get_find_case()),
             1 => m.set_find_word(!m.get_find_word()),
             2 => m.set_find_regex(!m.get_find_regex()),
+            4 => return m.set_find_keep_case(!m.get_find_keep_case()),
             _ => {
                 let on = !m.get_find_selection();
                 m.set_find_selection(on);
@@ -375,6 +377,7 @@ impl App {
             "Alt+C" => self.find_toggle(0),
             "Alt+W" => self.find_toggle(1),
             "Alt+R" => self.find_toggle(2),
+            "Alt+P" => self.find_toggle(4),
             "Alt+L" => self.find_toggle(3),
             "Down" => self.focus(Place::Editor(self.active)),
             _ => return false,

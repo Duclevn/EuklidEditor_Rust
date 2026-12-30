@@ -149,6 +149,9 @@ export global Model {
     in property <string> tree-edit-text;
     callback tree-click(int, int, KeyboardModifiers);
     callback tree-menu(int, length, length);
+    // The row that a dragged one would go into; -1 for the open folder, -2 for none.
+    in property <int> tree-drop: -2;
+    callback tree-drag(int, int, bool);
     callback tree-key(KeyEvent) -> EventResult;
     callback tree-commit(string, bool);
 
@@ -223,6 +226,7 @@ export global Model {
     in-out property <string> replace-text;
     in property <bool> find-case;
     in property <bool> find-word;
+    in property <bool> find-keep-case;
     in property <bool> find-regex;
     in property <bool> find-selection;
     in property <string> find-result;
@@ -240,6 +244,7 @@ export global Model {
     in-out property <string> search-exclude;
     in property <bool> search-case;
     in property <bool> search-word;
+    in property <bool> search-keep-case;
     in property <bool> search-regex;
     in property <bool> search-show-replace;
     in property <bool> search-show-files;

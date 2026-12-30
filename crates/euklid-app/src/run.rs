@@ -592,6 +592,9 @@ impl App {
                     self.open_in_terminal(d);
                 }
             }
+            "tree.cut" => self.tree_hold(true),
+            "tree.copy" => self.tree_hold(false),
+            "tree.paste" => self.tree_paste(),
             "tree.system" => {
                 if let Some(p) = self.tree_path() {
                     show_in_system(&p);

@@ -64,6 +64,10 @@ impl App {
                 m.set_search_show_replace(!m.get_search_show_replace());
                 return self.show_results();
             }
+            5 => {
+                m.set_search_keep_case(!m.get_search_keep_case());
+                return self.show_results();
+            }
             _ => return m.set_search_show_files(!m.get_search_show_files()),
         }
         self.search_soon(0);
@@ -169,6 +173,7 @@ impl App {
         let ui = self.ui.clone_strong();
         let m = ui.global::<crate::Model>();
         let replacing = m.get_search_show_replace();
+        let keep_case = m.get_search_keep_case();
         let with_text = m.get_search_replace().to_string();
         let regex = m.get_search_regex();
         let mut rows = vec![];
@@ -208,7 +213,7 @@ impl App {
                             let mut budget = 10_000;
                             f.each(&x.preview, |r, c| {
                                 if r.start == x.shown.start {
-                                    to = f.expand(&with_text, c, false, &mut budget).unwrap_or_default();
+                                    to = f.expand(&with_text, c, keep_case, &mut budget).unwrap_or_default();
                                 }
                                 r.start < x.shown.start
                             });
@@ -365,10 +370,11 @@ impl App {
     fn replace_files(&mut self, work: Vec<(usize, HashSet<usize>)>) {
         let Some(finder) = self.search.finder.take() else { return };
         let text = self.model().get_search_replace().to_string();
+        let keep_case = self.model().get_search_keep_case();
         let (mut done, mut problems) = (0, vec![]);
         for (i, skip) in work {
             let (path, hash) = (self.search.results[i].file.path.clone(), self.search.results[i].file.hash);
-            let r = Replacement { text: &text, keep_case: false, skip: &skip };
+            let r = Replacement { text: &text, keep_case, skip: &skip };
             let full = self.search.root.join(&path);
             let outcome = match self.open_at(&full) {
                 Some((file, g, t)) => {

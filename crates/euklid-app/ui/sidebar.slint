@@ -44,6 +44,7 @@ component SideButton inherits IconButton {
     hover-color: Palette.side-icon-active;
     hover-background: Palette.side-control-hover;
     pressed-background: Palette.side-control-pressed;
+    checked-background: Palette.side-control-pressed;
 }
 
 component Explorer inherits Rectangle {
@@ -112,7 +113,7 @@ component Explorer inherits Rectangle {
                 border-radius: Shape.inner;
                 border-width: chosen && scope.has-focus && Model.tree-current == i ? 1px : 0px;
                 border-color: Palette.side-accent;
-                background: chosen ? Palette.side-row-selected : row.has-hover ? Palette.side-row-hover : transparent;
+                background: Model.tree-drop == i ? Palette.side-accent.with-alpha(0.3) : chosen ? Palette.side-row-selected : row.has-hover ? Palette.side-row-hover : transparent;
                 accessible-role: list-item;
                 accessible-label: Model.tree[i].name;
                 accessible-item-selected: chosen;
@@ -140,7 +141,23 @@ component Explorer inherits Rectangle {
                         if (e.kind == PointerEventKind.down) {
                             scope.focus();
                             if (e.button == PointerEventButton.right) { Model.tree-menu(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
-                            else { Model.tree-click(i, e.button == PointerEventButton.middle ? 1 : 0, e.modifiers); }
+                            // A folder opens when the button is let go, because it may be dragged.
+                            else if (!Model.tree[i].folder) { Model.tree-click(i, e.button == PointerEventButton.middle ? 1 : 0, e.modifiers); }
+                        } else if (e.kind == PointerEventKind.up && dragged) {
+                            dragged = false;
+                            Model.tree-drag(i, self.over(), true);
+                        } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && Model.tree[i].folder && self.has-hover) {
+                            Model.tree-click(i, 0, e.modifiers);
+                        } else if (e.kind == PointerEventKind.cancel) {
+                            dragged = false;
+                        }
+                    }
+                    property <bool> dragged;
+                    function over() -> int { return self.mouse-x < 0px || self.mouse-x > self.width ? -2 : floor((i * 22px + self.mouse-y) / 22px); }
+                    moved => {
+                        if (self.pressed && (dragged || abs((self.mouse-y - self.pressed-y) / 1px) > 8)) {
+                            dragged = true;
+                            Model.tree-drag(i, self.over(), false);
                         }
                     }
                     double-clicked => { Model.tree-click(i, 2, { alt: false, control: false, shift: false, meta: false }); }
@@ -227,6 +244,7 @@ component SearchPane inherits Rectangle {
                 edited => { Model.search-replace-edited(); }
                 key(e) => { return Model.search-key(e); }
             }
+            VerticalLayout { alignment: center; SideButton { letters: "AB"; tip: "Preserve Case: the replacement takes the case of each match"; checked: Model.search-keep-case; clicked => { Model.search-toggle(5); } } }
             VerticalLayout { alignment: center; SideButton { icon: Icons.replace-all; tip: "Replace All"; clicked => { Model.search-replace-all(); } } }
         }
         if Model.search-show-files: LineInput {
@@ -282,14 +300,15 @@ component SearchPane inherits Rectangle {
             if !Model.search-rows[i].file: HorizontalLayout {
                 x: 26px;
                 width: max(parent.width, self.preferred-width);
-                Text { text: Model.search-rows[i].before; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; }
+                // An empty text would still take some room.
+                if Model.search-rows[i].before != "": Text { text: Model.search-rows[i].before; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; }
                 Rectangle {
                     horizontal-stretch: 0;
                     width: hit-text.preferred-width;
                     background: Palette.side-accent.with-alpha(0.35);
                     hit-text := Text { text: Model.search-rows[i].hit; color: Palette.side-foreground; font-size: 12px; }
                 }
-                Text { text: Model.search-rows[i].replacement; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; font-weight: 600; }
+                if Model.search-rows[i].replacement != "": Text { text: Model.search-rows[i].replacement; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; font-weight: 600; }
                 Text { text: Model.search-rows[i].after; color: Palette.side-foreground; font-size: 12px; vertical-alignment: center; }
                 Rectangle { }
             }

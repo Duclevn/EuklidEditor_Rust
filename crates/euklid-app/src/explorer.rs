@@ -30,6 +30,8 @@ pub enum Editing {
 pub struct Explorer {
     root: Option<PathBuf>,
     pub open: HashSet<PathBuf>,
+    /// Cut or copied, for Paste.
+    held: Option<(PathBuf, bool)>,
     pub nodes: Vec<Node>,
     pub current: Option<usize>,
     pub editing: Option<(usize, Editing)>,
@@ -82,6 +84,30 @@ fn list(folder: &Path, depth: usize) -> Vec<Node> {
         .collect();
     v.sort_by(|a, b| b.folder.cmp(&a.folder).then_with(|| natural(&a.name, &b.name)));
     v
+}
+
+/// `name copy.txt`, `name copy 2.txt` and so on, the first that is free.
+fn free_name(folder: &Path, name: &str) -> PathBuf {
+    let (stem, end) = match name.rfind('.').filter(|i| *i > 0) {
+        Some(i) => name.split_at(i),
+        None => (name, ""),
+    };
+    (1..).map(|n| folder.join(if n == 1 { format!("{stem} copy{end}") } else { format!("{stem} copy {n}{end}") })).find(|p| !p.exists()).unwrap()
+}
+/// Copies a file, or a folder with all it holds. Links to other places are left out.
+fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    if !from.is_dir() {
+        return std::fs::copy(from, to).map(|_| ());
+    }
+    // Read first: the copy may stand inside what is copied.
+    let inside: Vec<_> = std::fs::read_dir(from)?.collect::<Result<_, _>>()?;
+    std::fs::create_dir(to)?;
+    for e in inside {
+        if e.file_type()?.is_dir() || !euklid_core::terminal::links::is_link(&e.path()) {
+            copy_all(&e.path(), &to.join(e.file_name()))?;
+        }
+    }
+    Ok(())
 }
 
 /// Why a name cannot be used, by the rules of Windows (so that a folder can be shared).
@@ -304,12 +330,106 @@ impl App {
                     }
                 }
             }
+            "Ctrl+X" => self.tree_hold(true),
+            "Ctrl+C" => self.tree_hold(false),
+            "Ctrl+V" => self.tree_paste(),
             "F2" => self.tree_rename(),
             "Delete" => self.tree_delete(),
             _ => return false,
         }
         self.show_tree();
         true
+    }
+
+    // ---- Moving and copying ----
+
+    pub fn tree_hold(&mut self, cut: bool) {
+        let Some(n) = self.explorer.current.and_then(|i| self.explorer.nodes.get(i)) else { return };
+        let text = format!("{} {}. Paste it into a folder.", n.name, if cut { "is cut" } else { "is copied" });
+        self.explorer.held = Some((n.path.clone(), cut));
+        self.say(text);
+    }
+    pub fn tree_paste(&mut self) {
+        let Some((from, cut)) = self.explorer.held.clone() else { return self.say("Nothing was cut or copied in the Explorer.") };
+        let chosen = self.explorer.current.and_then(|i| self.explorer.nodes.get(i));
+        let folder = match chosen {
+            Some(n) if n.folder => n.path.clone(),
+            Some(n) => n.path.parent().unwrap_or(&n.path).to_owned(),
+            None => match self.explorer.root() {
+                Some(r) => r.to_owned(),
+                None => return,
+            },
+        };
+        if cut {
+            self.explorer.held = None;
+        }
+        self.tree_put(&from, &folder, cut);
+    }
+    /// A row was dragged over another, or let go there.
+    pub fn tree_drag(&mut self, from: usize, over: i32, done: bool) {
+        let Some(node) = self.explorer.nodes.get(from).cloned() else { return };
+        let Some(root) = self.explorer.root().map(Path::to_owned) else { return };
+        // Onto a file is into its folder; below the last row is the open folder.
+        let folder = match usize::try_from(over).ok() {
+            None => None,
+            Some(i) => match self.explorer.nodes.get(i) {
+                Some(n) if n.folder => Some(n.path.clone()),
+                Some(n) => n.path.parent().map(Path::to_owned),
+                None => Some(root.clone()),
+            },
+        };
+        let folder = folder.filter(|f| node.path.parent() != Some(f) && !f.starts_with(&node.path));
+        let row = folder.as_ref().map_or(-2, |f| self.explorer.nodes.iter().position(|n| n.path == *f).map_or(-1, |i| i as i32));
+        self.model().set_tree_drop(if done { -2 } else { row });
+        let Some(folder) = folder else { return };
+        let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if !done {
+            return self.say(format!("Move {} into {name}", node.name));
+        }
+        self.say("");
+        self.confirm(&format!("Move {} into {name}?", node.name), "", &["Move", "Cancel"], move |a, i| {
+            if i == Some(0) {
+                a.tree_put(&node.path, &folder, true);
+            }
+            a.focus(Place::Tree);
+        });
+    }
+    fn tree_put(&mut self, from: &Path, folder: &Path, cut: bool) {
+        let name = from.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if folder.starts_with(from) {
+            return self.tell(&format!("{name} stays where it is"), "A folder cannot go into itself.");
+        }
+        let mut to = folder.join(&name);
+        if cut && to == from {
+            return;
+        }
+        if to.exists() {
+            if cut {
+                return self.tell(&format!("{name} was not moved"), "The folder already has something of this name.");
+            }
+            to = free_name(folder, &name);
+        }
+        // Another disk takes a copy, and the first goes only when the copy stands.
+        let result = if cut {
+            std::fs::rename(from, &to).or_else(|e| {
+                if e.kind() != std::io::ErrorKind::CrossesDevices {
+                    return Err(e);
+                }
+                copy_all(from, &to)?;
+                if from.is_dir() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) }
+            })
+        } else {
+            copy_all(from, &to)
+        };
+        if let Err(e) = result {
+            return self.tell(&format!("{name} was not {}", if cut { "moved" } else { "copied" }), &e.to_string());
+        }
+        if cut {
+            self.path_moved(from, &to);
+        }
+        self.explorer.reload();
+        self.reveal_in_tree(&to);
+        self.focus(Place::Tree);
     }
 
     // ---- New files, names, deleting ----
@@ -433,7 +553,7 @@ impl App {
         let t = |id: &str, text: &str| Item::Text { id: id.into(), text: text.into(), checked: false };
         let mut items = vec![c("workspace.newFile"), c("workspace.newFolder"), Item::Line];
         if i >= 0 {
-            items.extend([t("tree.rename", "Rename…"), t("tree.delete", "Delete"), Item::Line, t("tree.copyPath", "Copy Path"), t("tree.copyRelativePath", "Copy Relative Path")]);
+            items.extend([t("tree.cut", "Cut"), t("tree.copy", "Copy"), t("tree.paste", "Paste"), Item::Line, t("tree.rename", "Rename…"), t("tree.delete", "Delete"), Item::Line, t("tree.copyPath", "Copy Path"), t("tree.copyRelativePath", "Copy Relative Path")]);
         }
         if i >= 0 {
             items.extend(self.agent_items("tree"));
@@ -495,5 +615,19 @@ mod tests {
         e.current = Some(2);
         e.toggle(0, false);
         assert_eq!((names(&e).as_str(), e.current), ("0a 0b 0z.txt", Some(0)));
+    }
+
+    #[test]
+    fn copies() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path();
+        std::fs::create_dir_all(p.join("a/b")).unwrap();
+        std::fs::write(p.join("a/b/x.txt"), "x").unwrap();
+        copy_all(&p.join("a"), &p.join("a/b/a")).unwrap();
+        assert_eq!(std::fs::read_to_string(p.join("a/b/a/b/x.txt")).unwrap(), "x");
+        assert!(!p.join("a/b/a/b/a").exists());
+        assert_eq!(free_name(&p.join("a/b"), "x.txt"), p.join("a/b/x copy.txt"));
+        std::fs::write(p.join("a/b/x copy.txt"), "").unwrap();
+        assert_eq!(free_name(&p.join("a/b"), "x.txt"), p.join("a/b/x copy 2.txt"));
     }
 }

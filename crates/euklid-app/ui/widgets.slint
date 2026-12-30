@@ -2,11 +2,14 @@ import { Palette, Shape, Icons } from "theme.slint";
 
 export component IconButton inherits Rectangle {
     in property <image> icon;
+    // Letters in place of an icon.
+    in property <string> letters;
     in property <string> tip;
     in property <color> ink: Palette.icon;
     in property <color> hover-color: Palette.foreground;
     in property <color> hover-background: Palette.hover;
     in property <color> pressed-background: Palette.pressed;
+    in property <color> checked-background: Palette.selected;
     in property <bool> checked;
     in property <bool> enabled: true;
     in property <length> icon-size: 16px;
@@ -15,7 +18,7 @@ export component IconButton inherits Rectangle {
     width: 26px;
     height: 26px;
     border-radius: Shape.control;
-    background: touch.pressed ? pressed-background : touch.has-hover && enabled ? hover-background : checked ? Palette.selected : transparent;
+    background: touch.pressed ? pressed-background : touch.has-hover && enabled ? hover-background : checked ? checked-background : transparent;
     accessible-role: button;
     accessible-label: tip;
     accessible-action-default => { root.clicked(); }
@@ -24,6 +27,13 @@ export component IconButton inherits Rectangle {
         width: root.icon-size;
         height: root.icon-size;
         colorize: !root.enabled ? Palette.disabled : touch.has-hover || root.checked ? root.hover-color : root.ink;
+    }
+    if root.letters != "": Text {
+        text: root.letters;
+        font-size: 11px;
+        font-weight: 600;
+        color: !root.enabled ? Palette.disabled : touch.has-hover || root.checked ? root.hover-color : root.ink;
+        accessible-role: none;
     }
     touch := TouchArea {
         enabled: root.enabled;

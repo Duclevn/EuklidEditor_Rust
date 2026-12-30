@@ -188,6 +188,7 @@ component FindBar inherits Rectangle {
         y: 39px;
         height: 26px;
         width: self.preferred-width;
+        IconButton { width: 25px; letters: "AB"; tip: "Preserve Case: the replacement takes the case of each match (Alt+P)"; checked: Model.find-keep-case; clicked => { Model.find-toggle(4); } }
         IconButton { icon: Icons.replace; tip: "Replace (Enter)"; clicked => { Model.find-action("replace"); } }
         IconButton { icon: Icons.replace-all; tip: "Replace All (Ctrl+Alt+Enter)"; clicked => { Model.find-action("replace-all"); } }
     }
