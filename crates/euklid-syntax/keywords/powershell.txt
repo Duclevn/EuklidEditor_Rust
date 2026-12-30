@@ -1,0 +1,6 @@
+# set 1
+begin break catch class continue data default do dynamicparam else elseif end enum exit filter finally for foreach from function hidden if in inlinescript param process return static switch throw trap try until using var while workflow parallel sequence
+# set 2
+add-content clear-host compare-object convertfrom-json convertto-json copy-item export-csv foreach-object format-list format-table get-childitem get-command get-content get-date get-help get-item get-location get-member get-process get-service import-csv import-module invoke-command invoke-expression invoke-restmethod invoke-webrequest join-path measure-object move-item new-item new-object out-file out-null read-host remove-item rename-item resolve-path select-object select-string set-content set-item set-location set-variable sort-object split-path start-process start-sleep test-path where-object write-error write-host write-output write-verbose write-warning
+# set 3
+cat cd cls copy cp del dir echo foreach gc gci gcm gi gm gps iex iwr ls measure mkdir move mv popd ps pushd pwd r rd ren rm rmdir select set sleep sort tee type where write

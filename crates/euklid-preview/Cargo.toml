@@ -1,0 +1,15 @@
+[package]
+name = "euklid-preview"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+merman = "0.14"
+plantuml-little = { version = "=1.2026.2-4", default-features = false, features = ["metrics-ttf-parser"] }
+ratex-parser = "0.1.16"
+ratex-layout = "0.1.16"
+ratex-types = "0.1.16"
+ratex-font-loader = { version = "0.1.16", features = ["embed-fonts"] }
+ratex-render = { version = "0.1.16", features = ["embed-fonts"] }
+resvg = "0.51"

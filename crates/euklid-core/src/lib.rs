@@ -1,0 +1,11 @@
+//! Logic of Euklid Editor with no user interface in sight: a port of the C++ `core/` folder.
+//! Text is UTF-8 throughout; positions are byte offsets unless a name says otherwise.
+
+pub mod auto_close;
+pub mod indentation;
+pub mod languages;
+pub mod line_commands;
+pub mod markdown_edit;
+pub mod navigation;
+pub mod outline;
+pub mod text_tools;

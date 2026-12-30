@@ -1,0 +1,537 @@
+use crate::cells::CellStyle;
+use crate::{Canvas, Color, Rect};
+use parley::{
+    Alignment, AlignmentOptions, BaselineShift, AlignmentBaseline, FontContext, FontFamily, FontStyle, FontWeight, InlineBox,
+    InlineBoxKind, LayoutContext, LineHeight, OverflowWrap, PositionedLayoutItem, StyleProperty, TextWrapMode, VerticalAlign,
+};
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ops::Range;
+use std::rc::Rc;
+use swash::scale::{image::Content, Render, ScaleContext, Source, StrikeWith};
+use swash::zeno::{Format, Transform, Vector};
+use swash::FontRef;
+
+pub type Layout = parley::Layout<Color>;
+
+/// Which font family a run uses.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Default)]
+pub enum FontKind {
+    #[default]
+    Ui,
+    Code,
+    Serif,
+}
+
+/// The families behind [`FontKind`]; CSS lists, first installed wins.
+#[derive(Clone, Debug)]
+pub struct FontSettings {
+    pub ui: String,
+    pub code: String,
+    pub serif: String,
+}
+
+impl Default for FontSettings {
+    fn default() -> Self {
+        Self {
+            ui: "'Segoe UI', 'Noto Sans', 'DejaVu Sans', system-ui, sans-serif".into(),
+            // The chain of the original's ui/CodeFont.h.
+            code: CODE_FONTS.into(),
+            serif: "'Cambria', 'Noto Serif', serif".into(),
+        }
+    }
+}
+
+const CODE_FONTS: &str = "Consolas, Menlo, 'JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace";
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct SpanStyle {
+    pub font: FontKind,
+    pub size: f32,
+    pub weight: u16,
+    pub italic: bool,
+    pub color: Color,
+    pub underline: bool,
+    pub strike: bool,
+    /// Raise the run (superscript), in pixels; negative lowers it.
+    pub raise: f32,
+}
+
+impl SpanStyle {
+    pub fn new(font: FontKind, size: f32, color: Color) -> Self {
+        Self { font, size, weight: 400, italic: false, color, underline: false, strike: false, raise: 0.0 }
+    }
+    pub fn bold(self) -> Self {
+        Self { weight: 700, ..self }
+    }
+    pub fn weight(self, weight: u16) -> Self {
+        Self { weight, ..self }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Span {
+    pub range: Range<usize>,
+    pub style: SpanStyle,
+}
+
+/// A box in the flow of a paragraph: a formula or an image.
+#[derive(Clone, Copy, Debug)]
+pub struct Inline {
+    pub id: u64,
+    pub index: usize,
+    pub width: f32,
+    pub height: f32,
+    /// Distance from the top of the box to the text baseline.
+    pub baseline: f32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Align {
+    #[default]
+    Start,
+    Center,
+    End,
+}
+
+#[derive(Hash, PartialEq, Eq, Clone, Copy)]
+struct GlyphKey {
+    font: u64,
+    index: u32,
+    glyph: u16,
+    size: u32,
+    sub: u8,
+    bold: bool,
+    skew: i8,
+    coords: u64,
+    color: u32,
+}
+
+struct Glyph {
+    left: i32,
+    top: i32,
+    w: u32,
+    h: u32,
+    color: bool,
+    data: Vec<u8>,
+}
+
+/// Fonts, shaping and the glyph cache. One per thread; see [`with_text`].
+pub struct TextEngine {
+    pub fonts: FontContext,
+    ctx: LayoutContext<Color>,
+    scale: ScaleContext,
+    glyphs: HashMap<GlyphKey, Option<Rc<Glyph>>>,
+    glyph_bytes: usize,
+    settings: FontSettings,
+    advances: HashMap<(FontKind, u32, u16), f32>,
+    shaped: HashMap<(u64, u32, u16, bool), Option<Rc<Vec<Shaped>>>>,
+}
+
+/// A shaped cluster: glyphs of one font, placed from the pen position on the baseline.
+pub(crate) struct Shaped {
+    font: parley::FontData,
+    key: GlyphKey,
+    coords: Vec<i16>,
+    glyphs: Vec<(u16, f32, f32)>,
+    pub(crate) advance: f32,
+}
+
+thread_local! {
+    static ENGINE: RefCell<Option<TextEngine>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` with this thread's text engine. Not re-entrant.
+pub fn with_text<R>(f: impl FnOnce(&mut TextEngine) -> R) -> R {
+    ENGINE.with(|e| f(e.borrow_mut().get_or_insert_with(TextEngine::new)))
+}
+
+impl TextEngine {
+    fn new() -> Self {
+        Self {
+            fonts: FontContext::new(),
+            ctx: LayoutContext::new(),
+            scale: ScaleContext::new(),
+            glyphs: HashMap::new(),
+            glyph_bytes: 0,
+            settings: FontSettings::default(),
+            advances: HashMap::new(),
+            shaped: HashMap::new(),
+        }
+    }
+
+    pub(crate) fn shaped(&mut self, text: &str, style: CellStyle) -> Option<Rc<Vec<Shaped>>> {
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        for b in text.bytes() {
+            h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3);
+        }
+        let key = (h, style.size.to_bits(), style.weight, style.italic);
+        if let Some(r) = self.shaped.get(&key) {
+            return r.clone();
+        }
+        if self.shaped.len() > 60_000 {
+            self.shaped.clear();
+        }
+        let l = self.line(text, &[], Self::cell_span(style));
+        let mut out = vec![];
+        if let Some(line) = l.get(0) {
+            for item in line.items() {
+                let PositionedLayoutItem::GlyphRun(run) = item else { continue };
+                let r = run.run();
+                let coords: Vec<i16> = r.normalized_coords().iter().map(|c| c.to_bits()).collect();
+                let key = run_key(r, &coords);
+                let glyphs = run.positioned_glyphs().map(|g| (g.id as u16, g.x, g.y - run.baseline())).collect();
+                out.push(Shaped { font: r.font().clone(), key, coords, glyphs, advance: run.advance() });
+            }
+        }
+        let out = (!out.is_empty()).then(|| Rc::new(out));
+        self.shaped.insert(key, out.clone());
+        out
+    }
+
+    pub(crate) fn draw_shaped(&mut self, c: &mut Canvas, r: &Shaped, x: f32, baseline: f32, color: Color) {
+        let baseline = baseline.round();
+        for &(id, gx, gy) in &r.glyphs {
+            let quart = ((x + gx) * 4.0).round();
+            let px = (quart / 4.0).floor();
+            let key = GlyphKey { glyph: id, sub: (quart - px * 4.0) as u8, ..r.key };
+            let Some(gl) = self.glyph(&r.font, key, &r.coords, color) else { continue };
+            let (ix, iy) = (px as i32 + gl.left, (baseline + gy).round() as i32 - gl.top);
+            if gl.color {
+                c.draw_image(&gl.data, gl.w, gl.h, ix, iy);
+            } else {
+                c.draw_mask(&gl.data, gl.w, gl.h, ix, iy, color);
+            }
+        }
+    }
+
+    /// `family` is a name the user chose, tried before the built-in chain. Empty restores the chain.
+    pub fn set_code_family(&mut self, family: &str) {
+        let clean: String = family.chars().filter(|c| !matches!(c, '\'' | '"' | '\\' | ',')).collect();
+        self.settings.code = if clean.trim().is_empty() { CODE_FONTS.into() } else { format!("'{}', {CODE_FONTS}", clean.trim()) };
+        self.advances.clear();
+        self.shaped.clear();
+    }
+
+    pub fn settings(&self) -> &FontSettings {
+        &self.settings
+    }
+
+    pub fn family_names(&mut self) -> Vec<String> {
+        let mut v: Vec<String> = self.fonts.collection.family_names().map(str::to_owned).collect();
+        v.sort_by_key(|s| s.to_lowercase());
+        v.dedup();
+        v
+    }
+
+    /// Whether every one of a few letters of the family has the same width.
+    pub fn is_fixed_pitch(&mut self, family: &str) -> bool {
+        let old = std::mem::replace(&mut self.settings.code, format!("'{}'", family.replace('\'', "")));
+        let s = SpanStyle::new(FontKind::Code, 32.0, Color::BLACK);
+        let w: Vec<f32> = ["i", "M", "."].iter().map(|t| self.line(t, &[], s).width()).collect();
+        self.settings.code = old;
+        w[0] > 0.0 && (w[0] - w[1]).abs() < 0.01 && (w[0] - w[2]).abs() < 0.01
+    }
+
+    fn family(&self, k: FontKind) -> FontFamily<'static> {
+        FontFamily::Source(Cow::Owned(match k {
+            FontKind::Ui => self.settings.ui.clone(),
+            FontKind::Code => self.settings.code.clone(),
+            FontKind::Serif => self.settings.serif.clone(),
+        }))
+    }
+
+    /// Lays out a paragraph. `width` wraps it; `line_height` is a multiple of the font size (0 = the font's own).
+    #[allow(clippy::too_many_arguments)]
+    pub fn paragraph(
+        &mut self,
+        text: &str,
+        base: SpanStyle,
+        spans: &[Span],
+        boxes: &[Inline],
+        width: Option<f32>,
+        align: Align,
+        line_height: f32,
+    ) -> Layout {
+        let base_family = self.family(base.font);
+        let families: Vec<Option<FontFamily<'static>>> =
+            spans.iter().map(|s| (s.style.font != base.font).then(|| self.family(s.style.font))).collect();
+        let mut b = self.ctx.ranged_builder(&mut self.fonts, text, 1.0, false);
+        b.push_default(StyleProperty::FontFamily(base_family));
+        b.push_default(StyleProperty::FontSize(base.size));
+        b.push_default(StyleProperty::Brush(base.color));
+        b.push_default(StyleProperty::FontWeight(FontWeight::new(base.weight as f32)));
+        if base.italic {
+            b.push_default(StyleProperty::FontStyle(FontStyle::Italic));
+        }
+        if base.underline {
+            b.push_default(StyleProperty::Underline(true));
+        }
+        if base.strike {
+            b.push_default(StyleProperty::Strikethrough(true));
+        }
+        if line_height > 0.0 {
+            b.push_default(LineHeight::FontSizeRelative(line_height));
+        }
+        if width.is_some() {
+            b.push_default(StyleProperty::OverflowWrap(OverflowWrap::Anywhere));
+        } else {
+            b.push_default(StyleProperty::TextWrapMode(TextWrapMode::NoWrap));
+        }
+        for (s, fam) in spans.iter().zip(families) {
+            let r = s.range.start.min(text.len())..s.range.end.min(text.len());
+            if r.is_empty() {
+                continue;
+            }
+            let st = &s.style;
+            if let Some(f) = fam {
+                b.push(StyleProperty::FontFamily(f), r.clone());
+            }
+            if st.size != base.size {
+                b.push(StyleProperty::FontSize(st.size), r.clone());
+            }
+            if st.color != base.color {
+                b.push(StyleProperty::Brush(st.color), r.clone());
+            }
+            if st.weight != base.weight {
+                b.push(StyleProperty::FontWeight(FontWeight::new(st.weight as f32)), r.clone());
+            }
+            if st.italic != base.italic {
+                b.push(StyleProperty::FontStyle(if st.italic { FontStyle::Italic } else { FontStyle::Normal }), r.clone());
+            }
+            if st.underline != base.underline {
+                b.push(StyleProperty::Underline(st.underline), r.clone());
+            }
+            if st.strike != base.strike {
+                b.push(StyleProperty::Strikethrough(st.strike), r.clone());
+            }
+            if st.raise != 0.0 {
+                let v = VerticalAlign::new(AlignmentBaseline::Baseline, BaselineShift::Length(st.raise));
+                b.push(StyleProperty::VerticalAlign(v), r);
+            }
+        }
+        for i in boxes {
+            b.push_inline_box(InlineBox {
+                id: i.id,
+                kind: InlineBoxKind::InFlow,
+                index: i.index,
+                width: i.width,
+                height: i.height,
+                baseline: Some(i.baseline),
+                vertical_align: VerticalAlign::BASELINE,
+            });
+        }
+        let mut l = b.build(text);
+        l.break_all_lines(width);
+        l.align(
+            match align {
+                Align::Start => Alignment::Start,
+                Align::Center => Alignment::Center,
+                Align::End => Alignment::End,
+            },
+            AlignmentOptions::default(),
+        );
+        l
+    }
+
+    /// Lays out one line that never wraps.
+    pub fn line(&mut self, text: &str, spans: &[Span], base: SpanStyle) -> Layout {
+        self.paragraph(text, base, spans, &[], None, Align::Start, 0.0)
+    }
+
+    /// Advance of a digit: the column width of a fixed-pitch font.
+    pub fn char_width(&mut self, font: FontKind, size: f32, weight: u16) -> f32 {
+        if let Some(&w) = self.advances.get(&(font, size.to_bits(), weight)) {
+            return w;
+        }
+        let l = self.line("0000000000", &[], SpanStyle::new(font, size, Color::BLACK).weight(weight));
+        let w = l.full_width() / 10.0;
+        self.advances.insert((font, size.to_bits(), weight), w);
+        w
+    }
+
+    /// Ascent and descent of the font's own line.
+    pub fn line_metrics(&mut self, font: FontKind, size: f32) -> (f32, f32) {
+        let l = self.line("Ag", &[], SpanStyle::new(font, size, Color::BLACK));
+        let line = l.get(0).unwrap();
+        let m = line.metrics();
+        (m.baseline - m.block_min_coord, m.block_max_coord - m.baseline)
+    }
+
+    fn glyph(&mut self, font: &parley::FontData, key: GlyphKey, coords: &[i16], color: Color) -> Option<Rc<Glyph>> {
+        if let Some(g) = self.glyphs.get(&key) {
+            return g.clone();
+        }
+        if self.glyph_bytes > 24 << 20 {
+            self.glyphs.clear();
+            self.glyph_bytes = 0;
+        }
+        let out = (|| {
+            let fref = FontRef::from_index(font.data.as_ref(), font.index as usize)?;
+            let size = f32::from_bits(key.size);
+            let mut scaler = self.scale.builder(fref).size(size).hint(false).normalized_coords(coords.iter().copied()).build();
+            let mut r = Render::new(&[
+                Source::ColorOutline(0),
+                Source::ColorBitmap(StrikeWith::BestFit),
+                Source::Outline,
+            ]);
+            r.format(Format::Alpha).offset(Vector::new(key.sub as f32 / 4.0, 0.0));
+            if key.bold {
+                r.embolden(size / 28.0);
+            }
+            if key.skew != 0 {
+                r.transform(Some(Transform::skew(swash::zeno::Angle::from_degrees(key.skew as f32), swash::zeno::Angle::ZERO)));
+            }
+            r.default_color([color.r, color.g, color.b, 255]);
+            let img = r.render(&mut scaler, key.glyph)?;
+            if img.placement.width == 0 || img.placement.height == 0 {
+                return None;
+            }
+            let is_color = matches!(img.content, Content::Color);
+            let mut data = img.data;
+            if is_color {
+                for p in data.chunks_exact_mut(4) {
+                    let a = p[3] as u32;
+                    for c in &mut p[..3] {
+                        *c = ((*c as u32 * a + 127) / 255) as u8;
+                    }
+                }
+            }
+            Some(Rc::new(Glyph {
+                left: img.placement.left,
+                top: img.placement.top,
+                w: img.placement.width,
+                h: img.placement.height,
+                color: is_color,
+                data,
+            }))
+        })();
+        self.glyph_bytes += out.as_ref().map_or(0, |g| g.data.len()) + 64;
+        self.glyphs.insert(key, out.clone());
+        out
+    }
+
+    /// Paints `layout` with its top-left corner at (x, y). `tint` replaces every color (selected text).
+    pub fn draw(&mut self, c: &mut Canvas, layout: &Layout, x: f32, y: f32, tint: Option<Color>) {
+        let clip = c.clip_rect();
+        for line in layout.lines() {
+            let m = *line.metrics();
+            if y + m.block_max_coord + 8.0 < clip.y {
+                continue;
+            }
+            if y + m.block_min_coord - 8.0 > clip.bottom() {
+                break;
+            }
+            for item in line.items() {
+                let PositionedLayoutItem::GlyphRun(run) = item else { continue };
+                if x + run.offset() > clip.right() || x + run.offset() + run.advance() + 4.0 < clip.x {
+                    continue;
+                }
+                self.draw_run(c, &run, x, y, tint, clip);
+            }
+        }
+    }
+
+    fn draw_run(&mut self, c: &mut Canvas, run: &parley::GlyphRun<'_, Color>, x: f32, y: f32, tint: Option<Color>, clip: Rect) {
+        let style = run.style();
+        let color = tint.unwrap_or(style.brush);
+        let r = run.run();
+        let font = r.font();
+        let coords: Vec<i16> = r.normalized_coords().iter().map(|c| c.to_bits()).collect();
+        let base = run_key(r, &coords);
+        let baseline = (y + run.baseline()).round();
+        for g in run.positioned_glyphs() {
+            let gx = x + g.x;
+            if gx > clip.right() || gx + g.advance + r.font_size() < clip.x {
+                continue;
+            }
+            let quart = (gx * 4.0).round();
+            let px = (quart / 4.0).floor();
+            let key = GlyphKey { glyph: g.id as u16, sub: (quart - px * 4.0) as u8, ..base };
+            let Some(gl) = self.glyph(font, key, &coords, color) else { continue };
+            let gy = baseline + (g.y - run.baseline());
+            let (ix, iy) = (px as i32 + gl.left, gy.round() as i32 - gl.top);
+            if gl.color {
+                c.draw_image(&gl.data, gl.w, gl.h, ix, iy);
+            } else {
+                c.draw_mask(&gl.data, gl.w, gl.h, ix, iy, color);
+            }
+        }
+        let fm = r.font_metrics();
+        let bar = |off: f32, size: f32| {
+            Rect::new(x + run.offset(), (baseline - off).round(), run.advance(), size.round().max(1.0))
+        };
+        if let Some(d) = &style.underline {
+            c.fill_rect(bar(d.offset.unwrap_or(fm.underline_offset), d.size.unwrap_or(fm.underline_size)), tint.unwrap_or(d.brush));
+        }
+        if let Some(d) = &style.strikethrough {
+            c.fill_rect(bar(d.offset.unwrap_or(fm.strikethrough_offset), d.size.unwrap_or(fm.strikethrough_size)), tint.unwrap_or(d.brush));
+        }
+    }
+}
+
+fn run_key(r: &parley::layout::Run<'_, Color>, coords: &[i16]) -> GlyphKey {
+    let syn = r.synthesis();
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for v in coords {
+        h = (h ^ *v as u16 as u64).wrapping_mul(0x100_0000_01b3);
+    }
+    GlyphKey {
+        font: r.font().data.id(),
+        index: r.font().index,
+        glyph: 0,
+        size: r.font_size().to_bits(),
+        sub: 0,
+        bold: syn.embolden(),
+        skew: syn.skew().unwrap_or(0.0) as i8,
+        coords: h,
+        color: 0,
+    }
+}
+
+/// Shorthand for [`TextEngine::draw`] on this thread's engine.
+pub fn draw_layout(c: &mut Canvas, layout: &Layout, x: f32, y: f32) {
+    with_text(|t| t.draw(c, layout, x, y, None));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn code_font_is_fixed_pitch_and_vietnamese_has_glyphs() {
+        with_text(|t| {
+            let st = SpanStyle::new(FontKind::Code, 16.0, Color::BLACK);
+            let cw = t.char_width(FontKind::Code, 16.0, 400);
+            assert!(cw > 5.0);
+            let l = t.line("Tiếng Việt có dấu", &[], st);
+            assert!((l.full_width() - 17.0 * cw).abs() < 0.5, "{} vs {}", l.full_width(), 17.0 * cw);
+            // Decomposed marks stay on their letter.
+            let d = t.line("Tie\u{302}\u{301}ng", &[], st);
+            assert!((d.full_width() - 5.0 * cw).abs() < 0.5, "{} vs {}", d.full_width(), 5.0 * cw);
+        });
+    }
+
+    #[test]
+    fn paints_text() {
+        let mut px = vec![0u8; 100 * 30 * 4];
+        let mut c = Canvas::new(&mut px, 100, 30);
+        c.clear(Color::WHITE);
+        let l = with_text(|t| t.line("Đỏ", &[], SpanStyle::new(FontKind::Ui, 20.0, Color::rgb(200, 0, 0))));
+        draw_layout(&mut c, &l, 2.0, 2.0);
+        assert!(px.chunks(4).any(|p| p[0] > 180 && p[1] < 60));
+    }
+
+    #[test]
+    fn wraps_and_places_inline_boxes() {
+        with_text(|t| {
+            let st = SpanStyle::new(FontKind::Ui, 16.0, Color::BLACK);
+            let b = Inline { id: 7, index: 4, width: 30.0, height: 20.0, baseline: 15.0 };
+            let l = t.paragraph("one two three four five six", st, &[], &[b], Some(100.0), Align::Start, 1.5);
+            assert!(l.len() > 1);
+            let found = l.lines().flat_map(|l| l.items().collect::<Vec<_>>()).any(|i| matches!(i, PositionedLayoutItem::InlineBox(b) if b.id == 7));
+            assert!(found);
+        });
+    }
+}
