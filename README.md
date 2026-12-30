@@ -5,7 +5,8 @@ A port of [Euklid Editor](https://github.com/Duclevn/EuklidEditor) 1.1.1 from C+
 and not for exports: everything on screen is drawn by the program itself.
 
 Work in progress. What is ported so far is in [docs/PARITY.md](docs/PARITY.md); what the first
-experiments showed is in [docs/proofs](docs/proofs/README.md).
+experiments showed is in [docs/proofs](docs/proofs/README.md); how fast it is and what is still weak is in
+[docs/AUDIT.md](docs/AUDIT.md).
 
 ## Crates
 
@@ -24,6 +25,7 @@ Rust 1.88 or later. On Linux also `libfontconfig1-dev`.
 
     cargo build --release
     cargo test --workspace
+    python3 tools/window_test.py    # drives the real window; needs Xvfb, xdotool and xclip
 
 ## Licence
 

@@ -11,8 +11,8 @@ not be run here; their public checklists were followed by hand.
 2. No part of the program is a browser engine, and nothing from the network is loaded by a preview.
 3. The largest debt is **size**: two functions of over 400 lines, and a program of about 80 MB, most of it the engines for
    Mermaid, PlantUML and formulas.
-4. The interface has **no tests of its own**. Everything in the window was tried by script and by eye; nothing repeats that
-   by itself.
+4. The window has **few tests of its own**: nine runs of the real program in `tools/window_test.py`, for a program with some
+   200 commands. The rest was tried by hand.
 5. **Windows** was only reached through Wine. The code for ConPTY, file attributes, the recycle bin, snapping and input
    methods waits for a real computer.
 
@@ -70,7 +70,7 @@ These are times inside the program; the screen adds its own. The Qt version was 
 | A5 | Speed | `euklid-app/src/app.rs` | Medium | S | A key gave two frames, the second one up to 16 ms later | **fixed** |
 | A6 | Speed | `euklid-app/src/documents.rs` | Medium | M | A long log that grows was read and replaced in the main thread, and carets were lost | **fixed**, read in a thread and changed in one place, with a test |
 | A7 | Observability | `euklid-app/src/main.rs` | Medium | S | A fault left no trace on Windows, where there is no console | **fixed**, `crash.log` in the settings folder holds the place, never any text |
-| A8 | Test debt | `crates/euklid-app` | High | L | The window is only tested by hand and with throw-away scripts | keep the scripts in `tools/`, run them under Xvfb |
+| A8 | Test debt | `crates/euklid-app` | High | L | The window was only tested by hand and with throw-away scripts | **begun**: `tools/window_test.py` drives the real program with keys and the mouse; add a case for each fault that is found |
 | A9 | Structure | `euklid-app/src/run.rs` (`run`) | Medium | M | One `match` of 460 lines does all commands | one function for each menu |
 | A10 | Structure | `euklid-syntax/src/generic.rs` (`line`) | Medium | M | One function of 460 lines colours most languages | cut out strings, numbers and comments |
 | A11 | Structure | `euklid-app/src/app.rs` (`App`) | Medium | L | Everything hangs on one structure, and `RefCell` faults only show when they happen | keep borrows short; move terminals and panes into types of their own |
@@ -82,7 +82,7 @@ These are times inside the program; the screen adds its own. The Qt version was 
 ## If only five things are done next
 
 1. **A real Windows computer** (terminal, IME, snapping, recycle bin): most of what is not known is there.
-2. **A8**: the scripts that drove the window in this audit become a test that runs by itself.
+2. **A8**: more cases for the window: compare, two groups, Find in Files, the previews' links.
 3. **A9**: `run` by menus; it is the file that every new command touches.
 4. **A11**: terminals and panes out of `App`.
 5. **Screen readers**: the whole text of an editor, not one line.

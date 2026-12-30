@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Drives the real window under Xvfb with keys and the mouse, and looks at what comes of it: files, tabs kept, the clipboard.
+
+    cargo build --workspace && python3 tools/window_test.py [name of a test ...]
+
+Needs Xvfb, xdotool and xclip. Everything happens in a folder of its own that is thrown away; pictures of what failed stay
+beside it when `scrot` is there."""
+import json, os, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+BINARY = Path(os.environ.get("EUKLID_BINARY", REPO / "target/debug/euklid-editor"))
+SCREEN = os.environ.get("EUKLID_TEST_DISPLAY", ":93")
+WAIT = 6.0
+
+
+class Window:
+    """One run of the program in a folder of its own."""
+
+    def __init__(self, base: Path, **settings):
+        self.base, self.config, self.work = base, base / "config", base / "work"
+        self.config.mkdir(exist_ok=True)
+        self.work.mkdir(exist_ok=True)
+        self.settings = {"version": 3, "themeName": "Dark", "readMode": False, "workspacePath": str(self.work), **settings}
+        (self.config / "settings.json").write_text(json.dumps(self.settings))
+        self.run = None
+
+    def start(self, *arguments):
+        self.log = open(self.base / "log.txt", "w+")
+        env = {**os.environ, "DISPLAY": SCREEN, "EUKLID_CONFIG": str(self.config), "EUKLID_LOG": "frames", "LC_ALL": "C.UTF-8", "XMODIFIERS": "", "SHELL": "/bin/bash"}
+        self.run = subprocess.Popen([BINARY, *map(str, arguments)], env=env, cwd=self.work, stdout=self.log, stderr=self.log)
+        self.until(lambda: " frame " in self.said(), "the first frame")
+        time.sleep(0.4)
+        # There is no window manager to give it the keyboard.
+        self.tool("windowfocus", self.place())
+        self.click(640, 400)
+
+    def said(self):
+        return (self.base / "log.txt").read_text(errors="replace")
+
+    def until(self, true, what):
+        end = time.time() + WAIT
+        while time.time() < end:
+            assert self.run.poll() in (None, 0), f"the program ended with {self.run.returncode}:\n{self.said()[-800:]}"
+            if true():
+                return
+            time.sleep(0.04)
+        raise AssertionError(f"waited in vain for {what}")
+
+    def tool(self, *a):
+        subprocess.run(["xdotool", *map(str, a)], env={**os.environ, "DISPLAY": SCREEN, "LC_ALL": "C.UTF-8"}, check=True)
+        time.sleep(0.12)
+
+    def place(self):
+        out = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Euklid Editor"], env={**os.environ, "DISPLAY": SCREEN}, capture_output=True, text=True).stdout.split()
+        return out[-1]
+
+    def key(self, *k):
+        self.tool("key", "--delay", 30, *k)
+
+    def type(self, text):
+        # xdotool gives letters that the keyboard lacks a key for a moment each.
+        self.tool("type", "--delay", 12 if text.isascii() else 120, text)
+
+    def click(self, x, y, button=1):
+        self.tool("mousemove", "--window", self.place(), x, y, "click", button)
+
+    def clipboard(self):
+        return subprocess.run(["timeout", "2", "xclip", "-selection", "clipboard", "-t", "UTF8_STRING", "-o"], env={**os.environ, "DISPLAY": SCREEN}, capture_output=True, text=True).stdout
+
+    def open(self, name):
+        self.key("ctrl+p")
+        time.sleep(0.3)
+        self.type(name)
+        self.key("Return")
+        time.sleep(0.2)
+
+    def file(self, name, text=None):
+        p = self.work / name
+        if text is not None:
+            p.write_text(text)
+        return p
+
+    def holds(self, name, text):
+        p = self.work / name
+        self.until(lambda: p.is_file() and p.read_text() == text, f"{name} to hold {text!r}, not {p.read_text() if p.is_file() else None!r}")
+
+    def ends(self):
+        self.until(lambda: self.run.poll() is not None, "the program to end")
+        assert self.run.returncode == 0
+
+    def stop(self):
+        if self.run and self.run.poll() is None:
+            self.run.kill()
+            self.run.wait()
+
+
+def typing_and_saving(w):
+    w.file("a.txt", "một\nhai\n")
+    w.start()
+    w.open("a.txt")
+    w.key("ctrl+End")
+    w.type("ba")
+    w.key("ctrl+s")
+    w.holds("a.txt", "một\nhai\nba")
+    w.key("ctrl+z", "ctrl+s")
+    w.holds("a.txt", "một\nhai\n")
+
+
+def keys_on_the_start_page(w):
+    w.start()
+    w.key("ctrl+n")
+    w.type("chưa lưu")
+    w.key("ctrl+a", "ctrl+c")
+    w.until(lambda: w.clipboard() == "chưa lưu", "the copied text")
+
+
+def unsaved_work_comes_back(w):
+    w.file("a.txt", "x\n")
+    w.start()
+    w.open("a.txt")
+    w.type("mới ")
+    w.click(1257, 18)
+    w.ends()
+    assert w.file("a.txt").read_text() == "x\n"
+    w.start()
+    w.key("ctrl+s")
+    w.holds("a.txt", "mới x\n")
+
+
+def every_way_to_close(w):
+    # Alt+F4 is the window manager's here.
+    for close in (lambda: w.click(1257, 18), lambda: (w.key("alt+f"), w.key("Up", "Return"))):
+        w.start()
+        close()
+        w.ends()
+
+
+def replacing(w):
+    w.file("a.txt", "foo Foo FOO food\n")
+    w.start()
+    w.open("a.txt")
+    w.key("ctrl+h")
+    w.type("foo")
+    w.key("alt+w", "alt+p", "Tab")
+    w.type("bar")
+    w.key("ctrl+alt+Return", "Escape", "ctrl+s")
+    w.holds("a.txt", "bar Bar BAR food\n")
+
+
+def the_tree_takes_the_keys(w):
+    w.file("a.txt", "text\n")
+    w.start()
+    w.open("a.txt")
+    w.key("ctrl+shift+f", "ctrl+shift+e", "F2")
+    time.sleep(0.2)
+    w.key("ctrl+a")
+    w.type("b.txt")
+    w.key("Return")
+    w.holds("b.txt", "text\n")
+    assert not w.file("a.txt").exists()
+
+
+def the_disk_changes(w):
+    p = w.file("a.txt", "một\nhai\nba\n")
+    w.start()
+    w.open("a.txt")
+    w.key("ctrl+End")
+    p.write_text("một\n2\nba\n")
+    time.sleep(1.2)
+    w.type("bốn")
+    w.key("ctrl+s")
+    w.holds("a.txt", "một\n2\nba\nbốn")
+
+
+def the_terminal(w):
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(1.2)
+    w.type("echo $((6*7)) > out.txt; pwd >> out.txt")
+    w.key("Return")
+    w.holds("out.txt", f"42\n{w.work}\n")
+    w.type("exit")
+    w.key("Return")
+
+
+def previews_of_every_kind(w):
+    """Nothing falls over; what they look like is for the eye."""
+    w.file("a.md", "# Tiêu đề\n\n- [x] a\n\n```mermaid\nflowchart LR\n A --> B\n```\n\n$x^2$\n")
+    w.file("b.yaml", "a: [1, 2]\nb: {c: d}\n")
+    w.file("c.csv", "a,b\n1,2\n")
+    w.file("d.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="9" height="9"/></svg>')
+    w.file("e.puml", "@startuml\nA -> B\n@enduml\n")
+    w.file("f.html", "<h1>x</h1><script>alert(1)</script>")
+    w.file("g.json", '{"openapi": "3.0.0", "info": {"title": "t", "version": "1"}, "paths": {}}')
+    w.file("h.pdf", "%PDF-1.4 damaged")
+    w.start()
+    for name in "a.md b.yaml c.csv d.svg e.puml f.html g.json h.pdf".split():
+        w.open(name)
+        w.key("ctrl+shift+b")
+        time.sleep(0.5)
+    assert not (w.config / "crash.log").exists(), (w.config / "crash.log").read_text()
+
+
+TESTS = [f for f in list(globals().values()) if callable(f) and getattr(f, "__module__", "") == "__main__" and f.__name__ != "Window"]
+
+
+def main():
+    wanted = sys.argv[1:]
+    tests = [t for t in TESTS if t.__name__ != "main" and (not wanted or t.__name__ in wanted)]
+    screen = subprocess.Popen(["Xvfb", SCREEN, "-screen", "0", "1280x860x24", "-nolisten", "tcp"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.8)
+    failed = 0
+    try:
+        for t in tests:
+            base = Path(tempfile.mkdtemp(prefix="euklid-window-"))
+            w = Window(base, windowBounds=[0, 0, 1280, 860])
+            began = time.time()
+            try:
+                t(w)
+                assert not (w.config / "crash.log").exists(), (w.config / "crash.log").read_text()
+                print(f"ok      {t.__name__} ({time.time() - began:.1f} s)", flush=True)
+            except AssertionError as e:
+                failed += 1
+                print(f"FAILED  {t.__name__}: {e}", flush=True)
+                if shutil.which("scrot"):
+                    picture = f"{base}.png"
+                    subprocess.run(["scrot", "-o", picture], env={**os.environ, "DISPLAY": SCREEN})
+                    print(f"        {picture}")
+            finally:
+                w.stop()
+                shutil.rmtree(base, ignore_errors=True)
+    finally:
+        screen.terminate()
+        screen.wait()
+    print(f"{len(tests) - failed} of {len(tests)} passed")
+    sys.exit(failed > 0)
+
+
+if __name__ == "__main__":
+    main()
