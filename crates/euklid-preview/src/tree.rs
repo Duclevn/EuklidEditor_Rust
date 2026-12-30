@@ -1,7 +1,7 @@
 //! A document of values as a tree to fold, to look through and to copy from: YAML.
 use crate::page::{boxes, hit};
 use crate::structured::{self, Value, Written};
-use crate::viewer::{word_around, Colors, Extent, Pointer, Viewer};
+use crate::viewer::{Origin, word_around, Colors, Extent, Pointer, Viewer};
 use crate::Action;
 use euklid_core::find::Finder;
 use euklid_paint::cells::char_cells;
@@ -100,6 +100,7 @@ pub struct Tree {
     hot: Option<(usize, usize)>,
     changed: bool,
     finder: Option<Finder>,
+    origin: Origin,
     found: Vec<(usize, Range<usize>)>,
     current: usize,
     drawn: HashMap<usize, Rc<Drawn>>,
@@ -189,6 +190,7 @@ impl Tree {
             hot: None,
             changed: false,
             finder: None,
+            origin: Origin::default(),
             found: vec![],
             current: 0,
             drawn: HashMap::new(),
@@ -785,11 +787,11 @@ impl Viewer for Tree {
         true
     }
     fn find(&mut self, f: Option<&Finder>) {
-        let was = self.finder.is_some();
+        let same = f.is_some_and(|f| self.finder.as_ref().is_some_and(|w| w.is(f)));
         self.finder = f.cloned();
         self.found.clear();
         self.current = 0;
-        let Some(f) = f else { return };
+        let Some(f) = f else { return self.origin.forget() };
         for n in 0..self.nodes.len() {
             // As an open one looks: its key and its value.
             let open = std::mem::replace(&mut self.nodes[n].open, true);
@@ -797,13 +799,15 @@ impl Viewer for Tree {
             self.nodes[n].open = open;
             self.found.extend(f.ranges(&text).into_iter().map(|g| (n, g)));
         }
-        let top = self.rows.get(self.tops.partition_point(|t| *t <= self.at).saturating_sub(1)).map_or(0, |r| r.node);
+        let from = if same { self.at } else { self.origin.of(self.at) };
+        let top = self.rows.get(self.tops.partition_point(|t| *t <= from).saturating_sub(1)).map_or(0, |r| r.node);
         self.current = self.found.partition_point(|m| m.0 < top);
         if self.current == self.found.len() {
             self.current = 0;
         }
-        if !was {
+        if !same {
             self.show_found();
+            self.origin.went(self.at);
         }
     }
     fn find_step(&mut self, forward: bool) {
@@ -811,6 +815,7 @@ impl Viewer for Tree {
         if n > 0 {
             self.current = if forward { (self.current + 1) % n } else { (self.current + n - 1) % n };
             self.show_found();
+            self.origin.forget();
         }
     }
     fn found(&self) -> (usize, usize) {

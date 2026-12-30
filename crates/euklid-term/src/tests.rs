@@ -625,4 +625,29 @@ mod on_windows {
         t.text("exit 9\r");
         run(&mut t, |_, n| n.contains(&Notice::Exit(9)));
     }
+
+    /// From the original's test_terminal_session: the first size counts, and Ctrl+C reaches what PowerShell runs even
+    /// when this program was started by one that ignores it, which every child would take over.
+    #[test]
+    fn the_first_size_and_ctrl_c_in_powershell() {
+        unsafe { windows_sys::Win32::System::Console::SetConsoleCtrlHandler(None, 1) };
+        let mut t = term();
+        t.resize(700, 420, 1.0);
+        let (columns, rows) = t.columns_rows();
+        let size = format!("is {columns}x{rows}");
+        let c = ShellCommand { program: "powershell.exe".into(), arguments: vec!["-NoLogo".into(), "-NoProfile".into(), "-NoExit".into(), "-Command".into(), "$s = $Host.UI.RawUI.WindowSize; \"is $($s.Width)x$($s.Height)\"".into()], ..Default::default() };
+        t.start(&c, || {}).unwrap();
+        let start = Instant::now();
+        let mut n = vec![];
+        while !(t.all_text().contains(&size) && t.screen_text().contains("PS ")) {
+            t.process(Duration::from_millis(5), &mut n);
+            std::thread::sleep(Duration::from_millis(5));
+            assert!(start.elapsed() < Duration::from_secs(40), "{}", t.all_text());
+        }
+        t.text("ping -n 60 127.0.0.1\r");
+        run(&mut t, |t, _| t.has_running_command());
+        std::thread::sleep(Duration::from_millis(700));
+        t.key(&KeyEvent::text("c", Mods { ctrl: true, ..Default::default() }));
+        run(&mut t, |t, _| !t.has_running_command());
+    }
 }

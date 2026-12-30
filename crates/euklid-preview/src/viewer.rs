@@ -6,6 +6,26 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// From where Find looks, and to where it went: more letters are looked for from the same place, not from the last match.
+#[derive(Default)]
+pub(crate) struct Origin(Option<(f64, f64)>);
+impl Origin {
+    /// The place to look from, when the view stands at `now`. A view that was moved since begins anew.
+    pub(crate) fn of(&mut self, now: f64) -> f64 {
+        let from = self.0.filter(|o| o.1 == now).map_or(now, |o| o.0);
+        self.0 = Some((from, now));
+        from
+    }
+    pub(crate) fn went(&mut self, to: f64) {
+        if let Some(o) = &mut self.0 {
+            o.1 = to;
+        }
+    }
+    pub(crate) fn forget(&mut self) {
+        self.0 = None;
+    }
+}
+
 /// Called from other threads when there is something new to paint.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 

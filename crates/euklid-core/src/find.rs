@@ -27,6 +27,10 @@ pub struct Finder {
 pub const MAX_REPLACEMENT: usize = 16 * 1024 * 1024;
 
 impl Finder {
+    /// Whether another one looks for the same.
+    pub fn is(&self, other: &Finder) -> bool {
+        self.query == other.query && self.case_sensitive == other.case_sensitive
+    }
     pub fn new(query: &str, o: Options) -> Result<Self, String> {
         if query.is_empty() {
             return Err(String::new());

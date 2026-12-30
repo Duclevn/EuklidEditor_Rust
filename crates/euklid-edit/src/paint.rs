@@ -1,3 +1,4 @@
+use crate::brackets::Pair;
 use crate::layout::LineLayout;
 use crate::view::{DiffMark, View};
 use crate::ChangeKind;
@@ -89,7 +90,7 @@ impl View {
             let d = doc.borrow();
             (d.buffer().line_at(self.main_selection().caret), d.buffer().line_count())
         };
-        let brackets = if self.focused { self.brackets() } else { None };
+        let brackets = self.brackets();
         let occurrence = self.occurrence_word();
         let text_clip = Rect::new(gw, 0.0, self.width as f32 - gw, h);
 
@@ -191,7 +192,7 @@ impl View {
                 let row = Row { layout: &layout, a, b, x0, y, h: rh, start, end, last, line };
                 self.paint_row_back(c, &row, brackets, occurrence.as_deref(), &theme);
                 if r == 0 {
-                    self.paint_guides(c, &row, &theme);
+                    self.paint_guides(c, &row, brackets, &theme);
                 }
                 self.paint_text(c, &row, &toks, brackets, style, &theme);
                 self.paint_current_match(c, &row, &theme);
@@ -293,7 +294,7 @@ impl View {
         t.chars().all(|c| c.is_alphanumeric() || c == '_').then_some(t)
     }
 
-    fn paint_row_back(&self, c: &mut Canvas, r: &Row, brackets: Option<(usize, Option<usize>)>, word: Option<&str>, theme: &EditorTheme) {
+    fn paint_row_back(&self, c: &mut Canvas, r: &Row, brackets: Option<Pair>, word: Option<&str>, theme: &EditorTheme) {
         let (cw, lh) = (self.cell.width, r.h);
         let x = |at: usize| r.x0 + r.layout.x_of(at) * cw;
         let mark = |c: &mut Canvas, a: usize, b: usize, (inside, edge): (u8, u8)| {
@@ -341,9 +342,9 @@ impl View {
                 c.fill_rect(Rect::new(xa.round(), r.y, xb.round() - xa.round(), lh), theme.selection);
             }
         }
-        if let Some((a, b)) = brackets {
-            for p in [Some(a), b].into_iter().flatten() {
-                if b.is_some() && p >= r.start + r.a && p < r.start + r.b {
+        if let Some(Pair { at, other: Some(other), .. }) = brackets {
+            for p in [at, other] {
+                if p >= r.start + r.a && p < r.start + r.b {
                     let i = p - r.start;
                     c.fill_rect(Rect::new(x(i), r.y, cw, lh), theme.selection);
                 }
@@ -352,7 +353,7 @@ impl View {
     }
 
     /// Thin lines down the levels of indentation; a blank line takes them from its neighbours.
-    fn paint_guides(&mut self, c: &mut Canvas, r: &Row, theme: &EditorTheme) {
+    fn paint_guides(&mut self, c: &mut Canvas, r: &Row, brackets: Option<Pair>, theme: &EditorTheme) {
         let unit = self.indentation().0;
         let cells = |l: &LineLayout| {
             let t = l.text.trim_start_matches([' ', '\t']);
@@ -365,14 +366,20 @@ impl View {
             let down = (r.line + 1..(r.line + 40).min(count)).find_map(|l| cells(&self.line(l))).unwrap_or(0);
             up.max(down)
         });
+        // The one between two brackets stands out.
+        let lit = brackets.filter(|b| b.spans(r.start, r.end)).and_then(|b| b.guide);
         let mut k = unit;
         while k < depth {
             let x = (r.x0 + k as f32 * self.cell.width).round();
+            let color = if lit == Some(k) { theme.accent } else { theme.indent_guide };
+            if lit == Some(k) {
+                c.fill_rect(Rect::new(x, r.y, 1.0, r.h), theme.selection);
+            }
             let mut y = r.y;
             // Dotted, on every other pixel, as Scintilla draws them.
             while y < r.y + r.h {
                 if (y as i64 + self.scroll_y as i64) % 2 == 0 {
-                    c.fill_rect(Rect::new(x, y, 1.0, 1.0), theme.indent_guide);
+                    c.fill_rect(Rect::new(x, y, 1.0, 1.0), color);
                 }
                 y += 1.0;
             }
@@ -380,7 +387,7 @@ impl View {
         }
     }
 
-    fn paint_text(&self, c: &mut Canvas, r: &Row, toks: &[Token], brackets: Option<(usize, Option<usize>)>, style: CellStyle, theme: &EditorTheme) {
+    fn paint_text(&self, c: &mut Canvas, r: &Row, toks: &[Token], brackets: Option<Pair>, style: CellStyle, theme: &EditorTheme) {
         let cw = self.cell.width;
         let l = r.layout;
         let base = r.y + self.ascent;
@@ -399,9 +406,10 @@ impl View {
         let mut k = toks.partition_point(|t| t.end as usize <= a);
         let mut at = a;
         let bracket = |p: usize| match brackets {
-            Some((x, y)) if r.start + p == x || Some(r.start + p) == y => Some(if y.is_some() { theme.accent } else { theme.error }),
+            Some(b) if r.start + p == b.at || Some(r.start + p) == b.other => Some(if b.other.is_some() { theme.accent } else { theme.error }),
             _ => None,
         };
+        let marked = brackets.map_or([None; 2], |b| [b.at.checked_sub(r.start), b.other.and_then(|o| o.checked_sub(r.start))]);
         with_text(|t| {
             while at < b {
                 let (end, class) = match toks.get(k) {
@@ -416,12 +424,8 @@ impl View {
                 let color = theme.syntax[class as usize];
                 if l.is_ascii() {
                     t.draw_ascii(c, &l.text.as_bytes()[at..end], r.x0 + at as f32 * cw, base, cw, style, color);
-                    if class == Class::Operator {
-                        for p in at..end {
-                            if let Some(col) = bracket(p) {
-                                t.draw_ascii(c, &l.text.as_bytes()[p..p + 1], r.x0 + p as f32 * cw, base, cw, style, col);
-                            }
-                        }
+                    for p in marked.into_iter().flatten().filter(|p| (at..end).contains(p)) {
+                        t.draw_ascii(c, &l.text.as_bytes()[p..p + 1], r.x0 + p as f32 * cw, base, cw, style, bracket(p).unwrap_or(color));
                     }
                 } else {
                     for (o, g) in clusters(&l.text[at..end]) {

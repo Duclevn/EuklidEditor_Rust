@@ -53,7 +53,7 @@ impl Flow<'_> {
                 self.out.items.insert(at, Item { rect: Rect::new(x, self.y, w, h), shape: Shape::Fill { radius: self.px(4.0), color: self.shop.theme.code_background }, pane: self.pane });
                 self.y += h;
             }
-            Kind::List { start, items, loose } => {
+            Kind::List { start, items, loose, .. } => {
                 (self.x, self.width) = (x + step, w - step);
                 for (i, item) in items.iter().enumerate() {
                     if i > 0 && *loose {

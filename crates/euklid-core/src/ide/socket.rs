@@ -2,9 +2,9 @@
 use crate::text_tools::{base64_decode_bytes, base64_encode_bytes};
 use sha1::Digest;
 
-pub const LONGEST_HEAD: usize = 8 * 1024;
+pub const LONGEST_HEAD: usize = 16 * 1024;
 /// A message holds a whole file that is proposed, written as JSON.
-const LARGEST: usize = 32 * 1024 * 1024;
+const LARGEST: usize = 16 * 1024 * 1024;
 
 pub fn refusal(status: u16, text: &str) -> String {
     format!("HTTP/1.1 {status} {text}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -215,5 +215,18 @@ mod tests {
         assert_eq!(next(masked(1, b"\xff")), Err(NOT_TEXT));
         assert_eq!(next([vec![0x81, 0xff], u64::MAX.to_be_bytes().to_vec()].concat()), Err(TOO_BIG));
         assert_eq!(next(masked(8, b"")), Ok(Some(Frame::Close(1000))));
+        // An extension that nobody agreed on, a message in a message, pieces of a ping, a ping that is too long.
+        let with = |mut f: Vec<u8>, first: u8| {
+            f[0] = first;
+            f
+        };
+        assert_eq!(next(with(masked(1, b"x"), 0xc1)), Err(PROTOCOL));
+        assert_eq!(next([with(masked(1, b"a"), 0x01), masked(1, b"b")].concat()), Err(PROTOCOL));
+        assert_eq!(next(with(masked(9, b"p"), 0x09)), Err(PROTOCOL));
+        assert_eq!(next(masked(9, &[0; 126])), Err(PROTOCOL));
+        // Pieces that together are too much.
+        let piece = with(masked(1, &vec![b'a'; LARGEST / 2]), 0x01);
+        assert_eq!(next([piece, masked(0, &vec![b'a'; LARGEST / 2 + 1])].concat()), Err(TOO_BIG));
+        assert_eq!((text(&"x".repeat(200))[..4].to_vec(), close(1000)), (vec![0x81, 0x7e, 0, 0xc8], vec![0x88, 2, 3, 0xe8]));
     }
 }

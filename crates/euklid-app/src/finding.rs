@@ -43,7 +43,7 @@ impl App {
     fn open_simple_find(&mut self, group: i32, text: Option<String>) {
         self.end_simple_find();
         let m = self.model();
-        if let Some(t) = text.filter(|t| !t.is_empty() && t.len() < 1000 && !t.contains('\n')) {
+        if let Some(t) = text.filter(|t| !t.is_empty() && t.chars().count() <= MOST_CHOSEN && !t.contains(['\n', '\r'])) {
             m.set_find_text(t.trim_end().into());
         }
         m.set_find_selection(false);
@@ -64,6 +64,13 @@ impl App {
                 t.term.end_find();
             }
             self.term_dirty = true;
+        }
+    }
+    /// The bar goes with the tab of the terminal that it was opened over.
+    pub fn end_terminal_find(&mut self) {
+        if self.model().get_find_group() == TERMINAL {
+            self.end_simple_find();
+            self.model().set_find_group(-1);
         }
     }
     /// Finds in a drawn document or the terminal. True when the bar belongs to one.

@@ -96,6 +96,14 @@ impl App {
         }
         m.set_search_serial(m.get_search_serial() + 1);
         self.touch_chrome();
+        // Known once the window is laid out anew.
+        slint::Timer::single_shot(std::time::Duration::from_millis(60), || {
+            with(|a| {
+                if a.model().get_search_fills() {
+                    a.say("Esc to return to the editor");
+                }
+            })
+        });
     }
     /// The fields of the last time.
     pub fn restore_search_fields(&self) {

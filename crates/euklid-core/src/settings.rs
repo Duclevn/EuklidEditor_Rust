@@ -130,6 +130,21 @@ impl Settings {
             Ok(Value::Object(m)) => m,
             _ => unreachable!(),
         };
+        // Lists that were edited by hand lose only the entries that are none.
+        for (key, most) in [("recentFiles", MAX_RECENT), ("recentFolders", MAX_RECENT), ("recentCommands", MAX_RECENT_COMMANDS), ("rulers", 8)] {
+            if let Some(v) = root.get_mut(key) {
+                let list = v.as_array().map(Vec::as_slice).unwrap_or(&[]);
+                *v = if key == "rulers" { list.iter().filter(|v| v.is_i64()).cloned().collect() } else { recent(list, most).into() };
+            }
+        }
+        // Before the share was kept there were the two widths.
+        if !root.contains_key("previewRatio") {
+            if let Some([a, b]) = root.get("previewSplitterSizes").and_then(Value::as_array).map(Vec::as_slice) {
+                if let (Some(a), Some(b)) = (a.as_f64().filter(|v| *v > 0.0), b.as_f64().filter(|v| *v > 0.0)) {
+                    root.insert("previewRatio".into(), (b / (a + b)).into());
+                }
+            }
+        }
         let mut wrong = vec![];
         for (key, wanted) in &defaults {
             let Some(v) = root.get_mut(key) else { continue };
@@ -158,6 +173,10 @@ impl Settings {
             }
         }
         let mut s: Settings = serde_json::from_value(Value::Object(root)).map_err(|e| e.to_string())?;
+        // This one listens for connections: a value that does not clearly say "on" leaves it off.
+        if wrong.iter().any(|k| k == "claudeCodeLink") {
+            s.claude_code_link = false;
+        }
         s.normalize();
         Ok((s, wrong))
     }
@@ -169,7 +188,9 @@ impl Settings {
             }
         };
         one_of(&mut self.theme_name, &["Default", "Dark", "Light"]);
+        self.terminal_placement = self.terminal_placement.trim().to_lowercase();
         one_of(&mut self.terminal_placement, &["bottom", "right"]);
+        self.terminal_follow_workspace = self.terminal_follow_workspace.trim().to_lowercase();
         one_of(&mut self.terminal_follow_workspace, &["ask", "always", "never"]);
         self.terminal_cursor_style = self.terminal_cursor_style.trim().to_lowercase();
         one_of(&mut self.terminal_cursor_style, &["block", "bar", "underline"]);
@@ -179,9 +200,10 @@ impl Settings {
         self.terminal_line_height = finite(self.terminal_line_height, 1.2).clamp(1.0, 2.0);
         self.terminal_scrollback = self.terminal_scrollback.clamp(100, 50_000);
         self.rulers = rulers(std::mem::take(&mut self.rulers));
-        self.view_zoom = finite(self.view_zoom, 1.0).clamp(0.5, 3.0);
-        self.preview_zoom = finite(self.preview_zoom, 1.0).clamp(0.5, 3.0);
-        self.preview_ratio = finite(self.preview_ratio, 0.4).clamp(0.1, 0.9);
+        let zoom = |z: f64| if (0.5..=3.0).contains(&z) { z } else { 1.0 };
+        self.view_zoom = zoom(self.view_zoom);
+        self.preview_zoom = zoom(self.preview_zoom);
+        self.preview_ratio = if self.preview_ratio > 0.0 && self.preview_ratio < 1.0 { self.preview_ratio.clamp(0.1, 0.9) } else { 0.4 };
         self.explorer_width = finite(self.explorer_width, 232.0).clamp(180.0, 480.0);
         // 240 is what the first builds wrote without any drag.
         let height = finite(self.terminal_height, 0.0);
@@ -219,7 +241,8 @@ impl Settings {
             Ok((s, wrong)) if wrong.is_empty() => (s, None),
             Ok((s, wrong)) => {
                 let list = wrong.join(", ");
-                (s, Some(format!("{name}: the default is used for {list}, because the value has the wrong type.")))
+                let off = if wrong.iter().any(|k| k == "claudeCodeLink") { " The Claude Code link is off." } else { "" };
+                (s, Some(format!("{name}: {list} ignored because the value has the wrong type.{off}")))
             }
             Err(reason) => {
                 let bad = PathBuf::from(format!("{}.bad", path.display()));
@@ -248,6 +271,17 @@ impl Settings {
             ..Self::default()
         }
     }
+}
+
+/// Texts without repeats, each a plausible path or name.
+fn recent(list: &[Value], most: usize) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for t in list.iter().filter_map(Value::as_str).filter(|t| !t.is_empty() && t.len() <= 4096) {
+        if out.len() < most && !out.iter().any(|o| if cfg!(windows) { o.to_lowercase() == t.to_lowercase() } else { o == t }) {
+            out.push(t.to_owned());
+        }
+    }
+    out
 }
 
 fn finite(v: f64, or: f64) -> f64 {
@@ -306,6 +340,45 @@ mod tests {
         assert!(s.to_json().contains("\"later\""));
         // The default size of old files.
         assert_eq!(Settings::parse(r#"{"editorFontSizePx":13}"#).unwrap().0.editor_font_size_px, 14);
+    }
+
+    #[test]
+    fn what_a_hand_or_an_older_version_wrote() {
+        let read = |t: &str| Settings::parse(t).unwrap();
+        // What listens for connections is on only where the file says so.
+        let (s, wrong) = read(r#"{"claudeCodeLink":"false","wordWrap":"yes","tabWidth":"8","workspacePath":7,"terminalPasteGuard":true}"#);
+        assert!(!s.claude_code_link && !s.word_wrap && s.tab_width == 4 && s.workspace_path.is_empty() && s.terminal_paste_guard);
+        assert_eq!(wrong.len(), 4);
+        for (t, want) in [
+            (r#"{"previewSplitterSizes":[600,400]}"#, 0.4),
+            (r#"{"previewSplitterSizes":[700,300]}"#, 0.3),
+            (r#"{"previewSplitterSizes":[600,400],"previewRatio":0.7}"#, 0.7),
+            (r#"{"previewRatio":0}"#, 0.4),
+            (r#"{"previewRatio":1}"#, 0.4),
+            (r#"{"previewRatio":-1}"#, 0.4),
+            (r#"{"previewRatio":"bad"}"#, 0.4),
+        ] {
+            assert!((read(t).0.preview_ratio - want).abs() < 1e-9, "{t}");
+        }
+        for t in [r#"{"previewZoom":9}"#, r#"{"viewZoom":9}"#, r#"{"viewZoom":0.1}"#, r#"{"viewZoom":"big"}"#, r#"{"viewOnly":"yes"}"#] {
+            let s = read(t).0;
+            assert_eq!((s.view_zoom, s.preview_zoom), (1.0, 1.0), "{t}");
+        }
+        let many: String = (0..30).map(|i| format!(",\"C:/f{i}.txt\"")).collect();
+        let (s, wrong) = read(&format!(r#"{{"recentFiles":["C:/a.md","C:/a.md",7,"",null{many}],"recentFolders":"C:/x","recentCommands":["file.open","{}"]}}"#, "x".repeat(5000)));
+        assert_eq!((s.recent_files.len(), s.recent_files[0].as_str(), s.recent_files[1].as_str()), (MAX_RECENT, "C:/a.md", "C:/f0.txt"));
+        assert!(s.recent_folders.is_empty() && s.recent_commands == ["file.open"] && wrong.is_empty());
+        for (t, want) in [("{}", 14), (r#"{"version":2,"editorFontSizePx":13}"#, 14), (r#"{"version":2,"editorFontSizePx":16}"#, 16), (r#"{"version":3,"editorFontSizePx":13}"#, 13)] {
+            assert_eq!(read(t).0.editor_font_size_px, want, "{t}");
+        }
+        let s = read(r#"{"terminalFontSize":999,"terminalLineHeight":0.2,"terminalScrollback":5,"terminalCursorStyle":" Underline ","terminalFontFamily":"Fira Code; background:red}\u0007, monospace"}"#).0;
+        assert_eq!((s.terminal_font_size, s.terminal_line_height, s.terminal_scrollback, s.terminal_cursor_style.as_str()), (32, 1.0, 100, "underline"));
+        assert_eq!(s.terminal_font_family, "Fira Code background:red, monospace");
+        assert!(!read(r#"{"openInReading":false}"#).0.read_mode && read(r#"{"openInReading":false,"readMode":true}"#).0.read_mode);
+        let mut list: Vec<String> = ["one", "two", "three"].map(String::from).into();
+        remember(&mut list, "three", 3);
+        remember(&mut list, "four", 3);
+        assert_eq!(list, ["four", "three", "one"]);
     }
 
     #[test]

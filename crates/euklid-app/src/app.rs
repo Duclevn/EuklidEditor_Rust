@@ -190,6 +190,8 @@ pub struct App {
     pub last_folder: Option<PathBuf>,
     picks: Option<Picked>,
     clipboard: Option<arboard::Clipboard>,
+    /// The text of a rectangle copied from an editor.
+    pub block: Option<String>,
     clicks: Clicks,
     pub drag: Option<(Place, f32, f32)>,
     /// Where the mouse last was in the preview.
@@ -204,6 +206,8 @@ pub struct App {
     save_later: Timer,
     pub focus_serial: i32,
     pub closing: bool,
+    /// The line at the top of the text, for the preview beside it.
+    followed: Option<f64>,
     pub icons: crate::icons::Icons,
     pub palette: Option<crate::palette::Palette>,
     pub panes: Vec<crate::previews::Pane>,
@@ -249,8 +253,8 @@ impl App {
         let theme = Theme::load(&settings.theme_name);
         let editor_theme = Rc::new(theme.editor());
         let term_theme = Rc::new(theme.terminal(&settings.terminal_color_scheme));
-        let (keys, mut problems) = KeyMap::new(std::fs::read_to_string(config.join("keybindings.json")).ok().as_deref());
-        problems.extend(problem);
+        let (keys, problems) = KeyMap::new(std::fs::read_to_string(config.join("keybindings.json")).ok().as_deref());
+        let problems: Vec<String> = crate::run::said_of("keybindings.json", &problems).into_iter().chain(problem).collect();
         let term_tabs = Rc::new(VecModel::default());
         ui.global::<Model>().set_terminal_tabs(term_tabs.clone().into());
         let group_model = Rc::new(VecModel::default());
@@ -303,6 +307,7 @@ impl App {
             picks: None,
             last_folder: None,
             clipboard: None,
+            block: None,
             clicks: Clicks::default(),
             drag: None,
             mouse: (0.0, 0.0),
@@ -316,6 +321,7 @@ impl App {
             save_later: Timer::default(),
             focus_serial: 0,
             closing: false,
+            followed: None,
             icons: Default::default(),
             palette: None,
             panes,
@@ -403,6 +409,11 @@ impl App {
             self.sync_watches();
             self.keep_session_soon();
         }
+        // However the text was scrolled: by the wheel, by the caret, by a search.
+        let top = self.active_view().map(|v| v.top_fraction());
+        if std::mem::replace(&mut self.followed, top) != top {
+            self.follow_text();
+        }
         if std::mem::take(&mut self.panes[0].dirty) {
             self.paint_preview();
         }
@@ -411,7 +422,7 @@ impl App {
 
     /// Colours the rest of a long file while nothing else happens.
     fn start_idle(&mut self) {
-        let waiting = self.groups.iter().any(|g| g.view().is_some_and(|v| !v.document().borrow().is_lexed()));
+        let waiting = self.groups.iter().any(|g| g.view().is_some_and(|v| v.pairing() || !v.document().borrow().is_lexed()));
         if waiting && !self.idle.running() {
             self.idle.start(TimerMode::Repeated, Duration::from_millis(8), || {
                 with(|a| {
@@ -421,6 +432,10 @@ impl App {
                             let busy = !v.document().borrow().is_lexed();
                             if busy {
                                 more |= v.document().borrow_mut().idle();
+                                g.dirty = true;
+                            } else if v.pairing() {
+                                // Painting goes on with it.
+                                more = true;
                                 g.dirty = true;
                             }
                         }

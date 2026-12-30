@@ -1,5 +1,6 @@
 //! Links in one line of output: web addresses and references to files (`path`, `path:line:column`, `path(line,column)`), the
 //! file a reference names, and the folder a shell reports.
+use crate::local_path::is_remote;
 use regex::Regex;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -61,7 +62,7 @@ fn last_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 fn looks_like_path(p: &str) -> bool {
-    if p.is_empty() || p.len() > PATH || p.ends_with(['.', '/', '\\']) || p.starts_with("\\\\") || p.starts_with("//") {
+    if p.is_empty() || p.len() > PATH || p.ends_with(['.', '/', '\\']) || is_remote(p) {
         return false;
     }
     // Versions, addresses and times.
@@ -185,9 +186,6 @@ pub struct Folders {
     pub workspace: Option<PathBuf>,
 }
 
-fn is_remote(p: &str) -> bool {
-    p.starts_with("\\\\") || p.starts_with("//")
-}
 fn is_forbidden(p: &str) -> bool {
     p.char_indices().any(|(i, c)| c.is_control() || "<>\"|?*".contains(c) || (c == ':' && !(i == 1 && has_drive(p))))
 }

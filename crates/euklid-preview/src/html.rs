@@ -401,7 +401,7 @@ impl Builder {
                 }
                 settle(&mut stray, &mut items);
                 let start = (name == "ol").then(|| v.attr("start").and_then(|s| s.parse().ok()).unwrap_or(1));
-                self.put(Kind::List { start, loose, items }, m.line, id);
+                self.put(Kind::List { start, loose, items, more: false }, m.line, id);
             }
             // An item without a list.
             "li" => {
@@ -409,7 +409,7 @@ impl Builder {
                 let item = self.item(e, outer);
                 match self.out.last_mut().map(|b| &mut b.kind) {
                     Some(Kind::List { start: None, items, .. }) => items.push(item),
-                    _ => self.put(Kind::List { start: None, loose: false, items: vec![item] }, m.line, id),
+                    _ => self.put(Kind::List { start: None, loose: false, items: vec![item], more: false }, m.line, id),
                 }
             }
             "dl" => {
@@ -651,7 +651,7 @@ mod tests {
         assert_eq!((p.text.as_str(), *a), ("a b c\nd", Align::Center));
         assert_eq!(p.links, ["#top"]);
         assert!(p.marks.contains(&(2..3, Mark::Bold)) && p.marks.contains(&(4..5, Mark::Link(0))));
-        let Kind::List { items, start: None, loose: false } = &v[3].kind else { panic!() };
+        let Kind::List { items, start: None, loose: false, .. } = &v[3].kind else { panic!() };
         assert_eq!(items.len(), 2);
         assert_eq!(items[1].task, Some(true));
         assert_eq!(items[0].blocks.len(), 2);

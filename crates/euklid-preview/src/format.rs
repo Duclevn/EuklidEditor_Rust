@@ -53,16 +53,22 @@ pub fn detect(name: &str, language: &str, picked: bool, text: &str) -> Option<Fo
             "yaml" if api() => Format::OpenApi,
             "yaml" => Format::Yaml,
             "json" if api() => Format::OpenApiJson,
+            "svg" => Format::Svg,
             _ => return None,
         },
     })
 }
 
-/// A version key at the top level, and nothing less.
+/// A version key at the top level, and nothing less. The whole document may stand a few spaces in.
 pub fn looks_like_openapi(text: &str) -> bool {
+    let mut top = None;
     for line in text.lines() {
         let t = line.trim();
-        if !line.starts_with([' ', '\t']) && (t.starts_with("openapi:") || t.starts_with("swagger:")) {
+        if t.is_empty() || t.starts_with(['#', '%']) || t == "---" {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if indent <= *top.get_or_insert(indent) && (t.starts_with("openapi:") || t.starts_with("swagger:")) {
             return true;
         }
         if t.starts_with(['{', '"']) {
@@ -120,6 +126,29 @@ mod tests {
         assert_eq!(detect("a.json", "json", r#"{"info":{"openapi":"3"}}"#), None);
         assert_eq!(detect("a.rs", "rust", ""), None);
         // A picked language decides alone.
+        // The table of the original's test_preview_format.
+        let api = |name: &str, language: &str, text: &str| detect(name, language, text).is_some_and(|f| matches!(f, Format::OpenApi | Format::OpenApiJson));
+        for (language, text) in [
+            ("yaml", "openapi: 3.1.0\ninfo:\n  title: Example"),
+            ("json", "{\n  \"openapi\": \"3.1.0\"\n}"),
+            ("yaml", "# comment\r\n\r\n  swagger: '2.0'\r\n"),
+            ("yaml", "---\ninfo: {}\nopenapi: 3.0.0\n"),
+            ("json", "{\"info\":{\"title\":\"T\"},\"openapi\":\"3.1.0\",\"paths\":{}}"),
+            ("json", "  \r\n{\r\n  \"swagger\" : \"2.0\",\r\n  \"info\": {}\r\n}"),
+        ] {
+            assert!(api("api", language, text), "{text}");
+        }
+        for (language, text) in [
+            ("yaml", "title: openapi: not a key\n"),
+            ("yaml", "spec:\n  openapi: 3.0.0\n"),
+            ("json", "{\"info\":{\"openapi\":\"no\"},\"name\":\"x\"}"),
+            ("json", "{\"description\":\"the \\\"openapi\\\" word\",\"v\":1}"),
+            ("json", "[{\"openapi\":\"3.0.0\"}]"),
+            ("json", ""),
+        ] {
+            assert!(!api("a", language, text), "{text}");
+        }
+        assert_eq!(super::detect("notes", "svg", true, ""), Some(Format::Svg));
         assert_eq!(super::detect("a.csv", "markdown", true, ""), Some(Format::Markdown));
         assert_eq!(super::detect("a.csv", "plaintext", true, ""), None);
     }

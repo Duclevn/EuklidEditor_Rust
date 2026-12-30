@@ -274,6 +274,7 @@ impl App {
         if sized {
             term.resize((self.term_size.0 * k) as u32, (self.term_size.1 * k) as u32, k);
         }
+        self.end_terminal_find();
         self.terminals.push(TermTab::new(id, term, shell));
         self.terminal = self.terminals.len() - 1;
         self.prepare_shell(self.terminal, folder);
@@ -562,6 +563,9 @@ impl App {
 
     pub fn select_terminal(&mut self, i: usize) {
         if i < self.terminals.len() {
+            if i != self.terminal {
+                self.end_terminal_find();
+            }
             self.terminal = i;
             self.terminals[i].bell = false;
             self.term_dirty = true;
@@ -607,6 +611,9 @@ impl App {
         });
     }
     pub fn drop_terminal(&mut self, i: usize) {
+        if i == self.terminal {
+            self.end_terminal_find();
+        }
         let mut t = self.terminals.remove(i);
         t.term.stop();
         if self.terminal > i || self.terminal >= self.terminals.len() {
@@ -666,6 +673,10 @@ impl App {
             return true;
         }
         let full = self.terminals.get(self.terminal).is_some_and(|t| t.term.full_screen_program() || t.agent.is_some());
+        // Find opens at the prompt whatever the setting says, as in 1.1.1.
+        if !full && self.keys.keys.get("edit.find").is_some_and(|k| k.iter().any(|k| k == name)) {
+            return false;
+        }
         if self.settings.terminal_send_keys_to_shell || full {
             return true;
         }

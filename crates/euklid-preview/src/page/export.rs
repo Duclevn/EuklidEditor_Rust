@@ -133,10 +133,11 @@ fn slot_links(l: &Laid, top: f32, (from, to): (f32, f32)) -> Vec<(Rect, String)>
     let mut out = vec![];
     for i in &l.items {
         let Shape::Text { layout, range, .. } = &i.shape else { continue };
+        let mut places = Boxes::new(layout);
         for (g, link) in &l.links {
             let g = g.start.max(range.start)..g.end.min(range.end);
             if g.start < g.end {
-                for b in boxes(layout, g.start - range.start..g.end - range.start) {
+                for b in places.of(g.start - range.start..g.end - range.start) {
                     out.push((Rect::new(i.rect.x + b.x, i.rect.y + top + b.y, b.w, b.h), link.clone()));
                 }
             }
@@ -535,36 +536,8 @@ fn is_plain(g: &usvg::Group) -> bool {
 mod tests {
     use super::*;
 
-    fn theme() -> Theme {
-        let c = |s: &str| Color::hex(s).unwrap();
-        let (white, black, grey) = (c("#FFFFFF"), c("#202020"), c("#808080"));
-        Theme {
-            background: white,
-            foreground: black,
-            muted: grey,
-            link: c("#0050C0"),
-            accent: c("#C05000"),
-            code_background: c("#F4F4F4"),
-            border: grey,
-            rule: grey,
-            quote: grey,
-            subtle: c("#F8F8F8"),
-            paper: white,
-            paper_border: grey,
-            api_paper: Color::WHITE,
-            api_border: grey,
-            selection: grey,
-            error: c("#C00000"),
-            alert_note: grey,
-            alert_good: grey,
-            alert_careful: grey,
-            alert_danger: grey,
-            syntax: [black; Class::COUNT],
-            diagram: DiagramColors { background: white, text: black, fill: white, stroke: grey, accent: grey, line: grey },
-        }
-    }
     fn run(text: &str) -> (Vec<u8>, usize) {
-        let r = Request { blocks: crate::markdown::parse(text), theme: theme(), folder: None, title: "Báo cáo".into() };
+        let r = Request { blocks: crate::markdown::parse(text), theme: Theme::plain(), folder: None, title: "Báo cáo".into() };
         export(r, &AtomicBool::new(false)).unwrap().unwrap()
     }
 
@@ -584,7 +557,7 @@ mod tests {
     #[test]
     fn what_is_seen_and_selected_leads_to_its_lines() {
         let text = "# Head\n\nOne *two*.\n\n- a\n- b\n- c\n\n```rust\nlet a = 1;\nlet b = 2;\n```\n\nLast words.\n";
-        let mut p = Page::new(theme(), || {});
+        let mut p = Page::new(Theme::plain(), || {});
         p.set_blocks(crate::markdown::parse(text));
         p.resize(500, 2000, 1.0);
         while p.work(Duration::from_secs(1)) {}
@@ -606,9 +579,46 @@ mod tests {
         }
     }
 
+    /// The quick way to where words stand says what parley says, in both directions and beside pictures.
+    #[test]
+    fn boxes_of_many_ranges() {
+        let text = "Một `đoạn` **dài** với שלום `עולם` and العربية مرحبا `x` ![none](gone.png) end of the first line and more, \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} fi ffi e\u{301}, ".repeat(6) + "broken\\\nhere `code`  \nand $x^2$ again";
+        let mut p = Page::new(Theme::plain(), || {});
+        p.set_blocks(crate::markdown::parse(&text));
+        p.resize(420, 2000, 1.0);
+        while p.work(Duration::from_secs(1)) {}
+        let mut checked = 0;
+        for it in p.slots.iter().flat_map(|s| &s.laid.as_ref().unwrap().items) {
+            let Shape::Text { layout, range, .. } = &it.shape else { continue };
+            let words = &p.slots[0].laid.as_ref().unwrap().text[range.clone()];
+            let mut quick = Boxes::new(layout);
+            for a in 0..range.len() {
+                for b in [a, a + 1, a + 2, a + 7, a + 60, range.len()] {
+                    let g = a..b.min(range.len());
+                    if !words.is_char_boundary(g.start) || !words.is_char_boundary(g.end) {
+                        continue;
+                    }
+                    // Parley finds nothing for a single letter at the edge of a word that is read from the right.
+                    let right = |c: char| ('\u{590}'..'\u{700}').contains(&c);
+                    if words[g.clone()].contains(right) || words[g.end..].starts_with(right) {
+                        let letters: f32 = words[g.clone()].char_indices().flat_map(|(n, c)| quick.of(g.start + n..g.start + n + c.len_utf8())).map(|b| b.w).sum();
+                        let whole: f32 = quick.of(g.clone()).iter().map(|b| b.w).sum();
+                        assert!(g.len() > 40 || (letters - whole).abs() < 0.1, "{:?}: {letters} {whole}", &words[g]);
+                        continue;
+                    }
+                    let (one, two) = (boxes(layout, g.clone()), quick.of(g.clone()));
+                    let near = |a: &Rect, b: &Rect| (a.x - b.x).abs() + (a.y - b.y).abs() + (a.w - b.w).abs() + (a.h - b.h).abs() < 0.05;
+                    assert!(one.len() == two.len() && one.iter().zip(&two).all(|(a, b)| near(a, b)), "{g:?} {:?}: {one:?} {two:?}", &words[g.clone()]);
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 1000, "{checked}");
+    }
+
     #[test]
     fn cuts_never_go_through_a_line() {
-        let mut p = Page::new(theme(), || {});
+        let mut p = Page::new(Theme::plain(), || {});
         p.shop.print = true;
         let text: String = (0..60).map(|i| format!("### Head {i}\n\n{}\n\n```rust\nlet a = {i};\nlet b = 2;\n```\n\n", "words and words ".repeat(i))).collect();
         p.set_blocks(crate::markdown::parse(&text));

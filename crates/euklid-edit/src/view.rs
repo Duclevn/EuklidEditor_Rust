@@ -180,7 +180,7 @@ pub struct View {
     pub(crate) highlights: Vec<Range<usize>>,
     pub(crate) scope: Option<Range<usize>>,
     pub(crate) diff: Option<Rc<DiffLines>>,
-    brace_cache: Option<(u64, usize, Option<(usize, Option<usize>)>)>,
+    pub(crate) pairs: crate::brackets::Brackets,
 }
 
 fn is_word(c: char) -> bool {
@@ -239,7 +239,7 @@ impl View {
             highlights: vec![],
             scope: None,
             diff: None,
-            brace_cache: None,
+            pairs: Default::default(),
         };
         v.measure();
         v
@@ -371,7 +371,7 @@ impl View {
         let steps = d.edits_since(self.seen);
         self.seen = d.revision();
         self.lines.clear();
-        self.brace_cache = None;
+        self.pairs.clear();
         let count = d.buffer().line_count();
         let Some(steps) = steps else {
             let len = d.buffer().len();
@@ -628,8 +628,19 @@ impl View {
         let r = d.buffer().rope();
         self.sels.iter().map(|s| r.byte_to_char(s.end()) - r.byte_to_char(s.start())).sum()
     }
+    /// Whether the selection is a rectangle, whose text is pasted as a block of columns.
+    pub fn is_block(&self) -> bool {
+        self.rectangle.is_some()
+    }
     /// What Copy puts on the clipboard; `None` when nothing is selected.
     pub fn copy(&self) -> Option<String> {
+        if self.is_block() && self.sels.iter().any(|s| !s.is_empty()) {
+            // Every row counts, an empty one too.
+            let d = self.doc.borrow();
+            let mut s = self.sels.clone();
+            s.sort_by_key(|s| s.start());
+            return Some(s.iter().map(|s| d.buffer().text(s.start(), s.end()) + d.eol.text()).collect());
+        }
         let t = self.selected_texts();
         (!t.is_empty()).then(|| t.join(self.doc.borrow().eol.text()))
     }
@@ -1661,6 +1672,48 @@ impl View {
             self.edit_each(EditKind::Step, |_, s| (s.start(), s.end(), clean.clone(), clean.len()));
         }
     }
+    /// Pastes the rows of a rectangle under each other, each at the column of the caret.
+    pub fn paste_block(&mut self, text: &str) {
+        self.sync();
+        if !self.editable() {
+            return;
+        }
+        let cleared = self.sels.iter().any(|s| !s.is_empty());
+        let first = self.sels.iter().map(|s| s.start()).min().unwrap_or(0);
+        if cleared {
+            self.edit_each(EditKind::Step, |_, s| (s.start(), s.end(), String::new(), 0));
+        }
+        let (top, at) = self.line_and_offset(first);
+        let cell = self.line(top).x_of(at);
+        let (count, eol, len) = {
+            let d = self.doc.borrow();
+            (d.buffer().line_count(), d.eol.text(), d.buffer().len())
+        };
+        let clean = text.replace("\r\n", "\n").replace('\r', "\n");
+        let mut edits = vec![];
+        let mut below = String::new();
+        for (i, row) in clean.trim_end_matches('\n').split('\n').enumerate() {
+            let line = top + i;
+            let pad = |have: f32| if row.is_empty() { String::new() } else { " ".repeat((cell - have).max(0.0).round() as usize) };
+            if line >= count {
+                below += &format!("{eol}{}{row}", pad(0.0));
+                continue;
+            }
+            let l = self.line(line);
+            let o = if i == 0 { at } else { l.byte_near(cell) };
+            let start = self.doc.borrow().buffer().line_start(line);
+            edits.push(Edit::new(start + o, 0, format!("{}{row}", pad(l.x_of(o)))));
+        }
+        if !below.is_empty() {
+            match edits.last_mut().filter(|e| e.position == len) {
+                Some(e) => e.inserted += &below,
+                None => edits.push(Edit::new(len, 0, below)),
+            }
+        }
+        if self.commit(edits, vec![Selection::caret(first)], 0, EditKind::Step) && cleared {
+            self.doc.borrow_mut().join_last();
+        }
+    }
     /// Tab: indents the lines of a selection that spans lines, else goes to the next stop.
     pub fn tab(&mut self) {
         self.sync();
@@ -1976,36 +2029,21 @@ impl View {
         self.set_selections(v, main);
     }
 
-    // ---- Brackets ----
-
-    /// The bracket beside the main caret and the one it pairs with.
-    pub(crate) fn brackets(&mut self) -> Option<(usize, Option<usize>)> {
-        let caret = self.main_selection().caret;
-        if let Some((r, c, v)) = self.brace_cache {
-            if r == self.seen && c == caret {
-                return v;
-            }
-        }
-        let doc = self.doc.clone();
-        let mut d = doc.borrow_mut();
-        let found = [caret.checked_sub(1), Some(caret)].into_iter().flatten().find_map(|p| {
-            let c = d.buffer().byte(p).filter(|c| b"()[]{}".contains(c))?;
-            is_code(&mut d, p).then_some((p, c))
-        });
-        let v = found.map(|(p, c)| (p, match_bracket(&mut d, p, c)));
-        self.brace_cache = Some((self.seen, caret, v));
-        v
+    pub(crate) fn seen(&self) -> u64 {
+        self.seen
     }
-    pub fn go_to_bracket(&mut self, select: bool) {
-        self.sync();
-        let Some((a, Some(b))) = self.brackets() else { return };
-        let caret = self.main_selection().caret;
-        // From just inside a bracket to just inside the other; from outside to outside.
-        let inside = (a < b) == (caret > a);
-        let to = if inside == (b > a) { b } else { b + 1 };
-        let from = if inside == (b > a) { a + 1 } else { a };
-        self.select(if select { from } else { to }, to);
-        self.reveal_centered();
+    /// The cell a position stands in, counted from the start of its line.
+    pub(crate) fn cell_of(&mut self, pos: usize) -> usize {
+        let (line, at) = self.line_and_offset(pos);
+        self.line(line).x_of(at).round() as usize
+    }
+    /// How far a line is indented, in cells.
+    pub(crate) fn indent_cells(&mut self, line: usize) -> usize {
+        if line >= self.doc.borrow().buffer().line_count() {
+            return 0;
+        }
+        let l = self.line(line);
+        l.x_of(l.text.len() - l.text.trim_start_matches([' ', '\t']).len()).round() as usize
     }
 
     // ---- Markdown ----
@@ -2208,75 +2246,6 @@ fn block_state(d: &mut crate::Document, line: usize, text: &str) -> Block {
         _ => {
             let word = toks.iter().any(|k| k.class == Class::Keyword && bl.keywords.split(' ').any(|w| w.as_bytes() == &t[k.start as usize..k.end as usize]));
             if word { Block::Keyword } else { Block::None }
-        }
-    }
-}
-
-/// Whether the byte at `p` is code: not in a string or a comment.
-fn is_code(d: &mut crate::Document, p: usize) -> bool {
-    let line = d.buffer().line_at(p);
-    d.lex_to(line, crate::document::SLICE);
-    let off = (p - d.buffer().line_start(line)) as u32;
-    let text = d.buffer().line_text(line);
-    let mut toks = vec![];
-    d.tokens(line, &text, &mut toks);
-    !toks.iter().any(|t| t.start <= off && off < t.end && matches!(t.class, Class::String | Class::Comment))
-}
-
-fn match_bracket(d: &mut crate::Document, p: usize, c: u8) -> Option<usize> {
-    let (other, forward) = match c {
-        b'(' => (b')', true),
-        b'[' => (b']', true),
-        b'{' => (b'}', true),
-        b')' => (b'(', false),
-        b']' => (b'[', false),
-        _ => (b'{', false),
-    };
-    let mut depth = 0;
-    let first = d.buffer().line_at(p);
-    let count = d.buffer().line_count();
-    let mut toks = vec![];
-    let start = std::time::Instant::now();
-    let mut line = first;
-    loop {
-        let from = d.buffer().line_start(line);
-        let text = d.buffer().line_text(line);
-        if text.bytes().any(|b| b == c || b == other) {
-            d.tokens(line, &text, &mut toks);
-            let code = |i: usize| !toks.iter().any(|t| t.start as usize <= i && i < t.end as usize && matches!(t.class, Class::String | Class::Comment));
-            let mut check = |i: usize, b: u8| -> bool {
-                if (b == c || b == other) && code(i) {
-                    depth += if b == c { 1 } else { -1 };
-                    return depth == 0;
-                }
-                false
-            };
-            let t = text.as_bytes();
-            let at = if line == first { p - from } else if forward { 0 } else { t.len().saturating_sub(1) };
-            if forward {
-                for (i, &b) in t.iter().enumerate().skip(at) {
-                    if check(i, b) {
-                        return Some(from + i);
-                    }
-                }
-            } else {
-                for i in (0..=at).rev() {
-                    if check(i, t[i]) {
-                        return Some(from + i);
-                    }
-                }
-            }
-        }
-        if forward {
-            line += 1;
-            if line >= count {
-                return None;
-            }
-        } else {
-            line = line.checked_sub(1)?;
-        }
-        if start.elapsed().as_millis() > 40 {
-            return None;
         }
     }
 }

@@ -2,6 +2,7 @@
 //! keys and paint themselves. It knows nothing of Slint; the app hands it events and shows the
 //! picture it paints.
 
+mod brackets;
 mod buffer;
 mod document;
 mod layout;

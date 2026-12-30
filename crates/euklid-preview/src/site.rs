@@ -3,7 +3,7 @@
 use crate::draw::Picture;
 use crate::pdf::view::strips;
 use crate::pdf::{Letter, Words};
-use crate::viewer::{line_around, word_around, Colors, Extent, Pointer, Viewer, Wake};
+use crate::viewer::{Origin, line_around, word_around, Colors, Extent, Pointer, Viewer, Wake};
 use crate::Action;
 use anyrender::PaintScene;
 use anyrender_vello_cpu::VelloCpuImageRenderer;
@@ -572,6 +572,7 @@ pub struct SiteView {
     /// Where the button went down, the letter there, and whether it moved.
     pressed: Option<(f32, f32, Option<usize>, bool)>,
     finder: Option<Finder>,
+    origin: Origin,
     found: Vec<Range<usize>>,
     current: usize,
     /// Where to go once the page is laid out.
@@ -602,6 +603,7 @@ impl SiteView {
             selection: None,
             pressed: None,
             finder: None,
+            origin: Origin::default(),
             found: vec![],
             current: 0,
             sought: None,
@@ -685,7 +687,7 @@ impl SiteView {
             self.clamp();
             if again {
                 self.selection = None;
-                self.search();
+                self.search(self.at.1);
             }
             if let Some(name) = self.sought.take() {
                 self.go_to_anchor(&name);
@@ -695,7 +697,8 @@ impl SiteView {
             self.picture = Some(p);
         }
     }
-    fn search(&mut self) {
+    /// Marks what is found; the first one below `from` is the current one.
+    fn search(&mut self, from: f64) {
         self.found.clear();
         self.current = 0;
         let (Some(f), Some(l)) = (&self.finder, &self.laid) else { return };
@@ -704,7 +707,7 @@ impl SiteView {
             self.found.extend(f.ranges(line.trim_end_matches('\n')).into_iter().map(|r| at + r.start..at + r.end));
             at += line.len();
         }
-        let top = (self.at.1 / self.scale as f64) as f32;
+        let top = (from / self.scale as f64) as f32;
         let below = |g: &Range<usize>| strips(&l.words, g).first().is_some_and(|b| b[3] > top);
         self.current = self.found.iter().position(below).unwrap_or(0);
     }
@@ -883,14 +886,20 @@ impl Viewer for SiteView {
     }
     fn find(&mut self, f: Option<&Finder>) {
         self.finder = f.cloned();
-        self.search();
+        let from = self.origin.of(self.at.1);
+        self.search(from);
         self.show_found();
+        self.origin.went(self.at.1);
+        if f.is_none() {
+            self.origin.forget();
+        }
     }
     fn find_step(&mut self, forward: bool) {
         let n = self.found.len();
         if n > 0 {
             self.current = if forward { (self.current + 1) % n } else { (self.current + n - 1) % n };
             self.show_found();
+            self.origin.forget();
         }
     }
     fn found(&self) -> (usize, usize) {

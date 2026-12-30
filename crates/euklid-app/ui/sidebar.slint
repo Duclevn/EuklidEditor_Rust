@@ -211,11 +211,12 @@ component Explorer inherits Rectangle {
                     height: 100%;
                     vertical-alignment: center;
                     text: Model.tree[i].name;
-                    color: chosen ? Palette.side-row-selected-foreground : Palette.side-foreground;
+                    color: Model.tree[i].tip != "" ? Palette.side-muted : chosen ? Palette.side-row-selected-foreground : Palette.side-foreground;
                     font-size: 13px;
                     overflow: elide;
                 }
                 row := TouchArea {
+                    changed has-hover => { if (Model.tree[i].tip != "" || !self.has-hover) { Tips.show(self.has-hover ? Model.tree[i].tip : "", root.absolute-position.x + 120px, self.absolute-position.y + 22px); } }
                     pointer-event(e) => {
                         if (e.kind == PointerEventKind.down) {
                             scope.focus();
@@ -394,6 +395,7 @@ component SearchPane inherits Rectangle {
             background: entry.selected ? Palette.side-row-selected : hit.has-hover ? Palette.side-row-hover : transparent;
             clip: true;
             hit := TouchArea {
+                changed has-hover => { Tips.show(!self.has-hover ? "" : !entry.file ? "Line " + entry.number : entry.detail == "" ? entry.name : entry.detail + "/" + entry.name, results.absolute-position.x + 120px, self.absolute-position.y + 22px); }
                 clicked => { Model.search-click(i, 0); }
                 double-clicked => { Model.search-click(i, 2); }
             }

@@ -364,3 +364,132 @@ fn levels_of_folds() {
     v.fold_all(false);
     assert!(![0, 1, 2].iter().any(|&l| v.is_folded(l)));
 }
+
+/// The pair at the caret as `at-other/guide`, `at!` for one without its other half.
+fn pair(id: &str, text: &str) -> String {
+    let mut v = view(text);
+    if !id.is_empty() {
+        v = lang(v, id);
+    }
+    v.brackets().map_or(String::new(), |b| match b.other {
+        Some(o) => format!("{}-{o}{}", b.at, b.guide.map_or(String::new(), |g| format!("/{g}"))),
+        None => format!("{}!", b.at),
+    })
+}
+
+#[test]
+fn brackets_find_each_other() {
+    // The one before the caret comes first, and either end finds the other.
+    for (id, text, want) in [
+        ("cpp", "f(|(a) b)", "1-7/1"),
+        ("cpp", "f((a) b)|", "7-1/1"),
+        ("cpp", "x|(a)", "1-3/1"),
+        ("cpp", "x (a|", ""),
+        ("cpp", "x (|a", "2!"),
+        ("cpp", ")|", "0!"),
+        // Code pairs with code only.
+        ("cpp", "{| \"}\" // }\n'}' }", "0-15"),
+        ("cpp", "\"(|a)\"", ""),
+        ("cpp", "// (|a)", ""),
+        // In these, a text pairs with a text and a comment with a comment.
+        ("css", "/* (| */ a { b: \")\" } /* ) */", "3-24/3"),
+        ("json", "[\"(|a)\", \")\"]", "2-4/2"),
+        ("json", "[|\"]\", 1]", "0-7"),
+        // Angles pair, but a comparison and an arrow are no mistake.
+        ("cpp", "vector<|map<a, b>>", "6-16/6"),
+        ("cpp", "a <| b", ""),
+        ("cpp", "p->|x", ""),
+        ("cpp", "f<|decltype(p->x)>", "1-16/1"),
+        ("html", "<a>|b</a>", "2-0"),
+        ("", "a [|b (c] d)", "2-7/2"),
+        ("", "«a [b]»", "4-2/2"),
+        // The guide stands at the outer of the two.
+        ("cpp", "    if (a) {|\n        b;\n    }", "11-28/4"),
+        ("cpp", "\tif (a) {|\n\t\tb;\n\t}", "8-16/4"),
+        // The colon of a block of Python leads to the end of the block.
+        ("python", "def f():|\n    if a:\n        b\n    c\nd", "7-34"),
+        ("python", "def f():\n    if a:|\n        b\n    c\nd", "17-28/4"),
+        ("python", "x = {a:| 1}", ""),
+        ("python", "'''def f():|\n    a'''", ""),
+        ("cpp", "case 1:|\n  a;", ""),
+    ] {
+        assert_eq!(pair(id, text), want, "{id}: {text}");
+    }
+    let go = |id: &str, text: &str, select: bool| {
+        let mut v = lang(view(text), id);
+        v.go_to_bracket(select);
+        show(&v)
+    };
+    assert_eq!(go("cpp", "|(a)", false), "(a)|");
+    assert_eq!(go("cpp", "(|a)", false), "(a|)");
+    assert_eq!(go("cpp", "(a|)", false), "(|a)");
+    assert_eq!(go("cpp", "(a)|", false), "|(a)");
+    assert_eq!(go("cpp", "(a|)", true), "(«a»)");
+    assert_eq!(go("cpp", "(a)|", true), "«(a)»");
+    assert_eq!(go("python", "if a:|\n    b\nc", false), "if a:\n    b|\nc");
+}
+
+#[test]
+fn a_far_bracket_is_found_in_pieces() {
+    let body = "  call(a, \"}\", { b: [1, 2, 3] });\n".repeat(200_000);
+    let mut v = lang(view(&format!("{{|\n{body}}}")), "javascript");
+    let mut worst = std::time::Duration::ZERO;
+    let mut looks = 0;
+    let found = loop {
+        let from = std::time::Instant::now();
+        let p = v.brackets();
+        worst = worst.max(from.elapsed());
+        looks += 1;
+        if !v.pairing() {
+            break p;
+        }
+        // Nothing is said until it is known.
+        assert!(p.is_none());
+    };
+    assert_eq!(found.unwrap().other, Some(body.len() + 2));
+    assert!(looks > 1 && worst.as_millis() < 60, "{looks} {worst:?}");
+}
+
+#[test]
+fn a_rectangle_is_pasted_as_a_block() {
+    let block = |text: &str| {
+        // From the first caret to the second.
+        let mut v = view(text);
+        let s: Vec<_> = v.selections().iter().map(|s| s.caret).collect();
+        v.set_selections(vec![Selection::caret(s[0])], 0);
+        let (a, b) = (v.caret_line_column(), { v.set_selections(vec![Selection::caret(s[1])], 0); v.caret_line_column() });
+        v.set_selections(vec![Selection::caret(s[0])], 0);
+        for _ in a.0..b.0 {
+            v.extend_rectangle(Motion::Down);
+        }
+        for _ in a.1..b.1 {
+            v.extend_rectangle(Motion::Right);
+        }
+        v
+    };
+    let v = block("a|bcd\nx\nefg|h");
+    assert!(v.is_block());
+    let t = v.copy().unwrap();
+    assert_eq!(t, "bc\n\nfg\n");
+    let put = |from: &str| {
+        let mut v = view(from);
+        v.paste_block(&t);
+        let after = show(&v);
+        v.undo();
+        assert_eq!(show(&v), from, "undone in one step");
+        after
+    };
+    assert_eq!(put("12|34\n5\n678\n"), "12|bc34\n5\n67fg8\n");
+    // Lines that are too short are filled up, lines that are missing are made.
+    assert_eq!(put("12|"), "12|bc\n\n  fg");
+    assert_eq!(put("éé|\né\né"), "éé|bc\né\né fg");
+    assert_eq!(put("\t|x\n        y"), "\t|bcx\n        y\n    fg");
+    // What is selected goes first.
+    assert_eq!(put("1«23»4\n5678\n9"), "1|bc4\n5678\n9fg");
+    // Cut and pasted, a rectangle comes back.
+    let mut v = block("a|bcd\nxyz\nefg|h");
+    let t = v.cut().unwrap();
+    assert_eq!((t.as_str(), show(&v).as_str()), ("bc\nyz\nfg\n", "a|d\nx|\ne|h"));
+    v.paste_block(&t);
+    assert_eq!(show(&v), "a|bcd\nxyz\nefgh");
+}
