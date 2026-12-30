@@ -19,6 +19,8 @@ struct Heard {
     names: HashSet<PathBuf>,
     /// Written, or anything else.
     files: HashSet<PathBuf>,
+    /// More happened than the system could tell.
+    all: bool,
     waiting: bool,
 }
 
@@ -26,6 +28,8 @@ struct Heard {
 pub struct Watching {
     watcher: Option<RecommendedWatcher>,
     folders: BTreeSet<PathBuf>,
+    /// Those that were taken away while they were watched. One that comes back under its name needs a new watch.
+    gone: BTreeSet<PathBuf>,
     heard: Arc<Mutex<Heard>>,
     timer: Timer,
     since: Option<Instant>,
@@ -48,6 +52,7 @@ impl App {
             w.watcher = notify::recommended_watcher(move |e: notify::Result<notify::Event>| {
                 let Ok(e) = e else { return };
                 let mut h = heard.lock().unwrap();
+                h.all |= e.need_rescan();
                 match e.kind {
                     EventKind::Access(_) => return,
                     EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)) | EventKind::Any => h.names.extend(e.paths),
@@ -67,7 +72,20 @@ impl App {
             // A folder that can't be watched is still looked at when the window gets the focus.
             let _ = watcher.watch(new, RecursiveMode::NonRecursive);
         }
+        w.gone.retain(|g| want.contains(g));
         w.folders = want;
+    }
+    /// Watches folders again that went away and came back, as a change of branch does it.
+    pub fn watch_returned(&mut self) {
+        let w = &mut self.watching;
+        let Some(watcher) = &mut w.watcher else { return };
+        w.gone.retain(|g| {
+            if !g.is_dir() {
+                return true;
+            }
+            let _ = watcher.unwatch(g);
+            watcher.watch(g, RecursiveMode::NonRecursive).is_err()
+        });
     }
 
     fn disk_spoke(&mut self) {
@@ -80,17 +98,21 @@ impl App {
 
     fn follow_disk(&mut self) {
         self.watching.since = None;
-        let (names, files) = {
+        let (names, files, all) = {
             let mut h = self.watching.heard.lock().unwrap();
-            (std::mem::take(&mut h.names), std::mem::take(&mut h.files))
+            (std::mem::take(&mut h.names), std::mem::take(&mut h.files), std::mem::take(&mut h.all))
         };
-        let open = self.files().iter().any(|f| f.borrow().path.as_ref().is_some_and(|p| names.contains(p) || files.contains(p)));
+        let gone: Vec<_> = names.intersection(&self.watching.folders.iter().cloned().collect()).cloned().collect();
+        let all = all || !gone.is_empty();
+        self.watching.gone.extend(gone);
+        self.watch_returned();
+        let open = all || self.files().iter().any(|f| f.borrow().path.as_ref().is_some_and(|p| names.contains(p) || files.contains(p)));
         if open {
             self.check_disk();
         }
         // A name that is being typed in the tree stays where it is.
         let shown = |p: &PathBuf| p.parent().is_some_and(|d| Some(d) == self.explorer.root() || self.explorer.open.contains(d));
-        if self.explorer.editing.is_none() && names.iter().any(shown) {
+        if self.explorer.editing.is_none() && (all || names.iter().any(shown)) {
             self.explorer.reload();
             self.show_tree();
         }

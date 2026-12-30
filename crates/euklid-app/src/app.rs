@@ -1346,6 +1346,7 @@ impl App {
             E::Focused(on) => {
                 self.model().set_active(*on);
                 if *on {
+                    self.watch_returned();
                     self.check_disk();
                 } else {
                     self.close_menu();

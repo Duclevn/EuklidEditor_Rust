@@ -313,6 +313,31 @@ def the_disk_changes(w):
     w.holds("a.txt", "một\n2\nba\nbốn")
 
 
+def a_folder_that_comes_back(w):
+    """As a change of branch does it: the folder goes, comes back, and its files change once more later."""
+    d = w.work / "sub"
+    d.mkdir()
+    (d / "a.txt").write_text("one\n")
+    w.start()
+    w.open("a.txt")
+    time.sleep(0.3)
+    shutil.rmtree(d)
+    d.mkdir()
+    (d / "a.txt").write_text("two\n")
+    time.sleep(1.5)
+    assert text_of(w) == "two\n"
+    (d / "a.txt").write_text("three\n")
+    time.sleep(1.5)
+    assert text_of(w) == "three\n"
+    # Gone for longer than a moment.
+    shutil.rmtree(d)
+    time.sleep(1.5)
+    d.mkdir()
+    (d / "a.txt").write_text("four\n")
+    time.sleep(1.5)
+    assert text_of(w) == "four\n"
+
+
 def the_terminal(w):
     w.start()
     w.key("ctrl+shift+t")
