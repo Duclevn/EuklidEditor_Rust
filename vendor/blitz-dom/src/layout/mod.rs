@@ -274,6 +274,10 @@ impl LayoutPassState<'_> {
         block_ctx: Option<&mut BlockContext<'_>>,
     ) -> taffy::tree::LayoutOutput {
         let orthogonal_percent_basis = self.orthogonal_percent_basis_of(dom_node_id(node_id));
+        let above = self.nodes[dom_node_id(node_id)].parent;
+        let flex_item = above
+            .and_then(|p| self.nodes[p].display_style())
+            .is_some_and(|d| d.inside() == style::values::specified::box_::DisplayInside::Flex);
         let node = &mut self.nodes[dom_node_id(node_id)];
 
         let font_styles = node.primary_styles().map(|style| {
@@ -459,24 +463,17 @@ impl LayoutPassState<'_> {
                             }
                             #[cfg(feature = "svg")]
                             ImageData::Svg(svg) => {
-                                let mut width = svg.intrinsic_width();
-                                let mut height = svg.intrinsic_height();
-                                // An SVG with no declared dimensions and no viewBox has no
-                                // intrinsic dimensions per CSS, but usvg still resolves a
-                                // concrete size; use it in place of the default object size.
-                                if width.is_none()
+                                let width = svg.intrinsic_width();
+                                let height = svg.intrinsic_height();
+                                // Euklid Editor: one that says nothing of its size gets the default one.
+                                let none = width.is_none()
                                     && height.is_none()
-                                    && svg.viewbox_aspect_ratio().is_none()
-                                {
-                                    let size = svg.tree.size();
-                                    width = Some(size.width());
-                                    height = Some(size.height());
-                                }
+                                    && svg.viewbox_aspect_ratio().is_none();
                                 (
                                     IntrinsicSizes {
                                         width,
                                         height,
-                                        ratio: Some(svg.aspect_ratio()),
+                                        ratio: (!none).then(|| svg.aspect_ratio()),
                                     },
                                     DEFAULT_OBJECT_SIZE,
                                 )
@@ -541,6 +538,7 @@ impl LayoutPassState<'_> {
                         };
 
                     let replaced_context = ReplacedContext {
+                        flex_item,
                         intrinsic_sizes,
                         default_object_size,
                     };

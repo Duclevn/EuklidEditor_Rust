@@ -462,7 +462,7 @@ fn collect_layout_children_with_wrap(
 
         #[cfg(feature = "svg")]
         if matches!(tag_name, "svg") {
-            let outer_html = doc.get_node(container_node_id).unwrap().svg_source();
+            let outer_html = with_parts(doc, doc.get_node(container_node_id).unwrap().svg_source());
 
             // Remove contruction damage from subtree
             doc.iter_subtree_mut(container_node_id, |id: NodeId, doc: &mut BaseDocument| {
@@ -691,6 +691,43 @@ fn pe_content_text(style: &style::properties::ComputedValues) -> Option<String> 
         }
         _ => None,
     }
+}
+
+/// Euklid Editor: an SVG in a page may use parts of another one there, as pages with a sheet of icons do.
+#[cfg(feature = "svg")]
+fn with_parts(doc: &BaseDocument, mut svg: String) -> String {
+    let mut known = std::collections::HashSet::new();
+    let mut from = 0;
+    for _ in 0..8 {
+        let mut names = vec![];
+        let new = &svg[from..];
+        for sign in ["href=\"#", "url(#", "url(&quot;#"] {
+            for (at, _) in new.match_indices(sign) {
+                let rest = &new[at + sign.len()..];
+                let end = rest.find(['"', ')', '&', '<']).unwrap_or(rest.len());
+                names.push(rest[..end].to_string());
+            }
+        }
+        let mut parts = String::new();
+        for name in names {
+            if name.is_empty() || !known.insert(name.clone()) || svg.contains(&format!(" id=\"{name}\"")) {
+                continue;
+            }
+            let part = doc.get_element_by_id(&name).and_then(|id| doc.get_node(id));
+            if let Some(part) = part.filter(|p| p.element_data().is_some_and(|e| e.name.ns == markup5ever::ns!(svg))) {
+                parts.push_str(&part.svg_part());
+            }
+            if parts.len() > 4 << 20 {
+                break;
+            }
+        }
+        let Some(end) = svg.rfind("</svg>").filter(|_| !parts.is_empty()) else {
+            break;
+        };
+        from = end;
+        svg.insert_str(end, &format!("<defs>{parts}</defs>"));
+    }
+    svg
 }
 
 /// Euklid Editor: with its counters as `BaseDocument::count` found them.

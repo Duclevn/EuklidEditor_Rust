@@ -169,6 +169,54 @@ impl Node {
             skip_root_background: true,
         };
         self.write_outer_html_in_style(&mut output, opts, 0);
+        // Euklid Editor: without a view box the drawing is as large as the page makes it, and what lies outside is cut.
+        let has = |name: &str| {
+            let attrs = self.element_data().map(|e| e.attrs());
+            attrs.is_some_and(|a| a.iter().any(|a| (*a.name.local).eq_ignore_ascii_case(name)))
+        };
+        if !has("viewBox") {
+            let set = |size: &style::values::computed::Size, name: &str, or: &str| {
+                let fixed = match size {
+                    style::values::generics::length::GenericSize::LengthPercentage(l) => l.0.to_length(),
+                    _ => None,
+                };
+                match fixed {
+                    Some(l) => Some(format!(" {name}=\"{}\"", l.px())),
+                    None if !has(name) => Some(format!(" {name}=\"{or}\"")),
+                    None => None,
+                }
+            };
+            if let Some(style) = self.primary_styles() {
+                let at = output.find(' ').filter(|_| output.starts_with("<svg"));
+                for (name, size, or) in [
+                    ("width", &style.get_position().width, "300"),
+                    ("height", &style.get_position().height, "150"),
+                ] {
+                    if let (Some(at), Some(new)) = (at, set(size, name, or)) {
+                        if let Some(old) = output[at..].find(&format!(" {name}=\"")).filter(|o| at + o < output.find('>').unwrap_or(0)) {
+                            let end = output[at + old + name.len() + 3..].find('"').map_or(at + old, |e| at + old + name.len() + 4 + e);
+                            output.replace_range(at + old..end, "");
+                        }
+                        output.insert_str(at, &new);
+                    }
+                }
+            }
+        }
+        output
+    }
+
+    /// Euklid Editor: this element, a part of an SVG, for another SVG that refers to it.
+    #[cfg(feature = "svg")]
+    pub(crate) fn svg_part(&self) -> String {
+        let mut output = String::new();
+        let opts = SerializeOpts {
+            style: OutputStyle::Normal,
+            resolve_current_color: true,
+            xml_namespaces: true,
+            skip_root_transform: false,
+            skip_root_background: false,
+        };
+        self.write_outer_html_in_style(&mut output, opts, 1);
         output
     }
 
@@ -355,6 +403,11 @@ fn svg_sheet(style: &style::properties::ComputedValues, tag: &str) -> String {
         (L::StrokeDashoffset, "stroke-dashoffset"),
         (L::Opacity, "opacity"),
         (L::Visibility, "visibility"),
+        (L::MarkerStart, "marker-start"),
+        (L::MarkerMid, "marker-mid"),
+        (L::MarkerEnd, "marker-end"),
+        (L::ClipPath, "clip-path"),
+        (L::ClipRule, "clip-rule"),
     ];
     let text = [
         (L::FontFamily, "font-family"),
@@ -377,9 +430,17 @@ fn svg_sheet(style: &style::properties::ComputedValues, tag: &str) -> String {
     // The size of the root is set by the page around it, and it is as clear as the page says: opacity is the box's.
     for (id, name) in shapes.iter().chain(list).filter(|(id, _)| tag != "svg" || *id != L::Opacity) {
         let mut value = String::new();
-        if style.computed_or_resolved_value(*id, None, &mut value).is_ok() && !value.is_empty() {
+        // Shapes in CSS are not known to the engine.
+        let known = |v: &str| *id != L::ClipPath || v.starts_with("url(");
+        if style.computed_or_resolved_value(*id, None, &mut value).is_ok() && !value.is_empty() && known(&value) {
             out.push_str(name);
             out.push(':');
+            // The page's address stands before the name of a part of it.
+            if let Some(at) = value.find('#').filter(|_| value.starts_with("url(")) {
+                if let Some(end) = value[at..].find(['"', ')']) {
+                    value = format!("url({}) {}", &value[at..at + end], value[at + end..].trim_start_matches(['"', ')']).trim());
+                }
+            }
             let color = || style.clone_color().to_css_string();
             out.push_str(&if value.eq_ignore_ascii_case("currentcolor") { color() } else { value });
             out.push(';');

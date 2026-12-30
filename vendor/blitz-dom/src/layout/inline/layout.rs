@@ -98,6 +98,20 @@ fn inline_box_inputs(
     inputs
 }
 
+/// Euklid Editor: whether it is a drawing with a view box, and neither it nor the page says how large it is.
+fn knows_only_proportions(node: &crate::Node) -> bool {
+    #[cfg(feature = "svg")]
+    if let Some(crate::node::ImageData::Svg(svg)) = node.element_data().and_then(|e| e.image_data()) {
+        let size = node.layout_style().size();
+        return svg.intrinsic_width().is_none()
+            && svg.intrinsic_height().is_none()
+            && svg.viewbox_aspect_ratio().is_some()
+            && size.width.is_auto()
+            && size.height.is_auto();
+    }
+    false
+}
+
 /// Inline-box metrics saved across a horizontal `ComputeSize` pass so the fast
 /// path can restore them without cloning the full `parley::Layout`.
 #[derive(Clone, Copy)]
@@ -561,8 +575,17 @@ impl LayoutPassState<'_> {
             } else {
                 SmallVec::new()
             };
+        // Euklid Editor: a drawing that knows only its proportions asks for no width where the box around it is as wide
+        // as what it holds, and then takes what there is, as in browsers.
+        let shrinks = known_dimensions.width.is_none() && node_size.width.is_none();
+        let mut proportional: SmallVec<[usize; 4]> = SmallVec::new();
         for index in 0..inline_box_count {
             inline_layout.layout.edit_inline_box(index, |ibox| {
+                if shrinks && knows_only_proportions(&self.nodes[NodeId::from_u64(ibox.id)]) {
+                    proportional.push(index);
+                    (ibox.width, ibox.height, ibox.baseline) = (0.0, 0.0, None);
+                    return;
+                }
                 let style = self.child_layout_style(&self.nodes[NodeId::from_u64(ibox.id)]);
                 let margin = style
                     .margin()
@@ -757,6 +780,23 @@ impl LayoutPassState<'_> {
                     .maybe_clamp(node_min_size.width, node_max_size.width)
                     - pbw
             });
+
+        let inputs_within = |child_inputs: LayoutInput| LayoutInput {
+            available_space: Size { width: AvailableSpace::Definite(width.max(0.0)), ..child_inputs.available_space },
+            parent_size: Size { width: Some(width.max(0.0)), ..child_inputs.parent_size },
+            ..child_inputs
+        };
+        for &index in &proportional {
+            inline_layout.layout.edit_inline_box(index, |ibox| {
+                let style = self.child_layout_style(&self.nodes[NodeId::from_u64(ibox.id)]);
+                let margin = style.margin().resolve_or_zero(Some(width), resolve_calc_value);
+                let box_inputs = inline_box_inputs(style.size().width, margin, inputs_within(child_inputs));
+                drop(style);
+                let output = self.compute_child_layout(taffy::NodeId::from(ibox.id), box_inputs);
+                ibox.width = (margin.left + margin.right + output.size.width) * scale;
+                ibox.height = ((margin.top + margin.bottom + output.size.height).max(0.0) * scale).min(f32::MAX);
+            });
+        }
 
         #[cfg(not(feature = "floats"))]
         let _ = block_ctx; // Suppress unused variable warning
@@ -1176,8 +1216,12 @@ impl LayoutPassState<'_> {
                                 .bottom
                                 .maybe_resolve(container_content_size.height, resolve_calc_value),
                         };
-                        let box_inputs =
-                            inline_box_inputs(style.size().width, margin, child_inputs);
+                        let own_inputs = if shrinks && knows_only_proportions(node) {
+                            inputs_within(child_inputs)
+                        } else {
+                            child_inputs
+                        };
+                        let box_inputs = inline_box_inputs(style.size().width, margin, own_inputs);
                         drop(style);
 
                         // Re-measure the box to get its border-box size (this hits the layout

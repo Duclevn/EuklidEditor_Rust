@@ -140,12 +140,15 @@ fn all_fonts() -> FontContext {
     c
 }
 
+/// The sign for a picture that is not there.
+const LOST: &str = "\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.5 1.5h7l4 4v9h-11z' fill='white' stroke='%23999'/%3E%3Cpath d='M9.5 1.5v4h4' fill='%23ddd' stroke='%23999'/%3E%3Cpath d='M4 13l3-4 2 2 1-1 2 3z' fill='%2362a55c'/%3E%3C/svg%3E\"";
+
 /// What a browser shows by itself and the engine does not.
 fn own_sheet(paper: Paper) -> String {
     let mut s = format!("body {{ background-color: {}; color: {}; }}", paper.ground.to_hex(), paper.text.to_hex());
     s.push_str(
-        "iframe, frame, frameset, object, embed, template, audio, dialog:not([open]) { display: none !important; }
-        canvas { display: inline-block; } video { display: inline-block; width: 300px; height: 150px; background: #e4e4e4; } video > *, canvas > * { display: none !important; }
+        "iframe, frame, frameset, object, embed, template, audio:not([controls]), dialog:not([open]) { display: none !important; }
+        canvas { display: inline-block; } video { display: inline-block; width: 300px; height: 150px; background: black; } audio { display: inline-block; width: 300px; height: 54px; border-radius: 27px; background: #f1f3f4; } video > *, audio > *, canvas > * { display: none !important; }
         q::before { content: '\\201C'; } q::after { content: '\\201D'; }
         abbr[title], acronym[title] { text-decoration: underline dotted; }
         ol[type=a s], li[type=a s] { list-style-type: lower-alpha; } ol[type=A s], li[type=A s] { list-style-type: upper-alpha; }
@@ -168,10 +171,12 @@ fn own_sheet(paper: Paper) -> String {
         input:is([type=checkbox i], [type=radio i]) { width: 13px; height: 13px; border: none; } input[type=radio i] { border-radius: 13px; }
         input[type=checkbox i] { border-radius: 2px; } input[type=color i] { width: 44px; } input[type=range i] { width: 129px; height: 16px; }
         .euklid-select { display: inline-block; white-space: pre; padding: 1px 4px; background: white; color: black; }
+        .euklid-lost::before { content: ''; display: inline-block; width: 16px; height: 16px; vertical-align: text-bottom; background: url(LOST) center/contain no-repeat; }
         .euklid-bar { display: inline-block; width: 160px; height: 16px; } .euklid-meter { width: 80px; }
         .euklid-bar > span { display: block; height: 8px; margin: 4px 0; border: 1px solid #b2b2b2; border-radius: 5px; background: #efefef; overflow: hidden; }
         .euklid-bar > span > span { display: block; height: 100%; background: #0075ff; } .euklid-meter > span > span { background: #107c10; }",
     );
+    s = s.replace("LOST", LOST);
     for n in 2..=20 {
         s.push_str(&format!("table[border='{n}'] {{ border-width: {n}px; }}"));
     }
@@ -200,7 +205,7 @@ fn complete(d: &mut BaseDocument, files: &Files) {
     let name = |local| QualName::new(None, ns!(html), local);
     let plain = |local, value: String| Attribute { name: QualName::new(None, ns!(), local), value };
     let mut open = vec![d.root_element().id];
-    let (mut found, mut bars) = (vec![], vec![]);
+    let (mut found, mut bars, mut sources) = (vec![], vec![], vec![]);
     while let Some(id) = open.pop() {
         let Some(n) = d.get_node(id) else { continue };
         open.extend(n.children.iter().rev());
@@ -216,32 +221,55 @@ fn complete(d: &mut BaseDocument, files: &Files) {
                 found.push((id, None, word.to_string()));
             }
             "img" => {
-                let there = of("src").and_then(|s| d.resolve_url(s.trim())).is_some_and(|u| files.has(&u));
-                if there || of("srcset").is_some() {
+                let there = |s: &str| d.resolve_url(s.trim()).is_some_and(|u| files.has(&u));
+                let src = of("src").filter(|s| !s.trim().is_empty());
+                if src.as_ref().is_some_and(|s| there(s)) {
                     continue;
                 }
-                let words = of("alt").unwrap_or_default();
+                // The engine reads no list of pictures for several sizes.
+                let list = of("srcset").unwrap_or_default();
+                let others = list.split(',').filter_map(|c| c.split_whitespace().next());
+                if let Some(one) = others.into_iter().find(|c| there(c)) {
+                    sources.push((id, one.to_string()));
+                    continue;
+                }
+                // A size of its own holds only where no words stand in for the picture, as in a browser.
+                let words = of("alt");
                 let mut style = String::new();
+                let mut sized = 0;
                 for side in ["width", "height"] {
-                    if let Some(v) = of(side).filter(|_| !words.is_empty()) {
-                        let v = v.trim().trim_end_matches("px");
-                        let unit = if v.ends_with('%') { "" } else { "px" };
-                        if v.trim_end_matches('%').parse::<f32>().is_ok() {
-                            if style.is_empty() {
-                                style.push_str("display: inline-block; overflow: hidden;");
-                            }
-                            style.push_str(&format!("{side}: {v}{unit};"));
-                        }
+                    let v = of(side).unwrap_or_default();
+                    let v = v.trim().trim_end_matches("px");
+                    if v.trim_end_matches('%').parse::<f32>().is_ok() {
+                        style.push_str(&format!("{side}: {v}{};", if v.ends_with('%') { "" } else { "px" }));
+                        sized += 1;
                     }
                 }
-                if words.is_empty() && of("width").is_none() {
-                    style = "display: none".into();
-                }
+                let words = match words {
+                    Some(w) if !w.trim().is_empty() => {
+                        style.clear();
+                        w
+                    }
+                    _ if sized == 2 => {
+                        style.push_str("display: inline-block; box-sizing: border-box; border: 1px solid #c0c0c0;");
+                        String::new()
+                    }
+                    Some(_) => {
+                        style = "display: none;".into();
+                        String::new()
+                    }
+                    None => {
+                        if src.is_none() {
+                            style = "display: none;".into();
+                        }
+                        String::new()
+                    }
+                };
                 if let Some(own) = of("style") {
                     style.push_str(&own);
                 }
                 let mut attrs = vec![plain(local_name!("style"), style)];
-                attrs.extend(of("class").map(|c| plain(local_name!("class"), c)));
+                attrs.push(plain(local_name!("class"), format!("euklid-lost {}", of("class").unwrap_or_default())));
                 attrs.extend(of("id").map(|c| plain(local_name!("id"), c)));
                 found.push((id, Some(attrs), words));
             }
@@ -264,10 +292,13 @@ fn complete(d: &mut BaseDocument, files: &Files) {
             _ => {}
         }
     }
-    if found.is_empty() && bars.is_empty() {
+    if found.is_empty() && bars.is_empty() && sources.is_empty() {
         return;
     }
     let mut m = d.mutate();
+    for (id, src) in sources {
+        m.set_attribute(id, QualName::new(None, ns!(), local_name!("src")), &src);
+    }
     for (id, attrs, part) in bars {
         let outer = m.create_element(name(local_name!("span")), attrs);
         let frame = m.create_element(name(local_name!("span")), vec![]);

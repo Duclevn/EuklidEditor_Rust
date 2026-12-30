@@ -29,6 +29,7 @@ pub struct IntrinsicSizes {
 
 #[derive(Debug, Clone, Copy)]
 pub struct ReplacedContext {
+    pub flex_item: bool,
     /// The element's intrinsic dimensions, each possibly absent.
     pub intrinsic_sizes: IntrinsicSizes,
     /// The default object size (https://drafts.csswg.org/css-images/#default-object-size)
@@ -187,23 +188,15 @@ pub fn compute_replaced_layout(
                 // A ratio-only replaced element stretches to fit the width it is laid out
                 // in: the available width if definite, else (under a max-content constraint)
                 // its containing block, per CSS2 §10.3.2.
-                let stretch_fit_width = match available_space.width {
-                    AvailableSpace::Definite(width) => Some(width),
-                    AvailableSpace::MaxContent => parent_size.width,
-                    AvailableSpace::MinContent => None,
+                // Euklid Editor: where the box around it takes its width from it, it asks for none, as in browsers.
+                let width = match available_space.width {
+                    AvailableSpace::Definite(width) => width,
+                    AvailableSpace::MaxContent if context.flex_item => parent_size.width.unwrap_or(0.0),
+                    AvailableSpace::MaxContent | AvailableSpace::MinContent => 0.0,
                 };
-                if let Some(width) = stretch_fit_width {
-                    Size {
-                        width,
-                        height: width / ratio,
-                    }
-                } else {
-                    // Contain within the default object size
-                    let scale = (default_size.width / ratio).min(default_size.height);
-                    Size {
-                        width: scale * ratio,
-                        height: scale,
-                    }
+                Size {
+                    width,
+                    height: width / ratio,
                 }
             }
             None => default_size,
