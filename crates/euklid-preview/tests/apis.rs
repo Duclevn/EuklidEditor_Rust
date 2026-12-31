@@ -237,8 +237,8 @@ fn links_and_pictures_in_the_words_lead_nowhere() {
     let mut p = page(&text);
     let s = words(&mut p);
     assert!(s.contains("there") && s.contains("go"), "{s}");
-    // A script is words, as in a Markdown document.
-    assert!(s.contains("<script>alert(1)</script>") && !s.contains("javascript") && !s.contains("example.org"), "{s:?}");
+    // A script is taken out, as in 1.1.1.
+    assert!(!s.contains("alert") && !s.contains("javascript") && !s.contains("example.org"), "{s:?}");
     assert!(!press(&mut p, |a| !matches!(a, Action::Fold(_))), "something can be pressed");
 }
 
