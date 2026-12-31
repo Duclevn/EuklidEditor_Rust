@@ -429,6 +429,7 @@ impl App {
                         tip: f.path.as_ref().map_or_else(|| name.clone(), |p| p.to_string_lossy().into_owned()).into(),
                         title: strip.names[i].as_str().into(),
                         width: strip.widths[i],
+                        title_x: strip.starts[i],
                     }
                 })
                 .collect();

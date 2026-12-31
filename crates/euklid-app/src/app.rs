@@ -223,8 +223,8 @@ pub struct App {
     /// The files of the open folder as Go to File found them last, and whether it looks for them now.
     /// Files opened from Go to File, the newest first.
     pub picked: Vec<PathBuf>,
-    /// The scale that the menus' titles were measured at.
-    titled: f32,
+    /// The scale and the width of the window that the menus' titles were made for.
+    titled: (f32, u32),
     /// Where the terminal is painted.
     pub term_board: Board,
     pub listed: Option<(PathBuf, Vec<PathBuf>)>,
@@ -339,7 +339,7 @@ impl App {
             search: Default::default(),
             restored: false,
             picked: vec![],
-            titled: 0.0,
+            titled: (0.0, 0),
             term_board: Board::default(),
             listed: None,
             listing: false,
@@ -958,9 +958,9 @@ impl App {
     }
 
     fn make_titles_for(&mut self, width: u32) {
-        self.titled = self.scale();
+        self.titled = (self.scale(), width);
         // Qt rounds the middle of a row's text down the screen where it draws on whole pixels.
-        self.model().set_text_drop(if self.titled == 1.0 { 1.0 } else { 0.0 });
+        self.model().set_text_drop(if self.titled.0 == 1.0 { 1.0 } else { 0.0 });
         let mut x = 34.0;
         let family = euklid_paint::SpanStyle::new(euklid_paint::FontKind::Ui, 13.0, euklid_paint::Color::BLACK);
         let mut titles: Vec<crate::MenuTitle> = commands::TITLES
@@ -1372,7 +1372,7 @@ impl App {
 
     pub fn on_winit(&mut self, e: &winit::event::WindowEvent) {
         use winit::event::WindowEvent as E;
-        if self.titled != self.scale() {
+        if self.titled.0 != self.scale() {
             self.make_titles();
         }
         match e {
@@ -1385,6 +1385,10 @@ impl App {
             }
             E::MouseWheel { .. } => time::input(),
             E::RedrawRequested => {
+                // A window that is made in its last size never says that it was resized.
+                if self.titled.1 != self.ui.window().size().width {
+                    self.make_titles();
+                }
                 if self.scheduled {
                     self.flush();
                 }

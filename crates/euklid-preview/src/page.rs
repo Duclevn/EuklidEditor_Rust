@@ -223,6 +223,8 @@ pub struct Page {
     found_at: usize,
     /// What is looked for as soon as the page has a width.
     awaited: Option<euklid_core::find::Finder>,
+    /// What is looked for now.
+    finder: Option<euklid_core::find::Finder>,
     /// The block from which Find looks: more letters are looked for from the same place, not from the last match.
     look_from: Option<usize>,
     /// Which parts were open before something was looked for.
@@ -1356,6 +1358,7 @@ impl Page {
             found: vec![],
             found_at: 0,
             awaited: None,
+            finder: None,
             look_from: None,
             before_find: None,
         }
@@ -1884,6 +1887,7 @@ impl Page {
                     }
                 }
                 self.place();
+                self.find_anew();
                 return;
             }
         }
@@ -1900,6 +1904,7 @@ impl Page {
                 self.place();
             }
         }
+        self.find_anew();
     }
     /// Opens every operation of an API's documentation, and nothing else.
     pub fn open_operations(&mut self) {
@@ -1986,13 +1991,15 @@ impl Page {
         if block < a.block || block > b.block {
             return None;
         }
-        let n = self.slots[block].laid.as_ref()?.text.len();
-        Some(if block == a.block { a.at } else { 0 }..if block == b.block { b.at } else { n })
+        // A block that was folded since holds less text than when it was chosen.
+        let text = &self.slots.get(block)?.laid.as_ref()?.text;
+        let within = |at: usize| (0..=at.min(text.len())).rev().find(|&i| text.is_char_boundary(i)).unwrap_or(0);
+        Some(if block == a.block { within(a.at) } else { 0 }..if block == b.block { within(b.at) } else { text.len() })
     }
     pub fn selected_text(&self) -> Option<String> {
         let (a, b) = self.selection?;
         let mut text = String::new();
-        for i in a.block..=b.block {
+        for i in a.block..(b.block + 1).min(self.slots.len()) {
             let Some(part) = self.slots[i].laid.as_ref().and_then(|l| Some(l.text[self.chosen(i)?].trim_end_matches('\n'))) else { continue };
             if !text.is_empty() {
                 text.push_str(if matches!(self.slots[i].block.kind, Kind::List { more: true, .. }) { "\n" } else { "\n\n" });
@@ -2005,12 +2012,12 @@ impl Page {
 
     // ---- Finding ----
 
-    /// Marks every place with the text; returns how many.
     /// Marks what a finder finds in the whole document; `None` marks nothing. The first one from the view on is current.
     pub fn find(&mut self, finder: Option<&euklid_core::find::Finder>) -> usize {
         self.found.clear();
         self.found_at = 0;
         self.awaited = None;
+        self.finder = finder.cloned();
         match (finder.is_some(), &self.before_find) {
             (true, None) if self.has_folds() => {
                 // What is folded away is looked through as well.
@@ -2034,19 +2041,31 @@ impl Page {
                 self.awaited = Some(f.clone());
                 return 0;
             }
-            for (i, s) in self.slots.iter().enumerate() {
-                let Some(l) = &s.laid else { continue };
-                let mut at = 0;
-                for line in l.text.split_inclusive('\n') {
-                    self.found.extend(f.ranges(line.trim_end_matches('\n')).into_iter().map(|r| (i, at + r.start..at + r.end)));
-                    at += line.len();
-                }
-            }
+            self.found = self.matches(f);
             let top = self.look_from.unwrap_or_else(|| self.first_visible());
             self.look_from = Some(top);
             self.found_at = self.found.iter().position(|f| f.0 >= top).unwrap_or(0);
         }
         self.found.len()
+    }
+    fn matches(&self, f: &euklid_core::find::Finder) -> Vec<(usize, Range<usize>)> {
+        let mut found = vec![];
+        for (i, s) in self.slots.iter().enumerate() {
+            let Some(l) = &s.laid else { continue };
+            let mut at = 0;
+            for line in l.text.split_inclusive('\n') {
+                found.extend(f.ranges(line.trim_end_matches('\n')).into_iter().map(|r| (i, at + r.start..at + r.end)));
+                at += line.len();
+            }
+        }
+        found
+    }
+    /// Blocks hold other text now, after a fold or a choice: what was found stands in other places.
+    fn find_anew(&mut self) {
+        if let Some(f) = self.finder.clone().filter(|_| self.awaited.is_none()) {
+            self.found = self.matches(&f);
+            self.found_at = self.found_at.min(self.found.len().saturating_sub(1));
+        }
     }
     /// Goes to the next (or previous) found place and returns its number.
     pub fn find_step(&mut self, forward: bool) -> Option<usize> {

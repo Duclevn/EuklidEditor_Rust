@@ -65,8 +65,8 @@ export component Tab inherits Rectangle {
     }
     if info.has-icon: Image { x: 12px; y: 8px; width: 16px; height: 16px; source: info.icon; colorize: info.line-icon ? Palette.accent : transparent; }
     title := Text {
-        x: info.has-icon ? 38px : 12px;
-        width: root.width - self.x - 34px;
+        x: info.title-x;
+        width: root.width - self.x - 28px;
         y: Model.text-drop;
         height: 100%;
         vertical-alignment: center;
@@ -624,7 +624,11 @@ export component EditorGroup inherits Rectangle {
                     property <bool> shown: tab.active;
                     property <length> left: self.x;
                     changed shown => { bring(); }
+                    property <length> right: self.x + self.width;
+                    property <length> room: tabs.width;
                     changed left => { bring(); }
+                    changed right => { bring(); }
+                    changed room => { bring(); }
                     init => { bring(); }
                     function bring() {
                         if (tab.active) {
@@ -648,6 +652,7 @@ export component EditorGroup inherits Rectangle {
             height: strip.height;
             border-radius: 0px;
             icon: Icons.chevron-left;
+            ink: Palette.foreground;
             tip: "Scroll tabs left";
             enabled: tabs.content-x < 0px;
             clicked => { tabs.content-x = -Model.tab-scroll(root.index, false, -tabs.content-x, tabs.width); }
@@ -659,6 +664,7 @@ export component EditorGroup inherits Rectangle {
             height: strip.height;
             border-radius: 0px;
             icon: Icons.chevron-right;
+            ink: Palette.foreground;
             tip: "Scroll tabs right";
             enabled: tabs.width - tabs.content-x < tabs.content-width - 0.5px;
             clicked => { tabs.content-x = -Model.tab-scroll(root.index, true, -tabs.content-x, tabs.width); }

@@ -176,6 +176,30 @@ fn a_page_without_a_width_is_looked_through_later() {
     assert_eq!((p.found_count(), p.found_at()), (30, 0));
 }
 
+/// A folded block holds less text than when it was chosen or looked through.
+#[test]
+fn what_is_chosen_and_found_goes_with_the_folds() {
+    let text = "before\n\n<details open><summary>More</summary>\n\nngôn ngữ word ngôn ngữ\n\n</details>\n\nword after";
+    let mut p = page(text, 700);
+    p.select_all();
+    let all = p.selected_text().unwrap();
+    assert!(all.contains("ngôn ngữ"));
+    p.fold_all(false);
+    while p.work(Duration::from_secs(1)) {}
+    let left = p.selected_text().unwrap();
+    assert!(left.contains("More") && !left.contains("ngôn"), "{left}");
+    p.paint(&mut euklid_paint::Canvas::new(&mut vec![0; 700 * 500 * 4], 700, 500));
+
+    let mut p = page(text, 700);
+    p.find(Some(&euklid_core::find::Finder::new("word", Default::default()).unwrap()));
+    assert_eq!(p.found_count(), 2);
+    let id = (0..500).find_map(|y| match p.action_at(30.0, y as f32) { Some(euklid_preview::page::Action::Fold(id)) => Some(id), _ => None });
+    p.fold(id.expect("a place to fold"));
+    assert_eq!(p.found_count(), 1);
+    p.show_found();
+    p.paint(&mut euklid_paint::Canvas::new(&mut vec![0; 700 * 500 * 4], 700, 500));
+}
+
 #[test]
 fn find_goes_on_from_where_it_began() {
     use euklid_core::find::{Finder, Options};
