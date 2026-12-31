@@ -278,7 +278,7 @@ component FindBar inherits Rectangle {
         spacing: 1px;
         IconButton { option: true; icon-size: 14px; hover-background: Palette.pressed; icon: Icons.case-sensitive; tip: "Match Case (Alt+C)"; checked: Model.find-case; clicked => { Model.find-toggle(0); } }
         IconButton { option: true; icon-size: 14px; hover-background: Palette.pressed; icon: Icons.whole-word; tip: "Match Whole Word (Alt+W)"; checked: Model.find-word; clicked => { Model.find-toggle(1); } }
-        IconButton { option: true; icon-size: 14px; hover-background: Palette.pressed; icon: Icons.regex; tip: "Use Regular Expression (Alt+R)"; checked: Model.find-regex; clicked => { Model.find-toggle(2); } }
+        IconButton { option: true; icon-size: 14px; hover-background: Palette.pressed; icon: Icons.regex; tip: "Use Regular Expression (Alt+R)\nPCRE syntax, as in Find in Files; $1 or ${1} in Replace inserts a group"; checked: Model.find-regex; clicked => { Model.find-toggle(2); } }
     }
     if !root.below: Text {
         x: query.x + query.width + 2px;
@@ -297,8 +297,8 @@ component FindBar inherits Rectangle {
         y: 7px;
         width: self.preferred-width;
         spacing: 2px;
-        if !Model.find-simple: IconButton { option: true; icon-size: 14px; hover-background: Palette.pressed; icon: Icons.in-selection; tip: "Find in Selection (Alt+L)"; checked: Model.find-selection; clicked => { Model.find-toggle(3); } }
-        if !Model.find-simple: IconButton { icon-size: 14px; hover-background: Palette.pressed; icon: Icons.bookmark-plus; tip: "Bookmark All Matches"; clicked => { Model.find-action("bookmark"); } }
+        if !Model.find-simple: IconButton { option: true; icon-size: 14px; hover-background: Palette.pressed; icon: Icons.in-selection; tip: "Find in Selection (Alt+L)\nLimits the count, Find Next and Replace All to the text selected when this is turned on"; checked: Model.find-selection; clicked => { Model.find-toggle(3); } }
+        if !Model.find-simple: IconButton { icon-size: 14px; hover-background: Palette.pressed; icon: Icons.bookmark-plus; tip: "Bookmark All Matches\nMarks the line of every match in the gutter"; clicked => { Model.find-action("bookmark"); } }
         IconButton { hover-background: Palette.pressed; icon: Icons.arrow-up; tip: "Previous Match (Shift+Enter)"; clicked => { Model.find-action("previous"); } }
         IconButton { hover-background: Palette.pressed; icon: Icons.arrow-down; tip: "Next Match (Enter)"; clicked => { Model.find-action("next"); } }
         IconButton { hover-background: Palette.pressed; icon: Icons.x; tip: "Close (Esc)"; clicked => { Model.find-action("close"); } }
