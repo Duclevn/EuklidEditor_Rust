@@ -1,0 +1,97 @@
+# What the console host of Windows has on its screen beside what the terminal shows, for sequences written by chance.
+# The report, of made-up text alone, goes to the branch `windows-pictures`.
+name: console
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-console]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-console
+  cancel-in-progress: true
+
+jobs:
+  console:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: windows-console-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            windows-console-
+      - name: Build
+        shell: bash
+        run: |
+          mkdir report
+          cargo test --locked -p euklid-term --lib --no-run --message-format=json-render-diagnostics > built.json
+          python -c "
+          import json
+          for l in open('built.json', encoding='utf-8'):
+              m = json.loads(l)
+              if m.get('executable'): print(m['executable'])" | tail -1 | tr -d '\r' > program.txt
+          cat program.txt
+      - name: The console that 1.1.1 brings
+        run: |
+          gh release download --repo Duclevn/EuklidEditor --pattern "EuklidEditor-1.1.1-windows-x64.zip" --dir old
+          Expand-Archive old\*.zip -DestinationPath old
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+      - name: With the console of Windows, then with that of 1.1.1
+        shell: bash
+        run: |
+          P=$(cat program.txt); D=$(dirname "$(cygpath "$P")")
+          cd crates/euklid-term
+          EUKLID_CONSOLE_REPORT=../../report/system.jsonl timeout 600 "$P" --exact console_tests::the_console_and_this_terminal_show_the_same --nocapture > ../../report/system.txt 2>&1 || true
+          mkdir -p "$D/conpty"
+          for f in conpty.dll OpenConsole.exe; do cp "$(find ../../old -iname "$f" | grep -vi arm | head -1)" "$D/conpty/"; done
+          EUKLID_CONSOLE_REPORT=../../report/bundled.jsonl timeout 600 "$P" --exact console_tests::the_console_and_this_terminal_show_the_same --nocapture > ../../report/bundled.txt 2>&1 || true
+          cd ../../report; grep -h "steps in" *.txt || true; head -c 3000 bundled.txt; gzip -9 *.jsonl || true; ls -la
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report
+          path: report
+          retention-days: 3
+
+  keep:
+    needs: console
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: report
+          merge-multiple: true
+      - name: To the branch for pictures, with no name or key in it
+        run: |
+          cd report
+          gunzip *.gz || true
+          sed -i -E 's/runner(admin)?/user/gI; s/(gh[a-z]_|github_pat_|eyJ)[A-Za-z0-9_.-]+/***/g' *
+          gzip -9 *.jsonl || true
+          mkdir console && mv *.* console/
+          git init -q -b windows-pictures
+          git add -A
+          git -c user.name=windows-check -c user.email=windows-check@users.noreply.github.com commit -qm "Console of ${GITHUB_SHA::9}"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -q --force "https://github.com/${GITHUB_REPOSITORY}.git" windows-pictures:windows-pictures
+        env:
+          TOKEN: ${{ github.token }}
