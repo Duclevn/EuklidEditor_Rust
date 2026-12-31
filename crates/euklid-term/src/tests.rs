@@ -201,8 +201,6 @@ fn the_recordings_of_xterm() {
         ("t0101-NLM", "xterm.js leaves it out"),
         ("t0103-reverse_wrap", "xterm.js leaves it out"),
         ("t0504-vim", "xterm.js leaves it out"),
-        ("t0040-REP", "repeats the last letter also after a line break"),
-        ("t0079-DECSTBM_VPR", "the margins hold VPR as they hold CUD"),
         ("t600-DECSTBM_SR", "scrolling to the side is not known here"),
         ("t601-DECSTBM_SL", "scrolling to the side is not known here"),
         ("t602-DECSTBM_DECIC", "columns are not inserted"),
@@ -651,4 +649,113 @@ mod on_windows {
         t.key(&KeyEvent::text("c", Mods { ctrl: true, ..Default::default() }));
         run(&mut t, |t, _| !t.has_running_command());
     }
+}
+
+/// One screen as lines of text and runs of looks, to compare with what `tools/reference/terminals.mjs` says of xterm.js.
+fn picture(t: &Terminal) -> serde_json::Value {
+    use alacritty_terminal::grid::Dimensions;
+    use alacritty_terminal::index::{Column, Point};
+    use alacritty_terminal::term::{cell::Flags, TermMode};
+    use alacritty_terminal::vte::ansi::Color;
+    let g = t.term.grid();
+    let columns = t.columns_rows().0;
+    let color = |c: Color| match c {
+        Color::Named(n) if (n as usize) < 16 => (n as usize).to_string(),
+        Color::Named(_) => "d".to_owned(),
+        Color::Indexed(i) => i.to_string(),
+        Color::Spec(c) => format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b),
+    };
+    let row = |l: Line| {
+        let mut s = String::new();
+        for x in 0..columns {
+            let c = &g[Point::new(l, Column(x))];
+            if !c.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+                s.push(c.c);
+                s.extend(c.zerowidth().into_iter().flatten());
+            }
+        }
+        s.trim_end_matches(' ').to_owned()
+    };
+    let looks = |l: Line| {
+        let (mut runs, mut last) = (vec![], String::new());
+        for x in 0..columns {
+            let c = &g[Point::new(l, Column(x))];
+            if c.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                continue;
+            }
+            let mut a = format!("{}/{}/", color(c.fg), color(c.bg));
+            for (f, letter) in [(Flags::BOLD, 'b'), (Flags::DIM, 'f'), (Flags::ITALIC, 'i'), (Flags::ALL_UNDERLINES, 'u'), (Flags::INVERSE, 'r'), (Flags::HIDDEN, 'h'), (Flags::STRIKEOUT, 's')] {
+                // A link has a line under it.
+                if c.flags.intersects(f) || letter == 'u' && c.hyperlink().is_some() {
+                    a.push(letter);
+                }
+            }
+            if a == "d/d/" {
+                a.clear();
+            }
+            if a != last {
+                runs.push(format!("{x}:{}", if a.is_empty() { "d/d/" } else { &a }));
+                last = a;
+            }
+        }
+        runs.join(" ")
+    };
+    let screen = || (0..t.columns_rows().1).map(|l| Line(l as i32));
+    let history = g.history_size() as i32;
+    let m = t.term.mode();
+    let mouse = [(TermMode::MOUSE_MOTION, "any"), (TermMode::MOUSE_DRAG, "drag"), (TermMode::MOUSE_REPORT_CLICK, "vt200")].iter().find(|f| m.contains(f.0)).map_or("none", |f| f.1);
+    serde_json::json!({
+        "x": g.cursor.point.column.0, "y": g.cursor.point.line.0,
+        "rows": screen().map(row).collect::<Vec<_>>(), "at": screen().map(looks).collect::<Vec<_>>(),
+        "hist": (1..=history.min(30)).rev().map(|l| row(Line(-l))).collect::<Vec<_>>(),
+        "alt": m.contains(TermMode::ALT_SCREEN),
+        "modes": [m.contains(TermMode::APP_CURSOR), m.contains(TermMode::APP_KEYPAD), m.contains(TermMode::BRACKETED_PASTE), m.contains(TermMode::INSERT), mouse, m.contains(TermMode::ORIGIN), m.contains(TermMode::FOCUS_IN_OUT), m.contains(TermMode::LINE_WRAP)],
+    })
+}
+
+pub(crate) fn sized(columns: usize, rows: usize, t: &mut Terminal) {
+    let (left, pad) = t.inset();
+    let (w, h) = ((columns as f32 + 0.5) * t.cell_w + left + pad + 14.0, (rows as f32 + 0.5) * t.cell_h + 2.0 * pad);
+    t.resize(w as u32, h as u32, 1.0);
+    assert_eq!(t.columns_rows(), (columns, rows));
+}
+
+/// Plays sequences written by chance and writes the screens they leave, for `EUKLID_CASES=file EUKLID_SCREENS=file`.
+#[test]
+fn screens_to_compare() {
+    let (Ok(from), Ok(to)) = (std::env::var("EUKLID_CASES"), std::env::var("EUKLID_SCREENS")) else { return };
+    let mut out = String::new();
+    for l in std::fs::read_to_string(from).unwrap().lines() {
+        out += &format!("{}\n", picture(&played(&serde_json::from_str(l).unwrap())));
+    }
+    std::fs::write(to, out).unwrap();
+}
+
+/// Sequences written by chance, and the letters, looks, modes and history that xterm.js 6 has after them (1.1.1 draws with it).
+/// Written by `tools/reference/terminals.py`; what xterm.js does by mistake is left out there.
+#[test]
+fn sequences_by_chance_as_in_xterm() {
+    let mut wrong = vec![];
+    let cases = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests-data/random.jsonl")).unwrap();
+    for l in cases.lines() {
+        let case: serde_json::Value = serde_json::from_str(l).unwrap();
+        let got = picture(&played(&case));
+        if let Some((k, v)) = case["screen"].as_object().unwrap().iter().find(|(k, v)| got[k.as_str()] != **v) {
+            wrong.push(format!("{:?}\n  {k} is {}\n  should be {v}", case["s"], got[k]));
+        }
+    }
+    assert!(cases.lines().count() > 300 && wrong.is_empty(), "{} differ\n{}", wrong.len(), wrong.iter().take(5).cloned().collect::<Vec<_>>().join("\n"));
+}
+
+fn played(case: &serde_json::Value) -> Terminal {
+    let n = |v: &serde_json::Value| v.as_u64().unwrap() as usize;
+    let mut t = Terminal::new(Appearance { scrollback: 1000, ..Default::default() }, Rc::new(TermTheme::default()));
+    sized(n(&case["c"]), n(&case["r"]), &mut t);
+    for s in case["s"].as_array().unwrap() {
+        match s.as_str() {
+            Some(s) => t.feed(s.as_bytes(), &mut vec![]),
+            None => sized(n(&s[0]), n(&s[1]), &mut t),
+        }
+    }
+    t
 }

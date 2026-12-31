@@ -27,3 +27,6 @@ mkdir theirs ours && node html.mjs theirs < pages.txt
 cargo run -p euklid-preview --example sites -- ours < pages.txt
 python3 html.py pages.txt ours theirs
 ```
+
+The terminal, against xterm.js 6 with 1.1.1's settings: `terminals.py` (its first lines say how). What the console host of
+Windows believes to be on the screen is compared on Windows itself, by `crates/euklid-term/src/console_tests.rs`.

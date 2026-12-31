@@ -122,6 +122,7 @@ their licence does not allow it.
 | Format Document, JSON and XML files of others | 3,184 | every file keeps every token; a second run changes nothing | 26 files that are no XML are refused, and stay as they are |
 | Regular expressions, random | 40,000 | 34,141 | 5,850 are refused with a message; 9 others |
 | Terminal recordings of xterm.js | 65 | 65 | |
+| Terminal, sequences written by chance, each cell and its look beside xterm.js 6 | 7,000 | 99.2 % | the first round found 18 kinds of difference in rare sequences, all corrected. What is left: colours of blank cells in insert mode, wide characters without line wrap, tab stops and a saved cursor, which xterm.js keeps in a way of its own |
 
 ## Settings and help
 

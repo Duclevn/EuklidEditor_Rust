@@ -502,7 +502,7 @@ fn lines_go_round_a_float_and_no_further() {
     let first_line = |s: Seen| (0..600).filter(|x| s.at(*x, 62) == [0, 0, 255]).max().unwrap();
     assert!(first_line(page(30)) > 400 && first_line(page(60)) < 300);
     // A float in the middle of a word that goes on to the next line is there once.
-    let s = seen(&format!("<style>body{{margin:0;width:300px;font:16px/20px sans-serif}}i{{float:right;width:50px;height:20px;background:#00f}}</style>{}", "Wo<i></i>rds ".repeat(1) + &words.replace("while", "wh<i></i>ile")));
+    let s = seen(&format!("<style>body{{margin:0;width:300px;font:16px/20px sans-serif}}i{{float:right;width:50px;height:20px;background:#00f}}</style>{}", "Wo<i></i>rds ".to_owned() + &words.replace("while", "wh<i></i>ile")));
     let (x, _, wide, _) = s.place([0, 0, 255]).unwrap();
     assert!(x >= 150 && x + wide == 300, "{x} {wide}");
     // One after words does not end their line, also where a paragraph follows.
