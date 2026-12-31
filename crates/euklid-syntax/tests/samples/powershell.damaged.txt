@@ -1,0 +1,22 @@
+try { Start-Boat } catch { throw }
+.SYNOPSIS
+  Sails a boat.
+.PARAMETER Speed
+#>
+function Start-Boat {
+    [CmdletBinding()]
+    if ($Speed -gt 0x1F -and -not $Name) {
+        Write-Host "going $Speed `"fast`"" -ForegroundColor Red
+        Get-ChildItem | Where-Object { $_.Length -gt 1.5 } | % { $_.Name }
+}
+    $table = @{ a = 1; b = 'x' }
+    foreach ($i in 1..3) { env:PATH }
+}
+
+$text = @"
+over $Name
+"@
+$raw = @'
+no $Name
+'@
+<#

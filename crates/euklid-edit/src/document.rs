@@ -2,7 +2,7 @@ use crate::Buffer;
 use euklid_core::indentation::{guess, Guess};
 use euklid_core::line_commands::{map_position, Edit, Selection, TextView};
 use euklid_core::languages::{self, Language};
-use euklid_syntax::{Folding, Lexer, State, Token};
+use euklid_syntax::{Fold, Folding, Last, Lexer, State, Token};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
@@ -104,9 +104,20 @@ struct Syntax {
     lexer: Option<Arc<Lexer>>,
     /// The state at the start of line `i`; as many as are known.
     states: Vec<State>,
-    folds: Vec<i16>,
+    folds: Vec<Fold>,
     /// After an edit, states from here on may still hold: (first line to look at, line where they start again).
     stale: Option<(usize, usize)>,
+}
+
+/// The level of the last line of some languages: 0, not counted from another line.
+const GROUND: i32 = i32::MIN;
+
+/// The lines after a line, for the lexers that look at them.
+fn below(buf: &Buffer, line: usize) -> impl Fn(usize) -> Option<Vec<u8>> + '_ {
+    move |n| {
+        let l = line + n;
+        (l < buf.line_count()).then(|| buf.rope().byte_slice(buf.line_start(l)..buf.line_end(l)).bytes().collect())
+    }
 }
 
 pub struct Document {
@@ -382,9 +393,11 @@ impl Document {
         // States: those up to `first` stand; those after the edit move with their lines and are checked again.
         let delta = self.buf.line_count() as isize - before as isize;
         let s = &mut self.syntax;
+        // Some languages look at the lines after a line: those before the edit are checked too.
+        let from = first - s.lexer.as_ref().map_or(0, |l| l.reach()).min(first);
         if s.states.len() > first + 1 {
             if s.stale.is_some() || last_line + 1 >= s.states.len() {
-                let good = first.min(s.stale.map_or(first, |x| x.0));
+                let good = from.min(s.stale.map_or(from, |x| x.0));
                 s.states.truncate(good + 1);
                 s.folds.truncate(good);
                 s.stale = None;
@@ -392,11 +405,13 @@ impl Document {
                 let resume = (last_line as isize + 1 + delta) as usize;
                 let fill = resume.saturating_sub(first + 1);
                 s.states.splice(first + 1..last_line + 1, std::iter::repeat_n(State::default(), fill));
-                s.folds.splice(first..last_line + 1, std::iter::repeat_n(0, fill + 1));
-                s.stale = Some((first, resume));
+                s.folds.splice(first..last_line + 1, std::iter::repeat_n(Fold::default(), fill + 1));
+                s.stale = Some((from, resume));
             }
-        } else {
-            s.folds.truncate(first);
+        } else if s.states.len() > from + 1 {
+            s.states.truncate(from + 1);
+            s.folds.truncate(from);
+            s.stale = s.stale.filter(|x| x.0 < from);
         }
         self.push_log(edits.to_vec(), first, last_line, delta);
     }
@@ -478,7 +493,7 @@ impl Document {
             while at < end && self.syntax.states.len() <= line {
                 let Some(l) = lines.next() else { break };
                 let t = l.trim_end_matches(['\n', '\r']);
-                let info = lexer.line(self.syntax.states[at], t.as_bytes(), &mut toks);
+                let info = lexer.line_before(self.syntax.states[at], t.as_bytes(), &below(&self.buf, at), &mut toks);
                 self.syntax.folds.truncate(at);
                 self.syntax.folds.push(info.fold);
                 self.syntax.states.push(info.next);
@@ -509,7 +524,7 @@ impl Document {
         for c in self.buf.rope().byte_slice(self.buf.line_start(line)..self.buf.line_end(line)).chunks() {
             text.push_str(c);
         }
-        lexer.line(self.syntax.states[line], text.as_bytes(), toks)
+        lexer.line_before(self.syntax.states[line], text.as_bytes(), &below(&self.buf, line), toks)
     }
 
     /// The tokens of a line, given its text; `lex_to` comes first. Below what is known yet, a
@@ -518,73 +533,206 @@ impl Document {
         out.clear();
         let Some(lexer) = self.syntax.lexer.clone() else { return };
         let state = self.syntax.states.get(line).copied().unwrap_or_default();
-        lexer.line(state, text.as_bytes(), out);
+        lexer.line_before(state, text.as_bytes(), &below(&self.buf, line), out);
     }
 
     // ---- Folding ----
 
-    fn indent_of(&self, line: usize) -> Option<usize> {
+    /// The blanks before a line's text (a tab goes to the next eighth column), whether there is nothing else, and whether
+    /// only a comment follows.
+    fn indent_of(&self, line: usize, indented: bool) -> (i32, bool, bool) {
         let mut w = 0;
-        let start = self.buf.line_start(line);
-        for b in self.buf.rope().byte_slice(start..self.buf.line_end(line)).bytes() {
+        for b in self.buf.rope().byte_slice(self.buf.line_start(line)..self.buf.line_end(line)).bytes() {
             match b {
                 b' ' => w += 1,
                 b'\t' => w += 8 - w % 8,
-                _ => return Some(w),
+                b => return (w, false, b == b'#' && (indented || w == 0)),
             }
         }
-        None
+        (w, true, false)
     }
 
-    /// The last line of the region that folds under `line`, when `line` heads one.
-    pub fn fold_end(&self, line: usize) -> Option<usize> {
-        let lexer = self.syntax.lexer.as_ref()?;
+    /// Hands on the lines from `from` with the level and the marks each has, until `f` says no; false when lines were
+    /// missing. The levels count from that of `from` unless they are fixed.
+    fn walk(&self, from: usize, mut f: impl FnMut(usize, i32, u8) -> bool) -> bool {
         let count = self.buf.line_count();
+        let Some(lexer) = &self.syntax.lexer else { return true };
         match lexer.folding() {
-            Folding::None => None,
-            Folding::Pairs => {
-                if *self.syntax.folds.get(line)? <= 0 {
-                    return None;
-                }
-                let mut depth = 0i32;
-                for (i, f) in self.syntax.folds.iter().enumerate().skip(line) {
-                    depth += *f as i32;
-                    if i > line && depth <= 0 {
-                        return Some(i.min(count - 1));
+            Folding::None => true,
+            Folding::Levels(end) => {
+                let mut level = 0i32;
+                for i in from..count {
+                    if i + 1 == count {
+                        let empty = self.buf.line_start(i) == self.buf.line_end(i);
+                        let own = match end {
+                            Last::Blank if empty => Some((level, Fold::BLANK)),
+                            Last::Level => Some((level, 0)),
+                            Last::Ground if empty => Some((GROUND, 0)),
+                            Last::AllGround => Some((GROUND, 0)),
+                            _ => None,
+                        };
+                        if let Some((level, marks)) = own {
+                            f(i, level, marks);
+                            return true;
+                        }
                     }
-                }
-                (self.is_lexed() && line + 1 < count).then(|| count - 1)
-            }
-            Folding::Indentation => {
-                let own = self.indent_of(line)?;
-                let mut end = None;
-                for l in line + 1..count {
-                    match self.indent_of(l) {
-                        None => continue,
-                        Some(i) if i > own => end = Some(l),
-                        _ => break,
+                    let Some(x) = self.syntax.folds.get(i) else { return false };
+                    let base = if x.has(Fold::FIXED) { 0 } else { level };
+                    if !f(i, base + x.own as i32, x.flags) {
+                        return true;
                     }
+                    level = base + x.next as i32;
                 }
-                end
+                true
             }
-            Folding::Headings => {
-                let level = *self.syntax.folds.get(line)?;
-                if level <= 0 {
-                    return None;
+            Folding::Indentation { indented, to_text } => {
+                let empty = to_text && count > 1 && self.buf.line_start(count - 1) == self.buf.line_end(count - 1);
+                let last = count - 1 - empty as usize;
+                let (mut at, (mut level, mut blank, comment)) = (from, self.indent_of(from, indented));
+                if (blank || comment) && from > 0 {
+                    return true;
                 }
-                let end = self.syntax.folds.iter().skip(line + 1).position(|&f| f > 0 && f <= level).map_or(count - 1, |p| line + p);
-                (end > line).then_some(end)
+                loop {
+                    // The next line with code decides about those between.
+                    let mut to = at + 1;
+                    let mut next = if to > last { (level, blank, false) } else { self.indent_of(to, indented) };
+                    if to <= last && next.1 {
+                        next.0 = level;
+                    }
+                    while to < last && (next.1 || next.2) {
+                        to += 1;
+                        next = self.indent_of(to, indented);
+                    }
+                    if !f(at, level, if blank { Fold::BLANK } else if level < next.0 { Fold::HEAD } else { 0 }) {
+                        return true;
+                    }
+                    if to > last {
+                        if empty && at < count - 1 {
+                            f(count - 1, GROUND, 0);
+                        }
+                        return true;
+                    }
+                    let between: Vec<_> = (at + 1..to).map(|l| self.indent_of(l, indented)).collect();
+                    let after = if to == last && !to_text {
+                        between.iter().filter(|b| b.2).map(|b| b.0).fold(level, i32::min)
+                    } else {
+                        next.0
+                    };
+                    let deep = level.max(after);
+                    let deeper = between.iter().rposition(|b| b.0 > after);
+                    for (k, b) in between.iter().enumerate() {
+                        let own = if deeper.is_some_and(|d| k <= d) { deep } else { after };
+                        if !f(at + 1 + k, own, if b.1 { Fold::BLANK } else { 0 }) {
+                            return true;
+                        }
+                    }
+                    (at, level, blank) = (to, next.0, next.1);
+                }
             }
         }
     }
-    /// How deep a region headed by `line` lies, from 1; for Fold Level N.
-    pub fn fold_level(&self, line: usize) -> usize {
-        let Some(l) = &self.syntax.lexer else { return 0 };
-        match l.folding() {
-            Folding::Pairs => self.syntax.folds.iter().take(line).map(|f| *f as i32).sum::<i32>().max(0) as usize + 1,
-            Folding::Headings => self.syntax.folds.get(line).copied().unwrap_or(0).max(0) as usize,
-            _ => 0,
+
+    /// Whether `line` heads a region.
+    pub fn is_fold_head(&self, line: usize) -> bool {
+        if matches!(self.syntax.lexer.as_ref().map(|l| l.folding()), Some(Folding::Levels(_)))
+            && !self.syntax.folds.get(line).is_some_and(|f| f.has(Fold::HEAD) || f.has(Fold::MAYBE))
+        {
+            return false;
         }
+        let (mut own, mut marks, mut head) = (0, 0, None);
+        self.walk(line, |l, level, m| {
+            if l == line {
+                (own, marks) = (level, m);
+                return m & (Fold::HEAD | Fold::MAYBE) != 0;
+            }
+            head = Some(level > own || (level == GROUND && marks & Fold::HEAD != 0 && self.fold_level(line).is_some_and(|l| l < 0)) || (marks & Fold::HEAD != 0 && m & Fold::BLANK != 0));
+            false
+        });
+        head.unwrap_or(marks & Fold::HEAD != 0 && line + 1 < self.buf.line_count())
+    }
+
+    /// The last line of the region that folds under `line`, when `line` heads one; `None` too while that is not known.
+    pub fn fold_end(&self, line: usize) -> Option<usize> {
+        if !self.is_fold_head(line) {
+            return None;
+        }
+        let (mut own, mut end, mut blank) = (0, line, false);
+        let mut after = None;
+        let known = self.walk(line, |l, level, marks| {
+            if l == line {
+                own = level;
+            } else if marks & Fold::BLANK != 0 || level > own || (level == GROUND && self.fold_level(line).is_some_and(|l| l < 0)) {
+                (end, blank) = (l, marks & Fold::BLANK != 0);
+            } else {
+                after = Some(level);
+                return false;
+            }
+            true
+        });
+        if !known {
+            return None;
+        }
+        // A blank line before one that lies less deep belongs to a region around this one.
+        if blank && after.is_some_and(|a| if a == GROUND { self.fold_level(line).is_some_and(|l| l > 0) } else { a < own }) {
+            end -= 1;
+        }
+        (end > line).then_some(end)
+    }
+
+    /// The level of a line, from 0.
+    fn fold_level(&self, line: usize) -> Option<i32> {
+        let mut found = None;
+        self.walk(0, |l, level, _| {
+            if l == line {
+                found = Some(level);
+            }
+            l < line
+        });
+        found
+    }
+
+    /// The lines that head a region, with the level of each, from 0.
+    pub fn fold_heads(&self) -> Vec<(usize, i32)> {
+        let mut heads = vec![];
+        let mut maybe = None;
+        self.walk(0, |l, level, marks| {
+            if let Some(own) = maybe.take().filter(|own| level > *own) {
+                heads.push((l - 1, own));
+            }
+            if marks & Fold::HEAD != 0 {
+                heads.push((l, level));
+            } else if marks & Fold::MAYBE != 0 {
+                maybe = Some(level);
+            }
+            true
+        });
+        heads
+    }
+
+    /// The line that heads the region `line` lies in.
+    pub fn fold_parent(&self, line: usize) -> Option<usize> {
+        let (mut open, mut found): (Vec<(usize, i32)>, _) = (vec![], None);
+        let mut maybe = None;
+        self.walk(0, |l, level, marks| {
+            if let Some(own) = maybe.take().filter(|own| level > *own) {
+                open.push((l - 1, own));
+            }
+            if l == line {
+                found = open.iter().rev().find(|h| h.1 < level).map(|h| h.0);
+                return false;
+            }
+            if marks & Fold::HEAD != 0 {
+                // What is not less deep can be nobody's parent any more.
+                while open.last().is_some_and(|h| h.1 >= level) {
+                    open.pop();
+                }
+                open.push((l, level));
+            } else if marks & Fold::MAYBE != 0 {
+                maybe = Some(level);
+            }
+            true
+        });
+        found
     }
 
     // ---- Marks ----

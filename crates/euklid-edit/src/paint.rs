@@ -251,7 +251,7 @@ impl View {
             }
         }
         let folded = self.is_folded(line);
-        if folded || (self.gutter_hover && d.fold_end(line).is_some()) {
+        if folded || (self.gutter_hover && d.is_fold_head(line)) {
             let s = self.scale;
             let (x, t) = (g.numbers + g.bookmarks + (g.folds - 10.0 * s) / 2.0, y + (lh - 10.0 * s) / 2.0);
             let pts = if folded { [(3.5, 2.0), (6.5, 5.0), (3.5, 8.0)] } else { [(2.0, 3.5), (5.0, 6.5), (8.0, 3.5)] };

@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!DOCTYPE boats [
+  <!ELEMENT boats (boat*)>
+  <!ENTITY sail "x">
+]>
+<!-- a made-up
+     list -->
+<boats xmlns:h="urn:harbour">
+  <h:boat name="Lan" size='1.5'
+          open="yes">
+    <![CDATA[ raw <text> ]]>
+    text &sail; &#65;
+    <empty/>
+  </h:boat>
+  <boat>
+  </boat>
+</boats>

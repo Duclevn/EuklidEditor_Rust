@@ -1,0 +1,24 @@
+Only in old: rope.txt
+diff --git a/boat.txt b/boat.txt
+index 1111111..2222222 100644
+--- a/boat.txt
++++ b/boat.txt
+@@ -1,4 +1,5 @@ deck
+ same line
+-old sail
++new sail
++more
+ same again
+@@ -20 +21 @@
+-gone
+\ No newline at end of file
+diff --git a/deck.txt b/deck.txt
+*** deck.txt	old
+--- deck.txt	new
+***************
+*** 1,2 ****
+! changed
+--- 1,2 ----
+! also
+Index: mast.txt
+=====

@@ -1,0 +1,17 @@
+  <h:boat name="Lan" size='1.5'
+  <!ELEMENT boats (boat*)> <!ENTITY sail "x">
+  <!ENTITY sail "x"> <?xml ve)rsion-="1.0"?>
+]>
+<!-- a made-up
+     list -->
+<boats xmlns:h="urn:harbour">
+<!DOCT:YPE boats [
+          open="yes">
+    <![CDATA[ raw <text> ]]>
+    text &sail; &#65;
+ em>
+  </h:boat>
+  <boat>
+  </boa
+)t>
+</boats>

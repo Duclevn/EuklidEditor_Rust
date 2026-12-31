@@ -1,0 +1,20 @@
+; a made-up routine
+        section .data
+greeting: db 'xin chao', 0Dh, 0Ah, "tail"
+count    equ 0x1F
+        section .text
+        global _start
+_start:
+        mov     eax, [ebx + 4*ecx - 10h]   ; load
+        cmp     al, 0b1010
+        jne     .next
+        fld     st0
+        movaps  xmm0, xmm1
+%macro  twice 1
+        add %1, %1
+%endmacro
+.next:  ret
+COMMENT ~ nothing
+ in here ~
+unfinished "string
+        call    printf

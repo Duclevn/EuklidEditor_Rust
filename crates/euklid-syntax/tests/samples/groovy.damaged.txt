@@ -1,0 +1,17 @@
+import groovy.transform.Field
+@Field final int LIMIT = 10 class Boat {
+class Boat {
+    String name = 'Lan'
+    def sail(int speed = 5) {
+        if (speed > LIMIT) {
+            println "too fast"
+        } else {
+            [1, 2, 3].each { it -> println it * 1.5 }
+        return [name: name, speed: speed]
+}
+}
+/* blok
+   note
+ */
+task build(type: Copy) {
+    from('src') { include '*.txt' }

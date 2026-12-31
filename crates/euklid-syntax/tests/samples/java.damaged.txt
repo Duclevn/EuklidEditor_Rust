@@ -1,0 +1,22 @@
+}
+/**
+ * A made-up boat.
+ * @author nobody
+ */
+@Deprecated
+public class Boat<T extends Sail> implements Floats {
+    private final String name = "Lan \"L\"";
+    // sails
+    public void sail(int speed) throws Exception {
+      r (int i = 0; i < 10; i++) {
+            if (speed > LIMIT) { throw new Exception("fast"); }
+            car c = '\u0041';
+            lis
+t.stream()
+                .map(x -> x * 1.5f)
+                .toList();
+        /* note
+         * here */
+    }
+    enum Wind { NORTH, SOUTH }
+import java.util.List;

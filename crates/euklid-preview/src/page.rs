@@ -912,10 +912,11 @@ impl Flow<'_> {
             let mut state = Default::default();
             let mut tokens = vec![];
             let mut at = 0;
-            for line in text.split_inclusive('\n') {
+            let lines: Vec<&str> = text.split_inclusive('\n').collect();
+            for (n, line) in lines.iter().enumerate() {
                 let body = line.trim_end_matches(['\n', '\r']);
-                tokens.clear();
-                state = lexer.line(state, body.as_bytes(), &mut tokens).next;
+                let below = |k: usize| lines.get(n + k).map(|l| l.trim_end_matches(['\n', '\r']).as_bytes().to_vec());
+                state = lexer.line_before(state, body.as_bytes(), &below, &mut tokens).next;
                 for t in &tokens {
                     if t.class != Class::Text {
                         let mut s = base;

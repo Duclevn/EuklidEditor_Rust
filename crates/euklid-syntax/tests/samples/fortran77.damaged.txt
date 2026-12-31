@@ -1,0 +1,18 @@
+C     in the old form
+C     with four C     lines of note
+C     lines of note
+      PROGRAM BOAT
+      INTEGER I, N
+      REAL X(10)
+      DATA N /10/
+      DO 10 I = 1, N
+        X(I) = 1.5E0 * I
+      IF (N .GT. 5) THEN
+      ITE(6, 20) 'LONG LINE', X(1),
+     &    X(2)
+      LSE
+        CALL SA
+IL(N)
+      ENDIF
+   20 FORMAT(A, 2F8.3)
+      E

@@ -1,0 +1,9 @@
+# also a comment
+top = level
+[Harbour]
+  depth = 12.5 ; not a comment
+y =
+
+
+[Harbor.Boats]
+list = a, b, c

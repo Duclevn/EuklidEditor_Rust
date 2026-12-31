@@ -1,0 +1,45 @@
+__END__
+use strict; use warnings;
+package Boat;
+my $limit = 0x1F;
+my @names = qw(lan mai
+  hoa);
+our %sizes = (lan => 1.5, 'mai' => 2_000);
+sub new {
+    my ($class, %args) = @_;
+    my $self = bless { %args }, $class;
+    return $self;
+}
+#{ a marked part
+sub sail($$) {
+    my $self = shift;
+        (my $n = $1) =~ s{a}{b}g;
+        $n =~ tr/a-z/A-Z/;
+        print "going $n @names[0] \n", 'x', `ls`;
+    } elsif (not defined $limit) { last unless $_; }
+speed $limit
+END
+raw $limit
+
+}
+#
+=pod
+
+=head1 NAME
+
+Boat - 
+a boat
+
+=head2 Usage
+
+    my $b = Boat->new;
+
+my $q = $a / 2 / $b; my $r = q(text) . qq{more $q};
+format STDOUT =
+@<<<< @>>>>
+$a, $b
+.
+1;
+#!/usr/b)in/perl
+=head1 Data
+

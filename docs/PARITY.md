@@ -33,9 +33,9 @@ Everything known to behave otherwise than in 1.1.1 is listed under [Differences]
 | Large files | Yes | a million lines (38 MB) in the window |
 | Several cursors, rectangular selection, next and all occurrences | Yes | long random sequences against a simple model |
 | Undo in steps, shared by both groups | Yes | |
-| Line commands, case, indentation, brackets and quotes that close themselves, comments, folding, bookmarks | Yes | |
+| Line commands, case, indentation, brackets and quotes that close themselves, comments, folding, bookmarks | Yes | regions fold where 1.1.1 folds them, see below |
 | Word wrap, white space, line endings, rulers, indentation guides | Yes | |
-| Syntax colours for 46 languages | Yes | own lexers with the original's word lists |
+| Syntax colours for 46 languages | Yes | the lexers of 1.1.1 (Lexilla 5.4) translated to Rust, with its word lists; compared letter by letter, see below |
 | Markdown: lists go on, tables, tasks, headings | Yes | |
 | Format JSON, XML and SVG; Base64 and URL encoding | Yes | |
 | Input methods (Vietnamese) | Yes | see [proofs](proofs/README.md) |
@@ -121,6 +121,9 @@ their licence does not allow it.
 | YAML and JSON, configuration files and data of other projects, against js-yaml and `JSON.parse` | 8,397 | 8,341, 223 of them refused by both | 1 (corrected since); 55 are read only here: tags of a program's own, `? ` before a map |
 | Format Document, JSON and XML files of others | 3,184 | every file keeps every token; a second run changes nothing | 26 files that are no XML are refused, and stay as they are |
 | Regular expressions, random | 40,000 | 34,141 | 5,850 are refused with a message; 9 others |
+| Colours of code, 6,537 files in 40 languages that no correction was made for, each letter beside the lexers of 1.1.1 | 42.5 million letters | 99.49 % | 0.51 % are plain in 1.1.1 and have a colour here, about 200 letters have another one: listed under Differences |
+| The same, JavaScript and TypeScript | 509 files, 2.9 million letters | 93.0 % | 6.2 % only here, 0.7 % otherwise: texts in backquotes, where 1.1.1 loses its way |
+| Regions of code that fold in the same files: first line, last line and level | 187,006 | 99.7 % | nearly all in one sheet of icons whose brackets 1.1.1 counts below its lowest level. JavaScript and TypeScript 86.6 % of 15,341, for the texts in backquotes |
 | Terminal recordings of xterm.js | 65 | 65 | |
 | Terminal, sequences written by chance, each cell and its look beside xterm.js 6 | 7,000 | 99.2 % | the first round found 18 kinds of difference in rare sequences, all corrected. What is left: colours of blank cells in insert mode, wide characters without line wrap, tab stops and a saved cursor, which xterm.js keeps in a way of its own |
 | Terminal on Windows, against what the console host says it has on its screen (letters, cursor), with changes of size | 4,936 steps | 99.2 % | xterm.js 6 with the settings of 1.1.1 has 91 % of them. One real mistake was found here: a narrower pane pushed rows into the history while there were blank ones below, and what was typed then landed in a wrong row. What is left are mistakes of the console host itself |
@@ -187,6 +190,24 @@ their licence does not allow it.
   nobody has written the file three seconds later does the editor do it.
 - A change is reviewed over the editors, one at a time. It can be set aside and comes back from the status bar; Ctrl+Enter
   accepts. For the first half second no key answers.
+
+### Colours and folds of code
+
+Every letter that has a colour in 1.1.1 has the same one here. Some that 1.1.1 leaves plain have one, since its tables miss
+their kind, and a few constructs that its lexers do not know are read as what they are:
+
+- Python: the text in an f-string. JSON: addresses and escapes in strings, and names with a `:`.
+- JavaScript, TypeScript: comments with `/**`, `let async await yield`, texts in backquotes with what stands in `${…}` (1.1.1 takes their
+  words, quotes and brackets for code, and may colour the rest of the file wrongly), `#private` members (there the whole line is a
+  directive), regular expressions of Groovy.
+- Languages like C: `10_000` and `0_u64` are numbers. Strings between three quotes in C#, Java, Dart, Groovy, Kotlin, Scala and Swift,
+  `$@"…"`, `s"…"` and `r'…'`. Rust: `c"…"`. Pascal: `'''` over lines.
+- HTML, XML: tags and attributes 1.1.1 does not know, `/>`, `<?xml`, DOCTYPE, and CSS inside `<style>`.
+- TOML has a lexer of its own; 1.1.1 reads it as a file of properties, with sections and keys only. A string over lines is no section.
+- CoffeeScript: `///` at the start of a line ends a long expression also after a line with a comment.
+- HTML, XML, PHP and SVG fold by their tags, and Markdown by its headings; 1.1.1 does not fold them.
+- In a JSON or D file without a line end at its end, folding the last block hides the closing `}` of the file in 1.1.1. Not here.
+- A line of more than 200,000 letters is shown without colours.
 
 ### Preview
 

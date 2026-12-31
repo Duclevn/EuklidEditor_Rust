@@ -1,0 +1,22 @@
+...
+---
+name: harbour
+size: 1.5
+open: yes
+anchor: &main
+  colour: "blue # not a note" # a note
+    - one
+    # between
+
+  'three'
+copy: *main
+tex: |
+  over 
+lines
+    deeper
+folded: >-
+flow: { a: 1, b: [2, 3] }
+tag: !boat x
+when: 2026-12-31
+	wrong: tab
+%YAML 1.2

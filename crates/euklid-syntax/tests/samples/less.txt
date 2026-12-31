@@ -1,0 +1,18 @@
+// a made-up sheet
+@import "base";
+@main: #0a7;
+@size: 10px;
+.rounded(@radius: 4px) {
+  border-radius: @radius;
+}
+.boat {
+  .rounded(6px);
+  color: darken(@main, 10%);
+  &:hover { width: ~"calc(100% - @{size})"; }
+  .sail {
+    margin: (@size * 2) auto;
+    /* note */
+    @media (min-width: 600px) { display: none; }
+  }
+}
+#deck > li { .boat; }

@@ -1,0 +1,19 @@
+# a made-up script
+package require Tcl 8.6 namespace eval ::harbour {
+namespace eval ::harbour {
+    variable limit 10
+    proc sail {speed {name "Lan"}} {
+        variable limit
+        if {$speed > $limit && ![info exists x]} {
+            puts "going $speed [expr {$speed * 2}] \"x\""
+        } else {
+        }
+    set list(a) ${name}
+        return [string length $list(a)] ;# done
+   }
+}
+
+#~ block
+#~ comment
+    a { exit 0
+}

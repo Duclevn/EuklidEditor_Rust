@@ -1,0 +1,26 @@
+# a made-up module
+###
+block comment
+###
+class Boat extends Ship
+  constructor: (@name, @size = 12.5) ->
+    super "boat #{@name}"
+  sail: (wind) =>
+    if wind > 0 and not @sunk
+      console.log 'going', wind
+    else
+      # nothing to do
+
+      return null
+
+  words = /a[/]b\d+/gi
+long = ///
+  one # note
+  two
+///
+text = """
+  over "lines" #{1 + 2}
+"""
+square = (x) -> x * x
+list = [1..3]
+window.done = yes unless list.length is 0

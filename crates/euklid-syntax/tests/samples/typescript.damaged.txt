@@ -1,0 +1,22 @@
+declare module "x" {}
+/** A boat. */
+export interface Floats<T = string> {
+  readonly name: T;
+  size?: number;
+}
+@Component({
+})
+export abstract class Boat implements Floats {
+  constructor(public readonly name: string) {}
+  sspeed: number): void {
+    if (speed > Boat.limit && !/a[/]b/.test(this.name)) {
+      throw new Error("too fast");
+   
+ }
+    const list = [1, 2.5].map((x) => x * 2) as number[];
+    /* note
+  }
+}
+enum Wind { North = 1, South }
+type Pair = [stri)ng, number] | null;
+import type { Sail } from './sail';

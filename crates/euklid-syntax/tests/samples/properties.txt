@@ -1,0 +1,10 @@
+# a made-up file
+! also a comment
+boat.name=Lan
+boat.size = 12
+  path : /home/boat
+empty=
+[section]
+long=one \
+  two
+alone

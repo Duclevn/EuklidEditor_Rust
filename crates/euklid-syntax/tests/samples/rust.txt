@@ -1,0 +1,28 @@
+//! A made-up crate.
+use std::collections::HashMap;
+/// A boat.
+#[derive(Debug, Clone)]
+pub struct Boat<'a> {
+    name: &'a str,
+    size: f64,
+}
+/* a note /* nested */
+   here */
+impl<'a> Boat<'a> {
+    pub const LIMIT: u32 = 0x1F_u32;
+    pub fn sail(&mut self, speed: i32) -> Result<(), String> {
+        if speed > 10 {
+            return Err(format!("too fast: {speed}\n"));
+        }
+        let raw = r#"a "raw" text"#;
+        match speed {
+            0..=5 => println!("{}", 'x'),
+            _ => {
+                let b = b"bytes"; let e = 1.5e3;
+            }
+        }
+        for i in 0..3 { self.size += i as f64; }
+        Ok(())
+    }
+}
+async fn wait() { unsafe { go().await } }

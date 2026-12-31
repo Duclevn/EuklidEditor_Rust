@@ -43,6 +43,8 @@ for h, who in sorted(users.items(), key=lambda u: u[1][0].lower()):
     out += ["=" * 100, ", ".join(who), "=" * 100, "", texts[h], ""]
 for name in ("lucide", "symbols"):
     out += ["=" * 100, f"Icons: {name}", "=" * 100, "", (root / "crates/euklid-app/assets" / name / "LICENSE").read_text().strip(), ""]
+lexilla = root / "crates/euklid-syntax/src/lexilla/LICENSE"
+out += ["=" * 100, "Lexilla, whose lexers were translated to Rust for the colours and folds of the editor", "=" * 100, "", lexilla.read_text().strip(), ""]
 pathlib.Path(sys.argv[1]).write_text("\n".join(out), encoding="utf-8")
 print(len(lines), "libraries,", len(texts), "licence texts,", len(missing), "without a file")
 licences = {}

@@ -1,0 +1,35 @@
+-- a made-up schema
+/* a note
+   over lines */
+CREATE TABLE boats (
+    id INTEGER PRIMARY KEY,
+    name VARCHAR(20) DEFAULT 'it''s' NOT NULL,
+    size DECIMAL(5, 2)
+);
+CREATE VIEW big AS
+SELECT b.name, COUNT(*) AS n
+FROM boats b JOIN crew c ON c.boat = b.id
+WHERE b.size > 1.5e2 AND b.name LIKE "x%"
+GROUP BY b.name;
+CREATE OR REPLACE PROCEDURE sail(speed IN NUMBER) AS
+BEGIN
+    IF speed > 10 THEN
+        UPDATE boats SET size = CASE
+            WHEN speed = 1 THEN 1
+            WHEN speed = 2 THEN 2
+            ELSE 3
+        END;
+    ELSIF speed = 0 THEN
+        FOR i IN 1..10 LOOP
+            INSERT INTO log VALUES (i);
+        END LOOP;
+    ELSE
+        NULL;
+    END IF;
+EXCEPTION
+    WHEN OTHERS THEN ROLLBACK;
+END;
+MERGE INTO boats USING new ON (boats.id = new.id)
+WHEN MATCHED THEN UPDATE SET size = 1
+WHEN NOT MATCHED THEN INSERT VALUES (1);
+SELECT 1;

@@ -1,0 +1,28 @@
+// a made-up counter
+`timescale 1ns/1ps
+`define WIDTH 8
+`ifdef FAST
+module counter #(parameter W = `WIDTH) (
+    input wire clk, reset,
+    output reg [W-1:0] q
+);
+/* note
+   here */
+always @(posedge clk or negedge reset) begin
+    if (!reset) begin
+        q <= 8'hFF;
+    end else
+        q <= q + 1'b1;
+end
+function [3:0] next;
+    input [3:0] x;
+    case (x)
+        4'd0: next = 1;
+        default: $display("x = %d\n", x);
+    endcase
+endfunction
+initial fork
+    #10 clk = ~clk;
+join
+endmodule
+`endif

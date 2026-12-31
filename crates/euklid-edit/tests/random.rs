@@ -1,6 +1,7 @@
 //! Long random sequences of what a person can do, checked after each step against a plain string and against a fresh start.
 //! `EUKLID_ROUNDS` sets how many sequences run; a failure names the seed, and `EUKLID_SEED` runs that one again.
 
+use std::path::PathBuf;
 use euklid_core::languages;
 use euklid_core::line_commands::{CaseTransform, Edit, LineTool, Selection, TextView};
 use euklid_edit::*;
@@ -407,7 +408,11 @@ fn an_edited_text_looks_like_a_fresh_one() {
     let all: Vec<_> = languages::ALL.iter().filter(|l| l.listed).collect();
     runs(200, |seed, d| {
         let l = all[d.below(all.len())];
-        let doc = Document::new(&text(d, 120)).shared();
+        // Half of them start from a sample of the language, and take pieces of it.
+        let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../euklid-syntax/tests/samples").join(format!("{}.txt", l.id));
+        let sample = std::fs::read_to_string(sample).unwrap_or_default().replace("\r\n", "\n");
+        let known = d.below(2) == 0;
+        let doc = Document::new(&if known { sample.clone() } else { text(d, 120) }).shared();
         doc.borrow_mut().set_language(l);
         for step in 0..25 {
             {
@@ -416,7 +421,13 @@ fn an_edited_text_looks_like_a_fresh_one() {
                 let a = x.buffer().floor(d.below(len + 1));
                 let b = x.buffer().floor((a + d.below(12)).min(len)).max(a);
                 let at = (vec![Selection::caret(a)], 0);
-                x.apply(&[Edit::new(a, b - a, text(d, 5))], at.clone(), at, EditKind::Step);
+                let new = if known && d.below(2) == 0 && !sample.is_empty() {
+                    let from = (0..).map(|_| d.below(sample.len())).find(|p| sample.is_char_boundary(*p)).unwrap();
+                    sample[from..].chars().take(d.below(60)).collect()
+                } else {
+                    text(d, 5)
+                };
+                x.apply(&[Edit::new(a, b - a, new)], at.clone(), at, EditKind::Step);
                 if d.below(4) == 0 {
                     x.undo();
                 }
@@ -436,7 +447,7 @@ fn an_edited_text_looks_like_a_fresh_one() {
                 fresh.tokens(i, &line, &mut p);
                 x.tokens(i, &line, &mut q);
                 assert_eq!(format!("{p:?}"), format!("{q:?}"), "seed {seed} step {step} {} line {i} of {now:?}", l.id);
-                assert_eq!(fresh.fold_end(i), x.fold_end(i), "seed {seed} step {step} {} fold {i} of {now:?}", l.id);
+                assert_eq!((fresh.is_fold_head(i), fresh.fold_end(i)), (x.is_fold_head(i), x.fold_end(i)), "seed {seed} step {step} {} fold {i} of {now:?}", l.id);
                 // Tokens stay in the line and in order.
                 assert!(p.windows(2).all(|w| w[0].end <= w[1].start) && p.last().is_none_or(|t| t.end as usize <= line.len()), "{} {line:?} {p:?}", l.id);
             }

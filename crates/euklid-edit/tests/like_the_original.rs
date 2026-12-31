@@ -288,3 +288,47 @@ fn folds_never_change_the_text() {
     let v = at(view("x"), 1);
     assert_eq!(v.selections(), [Selection::caret(1)]);
 }
+
+#[test]
+fn folding_goes_by_levels() {
+    let source = "a {\n  b {\n    c {\n      d;\n    }\n\n  }\n  e {\n    f;\n  }\n}\n\ng {\n  h;\n}\n";
+    let mut v = at(with(source, "cpp"), 0);
+    let folded = |v: &View| (0..16).filter(|l| v.is_folded(*l)).collect::<Vec<_>>();
+    // All: the outermost ones only; what was closed in them stays closed.
+    v.toggle_fold(2);
+    v.fold_all(true);
+    assert_eq!(folded(&v), [0, 2, 12]);
+    v.fold_all(false);
+    // A depth: those around it open, those in it as they are.
+    v.fold_to_level(3);
+    assert_eq!(folded(&v), [2]);
+    v.fold_to_level(2);
+    assert_eq!(folded(&v), [1, 2, 7]);
+    v.fold_to_level(1);
+    assert_eq!(folded(&v), [0, 1, 2, 7, 12]);
+    v.fold_all(false);
+    // At the caret: the line's own region, or the one it lies in.
+    let line = |v: &View, l: usize| euklid_core::line_commands::TextView::line_start(v.document().borrow().buffer(), l);
+    let place = line(&v, 3);
+    v.set_selections(vec![Selection::caret(place)], 0);
+    v.fold_at_caret(true);
+    assert_eq!(folded(&v), [2]);
+    v.fold_at_caret(true);
+    assert_eq!(folded(&v), [1, 2]);
+    // The last line of a block and the blank lines after it are part of its region.
+    let doc = v.document().clone();
+    assert_eq!((doc.borrow().fold_end(2), doc.borrow().fold_end(1), doc.borrow().fold_end(0)), (Some(5), Some(6), Some(11)));
+}
+
+#[test]
+fn a_closed_region_opens_when_its_first_line_heads_it_no_more() {
+    let mut v = at(with("a {\n  b;\n}\nc {\n  d;\n}\n", "cpp"), 3);
+    v.toggle_fold(0);
+    v.toggle_fold(3);
+    v.insert_text("x");
+    assert!(v.is_folded(0) && v.is_folded(3));
+    v.backspace();
+    v.backspace();
+    assert_eq!(text(&v), "a \n  b;\n}\nc {\n  d;\n}\n");
+    assert!(!v.is_folded(0) && v.is_folded(3));
+}

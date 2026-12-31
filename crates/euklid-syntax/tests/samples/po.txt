@@ -1,0 +1,20 @@
+# translators: made up
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: vi\n"
+
+#. for the deck
+#: boat.c:10
+#, fuzzy, c-format
+#~ old
+msgctxt "menu"
+msgid "Sail %d"
+msgid_plural "Sails %d"
+msgstr[0] "Buom %d"
+msgstr[1] ""
+"nhieu \"buom\"\n"
+
+msgid "no end
+msgstr "ok"
+wrong

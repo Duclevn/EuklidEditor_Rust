@@ -1,0 +1,17 @@
+	@$(CC) $(FLAGS) -o $@ $^
+FLAGS = -O2 $(EXTRA) SOURCES += boat.c \
+SOURCES += boat.c \
+	deck.c
+.PHONY: all clean
+all: boat
+boat: $(SOURCES) | dirs
+CC ::= gcc
+	-rm -f *.o
+  EXT = .exe
+
+  EXT =
+endif
+include other.m
+k
+!includ$e old.mak
+broken $(VARIABLE

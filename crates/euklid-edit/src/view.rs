@@ -384,6 +384,7 @@ impl View {
             self.reflow();
             return;
         };
+        let mut heads = vec![];
         for l in &steps {
             for s in &mut self.sels {
                 *s = map_selection(*s, &l.edits);
@@ -398,6 +399,7 @@ impl View {
                         self.folded.insert(shift(a), shift(b));
                     } else if a >= l.first && l.first == l.last && l.delta == 0 && a == l.first {
                         self.folded.insert(a, b); // an edit in the line that is still shown
+                        heads.push(a);
                     }
                 }
             }
@@ -408,6 +410,13 @@ impl View {
             s.caret = s.caret.min(len);
         }
         self.join_selections();
+        drop(d);
+        // A closed region opens when its first line no longer heads just that.
+        heads.retain(|a| self.folded.get(a).is_some_and(|b| self.fold_end(*a) != Some(*b)));
+        for a in heads {
+            self.folded.remove(&a);
+        }
+        let d = doc.borrow();
         let plain = !self.options.word_wrap && self.folded.is_empty();
         if plain {
             self.rows.set_plain(count);
@@ -910,7 +919,13 @@ impl View {
         let mut d = self.doc.borrow_mut();
         let to = (line + 20_000).min(d.buffer().line_count());
         d.lex_to(to, std::time::Duration::from_millis(200));
-        d.fold_end(line)
+        loop {
+            match d.fold_end(line) {
+                // It goes on beyond what is known yet.
+                None if d.is_fold_head(line) && d.idle() => {}
+                end => return end,
+            }
+        }
     }
     /// Carets inside a closed region go to the end of the line that heads it.
     fn leave_folds(&mut self) {
@@ -937,41 +952,56 @@ impl View {
             }
             return;
         }
-        for l in (0..=line).rev().take(20_000) {
-            if self.folded.contains_key(&l) {
-                continue;
-            }
-            if self.fold_end(l).is_some_and(|e| e >= line) {
-                self.toggle_fold(l);
-                self.reveal();
-                return;
-            }
+        let target = if self.fold_end(line).is_some() && !self.folded.contains_key(&line) {
+            line
+        } else {
+            let parent = self.doc.borrow().fold_parent(line);
+            let Some(parent) = parent else { return };
+            parent
+        };
+        if !self.folded.contains_key(&target) {
+            self.toggle_fold(target);
         }
+        self.reveal();
     }
+    /// Closes the outermost regions, or opens all.
     pub fn fold_all(&mut self, fold: bool) {
-        self.fold_where(|_| Some(fold));
+        if fold {
+            let mut done = 0;
+            self.fold_where(|line, level, end| {
+                if level != 0 || line < done {
+                    return None;
+                }
+                done = end + 1;
+                Some(true)
+            });
+        } else {
+            self.sync();
+            self.folded.clear();
+            self.reflow();
+            self.reveal();
+        }
     }
     /// Closes the regions of one depth and opens the ones around them. Deeper ones stay as they are.
     pub fn fold_to_level(&mut self, level: usize) {
-        self.fold_where(|l| (l <= level).then_some(l == level));
+        self.fold_where(|_, own, _| (own < level as i32).then_some(own + 1 == level as i32));
     }
-    /// `want` says by depth whether a region is to be closed; `None` leaves it.
-    fn fold_where(&mut self, want: impl Fn(usize) -> Option<bool>) {
+    /// `want` says for a region (line, level, last line) whether it is to be closed; `None` leaves it.
+    fn fold_where(&mut self, mut want: impl FnMut(usize, i32, usize) -> Option<bool>) {
         self.sync();
-        let was = std::mem::take(&mut self.folded);
         {
             while self.doc.borrow_mut().idle() {}
             let d = self.doc.borrow();
-            let mut open: Vec<usize> = vec![];
-            for l in 0..d.buffer().line_count() {
-                while open.last().is_some_and(|&e| e < l) {
-                    open.pop();
-                }
-                if let Some(e) = d.fold_end(l) {
-                    open.push(e);
-                    if want(open.len()).unwrap_or_else(|| was.contains_key(&l)) {
-                        self.folded.insert(l, e);
+            for (line, level) in d.fold_heads() {
+                let Some(end) = d.fold_end(line) else { continue };
+                match want(line, level, end) {
+                    Some(true) => {
+                        self.folded.insert(line, end);
                     }
+                    Some(false) => {
+                        self.folded.remove(&line);
+                    }
+                    None => {}
                 }
             }
         }

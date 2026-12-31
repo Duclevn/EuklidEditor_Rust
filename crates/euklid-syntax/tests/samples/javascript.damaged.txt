@@ -1,0 +1,22 @@
+setTimeout(() => sail(3), 100);
+import { sail } from './boat.js';
+const limit = 0xFF, ratio = 1.5e3;
+/* a note
+   over lines */
+export default class Boat extends Ship {
+  constructor(name = "Lan") {
+    this.name = 'it\'s';
+  }
+    if (speed > limit) {
+      w new Error("too fast");
+    }
+    const words = /a[/]b\d+/gi.exec(name);
+    for (const 
+i of [1, 2,
+      3]) {
+      console.log(i / 2);
+    return speed === undefined ? null : speed;
+  }
+}
+//#r)egion end
+// a made-up script

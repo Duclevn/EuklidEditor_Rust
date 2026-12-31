@@ -1,0 +1,13 @@
+; a made-up file
+# also a comment
+top = level
+[Harbour]
+name=Lan
+  depth = 12.5 ; not a comment
+path: C:\boats
+empty =
+
+[Harbour.Boats]
+no separator
+list = a, b, c
+@default=1

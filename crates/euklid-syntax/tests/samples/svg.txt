@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- a made-up picture -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+  <defs>
+    <linearGradient id="g">
+      <stop offset="0" stop-color="#fff"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#g)"
+     stroke='red'>
+    <path d="M0 0 L10 10"/>
+    <text x="1">boat &lt; &#x41;</text>
+  </g>
+</svg>

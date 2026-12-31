@@ -1,0 +1,18 @@
+// a made-up file
+package harbour
+import scala.collection.mutable
+/** A boat. */
+sealed trait Floats { def float(): Unit }
+case class Boat(name: String, size: Double = 1.5) extends Ship with Floats {
+  private val limit = 0xFF
+  override def float(): Unit = {
+    name match {
+      case "Lan" if size > limit => println("going")
+      case _ => throw new Exception("no")
+    }
+    /* note
+       here */
+    for (i <- 1 to 3) yield i * 2
+  }
+}
+object Boat { implicit val x: Int = 'c' }

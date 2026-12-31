@@ -1,0 +1,22 @@
+#!/usr/bin/tclsh
+# a made-up script
+package require Tcl 8.6
+namespace eval ::harbour {
+    variable limit 10
+    proc sail {speed {name "Lan"}} {
+        variable limit
+        if {$speed > $limit && ![info exists x]} {
+            puts "going $speed [expr {$speed * 2}] \"x\""
+        } else {
+            foreach i {1 2 3} { incr speed -1 }
+        }
+        set list(a) ${name}
+        return [string length $list(a)] ;# done
+    }
+}
+#~ block
+#~ comment
+switch -- $x {
+    a { exit 0 }
+    default { error "no" }
+}

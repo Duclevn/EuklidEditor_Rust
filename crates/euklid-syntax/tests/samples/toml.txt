@@ -1,0 +1,14 @@
+# a made-up file
+title = "harbour"
+
+[boat]
+name = 'Lan'
+size = 1.5
+list = [1, 2, 3]
+
+[boat.sail] # deeper
+open = true
+when = 2026-12-31T08:00:00Z
+
+[[crew]]
+"full name" = "Mai"

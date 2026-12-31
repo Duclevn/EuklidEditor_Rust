@@ -1,0 +1,18 @@
+msgid ""
+msgstr "" "Content-Type: text/plain; charset=UTF-8\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: vi\n"
+
+#. for the deck
+#: boat.c:10
+#, fuzzy, c-format
+#~ old
+msgid "Sail %d"
+msglural "Sails %d"
+msgstr[0] "Buom %d"
+msgstr1] ""
+"nhieu \"buom\"
+\n"
+
+msgid "no end
+wro

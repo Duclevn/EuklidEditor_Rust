@@ -1,0 +1,9 @@
+<!-- a made-up picture -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+  <defs>
+      <stop offset="0" stop-color="#fff"/>
+ efs>
+  <g fill="url(
+#g)"
+     stroke='red'>
+    <text x="1">boat &lt; &#x41;</text>

@@ -1,0 +1,18 @@
+# a made-up file
+CC := gcc
+FLAGS = -O2 $(EXTRA)
+SOURCES += boat.c \
+	deck.c
+.PHONY: all clean
+all: boat
+boat: $(SOURCES) | dirs
+	@$(CC) $(FLAGS) -o $@ $^
+	-rm -f *.o
+ifeq ($(OS),Windows_NT)
+  EXT = .exe
+else
+  EXT =
+endif
+include other.mk
+!include old.mak
+broken $(VARIABLE

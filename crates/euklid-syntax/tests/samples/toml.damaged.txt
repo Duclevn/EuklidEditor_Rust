@@ -1,0 +1,8 @@
+
+
+[boat]
+size = 1.
+;title = "harbour"
+open = true
+when = 2026-1-31T08:00:00Z
+

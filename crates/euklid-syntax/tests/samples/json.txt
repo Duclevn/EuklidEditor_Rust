@@ -1,0 +1,14 @@
+{
+  "name": "harbour",
+  "sizes": [1, -2.5, 3e10],
+  // a comment
+  "open": true,
+  "boat": {
+    "none": null,
+    "text": "a line",
+    /* block */
+    "deep": { "empty": {}, "list": [] }
+  },
+  wrong: 'x',
+  "cut": "no end
+}

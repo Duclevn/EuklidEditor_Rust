@@ -1,0 +1,29 @@
+#!/usr/bin/lua
+-- a made-up script
+--[[ block
+     comment ]]
+local Boat = {}
+Boat.__index = Boat
+function Boat.new(name, size)
+  local self = setmetatable({ name = name, size = size or 0x1F }, Boat)
+  return self
+end
+function Boat:sail(speed)
+  for i = 1, 10, 2 do
+    if speed > 1.5e3 and not self.sunk then
+      print("going\t" .. i, 'x')
+    elseif speed == nil then
+      goto done
+    else
+      break
+    end
+  end
+  ::done::
+  repeat speed = speed - 1 until speed <= 0
+end
+local text = [==[
+  long ]] text
+]==]
+table.insert(Boat, string.format("%d", #text))
+io.write(text) local t = {
+  1, 2 }
