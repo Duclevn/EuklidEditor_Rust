@@ -340,7 +340,17 @@ fn mermaid_svg(source: &str, colors: &DiagramColors) -> Result<String, String> {
     let source = known_layout(&level(source));
     let graph = source.lines().map(str::trim).any(|l| GRAPHS.iter().any(|k| l.starts_with(k)));
     let drawn = mermaid(colors, graph)?.render_svg(&source).map_err(|e| e.to_string())?;
-    Ok(plain(&drawn_with(&without_pages(&signs(drawn.svg())))))
+    Ok(plain(&drawn_with(&without_pages(&under_actors(&signs(drawn.svg()))))))
+}
+
+/// Mermaid leaves 30 pixels more under the last row of actors in its new look, for their shadows. The engine does not.
+fn under_actors(svg: &str) -> std::borrow::Cow<'_, str> {
+    use regex::{Captures, Regex};
+    static BOX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^(<svg\b[^>]*? viewBox="(?:\S+ ){3})([\d.]+)("[^>]* aria-roledescription="sequence")"#).unwrap());
+    if !svg.contains(r#"data-look="neo""#) {
+        return svg.into();
+    }
+    BOX.replace(svg, |c: &Captures| format!("{}{}{}", &c[1], c[2].parse::<f64>().unwrap_or(0.0) + 30.0, &c[3]))
 }
 
 /// Mermaid takes `#38;` and `#amp;` out of a source under names of its own and puts the signs back at the end. The engine
@@ -509,7 +519,9 @@ fn letter_size(c: char, bold: bool, italic: bool) -> (f64, f64, f64) {
 /// The signs and lines of a formula, in em.
 pub fn formula_items(source: &str, display: bool, color: Color) -> Result<ratex_types::DisplayList, String> {
     use ratex_types::{Color as C, MathStyle};
-    let ast = ratex_parser::parse(source).map_err(|e| e.to_string())?;
+    // Thin spaces that were typed as signs; the fonts of formulas have none.
+    let source = if source.contains(['\u{2009}', '\u{202f}']) { source.replace(['\u{2009}', '\u{202f}'], "\\,{}").into() } else { std::borrow::Cow::from(source) };
+    let ast = ratex_parser::parse(&source).map_err(|e| e.to_string())?;
     let c = |v: u8| v as f32 / 255.0;
     let options = ratex_layout::LayoutOptions {
         style: if display { MathStyle::Display } else { MathStyle::Text },
