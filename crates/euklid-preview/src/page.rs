@@ -255,6 +255,11 @@ struct Flow<'a> {
     menus: Vec<api::Menu>,
     /// The documentation is of OpenAPI 3 and later.
     newer: bool,
+    /// What stands in the body of a request now, not in a cell of a table.
+    in_body: bool,
+    weight: u16,
+    /// How the description that is set now is written.
+    tone: api::Tone,
 }
 
 fn hash(s: &str, seed: u64) -> u64 {
@@ -300,6 +305,10 @@ impl Shop {
     }
     fn picked(&self, id: u64) -> usize {
         self.picks.get(&id).copied().unwrap_or(0)
+    }
+    /// The same, with the one that is chosen until somebody picks another.
+    fn picked_or(&mut self, id: u64, first: usize) -> usize {
+        *self.picks.entry(id).or_insert(first)
     }
     fn diagram(&mut self, language: &str, source: &str) -> &Work {
         let key = (language.to_owned(), source.to_owned());
@@ -378,7 +387,7 @@ impl Flow<'_> {
         own * (css * 100.0 * of.size / spacing).round() / 100.0 / base.size
     }
     fn base(&self, size: f32) -> SpanStyle {
-        SpanStyle::new(self.face, self.px(size * self.body / BASE), self.color)
+        SpanStyle::new(self.face, self.px(size * self.body / BASE), self.color).weight(self.weight)
     }
 
     /// The room that a browser leaves on each side of code and keys.
@@ -443,10 +452,7 @@ impl Flow<'_> {
                         s.font = FontKind::Code;
                         s.size *= 0.75;
                     }
-                    Mark::Mono => {
-                        s.font = FontKind::Code;
-                        s.size *= 0.9;
-                    }
+                    Mark::Mono => s.font = FontKind::Fixed,
                     Mark::Highlight | Mark::Background(_) => {}
                     Mark::Small => s.size *= 0.85,
                     Mark::Super => {
@@ -1525,6 +1531,9 @@ impl Page {
             body: BASE,
             menus: vec![],
             newer: false,
+            in_body: false,
+            weight: 400,
+            tone: api::Tone::INFO,
         };
         f.block(&self.slots[i].block);
         let y = f.y;

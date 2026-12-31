@@ -42,6 +42,8 @@ export component IconButton inherits Rectangle {
         color: !root.enabled ? Palette.disabled : root.checked ? root.checked-ink : touch.has-hover ? root.hover-color : root.ink;
         accessible-role: none;
     }
+    // A press on a button that is off does nothing, also not to what lies under it.
+    if !root.enabled: TouchArea { }
     touch := TouchArea {
         enabled: root.enabled;
         clicked => { Tips.show("", 0px, 0px); root.clicked(); }

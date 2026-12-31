@@ -428,7 +428,7 @@ fn resizing_while_it_writes() {
 #[test]
 fn a_real_shell() {
     let mut t = term();
-    let c = ShellCommand { program: "/bin/bash".into(), arguments: vec!["--norc".into(), "--noprofile".into()], environment: vec![("PS1".into(), "$ ".into())], ..Default::default() };
+    let c = ShellCommand { program: "/bin/bash".into(), arguments: vec!["--norc".into(), "--noprofile".into()], environment: vec![("PS1".into(), "$ ".into()), ("LC_ALL".into(), "C.UTF-8".into())], ..Default::default() };
     t.start(&c, || {}).unwrap();
     run(&mut t, |t, _| t.screen_text().contains('$'));
     for k in "echo tiếng $((6*7)); stty size".chars() {

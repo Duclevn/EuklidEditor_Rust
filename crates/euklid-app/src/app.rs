@@ -148,6 +148,12 @@ pub struct App {
     pub active: usize,
     pub history: History,
     pub untitled: u32,
+    /// Menus that have a title of their own in the bar.
+    titles_shown: usize,
+    /// The terminal whose name is typed now.
+    pub renaming: Option<u64>,
+    /// The window is under 700 px wide.
+    compact: bool,
     pub closed: Vec<crate::documents::Closed>,
     pub terminals: Vec<TermTab>,
     pub terminal: usize,
@@ -239,6 +245,8 @@ pub struct App {
 }
 
 pub const MENU_ROW: f32 = 29.0;
+/// The title of the menus that have no room in the bar.
+const MORE: f32 = 28.0;
 
 /// The commands whose place in a menu can carry a mark.
 const IS_ON_OR_OFF: [&str; 13] = [
@@ -277,6 +285,9 @@ impl App {
             active: 0,
             history: History::new(10, 100),
             untitled: 0,
+            compact: false,
+            renaming: None,
+            titles_shown: commands::TITLES.len(),
             closed: vec![],
             terminals: vec![],
             terminal: 0,
@@ -543,6 +554,7 @@ impl App {
             let language = file.doc.borrow().language();
             can_read = crate::previews::can_render(&file);
             let format = file.format.label();
+            let is_raw = file.format.kind == euklid_core::encoding::Kind::Raw;
             let bytes = file.binary.as_ref().map(|b| b.len());
             drop(file);
             let mut add = |id: &str, text: String, tip: &str| items.push(StatusItem { id: id.into(), text: text.into(), tip: tip.into() });
@@ -574,9 +586,21 @@ impl App {
             let (width, spaces) = t.view.indentation();
             let doc = t.view.document().borrow();
             add("edit.goToLine", place, "Go to Line");
-            add("edit.selectIndentation", if spaces { format!("Spaces: {width}") } else { format!("Tabs: {width}") }, "Indentation");
-            add("encoding", format, "Encoding");
-            add("eol", doc.eol.label().into(), "Line Endings");
+            // A window under 700 px tells the place alone.
+            if self.compact {
+                break 'items;
+            }
+            let indent = if spaces { format!("Spaces: {width}") } else { format!("Tabs: {width}") };
+            let tip = if doc.indentation.confident {
+                let yours = if self.settings.insert_spaces { "Spaces" } else { "Tabs" };
+                format!("Detected from this file: {indent}. Your setting is {yours}: {}. Click to choose an indentation", self.settings.tab_width)
+            } else {
+                "Select Indentation".into()
+            };
+            add("edit.selectIndentation", indent, &tip);
+            let tip = format!("{format}: click to reopen or save with another encoding");
+            add("encoding", if is_raw { "Raw 8-bit".into() } else { format }, &tip);
+            add("eol", doc.eol.label().into(), &format!("{} line endings are kept when saving: click to convert them", doc.eol.label()));
             add("language.select", language.label.into(), "Language Mode");
         }
         let center_icon = if self.only() && !name.is_empty() { self.icons.file(&name) } else { Default::default() };
@@ -602,8 +626,8 @@ impl App {
         if let Some(new) = put_rows(&m.get_status_items(), items) {
             m.set_status_items(new);
         }
-        m.set_status_folder(self.message_text.is_empty());
-        let folder = if folder.is_empty() { "No folder".to_owned() } else { folder };
+        m.set_status_folder(self.message_text.is_empty() && !self.compact);
+        let folder = if self.compact { String::new() } else if folder.is_empty() { "No folder".to_owned() } else { folder };
         m.set_status_message(if self.message_text.is_empty() { folder.into() } else { self.message_text.as_str().into() });
     }
 
@@ -930,12 +954,16 @@ impl App {
     }
     /// The titles of the menus, as wide as their words: again when the window comes to a screen of another scale.
     pub fn make_titles(&mut self) {
+        self.make_titles_for(self.ui.window().size().width);
+    }
+
+    fn make_titles_for(&mut self, width: u32) {
         self.titled = self.scale();
         // Qt rounds the middle of a row's text down the screen where it draws on whole pixels.
         self.model().set_text_drop(if self.titled == 1.0 { 1.0 } else { 0.0 });
         let mut x = 34.0;
         let family = euklid_paint::SpanStyle::new(euklid_paint::FontKind::Ui, 13.0, euklid_paint::Color::BLACK);
-        let titles: Vec<_> = commands::TITLES
+        let mut titles: Vec<crate::MenuTitle> = commands::TITLES
             .iter()
             .map(|t| {
                 let w = euklid_paint::with_text(|e| e.line(t, &[], family).width()).ceil() + 18.0;
@@ -944,13 +972,29 @@ impl App {
                 title
             })
             .collect();
+        // Menus without room stand together in one, before the buttons of the window.
+        let size = width as f32 / self.scale();
+        let compact = size > 0.0 && size < 700.0;
+        if compact != self.compact {
+            self.compact = compact;
+            self.refresh_chrome();
+        }
+        let room = if size > 0.0 { size - 150.0 } else { f32::MAX };
+        self.titles_shown = if x <= room { titles.len() } else { titles.iter().filter(|t| t.x + t.width <= room - MORE).count() };
+        if self.titles_shown < titles.len() {
+            let x = titles[self.titles_shown].x;
+            titles.truncate(self.titles_shown);
+            titles.push(crate::MenuTitle { text: "…".into(), x, width: MORE });
+        }
         self.model().set_menu_titles(ModelRc::new(VecModel::from(titles)));
     }
 
+    /// Opens a menu by its number; one without a title of its own under the title of the rest.
     pub fn open_title(&mut self, i: usize) {
-        let (x, _) = self.title_box(i);
+        let place = i.min(self.titles_shown);
+        let (x, _) = self.title_box(place);
         let items = commands::menu(i, self.recent_items());
-        self.menu = Some(OpenMenu { title: Some(i), levels: vec![Level { items, x, y: 30.0, current: -1 }] });
+        self.menu = Some(OpenMenu { title: Some(place), levels: vec![Level { items, x, y: 30.0, current: -1 }] });
         self.show_menu();
     }
     /// A menu at a place in the window.
@@ -963,12 +1007,22 @@ impl App {
             self.show_menu();
         }
     }
+    /// What a title in the bar opens: its menu, or those that have no room.
+    fn open_place(&mut self, i: usize) {
+        if i < self.titles_shown {
+            return self.open_title(i);
+        }
+        let items = (self.titles_shown..commands::TITLES.len()).map(|t| Item::Sub(commands::TITLES[t].into(), commands::menu(t, self.recent_items()))).collect();
+        let (x, _) = self.title_box(i);
+        self.menu = Some(OpenMenu { title: Some(i), levels: vec![Level { items, x, y: 30.0, current: -1 }] });
+        self.show_menu();
+    }
     pub fn menu_title(&mut self, i: usize, pressed: bool) {
         let open = self.menu.as_ref().and_then(|m| m.title);
         match (pressed, open) {
             (true, Some(o)) if o == i => self.close_menu(),
-            (true, _) => self.open_title(i),
-            (false, Some(o)) if o != i => self.open_title(i),
+            (true, _) => self.open_place(i),
+            (false, Some(o)) if o != i => self.open_place(i),
             _ => {}
         }
     }
@@ -1129,7 +1183,7 @@ impl App {
         let (depth, title) = (m.levels.len(), m.title);
         let l = m.levels.last().unwrap();
         let (current, is_sub) = (l.current, matches!(l.items.get(l.current.max(0) as usize), Some(Item::Sub(..))) && l.current >= 0);
-        let n = commands::TITLES.len();
+        let n = self.model().get_menu_titles().row_count();
         match keys::special(&e.text).as_deref() {
             Some("Down") => self.menu_step(1),
             Some("Up") => self.menu_step(-1),
@@ -1140,7 +1194,7 @@ impl App {
             }
             Some("Right") => {
                 if let Some(t) = title {
-                    self.open_title((t + 1) % n);
+                    self.open_place((t + 1) % n);
                     self.menu_step(1);
                 }
             }
@@ -1150,7 +1204,7 @@ impl App {
             }
             Some("Left") => {
                 if let Some(t) = title {
-                    self.open_title((t + n - 1) % n);
+                    self.open_place((t + n - 1) % n);
                     self.menu_step(1);
                 }
             }
@@ -1356,6 +1410,10 @@ impl App {
                 let max = self.ui.window().is_maximized();
                 self.model().set_maximized(max);
                 self.close_menu();
+                if let E::Resized(size) = e {
+                    // The window itself hears of its size after this.
+                    self.make_titles_for(size.width);
+                }
                 self.save_settings_soon();
             }
             E::ScaleFactorChanged { .. } => self.touch_all(),

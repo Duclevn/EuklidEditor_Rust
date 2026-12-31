@@ -129,13 +129,17 @@ export component TitleBar inherits Rectangle {
         border-radius: Shape.control;
         background: Model.open-menu == i || area.has-hover ? Palette.hover : transparent;
         accessible-role: button;
-        accessible-label: title.text;
-        Text { text: title.text; color: Palette.foreground; font-size: 13px; }
+        accessible-label: title.text == "…" ? "More menus" : title.text;
+        if title.text == "…": Image { source: Icons.ellipsis; width: 16px; height: 16px; colorize: Palette.icon; }
+        if title.text != "…": Text { text: title.text; color: Palette.foreground; font-size: 13px; }
         area := TouchArea {
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { Model.menu-title(i, true); }
             }
-            changed has-hover => { if (self.has-hover) { Model.menu-title(i, false); } }
+            changed has-hover => {
+                if (self.has-hover) { Model.menu-title(i, false); }
+                if (title.text == "…") { Tips.show(self.has-hover && Model.open-menu < 0 ? "More menus" : "", self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height); }
+            }
         }
     }
     middle := Rectangle {

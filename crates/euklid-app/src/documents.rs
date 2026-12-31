@@ -1,7 +1,7 @@
 //! Open files, their tabs and the editor's own events.
 use crate::app::{with, App, Pick, Place};
 use crate::board::Board;
-use crate::{keys, GroupInfo, Scroller, SurfaceBox, TabInfo};
+use crate::{keys, tab_strip, GroupInfo, Scroller, SurfaceBox, TabInfo};
 use euklid_core::diff;
 use euklid_core::encoding::{self, Format};
 use euklid_core::files::{self, Hash};
@@ -102,6 +102,7 @@ pub struct Group {
     pub size: (f32, f32),
     pub dirty: bool,
     tab_model: Rc<VecModel<TabInfo>>,
+    strip: Rc<VecModel<crate::TabStrip>>,
     board: Board,
     carets: Rc<VecModel<SurfaceBox>>,
     spot: Rc<VecModel<SurfaceBox>>,
@@ -164,7 +165,7 @@ fn is_gone(p: &Path) -> bool {
 
 /// Two lists of tabs are drawn the same.
 fn same(a: &TabInfo, b: &TabInfo) -> bool {
-    a.title == b.title && a.tip == b.tip && a.active == b.active && a.modified == b.modified && a.has_icon == b.has_icon && a.line_icon == b.line_icon
+    a.title == b.title && a.tip == b.tip && a.active == b.active && a.modified == b.modified && a.width == b.width && a.has_icon == b.has_icon && a.line_icon == b.line_icon
 }
 /// Changes only the rows that differ, so that a tab under the mouse stays the same element.
 /// Makes the rows of a model these, and tells only of those that differ.
@@ -295,13 +296,14 @@ impl App {
     }
 
     pub fn add_group(&mut self) {
-        let g = Group { tabs: vec![], current: 0, size: (800.0, 600.0), dirty: true, tab_model: Rc::default(), board: Board::default(), carets: Rc::default(), spot: Rc::default(), bars: Rc::default(), line: Rc::default() };
+        let g = Group { tabs: vec![], current: 0, size: (800.0, 600.0), dirty: true, tab_model: Rc::default(), board: Board::default(), carets: Rc::default(), spot: Rc::default(), bars: Rc::default(), line: Rc::default(), strip: Rc::default() };
         self.group_model.clone().push(GroupInfo {
             tabs: g.tab_model.clone().into(),
             carets: g.carets.clone().into(),
             spot: g.spot.clone().into(),
             bars: g.bars.clone().into(),
             line: g.line.clone().into(),
+            strip: g.strip.clone().into(),
             kind: 1,
             ..Default::default()
         });
@@ -405,9 +407,12 @@ impl App {
 
     pub fn refresh_tabs(&mut self) {
         let root = self.explorer.root().map(Path::to_owned);
+        let area = self.groups.iter().map(|g| g.size.0).sum();
         for g in 0..self.groups.len() {
             let reads = self.reads(g);
             let reader = self.icons.reader();
+            let names: Vec<String> = self.groups[g].tabs.iter().map(|t| self.tab_title(&t.file.borrow(), root.as_deref())).collect();
+            let strip = tab_strip::lay(&names, self.groups[g].size.0, g + 1 == self.groups.len(), self.groups.len(), area, &tab_strip::measure);
             let infos: Vec<TabInfo> = (0..self.groups[g].tabs.len())
                 .map(|i| {
                     let t = &self.groups[g].tabs[i];
@@ -422,11 +427,25 @@ impl App {
                         active: i == self.groups[g].current,
                         modified: f.unsaved(),
                         tip: f.path.as_ref().map_or_else(|| name.clone(), |p| p.to_string_lossy().into_owned()).into(),
-                        title: self.tab_title(&f, root.as_deref()).into(),
+                        title: strip.names[i].as_str().into(),
+                        width: strip.widths[i],
                     }
                 })
                 .collect();
             update_tabs(&self.groups[g].tab_model, infos);
+            let info = crate::TabStrip { scrolls: strip.scrolls, plus: strip.plus, split: strip.split, list: strip.list, total: strip.widths.iter().sum() };
+            put(&self.groups[g].strip, 0, info);
+        }
+    }
+    pub fn scroll_tabs(&mut self, g: usize, right: bool, at: f32, room: f32) -> f32 {
+        let widths: Vec<f32> = self.groups.get(g).map_or(vec![], |g| g.tab_model.iter().map(|t| t.width).collect());
+        tab_strip::scrolled(&widths, at, room, right)
+    }
+    pub fn wheel_tabs(&mut self, g: usize, back: bool) {
+        let Some(group) = self.groups.get(g) else { return };
+        let to = if back { group.current.checked_sub(1) } else { Some(group.current + 1).filter(|i| *i < group.tabs.len()) };
+        if let Some(i) = to {
+            self.show_tab(g, i);
         }
     }
     /// The name, with its folder when two open files share it.
@@ -1192,9 +1211,13 @@ impl App {
 
     pub fn editor_resized(&mut self, g: usize, w: f32, h: f32) {
         if let Some(g) = self.groups.get_mut(g) {
+            let wider = g.size.0 != w;
             g.size = (w, h);
             g.dirty = true;
             self.touch();
+            if wider {
+                self.touch_chrome();
+            }
         }
     }
 

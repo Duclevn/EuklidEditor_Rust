@@ -197,7 +197,7 @@ impl Flow<'_> {
         if !about.is_empty() {
             self.y += self.px(3.0);
             let old = self.color;
-            self.words(&about, x + self.px(2.0), iw, 12.0);
+            self.words(&about, x + self.px(2.0), iw, Tone::MODEL);
             self.color = old;
             self.y += self.px(3.0);
         }

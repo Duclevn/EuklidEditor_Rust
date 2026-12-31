@@ -517,6 +517,7 @@ impl App {
                     Kind::Commands => "No matching commands",
                     Kind::Files => "No matching files",
                     Kind::Symbols => "No matching symbols",
+                    Kind::Recent if p.all.is_empty() => "No recent files or folders",
                     _ => "No matching items",
                 }
                 .into();

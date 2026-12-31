@@ -338,6 +338,67 @@ def a_folder_that_comes_back(w):
     assert text_of(w) == "four\n"
 
 
+def more_tabs_than_fit(w):
+    names = [f"tài-liệu-số-{i}.txt" for i in range(14)]
+    for n in names:
+        w.file(n, n)
+    w.start()
+    for n in names:
+        w.open(n)
+    assert text_of(w) == names[13]
+    # The buttons at the right bring the tabs that are not seen. At the end they are off, and pressing on makes no new file.
+    for _ in range(12):
+        w.click(1143, 53)
+    w.click(330, 53)
+    assert text_of(w) == names[0]
+    # The button beside the "+" lists them all.
+    w.click(1226, 53)
+    time.sleep(0.3)
+    w.type("số-7")
+    w.key("Return")
+    time.sleep(0.2)
+    assert text_of(w) == names[7]
+
+
+def a_narrow_window(w):
+    w.file("a.txt", "một")
+    w.start()
+    w.open("a.txt")
+    w.tool("windowsize", w.place(), 380, 480)
+    time.sleep(0.5)
+    # Run, Tools and Help stand behind "…": Tools, URL Encode.
+    w.key("ctrl+a")
+    w.click(206, 18)
+    time.sleep(0.2)
+    w.key("Down", "Down", "Right", "Up", "Up", "Return")
+    time.sleep(0.3)
+    assert text_of(w) == "m%E1%BB%99t"
+
+
+def a_terminal_gets_a_name(w):
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(1.5)
+    def rename(name, *k):
+        w.key("ctrl+shift+p")
+        time.sleep(0.3)
+        w.type("Rename Terminal Tab")
+        w.key("Return")
+        time.sleep(0.3)
+        w.type(name)
+        w.key(*k)
+        time.sleep(0.3)
+    # The keys go to the shell again when the name is done, also when it is given up.
+    rename("bản dựng", "Return")
+    w.type("echo a > one.txt")
+    w.key("Return")
+    rename("khác", "Escape")
+    w.type("echo b > two.txt")
+    w.key("Return")
+    time.sleep(0.5)
+    assert (w.work / "one.txt").exists() and (w.work / "two.txt").exists(), w.said()
+
+
 def the_terminal(w):
     w.start()
     w.key("ctrl+shift+t")

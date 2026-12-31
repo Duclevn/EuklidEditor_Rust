@@ -36,7 +36,8 @@ export struct TabInfo {
     line-icon: bool,
     active: bool,
     modified: bool,
-    // The tab of a file opened by one click: shown in italics until it is edited or kept.
+    // Of a tab over an editor.
+    width: length,
 }
 export struct TreeRow {
     name: string,
@@ -102,8 +103,18 @@ export struct NothingInfo {
     alone: bool,
 }
 export struct ContentsRow { text: string, level: int }
+export struct TabStrip {
+    // More tabs than fit: buttons scroll them.
+    scrolls: bool,
+    plus: bool,
+    split: bool,
+    // Lists every editor.
+    list: bool,
+    total: length,
+}
 export struct GroupInfo {
     tabs: [TabInfo],
+    strip: [TabStrip],
     strips: [Strip],
     carets: [SurfaceBox],
     // What a key or the wheel changes stands in models of one row: a change there redraws nothing but itself.
@@ -243,6 +254,10 @@ export global Model {
     callback tab-click(int, int, int, length, length);
     callback tab-close(int, int);
     callback tab-move(int, int, int);
+    // Where the strip of a group goes: whether to the right, where it is, the room it has.
+    callback tab-scroll(int, bool, length, length) -> length;
+    // The wheel over a strip: the tab before or after.
+    callback tab-wheel(int, bool);
     callback editor-pointer(int, int, int, length, length, KeyboardModifiers);
     callback editor-wheel(int, length, length, KeyboardModifiers);
     callback editor-size(int, length, length);
@@ -296,6 +311,11 @@ export global Model {
     in property <bool> terminal-link;
     callback terminal-tab(int, int, length, length);
     callback terminal-tab-close(int);
+    // The tab whose name is typed now, and the name it begins with.
+    in property <int> terminal-renaming: -1;
+    in property <string> terminal-name;
+    // Whether the name is kept, and whether the shell takes the keys again.
+    callback terminal-rename(string, bool, bool);
     callback terminal-pointer(int, int, length, length, KeyboardModifiers);
     callback terminal-left();
     // Files that a command wrote, offered to the preview; empty for none.

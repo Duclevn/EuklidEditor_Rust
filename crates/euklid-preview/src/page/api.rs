@@ -4,6 +4,7 @@ use crate::openapi::{self, Doc, Part, Seen};
 use crate::structured::Value;
 
 mod notes;
+pub(super) use notes::Tone;
 mod model;
 mod parts;
 mod schema;
@@ -89,10 +90,11 @@ impl Flow<'_> {
         self.item(Rect::new(x, y, d, d), Shape::Chevron { to, color });
     }
     /// Descriptions: Markdown, in the documentation's own letters.
-    fn words(&mut self, v: &[Block], x: f32, width: f32, size: f32) {
-        let old = (self.x, self.width, self.room, self.color, self.face, self.body);
+    fn words(&mut self, v: &[Block], x: f32, width: f32, tone: Tone) {
+        let old = (self.x, self.width, self.room, self.color, self.face, self.weight, self.body, self.tone);
         (self.x, self.width, self.room) = (x, width, (x, width));
-        (self.color, self.face, self.body) = (INK, FontKind::Sans, size);
+        (self.color, self.tone) = (INK, tone);
+        (self.face, self.weight) = self.hand(tone);
         // On its light sheet whatever the theme of everything else is.
         let theme = self.shop.theme.clone();
         let grey = Color::rgb(0x6b, 0x6b, 0x6b);
@@ -111,9 +113,9 @@ impl Flow<'_> {
             paper,
             ..theme.clone()
         };
-        self.notes(v, 0, false);
+        self.description(v);
         self.shop.theme = theme;
-        (self.x, self.width, self.room, self.color, self.face, self.body) = old;
+        (self.x, self.width, self.room, self.color, self.face, self.weight, self.body, self.tone) = old;
     }
 
     pub(super) fn api(&mut self, a: &Api) {
@@ -175,8 +177,8 @@ impl Flow<'_> {
                     self.y += h;
                 }
                 if !about.is_empty() {
-                    self.y += self.px(if based { 20.0 } else { 26.0 });
-                    self.words(about, x, w, 14.0);
+                    self.y += self.px(20.0);
+                    self.words(about, x, w, Tone::INFO);
                 }
                 let facts = self.facts(doc, info);
                 if !facts.is_empty() {
@@ -189,7 +191,7 @@ impl Flow<'_> {
                         self.y += h;
                     }
                 }
-                self.y += self.px(52.0);
+                self.y += self.px(50.0);
             }
             Api::Bar(Part { doc, .. }) => self.bar(doc, rx, rw, x, w),
             Api::Tag { name, about, more } => {
@@ -198,21 +200,28 @@ impl Flow<'_> {
                 let top = self.y;
                 let title = self.sans(24.0, 700, INK);
                 let half = if about.is_empty() { w - self.px(72.0) } else { (w - self.px(72.0)) / 2.0 };
+                let first = self.out.items.len();
                 let (tw, th) = self.say(name, title, x + self.px(10.0), top + self.px(10.0), Some(half), Align::Start);
+                let ends = self.out.items.len();
                 let mut h = th;
                 if !about.is_empty() {
                     let left = x + self.px(20.0) + tw;
-                    let old = self.go(top + self.px(10.0) + ((th - self.px(21.0)) / 2.0).max(0.0));
+                    // With the room of a paragraph around it.
+                    let old = self.go(top + self.px(24.0));
                     let own = if more.is_empty() { x + w - self.px(62.0) - left } else { (x + w - self.px(62.0) - left) * 0.6 };
-                    self.words(about, left, own, 14.0);
-                    h = h.max(self.y - top - self.px(10.0));
+                    self.words(about, left, own, Tone::TAG);
+                    h = h.max(self.y - top + self.px(4.0));
                     self.y = old;
+                    // The name stands in the middle of its row.
+                    for i in &mut self.out.items[first..ends] {
+                        i.rect.y += (h - th) / 2.0;
+                    }
                 }
                 if !more.is_empty() {
                     let small = self.sans(14.0, 400, INK);
                     let least = (w - self.px(72.0)) * 0.3;
                     let mw = self.wide(more, small).min(least);
-                    let (_, mh) = self.say(more, small, x + w - self.px(56.0) - mw, top + self.px(10.0) + ((th - self.px(21.0)) / 2.0).max(0.0), Some(least), Align::Start);
+                    let (_, mh) = self.say(more, small, x + w - self.px(56.0) - mw, top + self.px(10.0) + ((h - self.px(21.0)) / 2.0).max(0.0), Some(least), Align::Start);
                     h = h.max(mh);
                 }
                 let line = top + h + self.px(20.0);
@@ -441,7 +450,7 @@ impl Flow<'_> {
             self.y += h + self.px(5.0);
             let about = doc.about(&l);
             if !about.is_empty() {
-                self.words(&about, x, w, 14.0);
+                self.words(&about, x, w, Tone::TAG);
                 self.y += self.px(8.0);
             }
             let mut scopes: Vec<(String, String)> = vec![];
@@ -505,23 +514,36 @@ impl Flow<'_> {
             self.item(Rect::new(r.x - d, r.y - d, r.w + 2.0 * d, r.h + 2.0 * d), Shape::Fill { radius: self.px(radius) + d, color: Color::BLACK.with_alpha(a) });
         }
     }
+    /// How wide the fields of an operation are at least. In a narrow page they take the room that is there for them.
+    fn least(&self, whole: f32) -> f32 {
+        let k = self.shop.k;
+        match self.room.1 / k {
+            r if r <= 640.0 => whole / k,
+            r if r <= 768.0 => 180.0,
+            _ => 230.0,
+        }
+    }
     /// A field with one of several choices. Its list opens over the page. Gives which one is chosen, and how wide it is.
     #[allow(clippy::too_many_arguments)]
     fn choice(&mut self, options: &[String], id: u64, x: f32, y: f32, least: f32, most: f32, edge: Color) -> (usize, f32) {
+        self.choice_within(options, id, x, y, least, most, edge, 2.0)
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn choice_within(&mut self, options: &[String], id: u64, x: f32, y: f32, least: f32, most: f32, edge: Color, line: f32) -> (usize, f32) {
         let style = self.sans(14.0, 700, INK);
         let now = self.shop.picked(id).min(options.len().saturating_sub(1));
         let widest = options.iter().map(|o| self.wide(o, style)).fold(0.0, f32::max);
         let w = (widest + self.px(54.0)).max(self.px(least)).min(most);
-        let r = Rect::new(x, y, w, self.px(30.0));
+        let r = Rect::new(x, y, w, self.px(26.0 + 2.0 * line));
         self.fill(Rect::new(x, y + self.px(1.0), w, r.h), 4.0, Color::BLACK.with_alpha(40));
         self.fill(r, 4.0, Color::rgb(0xf7, 0xf7, 0xf7));
-        self.item(r, Shape::Edge { radius: self.px(4.0), width: self.px(2.0), color: if edge == INK { Color::rgb(0x41, 0x44, 0x4e) } else { edge } });
+        self.item(r, Shape::Edge { radius: self.px(4.0), width: self.px(line), color: if edge == INK { Color::rgb(0x41, 0x44, 0x4e) } else { edge } });
         let text = options.get(now).map_or("", String::as_str);
         let room = w - self.px(50.0);
         let shown = self.short(text, style, room);
-        self.say(&shown, style, x + self.px(12.0), y + self.px(4.5), None, Align::Start);
+        self.say(&shown, style, x + self.px(10.0 + line), y + self.px(2.5 + line), None, Align::Start);
         let d = self.px(20.0);
-        self.item(Rect::new(r.right() - self.px(32.0), y + self.px(4.7), d, d), Shape::Tick { to: Way::Down, color: Color::BLACK });
+        self.item(Rect::new(r.right() - self.px(30.0 + line), y + self.px(2.7 + line), d, d), Shape::Tick { to: Way::Down, color: Color::BLACK });
         if options.len() > 1 && !self.shop.print {
             let shown = self.shop.told(list_of(id));
             self.folds(r, list_of(id), shown);
@@ -535,7 +557,7 @@ impl Flow<'_> {
     fn value(&mut self, text: &str, widest: f32, x: f32, y: f32, most: f32) {
         let color = Color::rgb(166, 168, 171);
         let style = self.sans(14.0, 700, color);
-        let r = Rect::new(x, y, (widest + self.px(54.0)).max(self.px(230.0)).min(most), self.px(28.0));
+        let r = Rect::new(x, y, (widest + self.px(54.0)).max(self.px(self.least(most))).min(most), self.px(28.0));
         self.fill(Rect::new(x, y + self.px(1.0), r.w, r.h), 4.0, Color::BLACK.with_alpha(24));
         self.fill(r, 4.0, Color::rgb(0xf6, 0xf9, 0xfb));
         self.item(r, Shape::Edge { radius: self.px(4.0), width: self.shop.k, color });
@@ -579,13 +601,31 @@ impl Flow<'_> {
         }
     }
 
+    /// A path that is too long goes on in another line before one of its slashes.
+    fn lines_of(&self, path: &str, style: SpanStyle, width: f32) -> String {
+        let (mut out, mut line) = (String::with_capacity(path.len() + 4), String::new());
+        for (i, part) in path.split('/').enumerate() {
+            let part = if i > 0 { format!("/{part}") } else { part.to_owned() };
+            if !line.is_empty() && self.wide(&format!("{line}{part}"), style) > width {
+                out += &std::mem::take(&mut line);
+                out.push('\n');
+            }
+            line += &part;
+        }
+        out + &line
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn operation(&mut self, doc: &Doc, op: &Value, seen: &Seen, id: u64, method: &str, path: &str, x: f32, w: f32, room: f32) {
         let k = self.shop.k;
         let gone = op.is("deprecated");
         let about = &op.get("summary").map(openapi::sample::shown).unwrap_or_default();
+        // As on any page, lines and gaps in a text are one space.
+        let about = &about.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
         let locks = op.list("security");
         let locked = !locks.is_empty() && !(locks.len() == 1 && locks[0].entries().is_empty());
+        // One who may do without a key is let in already.
+        let free = locks.iter().any(|l| l.entries().is_empty());
         let open = self.is_open(id, false);
         let color = if gone { Color::rgb(0xeb, 0xeb, 0xeb) } else { method_color(method) };
         let (top, at) = (self.y, self.out.items.len());
@@ -597,6 +637,7 @@ impl Flow<'_> {
         let left = x + k + self.px(5.0 + 80.0 + 10.0);
         let text = w - 2.0 * k - self.px(10.0 + 80.0 + 20.0 + 32.0 + if locked { 30.0 } else { 0.0 });
         let (pw, dw) = (self.wide(path, way), self.wide(about, words));
+        let path = &self.lines_of(path, way, text);
         let column = room <= 550.0 || pw + self.px(10.0) + dw > text;
         let size = |f: &mut Self, s: &str, style| if s.is_empty() { 0.0 } else { f.shape(&Rich::plain(s), style, Some(text), Align::Start, 1.5).height() };
         let (ph, dh) = (size(self, path, way), size(self, about, words));
@@ -621,7 +662,7 @@ impl Flow<'_> {
         }
         self.chevron(x + w - k - self.px(5.0 + 6.0 + 20.0), middle - self.px(12.7), if open { Way::Up } else { Way::Down }, Color::BLACK);
         if locked {
-            self.lock(x + w - k - self.px(5.0 + 6.0 + 20.0 + 30.0), middle - self.px(10.0), Color::BLACK.with_alpha(if open { 255 } else { 102 }));
+            self.lock(x + w - k - self.px(5.0 + 6.0 + 20.0 + 30.0), middle - self.px(10.0), Color::BLACK.with_alpha(if free { 255 } else { 102 }));
         }
         self.y = top + 2.0 * k + self.px(10.0) + inner;
         self.folds(Rect::new(x, top, w, self.y - top), id, open);
