@@ -114,7 +114,11 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                 .map_or(&GenericColor::TRANSPARENT_BLACK, |s| {
                     s.get_background_color()
                 });
-            if *color == GenericColor::TRANSPARENT_BLACK {
+            // Euklid Editor: a root that has a picture keeps its own ground.
+            let bare = styles.as_ref().is_none_or(|s| {
+                s.get_background().background_image.0.iter().all(|i| matches!(i, style::values::generics::image::Image::None))
+            });
+            if *color == GenericColor::TRANSPARENT_BLACK && bare {
                 root.children.iter().find_map(|id| {
                     dom.get_node(*id)
                         .filter(|node| node.data.is_element_with_tag_name(&local_name!("body")))
@@ -215,6 +219,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                 })
         };
 
+        self.draw_paper(scene, root_element, root_transform);
         self.render_element(scene, root_id, root_transform, viewport_clip_rect);
 
         // Render debug overlay
@@ -247,6 +252,22 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                     self.initial_y,
                 );
             }
+        }
+    }
+
+    /// Euklid Editor: the pictures behind the whole page.
+    fn draw_paper(&self, scene: &mut impl PaintScene, root: &Node, root_transform: Affine) {
+        let Some(node) = self.canvas_background_node_id.and_then(|id| self.dom.get_node(id)) else { return };
+        if node.element_data().is_none() || root.element_data().is_none() {
+            return;
+        }
+        let transform = self.node_transform(root, root_transform);
+        let mut cx = self.element_cx(node, *node.final_layout(), transform, None);
+        cx.frame = self.element_cx(root, *root.final_layout(), transform, None).frame;
+        if transform.determinant().abs() > 1e-9 {
+            let screen = Rect::new(0.0, 0.0, self.width as f64, self.height as f64);
+            cx.paper = Some(transform.inverse().transform_rect_bbox(screen));
+            cx.draw_paper(scene);
         }
     }
 
@@ -809,6 +830,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             node,
             element,
             transform,
+            paper: None,
             #[cfg(feature = "svg")]
             svg: match element.image_data() {
                 Some(blitz_dom::node::ImageData::Svg(svg)) => Some(svg),
@@ -865,6 +887,8 @@ struct ElementCx<'dom, 'a> {
     node: &'dom Node,
     element: &'dom ElementData,
     transform: Affine,
+    /// Euklid Editor: what the ground of the page fills, when it is that which is drawn.
+    paper: Option<Rect>,
     #[cfg(feature = "svg")]
     svg: Option<&'dom blitz_dom::node::SvgImageData>,
     text_input: Option<&'dom TextInputData>,
@@ -1126,6 +1150,7 @@ impl ElementCx<'_, '_> {
                     node,
                     element,
                     transform: transform * Affine::translate((p.x.0, top)),
+                    paper: None,
                     #[cfg(feature = "svg")]
                     svg: None,
                     text_input: None,

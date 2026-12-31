@@ -29,7 +29,9 @@ pub struct Drawing {
 /// slant; the engine's own way is the first in the list, which may be a bold italic one.
 struct Fonts {
     /// They are looked up when the first text needs one.
-    all: &'static LazyLock<Arc<Database>>,
+    all: LazyLock<Arc<Database>, Box<dyn FnOnce() -> Arc<Database> + Send + Sync>>,
+    /// The families that the drawing itself brings; their faces stand after those of the system.
+    brought: Vec<String>,
     own: usvg::FontdbResolver,
     found: std::sync::Mutex<std::collections::HashMap<(usvg::FontKey, char), Option<usvg::FontKey>>>,
 }
@@ -43,7 +45,39 @@ pub(crate) static INSTALLED: LazyLock<Arc<Database>> = LazyLock::new(|| {
 
 impl Fonts {
     fn system() -> Self {
-        Self { all: &INSTALLED, own: usvg::FontdbResolver::new(|| INSTALLED.clone()), found: Default::default() }
+        Self { all: LazyLock::new(Box::new(|| INSTALLED.clone())), brought: vec![], own: usvg::FontdbResolver::new(|| INSTALLED.clone()), found: Default::default() }
+    }
+    /// The same with fonts that a file has in itself.
+    fn with(faces: Vec<crate::svg_style::Face>) -> Self {
+        use usvg::fontdb::{FaceInfo, Language, Source, ID, Stretch, Style, Weight};
+        let mut all = Database::clone(&INSTALLED);
+        let mut brought = vec![];
+        for f in faces {
+            // A font is data that somebody wrote; one that breaks its reader is a font that is not there.
+            let Ok(data) = std::panic::catch_unwind(|| blitz_dom::decode_font_bytes(&f.data).into_owned()) else { continue };
+            if skrifa::FontRef::new(&data).is_err() {
+                continue;
+            }
+            // The file says what it is called and which one it is; the names in a font for the web are often taken out.
+            all.push_face_info(FaceInfo {
+                id: ID::dummy(),
+                source: Source::Binary(Arc::new(data)),
+                index: 0,
+                families: vec![(f.family.clone(), Language::English_UnitedStates)],
+                post_script_name: String::new(),
+                style: if f.italic { Style::Italic } else { Style::Normal },
+                weight: Weight(f.weight),
+                stretch: Stretch::Normal,
+                monospaced: false,
+            });
+            brought.push(f.family);
+        }
+        let all = Arc::new(all);
+        let same = all.clone();
+        Self { all: LazyLock::new(Box::new(|| all)), brought, own: usvg::FontdbResolver::new(|| same), found: Default::default() }
+    }
+    fn own_family(&self, name: &str) -> Option<&str> {
+        self.brought.iter().map(String::as_str).find(|n| n.eq_ignore_ascii_case(name.trim()))
     }
     fn has(&self, id: usvg::fontdb::ID, c: char) -> bool {
         use skrifa::MetadataProvider;
@@ -101,7 +135,7 @@ impl usvg::FontResolver for Fonts {
                         "serif" => known("times new roman", fontdb::Family::Serif),
                         "sans-serif" => known("arial", fontdb::Family::SansSerif),
                         "monospace" => known("consolas", fontdb::Family::Monospace),
-                        _ => fontdb::Family::Name(family(n)?),
+                        _ => fontdb::Family::Name(self.own_family(n).or_else(|| family(n))?),
                     },
                 })
             })
@@ -111,7 +145,16 @@ impl usvg::FontResolver for Fonts {
         let id = self.all.query(&q)?;
         self.all.faces().position(|f| f.id == id).map(|i| usvg::FontKey(i as u64))
     }
-    fn select_fallback(&self, c: char, _: &usvg::Font, used: &[usvg::FontKey]) -> Option<usvg::FontKey> {
+    fn select_fallback(&self, c: char, font: &usvg::Font, used: &[usvg::FontKey]) -> Option<usvg::FontKey> {
+        // A large font comes in pieces, each with some of its letters.
+        if !self.brought.is_empty() {
+            let named = |f: &str| font.families().iter().any(|n| matches!(n, usvg::FontFamily::Named(n) if n.trim().eq_ignore_ascii_case(f)));
+            let pieces = self.all.faces().enumerate().skip(INSTALLED.len()).filter(|(_, f)| f.families.iter().any(|f| named(&f.0)));
+            let piece = pieces.map(|(i, f)| (usvg::FontKey(i as u64), f.id)).find(|(k, id)| !used.contains(k) && self.has(*id, c));
+            if let Some((key, _)) = piece {
+                return Some(key);
+            }
+        }
         let key = (*used.first()?, c);
         let known = self.found.lock().ok()?.get(&key).copied();
         let found = known.unwrap_or_else(|| self.nearest(c, &used[..1]));
@@ -140,12 +183,15 @@ fn longest_text(svg: &str) -> Option<usize> {
 impl Drawing {
     pub fn new(svg: &str) -> Result<Self, String> {
         static FONTS: LazyLock<Fonts> = LazyLock::new(Fonts::system);
+        Self::with_fonts(svg, &FONTS)
+    }
+    fn with_fonts(svg: &str, fonts: &Fonts) -> Result<Self, String> {
         if let Some(n) = longest_text(svg).filter(|n| *n > MAX_TEXT) {
             return Err(format!("A line of {n} characters is too long to draw."));
         }
         // Pictures inside the text only: a name of a file or a share is not followed.
         let image_href = usvg::ImageHrefResolver { resolve_string: Box::new(|_, _, _| None), ..Default::default() };
-        let res = usvg::Resolvers { font: &*FONTS, image_href };
+        let res = usvg::Resolvers { font: fonts, image_href };
         let options = usvg::Options { font_size: 16.0, ..Default::default() };
         let tree = usvg::Tree::from_str(svg, &options, &res).map_err(|e| e.to_string())?;
         let s = tree.size();
@@ -153,9 +199,12 @@ impl Drawing {
     }
     /// A drawing that somebody wrote, with whatever a browser understands in it.
     pub fn of_file(svg: &str) -> Result<Self, String> {
+        let faces = if svg.contains("@font-face") { crate::svg_style::faces(svg) } else { vec![] };
+        let own = (!faces.is_empty()).then(|| Fonts::with(faces));
+        let new = |svg: &str| own.as_ref().map_or_else(|| Self::new(svg), |f| Self::with_fonts(svg, f));
         match crate::svg_style::settled(svg) {
-            Some(plain) => Self::new(&plain).map(|d| Self { lacks_text: plain.contains("<foreignObject") && crate::svg_style::lacks_text(&plain), ..d }),
-            None => Self::new(svg),
+            Some(plain) => new(&plain).map(|d| Self { lacks_text: plain.contains("<foreignObject") && crate::svg_style::lacks_text(&plain), ..d }),
+            None => new(svg),
         }
     }
     pub fn tree(&self) -> &usvg::Tree {

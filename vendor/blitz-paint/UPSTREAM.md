@@ -10,4 +10,9 @@ From crates.io (DioxusLabs/blitz), MIT or Apache-2.0. Changes, each marked "Eukl
 - Gradients: where colours stand that name no place, or one before the last (`src/gradient.rs`).
 - Bevelled borders in the colours of Chromium, letters made bold, signs of lists, fields of forms (`src/render/`), the
   line of a `fieldset` through its title, `…` where text is cut, round corners of an SVG in `<img>`.
+- The pictures behind the page (`background-image` of the root or of `<body>`) cover all of it and lie as in the box of the
+  root (`draw_paper`); repeated SVG, `space`, `round`, and pictures that go on under the border (`src/render/background.rs`).
+  Of many small pieces only those in sight are drawn, instead of none beyond 500.
+- Gradients: the angle turns around the middle of the picture, `to` a corner as CSS says, colours before the start and after
+  the end, rings that start away from the middle, lengths on screens with a scale.
 - Tests are left out.
