@@ -346,6 +346,9 @@ impl App {
     }
 
     pub fn open_in_terminal(&mut self, folder: PathBuf) {
+        if !folder.is_dir() {
+            return self.say("That folder does not exist.");
+        }
         if self.terminals.get(self.terminal).is_none_or(|t| !t.term.is_running()) {
             return self.new_terminal(None, Some(folder));
         }

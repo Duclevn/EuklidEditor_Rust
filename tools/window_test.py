@@ -360,6 +360,21 @@ def more_tabs_than_fit(w):
     assert text_of(w) == names[7]
 
 
+def a_narrow_window(w):
+    w.file("a.txt", "một")
+    w.start()
+    w.open("a.txt")
+    w.tool("windowsize", w.place(), 380, 480)
+    time.sleep(0.5)
+    # Run, Tools and Help stand behind "…": Tools, URL Encode.
+    w.key("ctrl+a")
+    w.click(206, 18)
+    time.sleep(0.2)
+    w.key("Down", "Down", "Right", "Up", "Up", "Return")
+    time.sleep(0.3)
+    assert text_of(w) == "m%E1%BB%99t"
+
+
 def the_terminal(w):
     w.start()
     w.key("ctrl+shift+t")

@@ -302,8 +302,8 @@ impl App {
         let (left, disk) = if let Some(f) = self.file_at(&path) {
             let left = self.compare_source(&f);
             let f = f.borrow();
-            if f.binary.is_some() {
-                return Err(format!("{name} is not text."));
+            if f.binary.is_some() || f.format.kind == encoding::Kind::Raw {
+                return Err(format!("{name} is open as raw bytes."));
             }
             if f.modified() {
                 return Err(format!("{name} has unsaved changes. Save or revert it, then ask again."));

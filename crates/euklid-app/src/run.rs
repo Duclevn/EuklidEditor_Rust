@@ -153,7 +153,7 @@ impl App {
         }
         v.extend(s.recent_files.iter().map(|p| line("open", p)));
         if v.is_empty() {
-            return vec![Item::Disabled("Nothing yet".into())];
+            v.push(Item::Disabled("No Recent Items".into()));
         }
         v.extend([Item::Line, Item::Command("file.openRecent".into()), Item::Command("file.clearRecent".into())]);
         v
@@ -381,6 +381,7 @@ impl App {
                 self.settings.recent_folders.clear();
                 self.recent_rows();
                 self.save_settings_soon();
+                self.say("Cleared the recent files and folders");
             }
             "file.save" => {
                 if let Some(f) = self.active_tab().map(|t| t.file.clone()) {
@@ -804,9 +805,15 @@ impl App {
     }
 
     pub fn set_eol(&mut self, eol: Eol) {
-        self.on_view(|v| {
-            v.convert_eol(eol);
-        });
+        if self.reads(self.active) {
+            return self.say("Edit shows the text whose line endings can be converted.");
+        }
+        if self.active_tab().is_some_and(|t| t.view.document().borrow().read_only) {
+            return self.say("The document is read-only.");
+        }
+        let mut changed = false;
+        self.on_view(|v| changed = v.convert_eol(eol));
+        self.say(format!("Line endings {} {}", if changed { "converted to" } else { "were already" }, eol.label()));
     }
 
     /// The editor saved a file: its own settings files take effect.

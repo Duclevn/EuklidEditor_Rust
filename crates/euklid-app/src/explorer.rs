@@ -262,6 +262,9 @@ impl App {
 
     pub fn open_folder(&mut self, path: PathBuf) {
         let path = tidy(&path);
+        if self.only() {
+            return self.say(format!("Folders are not opened in Document Only: {}", path.display()));
+        }
         if !path.is_dir() {
             return self.tell("Open Folder Failed", &format!("The selected folder could not be opened.\n{}", path.display()));
         }
