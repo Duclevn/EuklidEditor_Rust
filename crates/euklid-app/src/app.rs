@@ -145,6 +145,8 @@ pub struct App {
     pub raw: Raw,
     chord: String,
     pub place: Place,
+    /// What had the keys when the last one was pressed, fields included.
+    pub heard: Place,
     pub groups: Vec<Group>,
     pub group_model: Rc<VecModel<crate::GroupInfo>>,
     pub active: usize,
@@ -283,6 +285,7 @@ impl App {
             raw: Raw::default(),
             chord: String::new(),
             place: Place::Editor(0),
+            heard: Place::Editor(0),
             groups: vec![],
             group_model,
             active: 0,
@@ -779,6 +782,8 @@ impl App {
         }
         self.focus(match self.place {
             Place::Field(_) => Place::Editor(self.active),
+            // The side bar was closed or shows the search.
+            Place::Tree if !m.get_show_side() || m.get_side_view() != 0 || self.explorer.root().is_none() => Place::Editor(self.active),
             p => p,
         });
         true
@@ -852,6 +857,7 @@ impl App {
             e.modifiers.shift |= self.held.2;
         }
         let e = &e;
+        self.heard = place;
         log(&format!("key {:?} in {place:?}, {:?}", e.text, self.raw));
         self.ui.global::<crate::Tips>().set_text("".into());
         self.wake_caret();
@@ -894,7 +900,14 @@ impl App {
         let asks = matches!(place, Place::Field(Field::Dialog | Field::Palette));
         if !keys::is_alt_gr(e, &raw) && !(asks && self.chord.is_empty() && !name.contains("Ctrl+")) && !(place == Place::Terminal && self.terminal_keeps(&name)) {
             let whole = if self.chord.is_empty() { name.clone() } else { format!("{} {name}", self.chord) };
-            match self.keys.look_up(&whole) {
+            let found = match self.keys.look_up(&whole) {
+                // The sign that Shift writes: Ctrl and + on a keyboard that has it over the =.
+                Found::Nothing if self.chord.is_empty() && e.modifiers.shift && keys::printable(&e.text) && !e.text.chars().all(char::is_alphanumeric) => {
+                    self.keys.look_up(&name.replace(&format!("Shift+{}", raw.base), &e.text))
+                }
+                f => f,
+            };
+            match found {
                 Found::Command(id) if matches!(place, Place::Field(_) | Place::Tree | Place::Compare(_) | Place::Window) && Self::field_keeps(&id) => return false,
                 Found::Command(id) => {
                     if !self.chord.is_empty() {
@@ -1405,7 +1418,9 @@ impl App {
         let dialog = dialog.set_parent(&window);
         // In a thread of its own: the system's dialog runs a loop, and the window keeps painting.
         std::thread::spawn(move || {
+            let answered = crate::telling::picked();
             let got = match how {
+                _ if answered.is_some() => answered.unwrap_or_default(),
                 Pick::Files => dialog.pick_files().unwrap_or_default(),
                 Pick::File => dialog.pick_file().into_iter().collect(),
                 Pick::Folder => dialog.pick_folder().into_iter().collect(),

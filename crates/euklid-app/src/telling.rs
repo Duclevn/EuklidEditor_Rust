@@ -9,6 +9,14 @@ use std::sync::LazyLock;
 
 static TO: LazyLock<Option<PathBuf>> = LazyLock::new(|| std::env::var_os("EUKLID_STATE").map(PathBuf::from));
 
+/// A dialog of the system cannot be driven by a test: beside the file of the state, `picked` holds what is chosen in the next one.
+pub fn picked() -> Option<Vec<PathBuf>> {
+    let from = TO.as_ref()?.with_file_name("picked");
+    let text = std::fs::read_to_string(&from).ok()?;
+    let _ = std::fs::remove_file(from);
+    Some(text.lines().map(PathBuf::from).collect())
+}
+
 /// Texts longer than this are left out.
 const SHORT: usize = 8 << 10;
 

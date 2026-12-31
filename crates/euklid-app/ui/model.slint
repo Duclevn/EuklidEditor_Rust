@@ -241,6 +241,7 @@ export global Model {
     in property <int> tree-drop: -2;
     callback tree-drag(int, int, bool);
     callback tree-key(KeyEvent) -> EventResult;
+    callback tree-focus(bool);
     callback window-key(KeyEvent) -> EventResult;
     callback window-focus(bool);
     callback tree-commit(string, bool);

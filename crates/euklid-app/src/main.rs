@@ -257,6 +257,7 @@ fn wire(ui: &MainWindow) {
     m.on_tree_drag(|from, to, done| with(move |a| a.tree_drag(from as usize, to, done)));
     m.on_window_key(move |e| used(ask(false, |a| a.key(Place::Window, &e))));
     m.on_window_focus(|on| with(move |a| a.focus_changed(Place::Window, on)));
+    m.on_tree_focus(|on| with(move |a| a.focus_changed(Place::Tree, on)));
     m.on_tree_key(move |e| used(ask(false, |a| a.key(Place::Tree, &e))));
     m.on_tree_commit(|t, ok| with(move |a| a.tree_commit(&t, ok)));
 

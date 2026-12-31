@@ -1,5 +1,5 @@
 //! What each command does.
-use crate::app::{with, App, Pick, Place};
+use crate::app::{with, App, Field, Pick, Place};
 use crate::commands::Item;
 use crate::documents::tidy;
 use euklid_core::line_commands::{CaseTransform, LineTool};
@@ -307,8 +307,12 @@ impl App {
             panes.push(Place::Terminal);
         }
         let n = panes.len();
-        let i = panes.iter().position(|p| *p == self.place).unwrap_or(0);
-        self.focus(panes[if forward { (i + 1) % n } else { (i + n - 1) % n }]);
+        let from = if self.heard == Place::Field(Field::Search) { Place::Tree } else { self.place };
+        let i = panes.iter().position(|p| *p == from).unwrap_or(0);
+        match panes[if forward { (i + 1) % n } else { (i + n - 1) % n }] {
+            Place::Tree if m.get_side_view() == 1 => m.set_search_serial(m.get_search_serial() + 1),
+            p => self.focus(p),
+        }
     }
 
     /// One that is gone leaves the list.

@@ -1077,12 +1077,191 @@ def claude_code_and_its_limits(w):
     w.until(lambda: not list((w.base / "claude/ide").glob("*.lock")), "the lock to go with the last shell")
 
 
+def picks(w, *paths):
+    """What the next dialog of the system answers; nothing for Cancel."""
+    (w.base / "picked").write_text("\n".join(map(str, paths)))
+
+
+Window.picks = picks
+
+
+def names_for_files(w):
+    p = w.file("a.txt", "a\n")
+    w.file("other.txt", "other\n")
+    w.start()
+    w.type("# draft")
+    w.picks()
+    w.run_command("file.save")
+    w.stays("no name was given", lambda s: titles(s) == ["Untitled"] and now(s)["tabs"][0]["modified"])
+    w.picks(w.work / "new.md")
+    w.run_command("file.save")
+    w.until(lambda: (w.work / "new.md").is_file() and (w.work / "new.md").read_text() == "# draft", "the file")
+    s = w.sees("its name and its language", lambda s: titles(s) == ["new.md"] and now(s)["file"]["language"] == "markdown" and not now(s)["tabs"][0]["modified"])
+    assert any(r[1] == "new.md" for r in s["tree"]), s["tree"]
+    w.open("a.txt")
+    w.type("x")
+    w.picks(w.work / "new.md")
+    w.run_command("file.saveAs")
+    w.answer("already open", "OK")
+    assert (w.work / "new.md").read_text() == "# draft"
+    w.picks(w.work / "copy.txt")
+    w.run_command("file.saveAs")
+    w.until(lambda: (w.work / "copy.txt").is_file(), "the copy")
+    w.sees("the tab goes with it", lambda s: titles(s) == ["new.md", "copy.txt"])
+    assert p.read_text() == "a\n"
+    # Several with changes: Save All, then the questions of Close All one after the other.
+    w.type("y")
+    w.open("new.md")
+    w.type("z")
+    w.run_command("file.saveAll")
+    w.until(lambda: (w.work / "copy.txt").read_text() == "xya\n" and "z" in (w.work / "new.md").read_text(), "both files")
+    w.type("1")
+    w.open("copy.txt")
+    w.type("2")
+    w.run_command("file.new")
+    w.type("words")
+    w.run_command("file.closeAll")
+    w.answer("new.md", "Discard")
+    w.answer("copy.txt", "Save")
+    w.answer("Untitled", "Cancel")
+    s = w.stays("Cancel keeps the rest", lambda s: "Untitled 2" in titles(s) and not s["dialog"])
+    assert "z" in (w.work / "new.md").read_text() and "1" not in (w.work / "new.md").read_text()
+    # A folder.
+    d = w.base / "elsewhere"
+    d.mkdir()
+    (d / "there.txt").write_text("t\n")
+    w.picks(d)
+    w.run_command("workspace.openFolder")
+    w.sees("the other folder", lambda s: any(r[1] == "there.txt" for r in s["tree"]))
+    w.picks(d / "there.txt", w.work / "other.txt")
+    w.run_command("file.open")
+    w.sees("two files at once", lambda s: "there.txt" in titles(s) and "other.txt" in titles(s))
+
+
+def a_page_on_paper(w):
+    w.file("doc.md", "# Heading\n\nTi\u1ebfng Vi\u1ec7t [link](https://example.org/)\n\n" + "word\n\n" * 200)
+    w.file("a.txt", "a\n")
+    w.start()
+    w.open("a.txt")
+    w.run_command("file.exportPdf")
+    w.stays("not for a text", lambda s: not s["dialog"])
+    w.open("doc.md")
+    w.picks(w.work / "doc.md")
+    w.run_command("file.exportPdf")
+    w.answer("other than the Markdown file", "OK")
+    w.picks(w.work / "out")
+    w.run_command("file.exportPdf")
+    w.sees("how many pages", lambda s: "out.pdf" in s["message"] and "pages" in s["message"], 20)
+    pdf = (w.work / "out.pdf").read_bytes()
+    assert pdf.startswith(b"%PDF") and b"example.org" in pdf, pdf[:20]
+    assert not [f for f in w.work.iterdir() if f.name not in ("doc.md", "a.txt", "out.pdf")]
+
+
+def files_in_the_tree(w):
+    d = w.work / "sub"
+    d.mkdir()
+    (d / "in.txt").write_text("in\n")
+    w.file("a.txt", "a\n")
+    w.start()
+    w.open("in.txt")
+    w.type("mine ")
+    names = lambda s: [r[1] for r in s["tree"]]
+    w.key("ctrl+shift+e")
+    w.sees("the tree", lambda s: s["keys"] == "Tree" and "in.txt" in names(s))
+    # The folder of an open file gets another name: the file goes with it, with its unsaved words.
+    w.key("Up")
+    w.sees("its folder", lambda s: [r for r in s["tree"] if r[2]][0][1] == "sub")
+    w.key("F2")
+    w.key("ctrl+a")
+    w.type("moved")
+    w.key("Return")
+    w.sees("the new place", lambda s: now(s)["file"]["path"] == str(w.work / "moved/in.txt") and now(s)["file"]["text"] == "mine in\n")
+    w.key("ctrl+1", "ctrl+s")
+    w.until(lambda: (w.work / "moved/in.txt").read_text() == "mine in\n", "saved there")
+    # Deleted with its file open and changed.
+    w.type("more ")
+    w.key("ctrl+shift+e")
+    w.sees("the tree", lambda s: s["keys"] == "Tree")
+    w.key("Delete")
+    d = w.sees("a question", lambda s: s["dialog"])["dialog"]
+    w.key("Escape")
+    assert (w.work / "moved/in.txt").is_file()
+    w.stays("the text stays", lambda s: now(s)["file"]["text"].startswith("more mine") or now(s)["file"]["text"].startswith("mine"))
+
+
+def from_part_to_part(w):
+    w.file("a.md", "# A\n")
+    w.start()
+    w.open("a.md")
+    w.run_command("view.togglePreview")
+    w.key("ctrl+shift+t")
+    time.sleep(0.8)
+    w.key("ctrl+1")
+    w.sees("the text", lambda s: s["keys"] == "Editor(0)" and s["preview"] and s["terminal"])
+    for part in ("Preview", "Terminal", "Tree", "Editor(0)", "Preview"):
+        w.key("F6")
+        w.sees(part, lambda s: s["keys"] == part)
+    for part in ("Editor(0)", "Tree", "Terminal"):
+        w.key("shift+F6")
+        w.sees(part, lambda s: s["keys"] == part)
+    w.key("ctrl+shift+f")
+    time.sleep(0.3)
+    w.key("F6")
+    w.sees("from the search to the text", lambda s: s["keys"] == "Editor(0)")
+    w.key("shift+F6")
+    w.type("abc")
+    w.sees("and back into its field", lambda s: s["search"]["text"] == "abc")
+    # A list that is given up leaves the keys where they were.
+    w.key("ctrl+shift+e")
+    w.sees("the tree", lambda s: s["keys"] == "Tree")
+    w.key("ctrl+shift+p")
+    w.sees("the commands", lambda s: s["palette"])
+    w.key("Escape")
+    w.sees("the tree again", lambda s: s["keys"] == "Tree" and not s["palette"])
+    w.key("ctrl+b")
+    w.sees("the text when it goes", lambda s: s["keys"] == "Editor(0)" and not s["side"])
+    w.type("x")
+    w.text("x# A\n")
+
+
+def a_preview_beside(w):
+    w.file("a.md", "".join(f"## Part {i}\n\nwords of {i}\n\n" for i in range(60)))
+    w.file("c.py", "x\n")
+    w.start()
+    w.open("a.md")
+    w.sees("it is offered", lambda s: now(s)["badge"])
+    w.run_command("view.togglePreview")
+    s = w.sees("beside the text", lambda s: s["preview"] and "a.md" in s["previewTitle"])
+    w.open("c.py")
+    w.sees("none for code", lambda s: not s["preview"])
+    w.run_command("view.togglePreview")
+    w.stays("nor on demand", lambda s: not s["preview"])
+    w.open("a.md")
+    w.sees("back", lambda s: s["preview"])
+    w.key("ctrl+2")
+    w.sees("it has the keys", lambda s: s["keys"] == "Preview")
+    w.key("ctrl+plus")
+    w.until(lambda: json.loads((w.config / "settings.json").read_text())["previewZoom"] > 1, "the zoom of the preview")
+    assert json.loads((w.config / "settings.json").read_text())["editorFontSizePx"] == 14
+    w.key("ctrl+0")
+    w.key("F6")
+    w.sees("on to the next part", lambda s: s["keys"] != "Preview")
+    w.run_command("view.focusPreview")
+    w.key("shift+F6")
+    w.sees("and back", lambda s: s["keys"] == "Editor(0)")
+    w.tool("windowsize", w.place(), 600, 700)
+    w.sees("no room for it", lambda s: not s["preview"])
+    w.tool("windowsize", w.place(), 1280, 860)
+    w.sees("room again", lambda s: s["preview"])
+
+
 Window.paste = lambda w, text: (subprocess.run(["xclip", "-selection", "clipboard"], input=text, env={**os.environ, "DISPLAY": SCREEN}, text=True, check=True), w.key("ctrl+v"))
 
 
 TESTS = [start_page, two_groups, document_only, document_only_with_nothing_open, reading, run_and_selection, comparing, writing_tools, encodings, the_terminal_and_its_place, the_terminal_goes_along, letters_of_the_terminal, finding_in_files, the_disk_and_what_is_open, what_comes_back,
          tabs_and_their_names, lists_to_pick_from, keys_of_the_file, the_settings_window, bookmarks_and_folds, writing_markdown, names_of_terminals,
-         showing_and_measuring, other_windows_wait, claude_code_and_its_limits]
+         showing_and_measuring, other_windows_wait, claude_code_and_its_limits,
+         names_for_files, a_page_on_paper, files_in_the_tree, a_preview_beside, from_part_to_part]
 
 
 def main():
