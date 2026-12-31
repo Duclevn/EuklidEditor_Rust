@@ -105,11 +105,11 @@ def main():
                     fail("it hangs")
             # The commands come up wherever the keys are.
             if w.run.poll() is None and len(did) % 120 == 0:
-                subprocess.run(["xdotool", "windowfocus", win, "key", "--delay", "30", "Escape", "Escape", "Escape", "F1"], env=env, stderr=subprocess.DEVNULL)
+                subprocess.run(["xdotool", "windowfocus", win, "key", "--delay", "30", "Escape", "Escape", "Escape", "ctrl+shift+p"], env=env, stderr=subprocess.DEVNULL)
                 end = time.time() + 8
                 while w.run.poll() is None and "Palette" not in w.said()[-3000:]:
                     if time.time() > end:
-                        fail("F1 does nothing")
+                        fail("the commands do not come up")
                     subprocess.run(["xdotool", "key", "--delay", "30", "a", "BackSpace"], env=env, stderr=subprocess.DEVNULL)
                     time.sleep(0.1)
                 subprocess.run(["xdotool", "key", "Escape"], env=env, stderr=subprocess.DEVNULL)

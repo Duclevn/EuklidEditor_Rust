@@ -186,9 +186,15 @@ fn main() {
         let e = e.clone();
         // The key's own event comes right after this one, so it must be seen now.
         ask((), |a| a.on_winit(&e));
-        if matches!(&e, slint::winit_030::winit::event::WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed()) && nobody_has_the_keys(w) {
-            with(|a| a.take_the_keys_back());
-            i_slint_core::properties::ChangeTracker::run_change_handlers();
+        if matches!(&e, slint::winit_030::winit::event::WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed()) {
+            use i_slint_core::properties::ChangeTracker;
+            if ask(false, |a| a.hear_the_keys()) {
+                ChangeTracker::run_change_handlers();
+                if ask(false, |a| !a.keys_are_heard()) {
+                    ask((), |a| a.focus(Place::Window));
+                    ChangeTracker::run_change_handlers();
+                }
+            }
         }
         slint::winit_030::EventResult::Propagate
     });
@@ -248,6 +254,8 @@ fn wire(ui: &MainWindow) {
     m.on_tree_click(|i, k, m| with(move |a| a.tree_click(i as usize, k, m)));
     m.on_tree_menu(|i, x, y| with(move |a| a.tree_menu(i, x, y)));
     m.on_tree_drag(|from, to, done| with(move |a| a.tree_drag(from as usize, to, done)));
+    m.on_window_key(move |e| used(ask(false, |a| a.key(Place::Window, &e))));
+    m.on_window_focus(|on| with(move |a| a.focus_changed(Place::Window, on)));
     m.on_tree_key(move |e| used(ask(false, |a| a.key(Place::Tree, &e))));
     m.on_tree_commit(|t, ok| with(move |a| a.tree_commit(&t, ok)));
 
@@ -377,10 +385,4 @@ fn wire(ui: &MainWindow) {
             }
         })
     });
-}
-
-/// Slint takes the keys from a part that is hidden or clipped away, and gives them to nobody. A shortcut works wherever
-/// the keyboard is, so the window must never be left like that.
-fn nobody_has_the_keys(w: &slint::Window) -> bool {
-    i_slint_core::window::WindowInner::from_pub(w).focus_item.borrow().upgrade().is_none()
 }

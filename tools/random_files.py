@@ -28,7 +28,8 @@ class Model:
         self.untitled, self.front, self.did = 0, None, []
         for i in range(4):
             name = f"tệp{i}.txt" if i % 2 else f"f{i}.md"
-            self.disk[name] = f"dòng một {i}\nline two\n"
+            # Two of them are longer than the window, so the caret can be out of sight.
+            self.disk[name] = f"dòng một {i}\nline two\n" + "".join(f"  {n}: ớ\n" for n in range(i % 3 * 90))
             w.file(name, self.disk[name])
 
     def word(self):
@@ -84,6 +85,9 @@ class Model:
         self.w.key(self.r.choice(["ctrl+Home", "ctrl+End"]))
         at_end = self.r.random() < 0.5
         self.w.key("ctrl+End" if at_end else "ctrl+Home")
+        if self.r.random() < 0.4 and hasattr(self.w, "tool"):
+            # Scrolled away, and typed all the same.
+            self.w.tool("mousemove", "--window", self.w.place(), 600, 400, "click", "--repeat", 25, "--delay", 5, 4 if at_end else 5)
         self.w.type(t)
         # A bracket brings its other half.
         close = ")" if "(" in t else ""
@@ -92,6 +96,32 @@ class Model:
             t = t.replace("( ", "( )")
         self.text[name] = old + t if at_end else t + old
         self.note(f"type {t!r} in {name} at the {'end' if at_end else 'start'}")
+
+    def over_all(self):
+        name, t = self.show(), self.word().replace("(", "")
+        old = self.text[name]
+        self.w.key("ctrl+a")
+        self.w.type(t)
+        if self.r.random() < 0.6:
+            # Typed over by mistake: one or two steps bring it all back.
+            for _ in range(8):
+                if T.text_of(self.w) == old:
+                    break
+                self.w.key("ctrl+z")
+            else:
+                raise AssertionError(f"undo does not bring {name} back")
+            return self.note(f"over all of {name}, undone")
+        self.text[name] = t
+        self.note(f"over all of {name}: {t!r}")
+
+    def twice(self):
+        name = self.show()
+        if len(self.text[name]) < 4000:
+            self.w.key("ctrl+a", "ctrl+c")
+            time.sleep(0.15)
+            self.w.key("ctrl+End", "ctrl+v")
+            self.text[name] *= 2
+            self.note(f"twice {name}")
 
     def save(self):
         files = [n for n in self.order if n in self.disk]
@@ -190,7 +220,7 @@ class Model:
             assert t2 == t, f"on disk {name} holds {t2!r}, not {t!r}"
 
     def step(self):
-        f = self.r.choices([self.open, self.new, self.type, self.save, self.elsewhere, self.gone, self.crash, self.quit], [2, 1, 6, 4, 3, 1, 1, 1])[0]
+        f = self.r.choices([self.open, self.new, self.type, self.over_all, self.twice, self.save, self.elsewhere, self.gone, self.crash, self.quit], [2, 1, 6, 1, 1, 4, 3, 1, 1, 1])[0]
         if f == self.new and self.untitled >= 5:
             return
         f()

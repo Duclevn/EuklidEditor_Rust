@@ -84,6 +84,8 @@ pub enum Place {
     Compare(usize),
     /// A line of text: the find bar, the search view, a dialog, the palette.
     Field(Field),
+    /// None of them: the part that had the keys last is out of sight.
+    Window,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Field {
@@ -146,6 +148,7 @@ pub struct App {
     pub groups: Vec<Group>,
     pub group_model: Rc<VecModel<crate::GroupInfo>>,
     pub active: usize,
+    window_hears: bool,
     pub history: History,
     pub untitled: u32,
     /// Menus that have a title of their own in the bar.
@@ -283,6 +286,7 @@ impl App {
             groups: vec![],
             group_model,
             active: 0,
+            window_hears: false,
             history: History::new(10, 100),
             untitled: 0,
             compact: false,
@@ -722,6 +726,7 @@ impl App {
             Place::Preview => 11,
             Place::Terminal => 12,
             Place::Compare(side) => 13 + side.min(1) as i32,
+            Place::Window => 20,
             Place::Field(_) => return,
         };
         self.focus_serial += 1;
@@ -745,21 +750,42 @@ impl App {
     pub fn hold_focus(&mut self) {
         self.model().set_focus_target(-1);
     }
-    /// No part of the window has the keys: what stands in front gets them, or the part that had them last.
-    pub fn take_the_keys_back(&mut self) {
+    /// Whether a part of the window that is in sight has the keys.
+    pub fn keys_are_heard(&self) -> bool {
+        use i_slint_core::{item_tree::ParentItemTraversalMode::StopAtPopups, items::Flickable, window::WindowInner};
+        let Some(item) = WindowInner::from_pub(self.ui.window()).focus_item.borrow().upgrade() else { return false };
+        // What a list scrolled away keeps the keys.
+        item.is_visible() || std::iter::successors(item.parent_item(StopAtPopups), |i| i.parent_item(StopAtPopups)).any(|i| i.downcast::<Flickable>().is_some())
+    }
+    /// Slint takes the keys from a part that is hidden or clipped away, and gives them to nobody. What stands in front gets
+    /// them, or the part that had them last, or the window itself while that one is out of sight.
+    /// Says whether it tried.
+    pub fn hear_the_keys(&mut self) -> bool {
+        if self.keys_are_heard() && !self.window_hears {
+            return false;
+        }
         log("nobody has the keys");
         let m = self.model();
         if m.get_dialog_open() {
             m.set_dialog_serial(m.get_dialog_serial() + 1);
-        } else if !m.get_palette_open() && !m.get_settings_open() {
-            match self.place {
-                Place::Field(_) => self.focus_editor(),
-                p => self.focus(p),
-            }
         }
+        // The window's own shortcuts stay out of reach under a box that asks something.
+        if m.get_dialog_open() || m.get_palette_open() || m.get_settings_open() {
+            return false;
+        }
+        self.focus(match self.place {
+            Place::Field(_) => Place::Editor(self.active),
+            p => p,
+        });
+        true
     }
     pub fn focus_changed(&mut self, p: Place, on: bool) {
         log(&format!("focus: {p:?} {on}"));
+        if p == Place::Window {
+            // The place stays what it was, and has the keys again when it is in sight.
+            self.window_hears = on;
+            return;
+        }
         if on {
             // The Explorer and the fields leave the accent where it was.
             let pane = match p {
@@ -853,7 +879,7 @@ impl App {
         if !keys::is_alt_gr(e, &raw) && !(asks && self.chord.is_empty() && !name.contains("Ctrl+")) && !(place == Place::Terminal && self.terminal_keeps(&name)) {
             let whole = if self.chord.is_empty() { name.clone() } else { format!("{} {name}", self.chord) };
             match self.keys.look_up(&whole) {
-                Found::Command(id) if matches!(place, Place::Field(_) | Place::Tree | Place::Compare(_)) && Self::field_keeps(&id) => return false,
+                Found::Command(id) if matches!(place, Place::Field(_) | Place::Tree | Place::Compare(_) | Place::Window) && Self::field_keeps(&id) => return false,
                 Found::Command(id) => {
                     if !self.chord.is_empty() {
                         self.chord.clear();
@@ -898,7 +924,7 @@ impl App {
             Place::Tree => self.tree_key(&name),
             Place::Preview => self.preview_key(0, &name),
             Place::Field(f) => self.field_key(f, &name, e),
-            Place::Compare(_) => false,
+            Place::Compare(_) | Place::Window => false,
         }
     }
 

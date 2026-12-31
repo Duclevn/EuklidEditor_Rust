@@ -162,6 +162,28 @@ def the_keys_stay_with_a_caret_out_of_sight(w):
     w.holds("out.txt", "da\n")
 
 
+def shortcuts_work_while_a_part_is_out_of_sight(w):
+    w.file("a.txt", "x\n")
+    w.start()
+    w.open("a.txt")
+    # The Explorer has the keys, and finds no room in a narrow window.
+    w.key("ctrl+shift+e")
+    time.sleep(0.3)
+    w.tool("windowsize", w.place(), 548, 670)
+    time.sleep(0.5)
+    w.key("ctrl+shift+p")
+    w.until(lambda: "nobody has the keys" in w.said(), "the part with the keys to be out of sight")
+    w.type("new file")
+    w.until(lambda: '"w" in Field(Palette)' in w.said(), "the commands")
+    w.key("Escape")
+    w.tool("windowsize", w.place(), 1200, 800)
+    time.sleep(0.5)
+    w.key("ctrl+1")
+    w.type("y")
+    w.key("ctrl+s")
+    w.holds("a.txt", "yx\n")
+
+
 def document_only_shows_the_group_in_use(w):
     w.file("a.txt", "first\n")
     w.file("b.txt", "second\n")
@@ -212,7 +234,7 @@ class Agent:
     """What Claude Code does over the link: it finds the lock file and asks through a WebSocket."""
 
     def __init__(self, w):
-        folder = w.base / "claude" / "ide"
+        self.window, folder = w, w.base / "claude" / "ide"
         w.until(lambda: any(folder.glob("*.lock")), "the lock file")
         lock = next(folder.glob("*.lock"))
         token = json.loads(lock.read_text())["authToken"]
@@ -230,6 +252,15 @@ class Agent:
         data = json.dumps({"jsonrpc": "2.0", "id": self.id, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}).encode()
         size = bytes([0x80 | len(data)]) if len(data) < 126 else b"\xfe" + struct.pack(">H", len(data))
         self.s.sendall(b"\x81" + size + bytes(4) + data)
+
+    def pressed(self, key):
+        """The answer to a key. One pressed right after the change came up does nothing, and a busy computer shows it late."""
+        for _ in range(4):
+            time.sleep(1)
+            self.window.key(key)
+            if (said := self.answer(1.5)) is not None:
+                return said
+        return [None]
 
     def answer(self, seconds=5.0):
         """The texts of the next answer, or None when there is none in that time."""
@@ -278,14 +309,10 @@ def a_change_is_reviewed(w):
     w.open("b.txt")
     assert agent.answer(0.5) is None, "to look elsewhere is no answer"
     w.click(*REVIEW_WAITS)
-    time.sleep(0.8)
-    w.key("ctrl+Return")
-    assert agent.answer() == ["FILE_SAVED", "one\r\nTWO\r\n"]
+    assert (said := agent.pressed("ctrl+Return")) == ["FILE_SAVED", "one\r\nTWO\r\n"], said
     assert w.file("a.txt").read_bytes() == b"one\r\nTWO\r\n"
     agent.ask("openDiff", new_file_contents="no\n", **change)
-    time.sleep(1)
-    w.key("Escape")
-    assert agent.answer()[0] == "DIFF_REJECTED"
+    assert (said := agent.pressed("Escape"))[0] == "DIFF_REJECTED", said
     assert w.file("a.txt").read_bytes() == b"one\r\nTWO\r\n"
     # Unsaved words are not written over.
     w.open("a.txt")

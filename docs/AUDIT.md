@@ -11,10 +11,13 @@ not be run here; their public checklists were followed by hand.
 2. No part of the program is a browser engine, and nothing from the network is loaded by a preview.
 3. The largest debt is **size**: two functions of over 400 lines, and a program of 70 MB on Windows, where the engine for
    Mermaid takes most, about 13 MB.
-4. The window has **few tests of its own**: 30 runs of the real program in `tools/window_test.py`, for a program with
-   163 commands. The rest was tried by hand.
-5. **Windows** was only reached through Wine. The code for ConPTY, file attributes, the recycle bin, snapping and input
-   methods waits for a real computer.
+4. The window is tested by the real program: 33 runs in `tools/window_test.py`, every one of the 168 commands in one state
+   after another in `tools/every_command.py`, keys and mouse at random in `tools/random_window.py`, files that are made,
+   changed, renamed and killed at random in `tools/random_files.py`.
+5. **Windows** is a runner of GitHub: the tests, ConPTY, files, ways to end, times beside 1.1.1. Not seen there: a graphics
+   card, screens at 125 % and more, Unikey and other input methods, Claude Code in the terminal.
+
+*31 December:* this page was written on the 30th; what has changed since is noted in place.
 
 ## How it is built
 
@@ -42,8 +45,9 @@ Release build, Linux, 4 virtual cores, software drawing, window of 1280 × 860. 
 | Each letter in the find bar over 107 MB | 27 ms (46 ms at most) |
 | Memory, one small file | 45 MB |
 
-These are times inside the program; the screen adds its own. The Windows build under Wine takes about 7 ms for a key.
- The Qt version was not measured, so there is no comparison yet.
+These are times inside the program; the screen adds its own. On a Windows runner, beside 1.1.1:
+a key in a small file 2.3 ms against 3.0 ms, in 200,000 lines 1.8 ms against 4.8 ms; 20 files open and each seen once,
+85 MB against 457 MB; start 0.08 s against 0.13 s.
 
 ## Interface: what was found
 
@@ -57,6 +61,8 @@ These are times inside the program; the screen adds its own. The Windows build u
 | Dark theme: Mermaid's dark boxes stood on a white sheet | fixed, drawn on the page itself as in 1.1.1 |
 | Narrow window: Help lay under Read mode | fixed, the words go first and then the switch |
 | Matches in the search results ran together into one block | fixed |
+| After Select All in a long text, or after scrolling, no key did anything: the field that hears the keys stood at the caret, and Slint takes the keys from what is clipped away | fixed, with a test |
+| Document Only with two groups was blank | fixed, with a test |
 | Only the line with the caret is given to screen readers | open |
 | The first button of a dangerous question (Delete, Reset) is also the one Enter presses, as in 1.1.1 | kept |
 
@@ -71,7 +77,7 @@ These are times inside the program; the screen adds its own. The Windows build u
 | A5 | Speed | `euklid-app/src/app.rs` | Medium | S | A key gave two frames, the second one up to 16 ms later | **fixed** |
 | A6 | Speed | `euklid-app/src/documents.rs` | Medium | M | A long log that grows was read and replaced in the main thread, and carets were lost | **fixed**, read in a thread and changed in one place, with a test |
 | A7 | Observability | `euklid-app/src/main.rs` | Medium | S | A fault left no trace on Windows, where there is no console | **fixed**, `crash.log` in the settings folder holds the place, never any text |
-| A8 | Test debt | `crates/euklid-app` | High | L | The window was only tested by hand and with throw-away scripts | **begun**: `tools/window_test.py` drives the real program with keys and the mouse; add a case for each fault that is found. `tools/random_files.py` and `tools/random_window.py` do anything in any order |
+| A8 | Test debt | `crates/euklid-app` | High | L | The window was only tested by hand and with throw-away scripts | **done for the most part**, see 4 above; add a case for each fault that is found. `tools/random_files.py` and `tools/random_window.py` do anything in any order |
 | A9 | Structure | `euklid-app/src/run.rs` (`run`) | Medium | M | One `match` of 460 lines does all commands | one function for each menu |
 | A10 | Structure | `euklid-syntax/src/generic.rs` (`line`) | Medium | M | One function of 460 lines colours most languages | cut out strings, numbers and comments |
 | A11 | Structure | `euklid-app/src/app.rs` (`App`) | Medium | L | Everything hangs on one structure, and `RefCell` faults only show when they happen | keep borrows short; move terminals and panes into types of their own |
@@ -83,8 +89,8 @@ These are times inside the program; the screen adds its own. The Windows build u
 
 ## If only five things are done next
 
-1. **A real Windows computer** (terminal, IME, snapping, recycle bin): most of what is not known is there.
-2. **A8**: more cases for the window: compare, two groups, Find in Files, the previews' links.
+1. **A Windows computer with a person at it**: Unikey, a screen at 125 %, snapping, an agent in the terminal.
+2. **A8**: a case for each fault that is found.
 3. **A9**: `run` by menus; it is the file that every new command touches.
 4. **A11**: terminals and panes out of `App`.
 5. **Screen readers**: the whole text of an editor, not one line.

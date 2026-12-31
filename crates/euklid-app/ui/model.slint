@@ -241,6 +241,8 @@ export global Model {
     in property <int> tree-drop: -2;
     callback tree-drag(int, int, bool);
     callback tree-key(KeyEvent) -> EventResult;
+    callback window-key(KeyEvent) -> EventResult;
+    callback window-focus(bool);
     callback tree-commit(string, bool);
 
     // The pane whose title carries the accent: 0 and 1 the groups, 2 the preview, 3 the terminal
