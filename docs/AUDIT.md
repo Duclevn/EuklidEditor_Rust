@@ -78,7 +78,7 @@ a key in a small file 2.3 ms against 3.0 ms, in 200,000 lines 1.8 ms against 4.8
 | A6 | Speed | `euklid-app/src/documents.rs` | Medium | M | A long log that grows was read and replaced in the main thread, and carets were lost | **fixed**, read in a thread and changed in one place, with a test |
 | A7 | Observability | `euklid-app/src/main.rs` | Medium | S | A fault left no trace on Windows, where there is no console | **fixed**, `crash.log` in the settings folder holds the place, never any text |
 | A8 | Test debt | `crates/euklid-app` | High | L | The window was only tested by hand and with throw-away scripts | **done for the most part**, see 4 above; add a case for each fault that is found. `tools/random_files.py` and `tools/random_window.py` do anything in any order |
-| A9 | Structure | `euklid-app/src/run.rs` (`run`) | Medium | M | One `match` of 460 lines does all commands | one function for each menu |
+| A9 | Structure | `euklid-app/src/run.rs` (`run`) | Medium | M | One `match` of 460 lines does all commands | **fixed**, a function each for files, text, view, Explorer and terminal |
 | A10 | Structure | `euklid-syntax/src/generic.rs` (`line`) | Medium | M | One function of 460 lines colours most languages | cut out strings, numbers and comments |
 | A11 | Structure | `euklid-app/src/app.rs` (`App`) | Medium | L | Everything hangs on one structure, and `RefCell` faults only show when they happen | keep borrows short; move terminals and panes into types of their own |
 | A12 | Dependencies | `vendor/` | Medium | M | Four changed copies of other people's crates (`plantuml-core`, `parley_engine`, Slint's software renderer and its window backend) do not get updates by themselves | offer the changes to their authors |
@@ -87,13 +87,12 @@ a key in a small file 2.3 ms against 3.0 ms, in 200,000 lines 1.8 ms against 4.8
 | A14 | Dependencies | `Cargo.lock` | Low | S | Several versions of `skrifa`, `read-fonts`, `windows-sys` and `hashbrown` through others | look again when Slint and resvg are updated |
 | A15 | Consistency | all crates | Low | S | Some 40 hints of Clippy, one unused dependency, three unused functions | **fixed**, three hints of style are left |
 
-## If only five things are done next
+## What to do next
 
 1. **A Windows computer with a person at it**: Unikey, a screen at 125 %, snapping, an agent in the terminal.
 2. **A8**: a case for each fault that is found.
-3. **A9**: `run` by menus; it is the file that every new command touches.
-4. **A11**: terminals and panes out of `App`.
-5. **Screen readers**: the whole text of an editor, not one line.
+3. **A11**: terminals and panes out of `App`.
+4. **Screen readers**: the whole text of an editor, not one line.
 
 ## Looks bad but is fine
 
