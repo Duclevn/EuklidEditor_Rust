@@ -574,6 +574,25 @@ def scaled(p):
 
 
 @scene
+def many_tabs(p):
+    folder = WORK / "docs" / "many"
+    folder.mkdir(exist_ok=True)
+    files = []
+    for i in range(12):
+        files.append(folder / f"báo cáo tuần {i + 1} của nhóm đồng bộ.md")
+        files[-1].write_text(f"# Tuần {i + 1}\n", encoding="utf-8")
+    p.start(*files[:5], settings=DARK_BLUE)
+    time.sleep(1)
+    p.shot("18-tabs-5")
+    p.start(*files, settings=DARK_BLUE)
+    time.sleep(1.5)
+    p.shot("18-tabs-12")
+    for f in files:
+        f.unlink()
+    folder.rmdir()
+
+
+@scene
 def compare(p):
     a, b = (HERE / "scene/compare" / n for n in ("shot-a.cpp", "shot-b.cpp"))
     p.start(b, a, settings=DARK_BLUE)
