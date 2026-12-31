@@ -87,6 +87,7 @@ their licence does not allow it.
 | Format | Samples | The same | Otherwise |
 |---|---|---|---|
 | Markdown, the CommonMark and GFM examples | 1,327 | 1,301 | 26: raw HTML that 1.1.1 removes as well, and corners of nested marks |
+| Markdown, 1,000 files of 14,214 others that no correction was made for | 1,000 | 963 | one mistake here in 3 files, corrected since (a closed `<script>` stood there as words); the rest is listed under Differences |
 | Markdown, README files and docs | 4,506 | 4,416 | 90: listed under Differences |
 | YAML, its test suite | 406 | 402 | 4: tabs in places the standard is unsure of |
 | Formulas, from real books | 3,000 | 2,696, and 250 a hair apart | 54: 28 that neither draws, 14 moved, 9 other signs, 3 drawn by one of the two |
@@ -194,6 +195,8 @@ their licence does not allow it.
   1.1.1 reads both.
 - Markdown of more than 20,000 lines is drawn; 1.1.1 shows its text with a notice. Code blocks are coloured whatever their
   length, against 128 KiB for one and 512 KiB for a document there.
+- Markdown: HTML in it is drawn, by the reader's own rules and without scripts, in every document. 1.1.1 draws it as far as
+  Qt can, and shows it as text in a document with a diagram or a formula.
 - Markdown: bare addresses are links, `~x~` strikes, footnotes work, `\\|` in a table cell is read as GitHub does, names of
   front matter are centred. In code blocks nothing is rewritten; 1.1.1 removes `style=…` there.
 - Mermaid: mind maps, architecture, the hand-drawn look and formulas are drawn. PlantUML: themes and `scale` are heeded; not

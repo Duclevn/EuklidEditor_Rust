@@ -70,11 +70,12 @@ fn html(text: &str, o: &Options) -> String {
     out
 }
 
-/// `<script>`, `<title>` and their like are words, as on GitHub: one that is not closed would swallow all that follows.
-/// So are those that a reader never sees the inside of when nothing closes them: `object #<Object>` is a sentence.
+/// `<title>`, `<xmp>` and their like are words, as on GitHub: one that is not closed would swallow all that follows.
+/// So are those that a reader never sees the inside of, `<script>` or `<object>`, when nothing closes them:
+/// `object #<Object>` is a sentence.
 fn harmless(html: &mut String, closed: &mut Vec<&'static str>) {
-    const WORDS: [&str; 10] = ["frameset", "title", "textarea", "style", "xmp", "iframe", "noembed", "noframes", "script", "plaintext"];
-    const HIDE: [&str; 8] = ["object", "template", "noscript", "canvas", "video", "audio", "select", "svg"];
+    const WORDS: [&str; 7] = ["frameset", "title", "textarea", "xmp", "noembed", "noframes", "plaintext"];
+    const HIDE: [&str; 11] = ["script", "style", "iframe", "object", "template", "noscript", "canvas", "video", "audio", "select", "svg"];
     let mut end = html.len();
     while let Some(at) = html[..end].rfind('<') {
         end = at;
@@ -495,9 +496,13 @@ mod tests {
 
     #[test]
     fn what_would_run_or_swallow_is_words() {
-        is("a <script>alert(1)</script> b\n\nc", "p(a <script>alert(1)</script> b) p(c)");
+        // What 1.1.1 shows of these three; what nothing closes takes the rest of the document with it there.
+        is("a <script>alert(1)</script> b\n\nc", "p(a b) p(c)");
+        is("<style>p{}</style>\n\nc", "p(c)");
+        is("<div onclick=x>a</div>\n\n<iframe src=x>in</iframe>\n\nc", "p(a) p(c)");
+        is("a <script> b\n\nc", "p(a <script> b) p(c)");
+        is("a <style> b\n\nc", "p(a <style> b) p(c)");
         is("<title>\n\nstill here", "p(<title>) p(still here)");
-        is("<div onclick=x>a</div>\n\n<iframe src=x></iframe>", "p(a) p(<iframe src=x></iframe>)");
     }
 
     #[test]
