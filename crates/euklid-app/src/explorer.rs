@@ -283,15 +283,6 @@ impl App {
         self.save_settings_soon();
         self.follow_workspace();
     }
-    pub fn close_folder(&mut self) {
-        self.explorer.root = None;
-        self.explorer.nodes.clear();
-        self.search_folder_changed();
-        self.explorer.current = None;
-        self.show_tree();
-        self.touch_chrome();
-        self.save_settings_soon();
-    }
     pub fn pick_folder(&mut self) {
         let d = self.dialog_at("Open Folder", None);
         self.pick(d, Pick::Folder, |a, p| a.open_folder(p[0].clone()));

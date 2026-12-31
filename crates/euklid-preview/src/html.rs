@@ -271,7 +271,8 @@ impl Builder {
                 }
                 self.rich.text.push('\n');
             }
-            "strong" | "b" | "th" => self.with(e, m, Mark::Bold),
+            "strong" | "b" => self.with(e, m, Mark::Bold),
+            "th" => self.with(e, m, Mark::Semibold),
             "em" | "i" | "cite" | "dfn" | "var" => self.with(e, m, Mark::Italic),
             "u" | "ins" => self.with(e, m, Mark::Underline),
             "s" | "del" | "strike" => self.with(e, m, Mark::Strike),
@@ -440,7 +441,7 @@ impl Builder {
                             if c.value().attr("align").is_none() && tr.value().attr("data-sourcepos").is_some() {
                                 cm.align = Align::Start;
                             }
-                            cm.list.push(Mark::Bold);
+                            cm.list.push(Mark::Semibold);
                         }
                         style(c.value(), &mut cm);
                         let span = |k: &str| c.value().attr(k).and_then(|s| s.parse::<usize>().ok()).unwrap_or(1).clamp(1, 100);

@@ -436,6 +436,7 @@ impl Flow<'_> {
             for m in marks.at(w[0]).map(|n| &r.marks[n].1) {
                 match m {
                     Mark::Bold => s.weight = 700,
+                    Mark::Semibold => s.weight = s.weight.max(600),
                     Mark::Italic => s.italic = true,
                     Mark::Underline => s.underline = true,
                     Mark::Strike => s.strike = true,

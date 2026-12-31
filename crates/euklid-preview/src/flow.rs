@@ -6,6 +6,8 @@ use std::ops::Range;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
     Bold,
+    /// The weight of a table's head.
+    Semibold,
     Italic,
     Underline,
     Strike,

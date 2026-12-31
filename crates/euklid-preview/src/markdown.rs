@@ -155,7 +155,7 @@ fn table(rows: Vec<Vec<Cell>>) -> Block {
 }
 fn name(k: &str, align: Align) -> Cell {
     let mut rich = Rich::default();
-    rich.push(k, &[Mark::Bold]);
+    rich.push(k, &[Mark::Semibold]);
     Cell { rich, head: true, align, columns: 1, rows: 1, ..Default::default() }
 }
 fn quiet(t: &str, align: Align) -> Cell {
