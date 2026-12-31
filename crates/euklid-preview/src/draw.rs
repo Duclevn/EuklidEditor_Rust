@@ -271,7 +271,11 @@ impl merman_render::environment::LineTextMeasurer for Letters {
             Some(w) => w.parse().unwrap_or(400),
             None => 400,
         };
-        let font = FontKind::list(&drawn_with(style.font_family.as_deref().unwrap_or(TREBUCHET)));
+        // Sequence diagrams and some others measure with a family that ends in `;`. A browser refuses such a style, so the
+        // room is that of the letters of the page, whatever is drawn in it.
+        let family = style.font_family.as_deref().unwrap_or(TREBUCHET);
+        let family = if family.trim_end().ends_with(';') { PAGE } else { family };
+        let font = FontKind::list(&drawn_with(family));
         let (ascent, descent) = heights(font, style.font_size);
         let mut m = merman_render::environment::LineTextMetrics::from_width(width(text, font, style.font_size, weight, style.font_style.as_deref() == Some("italic")));
         (m.ascent, m.descent) = (Some(ascent), Some(descent));
@@ -293,6 +297,9 @@ impl merman_render::text::TextMeasurer for Letters {
 
 /// Mermaid's own list.
 const TREBUCHET: &str = "\"trebuchet ms\", verdana, arial, sans-serif";
+
+/// The letters of the bare page that Mermaid stood in: those of a browser that is told nothing.
+const PAGE: &str = "'Times New Roman', 'Liberation Serif', 'Noto Serif', 'DejaVu Serif', serif";
 
 /// A list of families as a browser reads it: what it takes for `sans-serif` is written out.
 fn drawn_with(families: &str) -> String {

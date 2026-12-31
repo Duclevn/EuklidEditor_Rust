@@ -309,8 +309,17 @@ def a_change_is_reviewed(w):
     w.open("b.txt")
     assert agent.answer(0.5) is None, "to look elsewhere is no answer"
     w.click(*REVIEW_WAITS)
-    assert (said := agent.pressed("ctrl+Return")) == ["FILE_SAVED", "one\r\nTWO\r\n"], said
-    assert w.file("a.txt").read_bytes() == b"one\r\nTWO\r\n"
+    assert (said := agent.pressed("ctrl+Return")) == ["FILE_SAVED", "one\nTWO\n"], said
+    # Claude Code writes it now; for a program that does not, the editor does it a while later, with the ends of its lines.
+    assert w.file("a.txt").read_bytes() == b"one\r\ntwo\r\n", "nobody writes under Claude Code's hands"
+    w.until(lambda: w.file("a.txt").read_bytes() == b"one\r\nTWO\r\n", "the change in the file")
+    agent.ask("openDiff", new_file_contents="one\nTWO\nthree\n", **change)
+    assert (said := agent.pressed("ctrl+Return")) == ["FILE_SAVED", "one\nTWO\nthree\n"], said
+    w.file("a.txt").write_bytes(b"one\r\nTWO\r\nthree\r\n# and what a hook added\r\n")
+    time.sleep(3.6)
+    assert w.file("a.txt").read_bytes().endswith(b"added\r\n"), "what Claude Code wrote stays"
+    w.file("a.txt").write_bytes(b"one\r\nTWO\r\n")
+    time.sleep(1.2)
     agent.ask("openDiff", new_file_contents="no\n", **change)
     assert (said := agent.pressed("Escape"))[0] == "DIFF_REJECTED", said
     assert w.file("a.txt").read_bytes() == b"one\r\nTWO\r\n"

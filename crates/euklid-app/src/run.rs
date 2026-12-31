@@ -366,7 +366,30 @@ impl App {
         if let Some(k) = text_tool(id) {
             return self.text_tool(k);
         }
-        let in_terminal = self.place == Place::Terminal;
+        if self.run_file(id) || self.run_edit(id) || self.run_view(id) || self.run_tree(id) || self.run_terminal(id) {
+            return;
+        }
+        match id {
+            "commandPalette.open" => self.open_palette(crate::palette::Kind::Commands),
+            "workspace.quickOpen" => self.open_palette(crate::palette::Kind::Files),
+            "edit.goToLine" => self.open_palette(crate::palette::Kind::Line),
+            "language.select" => self.open_palette(crate::palette::Kind::Languages),
+            "theme.select" => self.open_palette(crate::palette::Kind::Themes),
+            "terminal.selectColorScheme" => self.open_palette(crate::palette::Kind::Schemes),
+            "edit.selectIndentation" => self.open_palette(crate::palette::Kind::Indentation),
+            "file.reopenWithEncoding" => self.open_palette(crate::palette::Kind::Encodings { save: false }),
+            "file.saveWithEncoding" => self.open_palette(crate::palette::Kind::Encodings { save: true }),
+            "file.openRecent" => self.open_palette(crate::palette::Kind::Recent),
+            "view.showAllEditors" => self.open_palette(crate::palette::Kind::Editors),
+            "help.documentation" => self.open_help("User Guide", include_str!("../assets/USER-GUIDE.md")),
+            "help.keyboardShortcuts" => self.open_palette(crate::palette::Kind::Keys),
+            "help.about" => self.about(),
+            _ => {}
+        }
+    }
+
+    /// Files, folders, settings. False for a command of another kind; so for the ones below.
+    fn run_file(&mut self, id: &str) -> bool {
         match id {
             "file.new" => self.new_file(""),
             "file.open" => {
@@ -403,7 +426,7 @@ impl App {
                         if self.revert(&f) {
                             self.say(done);
                         }
-                        return;
+                        return true;
                     }
                     self.confirm_first("Revert File", &format!("Discard your unsaved changes to {name} and reload it from disk?"), &["Revert", "Cancel"], move |a, i| {
                         if i == Some(0) && a.revert(&f) {
@@ -414,7 +437,7 @@ impl App {
             }
             "file.close" => self.close_tab(self.active, self.groups[self.active].current),
             "file.closeOthers" => {
-                let Some(keep) = self.active_tab().map(|t| t.file.clone()) else { return };
+                let Some(keep) = self.active_tab().map(|t| t.file.clone()) else { return true };
                 let list = self.groups[self.active].tabs.iter().map(|t| t.file.clone()).filter(|f| !Rc::ptr_eq(f, &keep)).collect();
                 self.close_tabs(list);
             }
@@ -464,7 +487,8 @@ impl App {
                     let text = euklid_core::keybindings::template(&list, &crate::commands::KeyMap::defaults());
                     let _ = std::fs::create_dir_all(&self.config);
                     if let Err(e) = std::fs::write(&p, text) {
-                        return self.tell("The file could not be made", &e.to_string());
+                        self.tell("The file could not be made", &e.to_string());
+                        return true;
                     }
                 }
                 self.open_file(&p, None);
@@ -475,7 +499,14 @@ impl App {
             "edit.goToSymbol" => self.open_palette(crate::palette::Kind::Symbols),
             "file.exportPdf" => self.export_pdf(),
             "settings.open" => self.open_settings(0),
-
+            _ => return false,
+        }
+        true
+    }
+    /// The text in use, or what is chosen in a preview or the terminal.
+    fn run_edit(&mut self, id: &str) -> bool {
+        let in_terminal = self.place == Place::Terminal;
+        match id {
             "edit.undo" => self.on_view(|v| {
                 v.undo();
             }),
@@ -564,19 +595,13 @@ impl App {
             "edit.convertLineEndingsToCrlf" => self.set_eol(Eol::CrLf),
             "edit.convertLineEndingsToLf" => self.set_eol(Eol::Lf),
             "edit.convertLineEndingsToCr" => self.set_eol(Eol::Cr),
-
-            "commandPalette.open" => self.open_palette(crate::palette::Kind::Commands),
-            "workspace.quickOpen" => self.open_palette(crate::palette::Kind::Files),
-            "edit.goToLine" => self.open_palette(crate::palette::Kind::Line),
-            "language.select" => self.open_palette(crate::palette::Kind::Languages),
-            "theme.select" => self.open_palette(crate::palette::Kind::Themes),
-            "terminal.selectColorScheme" => self.open_palette(crate::palette::Kind::Schemes),
-            "edit.selectIndentation" => self.open_palette(crate::palette::Kind::Indentation),
-            "file.reopenWithEncoding" => self.open_palette(crate::palette::Kind::Encodings { save: false }),
-            "file.saveWithEncoding" => self.open_palette(crate::palette::Kind::Encodings { save: true }),
-            "file.openRecent" => self.open_palette(crate::palette::Kind::Recent),
-            "view.showAllEditors" => self.open_palette(crate::palette::Kind::Editors),
-
+            _ => return false,
+        }
+        true
+    }
+    /// What is shown, and where the keys go.
+    fn run_view(&mut self, id: &str) -> bool {
+        match id {
             "view.toggleViewOnly" => {
                 let on = !self.only();
                 self.close_find();
@@ -674,6 +699,13 @@ impl App {
             "go.forward" => self.travel(false),
             "view.nextEditor" => self.cycle_tab(true),
             "view.previousEditor" => self.cycle_tab(false),
+            _ => return false,
+        }
+        true
+    }
+    /// The Explorer.
+    fn run_tree(&mut self, id: &str) -> bool {
+        match id {
             "workspace.revealActiveFile" => {
                 let p = self.active_tab().and_then(|t| t.file.borrow().path.clone());
                 self.show_side(0);
@@ -719,7 +751,13 @@ impl App {
                     show_in_system(&p);
                 }
             }
-
+            _ => return false,
+        }
+        true
+    }
+    /// The terminal.
+    fn run_terminal(&mut self, id: &str) -> bool {
+        match id {
             "terminal.newTab" => self.new_terminal(None, None),
             "terminal.closeTab" => self.close_terminal(self.terminal),
             "terminal.nextTab" => self.select_terminal((self.terminal + 1) % self.terminals.len()),
@@ -786,11 +824,9 @@ impl App {
             "terminal.addNote" => self.add_note(),
             "terminal.addToAgent" => self.add_to_agent(),
             "terminal.sendSelectionToClaude" => self.send_selection_to_claude(),
-            "help.documentation" => self.open_help("User Guide", include_str!("../assets/USER-GUIDE.md")),
-            "help.keyboardShortcuts" => self.open_palette(crate::palette::Kind::Keys),
-            "help.about" => self.about(),
-            _ => {}
+            _ => return false,
         }
+        true
     }
 
     pub fn set_eol(&mut self, eol: Eol) {

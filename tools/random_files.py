@@ -56,10 +56,12 @@ class Model:
                 self.text[name] = self.base[name] = self.disk[name]
                 self.order.append(name)
         else:
-            for _ in range(12):
+            self.w.key("ctrl+1")
+            for i in range(1, 24):
                 if T.text_of(self.w) == self.text[name]:
                     break
-                self.w.key("ctrl+Tab")
+                # It can stand in the other half.
+                self.w.key(*(["ctrl+Tab"] if i % 12 else ["ctrl+k", "ctrl+Right"]))
             else:
                 raise AssertionError(f"no tab holds {self.text[name]!r}")
         self.front = name
@@ -72,10 +74,11 @@ class Model:
     def new(self):
         self.untitled += 1
         name = f"new {self.untitled}"
-        self.w.key("ctrl+n")
+        self.w.key("ctrl+1", "ctrl+n")
         time.sleep(0.2)
         t = self.word()
         self.w.type(t)
+        assert (held := T.text_of(self.w)) == t, f"a new text holds {held!r}, not {t!r}"
         self.text[name], self.front = t, name
         self.order.append(name)
         self.note(f"new {name} {t!r}")
@@ -122,6 +125,23 @@ class Model:
             self.w.key("ctrl+End", "ctrl+v")
             self.text[name] *= 2
             self.note(f"twice {name}")
+
+    def look(self):
+        """Another look at the same: nothing of it changes a text, and the keys find it all the same."""
+        ways = {
+            "wrap": ["alt+z"], "larger": ["ctrl+equal"], "smaller": ["ctrl+minus"], "preview": ["ctrl+shift+b"], "side": ["ctrl+b"],
+            "split": ["ctrl+backslash"], "to the other half": ["ctrl+alt+Right"], "other half": ["ctrl+k", "ctrl+Right"], "one": ["alt+shift+1"],
+            "two": ["alt+shift+2"], "terminal": ["ctrl+shift+t"], "large terminal": ["ctrl+3", "ctrl+shift+m"], "only": ["ctrl+alt+v", "ctrl+alt+v"],
+            "search": ["ctrl+shift+f"], "find": ["ctrl+f"], "compare": ["F6"], "size": [],
+        }
+        what = self.r.choice(sorted(ways))
+        if what == "size":
+            self.w.tool("windowsize", self.w.place(), self.r.choice([480, 620, 760, 1000, 1280]), self.r.choice([420, 600, 860]))
+            time.sleep(0.4)
+        if ways[what]:
+            self.w.key(*ways[what])
+        time.sleep(0.2)
+        self.note(f"look: {what}")
 
     def save(self):
         files = [n for n in self.order if n in self.disk]
@@ -184,8 +204,14 @@ class Model:
         self.w.run.wait()
         self.again("crash")
 
+    def width(self):
+        if not hasattr(self.w, "tool"):
+            return 1280
+        out = subprocess.run(["xdotool", "getwindowgeometry", "--shell", self.w.place()], env={**os.environ, "DISPLAY": T.SCREEN}, capture_output=True, text=True).stdout
+        return int(out.split("WIDTH=")[1].split()[0])
+
     def quit(self):
-        self.w.click(1257, 18)
+        self.w.click(self.width() - 23, 18)
         self.w.ends()
         self.again("quit")
 
@@ -224,6 +250,8 @@ class Model:
         if f == self.new and self.untitled >= 5:
             return
         f()
+        if hasattr(self.w, "tool") and self.r.random() < 0.5:
+            self.look()
 
 
 def main():

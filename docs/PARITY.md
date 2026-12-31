@@ -63,7 +63,7 @@ Everything known to behave otherwise than in 1.1.1 is listed under [Differences]
 | Find, colour schemes, fonts, cursor, scrollback, `profiles.json`, detected agents | Yes | |
 | Ctrl+click on paths and links; problems with F8; run file (F5), run selection (F9) | Yes | |
 | Add to Agent, notes, file references; written files offered in the preview | Yes | tried with a stand-in for Claude Code |
-| Link to Claude Code (open files, selection, review changes) | Yes | tried with a test client that speaks its protocol, not with Claude Code itself |
+| Link to Claude Code (open files, selection, review changes) | Yes | tried with Claude Code 2.1.358 itself, against a stand-in for its server: it connects, shows a change here, takes Accept, Reject and an answer given in the terminal, keeps CRLF and UTF-16, and hears of the chosen lines |
 
 ## Preview
 
@@ -88,6 +88,7 @@ their licence does not allow it.
 |---|---|---|---|
 | Markdown, the CommonMark and GFM examples | 1,327 | 1,301 | 26: raw HTML that 1.1.1 removes as well, and corners of nested marks |
 | Markdown, 1,000 files of 14,214 others that no correction was made for | 1,000 | 963 | one mistake here in 3 files, corrected since (a closed `<script>` stood there as words); the rest is listed under Differences |
+| Markdown, all 2,999 files of nine Vietnamese projects that no correction was made for | 2,999 | 2,840, and 129 with the same words and other marks around formulas | one mistake here in 2 files, corrected since: the `~` of `10~15 %` was read as the start of struck words. 16 are code that holds `style="…"`, which 1.1.1 loses |
 | Markdown, README files and docs | 4,506 | 4,416 | 90: listed under Differences |
 | YAML, its test suite | 406 | 402 | 4: tabs in places the standard is unsure of |
 | Formulas, from real books | 3,000 | 2,696, and 250 a hair apart | 54: 28 that neither draws, 14 moved, 9 other signs, 3 drawn by one of the two |
@@ -95,6 +96,7 @@ their licence does not allow it.
 | Formulas, all others of these collections | 21,840 | 20,027, and 1,644 a hair apart | 119 otherwise, nearly all in where the number of an equation stands; 47 that neither draws, 3 drawn only here; three mistakes here, corrected since (a last row that ends in empty cells, more columns than letters for them, thin spaces) |
 | Mermaid | 1,009 | 998 drawn, against 891 in 1.1.1 | 11 are not drawn and say so |
 | Mermaid, 460 diagrams of six projects that no correction was made for | 460 | all are drawn, with every word; 1.1.1 draws 449 | one mistake here in all 61 sequence diagrams, corrected since: 30 pixels less under the last row |
+| Mermaid, all 701 diagrams of the same nine projects | 701 | 692 drawn with every word; the other 9 are not Mermaid, and 1.1.1 refuses them too | one mistake here in all 58 sequence diagrams, corrected since: 3 to 7 % wider, for the engine measured with the letters that are drawn and Mermaid with those of a bare page |
 | PlantUML | 293 | about 240 | 16 are not drawn and say so; about 37 have the same boxes, links and words in another arrangement |
 | PlantUML, diagrams of seven projects that no correction was made for | 396 | the words of all that 1.1.1 draws are there | 5 mistakes here, corrected since. 18 are drawn only here (1.1.1 gives up or takes more than 25 s); a `par2` stands below what is before it, where 1.1.1 draws it over that |
 | SVG, 1,211 files that no correction was made for | 1,211 | all but one kind (labels in HTML, corrected since) | what moves is shown at its start |
@@ -174,6 +176,9 @@ their licence does not allow it.
 
 ### Claude Code
 
+- **Accept leaves the writing to Claude Code.** 1.1.1 saves an accepted change itself, and Claude Code, which writes it too,
+  then reports that the file changed under its hands, and its model starts anew. Here the answer goes out first; only when
+  nobody has written the file three seconds later does the editor do it.
 - A change is reviewed over the editors, one at a time. It can be set aside and comes back from the status bar; Ctrl+Enter
   accepts. For the first half second no key answers.
 
@@ -202,7 +207,7 @@ their licence does not allow it.
   length, against 128 KiB for one and 512 KiB for a document there.
 - Markdown: HTML in it is drawn, by the reader's own rules and without scripts, in every document. 1.1.1 draws it as far as
   Qt can, and shows it as text in a document with a diagram or a formula.
-- Markdown: bare addresses are links, `~x~` strikes, footnotes work, `\\|` in a table cell is read as GitHub does, names of
+- Markdown: bare addresses are links, `~x~` strikes (the `~` of `10~15` does not), footnotes work, `\\|` in a table cell is read as GitHub does, names of
   front matter are centred. In code blocks nothing is rewritten; 1.1.1 removes `style=…` there.
 - Mermaid: mind maps, architecture, the hand-drawn look and formulas are drawn. PlantUML: themes and `scale` are heeded; not
   drawn yet, and said so: nwdiag, regex, ditaa, chronology, wire, board, files, git, `dot`, formulas inside a diagram, the

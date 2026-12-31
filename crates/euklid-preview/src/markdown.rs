@@ -56,6 +56,23 @@ fn html(text: &str, o: &Options) -> String {
     use comrak::nodes::NodeValue;
     let arena = comrak::Arena::new();
     let root = comrak::parse_document(&arena, text, o);
+    let lines: Vec<&str> = text.split('\n').collect();
+    for n in root.descendants().collect::<Vec<_>>() {
+        let from_to = matches!(n.data().value, NodeValue::Strikethrough(_)) && {
+            let at = n.data().sourcepos.start;
+            let line = lines.get(at.line.saturating_sub(1)).unwrap_or(&"");
+            is_range(line, at.column.saturating_sub(1))
+        };
+        if from_to {
+            let tilde = || arena.alloc(NodeValue::Text("~".into()).into());
+            n.insert_before(tilde());
+            for c in n.children().collect::<Vec<_>>() {
+                n.insert_before(c);
+            }
+            n.insert_before(tilde());
+            n.detach();
+        }
+    }
     // From the end, so that it is known of each tag whether something closes it.
     let mut closed = vec![];
     for n in root.descendants().collect::<Vec<_>>().into_iter().rev() {
@@ -68,6 +85,13 @@ fn html(text: &str, o: &Options) -> String {
     let mut out = String::new();
     let _ = comrak::format_html(root, o, &mut out);
     out
+}
+
+/// `10~15 %` is no beginning of words that are struck out, though another `~` follows later: one tilde between two letters
+/// or digits means "to", in Japanese, Korean and Vietnamese above all. `at` is the place of the tilde.
+fn is_range(line: &str, at: usize) -> bool {
+    let (Some(before), Some(after)) = (line.get(..at), line.get(at + 1..)) else { return false };
+    line[at..].starts_with('~') && before.ends_with(char::is_alphanumeric) && after.starts_with(char::is_alphanumeric)
 }
 
 /// `<title>`, `<xmp>` and their like are words, as on GitHub: one that is not closed would swallow all that follows.
@@ -503,6 +527,16 @@ mod tests {
         is("a <script> b\n\nc", "p(a <script> b) p(c)");
         is("a <style> b\n\nc", "p(a <style> b) p(c)");
         is("<title>\n\nstill here", "p(<title>) p(still here)");
+    }
+
+    #[test]
+    fn a_tilde_between_two_numbers_means_to() {
+        is("10~15 % hoặc 20~30 %, ~bỏ~, a~~b~~c", "p(10~15 % hoặc 20~30 %, bỏ, abc)");
+        let marks = |t: &str| match &parse(t)[0].kind {
+            Kind::Paragraph(r, _) => r.marks.len(),
+            _ => panic!(),
+        };
+        assert_eq!((marks("10~15 % hoặc 20~30 %"), marks("~bỏ~, a~~b~~c"), marks("**10~15** và 20~30")), (0, 2, 1));
     }
 
     #[test]
