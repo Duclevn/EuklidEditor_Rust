@@ -19,6 +19,13 @@ fn each<T: Clone + 'static>(rows: ModelRc<T>, of: impl Fn(T) -> Value) -> Vec<Va
 impl App {
     pub fn tell_state(&self) {
         let Some(to) = &*TO else { return };
+        thread_local! { static TIMER: slint::Timer = slint::Timer::default(); }
+        TIMER.with(|t| {
+            // Some things change without a frame, such as who has the keys.
+            if !t.running() {
+                t.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(100), || crate::app::with(|a| a.tell_state()));
+            }
+        });
         let new = to.with_extension("new");
         if std::fs::write(&new, self.state().to_string()).is_ok() {
             let _ = std::fs::rename(new, to);

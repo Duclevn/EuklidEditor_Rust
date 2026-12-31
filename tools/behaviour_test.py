@@ -491,10 +491,270 @@ def encodings(w):
     pick("file.saveWithEncoding", "UTF-16 LE")
 
 
+def the_terminal_and_its_place(w):
+    w.file("a.txt", "one\ntwo\nthree\nfour\n")
+    w.start()
+    w.open("a.txt")
+    w.run_command("view.togglePreview")
+    w.key("ctrl+shift+t")
+    s = w.sees("below", lambda s: s["terminal"] and not s["terminalRight"] and s["keys"] == "Terminal")
+    time.sleep(0.8)
+    w.key("ctrl+shift+m")
+    w.sees("the whole room", lambda s: s["terminalMaximized"])
+    w.type("echo a.txt:3:2")
+    w.key("Return")
+    w.sees("the shell goes on", lambda s: s["terminalText"].count("a.txt:3:2") == 2)
+    w.key("ctrl+p")
+    w.type("a.txt:2")
+    w.key("Return")
+    w.sees("a line brings the text back", lambda s: not s["terminalMaximized"] and s["keys"] == "Editor(0)" and now(s)["file"]["selections"][0][1][0] == 2)
+    w.key("ctrl+shift+m")
+    w.sees("again", lambda s: s["terminalMaximized"])
+    w.key("ctrl+1")
+    w.sees("and back", lambda s: not s["terminalMaximized"] and s["keys"] == "Editor(0)")
+    w.key("ctrl+shift+m")
+    w.sees("once more", lambda s: s["terminalMaximized"])
+    w.key("ctrl+3", "ctrl+shift+t")
+    w.sees("hidden", lambda s: not s["terminal"])
+    w.key("ctrl+shift+t")
+    w.sees("shown again, not over everything", lambda s: s["terminal"] and not s["terminalMaximized"])
+    w.key("ctrl+1")
+    w.run_command("terminal.togglePlacement")
+    w.sees("at the right", lambda s: s["terminalRight"])
+    w.key("ctrl+1")
+    w.key("ctrl+f")
+    w.sees("Find", lambda s: s["find"])
+    w.key("Escape")
+    # F8: the places that the output names, one after the other.
+    w.key("ctrl+3")
+    w.type("clear; echo a.txt:2:1 bad; echo gone.txt:7 bad; echo a.txt:4: worse")
+    w.key("Return")
+    time.sleep(0.5)
+    w.key("ctrl+1")
+    for line in (2, 4, 2):
+        w.key("F8")
+        w.sees(f"line {line}", lambda s: now(s)["file"]["selections"][0][1][0] == line and s["keys"] == "Editor(0)")
+    w.key("shift+F8")
+    w.sees("back", lambda s: now(s)["file"]["selections"][0][1][0] == 4)
+    w.stop_kindly()
+    w.start()
+    w.sees("where it was", lambda s: s["terminal"] and s["terminalRight"])
+
+
+def the_terminal_goes_along(w):
+    """The question of 1.1.1 after another folder was opened."""
+    a, b = w.base / "one place", w.base / "other"
+    a.mkdir(), b.mkdir()
+    (a / "a.txt").write_text("a\n")
+    (b / "b.txt").write_text("b\n")
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(1)
+    w.type("PROMPT_COMMAND='printf \"\\033]7;file://$PWD\\007\"'")
+    w.key("Return")
+    w.sees("the shell says where it is", lambda s: s["terminalFolder"])
+    w.hand(str(a))
+    w.sees("the question", lambda s: "Change" in s["terminalNotice"] + str(s["dialog"]))
+    print("       ", w.state()["terminalNotice"], w.state()["dialog"])
+    w.answer("Terminal", "Not Now")
+    w.stays("it stays", lambda s: s["terminalFolder"] == str(w.work))
+    w.hand(str(b))
+    w.answer("Terminal", "Change Folder")
+    w.sees("it goes along", lambda s: s["terminalFolder"] == str(b))
+    w.key("ctrl+3")
+    w.type("half a wor")
+    time.sleep(0.4)
+    w.hand(str(a))
+    time.sleep(0.6)
+    if w.state()["dialog"]:
+        w.answer("Terminal", "Change Folder")
+    w.stays("nothing is typed into a line that is being written", lambda s: s["terminalFolder"] == str(b) and s["terminalText"].rstrip().endswith("half a wor"))
+
+
+def letters_of_the_terminal(w):
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(0.9)
+    rows = lambda: len(w.state()["terminalText"].split("\n"))
+    w.type("stty size")
+    w.key("Return")
+    size = lambda s: [l for l in s["terminalText"].split("\n") if l.strip() and all(p.isdigit() for p in l.split())]
+    first = size(w.sees("the size", size))[-1]
+    w.key("ctrl+equal", "ctrl+equal", "ctrl+equal")
+    time.sleep(0.4)
+    w.type("stty size")
+    w.key("Return")
+    larger = size(w.sees("another", lambda s: size(s)[-1] != first))[-1]
+    assert int(larger.split()[1]) < int(first.split()[1]), (first, larger)
+    w.key("ctrl+0")
+    time.sleep(0.4)
+    w.type("stty size")
+    w.key("Return")
+    w.sees("as before", lambda s: size(s)[-1] == first)
+    assert json.loads((w.config / "settings.json").read_text())["terminalFontSize"] in (13, None)
+
+
+def finding_in_files(w):
+    w.file("a.txt", "Beta beta\nalphabet\n")
+    w.file("b.py", "x = 'beta'\n")
+    d = w.work / "sub"
+    d.mkdir()
+    (d / "c.txt").write_text("nothing\nbeta\n")
+    (w.work / "bin.dat").write_bytes(b"\0\1beta\0")
+    w.start()
+    w.open("a.txt")
+    w.key("ctrl+Home", "shift+End")
+    w.key("ctrl+shift+f")
+    w.sees("the chosen words are looked for", lambda s: s["sideView"] == 1 and s["search"]["text"] == "Beta beta")
+    w.key("ctrl+a")
+    w.type("beta")
+    s = w.sees("three files", lambda s: len([r for r in s["search"]["rows"] if len(r) == 3]) == 3 and not s["search"]["busy"])
+    assert "4 results in 3 files" in s["search"]["message"], s["search"]["message"]
+    assert [r[0] for r in s["search"]["rows"] if len(r) == 3] == ["a.txt", "b.py", "c.txt"], s["search"]["rows"]
+    w.key("alt+w")
+    w.sees("whole words", lambda s: "4 results" in s["search"]["message"])
+    w.key("alt+c")
+    w.sees("the case", lambda s: "3 results" in s["search"]["message"])
+    w.key("alt+c", "alt+w", "alt+r")
+    w.key("ctrl+a")
+    w.type("(")
+    w.sees("a bad pattern", lambda s: s["search"]["error"])
+    w.key("ctrl+a")
+    w.type("b.ta")
+    w.sees("a good one", lambda s: "4 results" in s["search"]["message"] and not s["search"]["error"])
+    w.key("alt+r")
+    w.key("ctrl+a")
+    w.type("beta")
+    w.sees("words again", lambda s: "4 results" in s["search"]["message"])
+    w.key("Down", "Down", "Return")
+    w.sees("the first one opens and is chosen", lambda s: now(s)["file"]["path"].endswith("a.txt") and now(s)["file"]["selections"][0] == [[1, 1], [1, 5]])
+    # Unsaved words are searched as they stand here.
+    w.key("ctrl+1", "ctrl+End")
+    w.type("beta")
+    w.key("ctrl+shift+f")
+    w.stays("coming back keeps the list", lambda s: "4 results" in s["search"]["message"])
+    w.key("ctrl+a")
+    w.type("beta")
+    w.sees("the unsaved one too", lambda s: "5 results" in s["search"]["message"])
+    w.key("ctrl+1", "ctrl+f")
+    w.key("alt+r", "ctrl+a")
+    w.type("b.ta")
+    w.sees("a pattern in Find", lambda s: s["find"]["result"].endswith("of 3"))
+    w.key("alt+r")
+    w.sees("and no pattern", lambda s: "o results" in s["find"]["result"])
+
+
+def the_disk_and_what_is_open(w):
+    p, q = w.file("a.txt", "one\ntwo\n"), w.file("b.txt", "bee\n")
+    w.start()
+    w.open("a.txt")
+    w.open("b.txt")
+    w.type("mine ")
+    p.write_text("one\n2\ntwo\n")
+    q.write_text("other\n")
+    w.sees("what has changes here asks", lambda s: now(s)["notice"] and now(s)["file"]["text"] == "mine bee\n")
+    print("       ", now(w.state())["notice"], now(w.state())["actions"])
+    w.run_command("file.save")
+    d = w.answer("changed on disk", "Cancel")
+    assert d["buttons"] == ["Overwrite", "Revert", "Save As\u2026", "Cancel"], d["buttons"]
+    assert q.read_text() == "other\n"
+    w.run_command("file.save")
+    w.answer("changed on disk", "Overwrite")
+    w.until(lambda: q.read_text() == "mine bee\n", "the file")
+    w.stays("our own save is no change", lambda s: not now(s)["notice"], 1.2)
+    w.open("a.txt")
+    w.text("one\n2\ntwo\n")
+    w.run_command("tools.compareBeforeReload")
+    w.sees("the text of before beside the new one", lambda s: s["compare"] and s["compare"]["left"] == "a.txt before reload" and s["compare"]["summary"].startswith("Difference 1 of 1"))
+    w.key("Escape")
+    w.type("x")
+    w.run_command("file.revert")
+    w.answer("evert", "Cancel")
+    w.stays("kept", lambda s: now(s)["file"]["text"].startswith("x"))
+    w.run_command("file.revert")
+    d = w.sees("the question", lambda s: s["dialog"])["dialog"]
+    w.answer("evert", [b for b in d["buttons"] if b != "Cancel"][0])
+    w.sees("as on disk", lambda s: now(s)["file"]["text"] == "one\n2\ntwo\n" and not now(s)["tabs"][now(s)["current"]]["modified"])
+    p.unlink()
+    time.sleep(1.5)
+    w.stays("the text of a deleted file stays", lambda s: now(s)["file"]["text"] == "one\n2\ntwo\n")
+
+
+def what_comes_back(w):
+    w.file("doc.md", "# Doc\n")
+    w.file("a.txt", "a\n")
+    w.file("w.txt", "").write_bytes(b"caf\xe9\n")
+    w.start()
+    w.open("doc.md")
+    w.run_command("view.togglePreview")
+    w.open("w.txt")
+    w.run_command("file.reopenWithEncoding")
+    w.type("Windows-1252")
+    w.key("Return")
+    w.text("caf\u00e9\n")
+    w.type("z")
+    w.run_command("view.splitEditor")
+    w.open("a.txt")
+    w.run_command("file.new")
+    w.type("draft")
+    w.open("a.txt")
+    want = lambda s: titles(s, 0) == ["doc.md", "w.txt"] and titles(s, 1) == ["w.txt", "a.txt", "Untitled"] and s["groups"][1]["current"] == 1 and s["groups"][0]["current"] == 1
+    w.sees("two groups", lambda s: want(s) and s["active"] == 1)
+    time.sleep(2.6)
+    assert json.loads((w.config / "Session/session.json").read_text())["activeGroup"] == 1
+    w.run.kill()
+    w.run.wait()
+    w.start()
+    s = w.sees("all of it, after a kill", want)
+    assert s["groups"][0]["file"]["text"] == "zcaf\u00e9\n" and "1252" in s["groups"][0]["file"]["format"], s["groups"][0]["file"]
+    assert s["groups"][0]["live"] == [True, False], s["groups"][0]["live"]
+    # The click of the start put the left group in front.
+    w.run_command("file.save")
+    w.until(lambda: (w.work / "w.txt").read_bytes() == b"zcaf\xe9\n", "the code page on disk")
+    # The switch is turned off: it asks at the end.
+    w.stop_kindly()
+    w.settings.update(json.loads((w.config / "settings.json").read_text()))
+    w.settings["hotExit"] = False
+    (w.config / "settings.json").write_text(json.dumps(w.settings))
+    w.start()
+    w.sees("nothing comes back", lambda s: now(s)["kind"] == 1)
+    w.type("words")
+    w.run_command("file.exit")
+    w.answer("Unsaved Changes", "Cancel")
+    w.stays("still here", lambda s: now(s)["file"]["text"] == "words")
+    w.run_command("file.exit")
+    w.answer_last("Unsaved Changes", "Discard")
+    w.ends()
+
+
+def stop_kindly(w):
+    w.click(1257, 18)
+    if w.run.poll() is None:
+        time.sleep(0.6)
+        try:
+            d = w.state()["dialog"]
+        except FileNotFoundError:
+            d = None
+        if d and w.run.poll() is None:
+            w.key("Tab", "Return") if d["default"] != 0 else w.key("Return")
+    w.ends()
+
+
+def answer_last(w, title, button):
+    s = w.sees(title, lambda s: s["dialog"] and title in s["dialog"]["title"])
+    d = s["dialog"]
+    for _ in range((d["buttons"].index(button) - d["default"]) % len(d["buttons"])):
+        w.key("Tab")
+    w.key("Return")
+
+
+Window.stop_kindly, Window.answer_last = stop_kindly, answer_last
+
+
 Window.paste = lambda w, text: (subprocess.run(["xclip", "-selection", "clipboard"], input=text, env={**os.environ, "DISPLAY": SCREEN}, text=True, check=True), w.key("ctrl+v"))
 
 
-TESTS = [start_page, two_groups, document_only, document_only_with_nothing_open, reading, run_and_selection, comparing, writing_tools, encodings]
+TESTS = [start_page, two_groups, document_only, document_only_with_nothing_open, reading, run_and_selection, comparing, writing_tools, encodings, the_terminal_and_its_place, the_terminal_goes_along, letters_of_the_terminal, finding_in_files, the_disk_and_what_is_open, what_comes_back]
 
 
 def main():

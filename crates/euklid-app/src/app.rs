@@ -908,8 +908,9 @@ impl App {
                 }
                 Found::Nothing => {}
             }
-            // Alt and the first letter of a menu's title.
-            if let Some(letter) = name.strip_prefix("Alt+").filter(|l| l.len() == 1) {
+            // Alt and the first letter of a menu's title. In a search it turns a switch: Alt+R is no way to Run there.
+            let switch = matches!(place, Place::Field(Field::Find { .. } | Field::Search)) && matches!(name.as_str(), "Alt+C" | "Alt+W" | "Alt+R" | "Alt+L");
+            if let Some(letter) = name.strip_prefix("Alt+").filter(|l| l.len() == 1 && !switch) {
                 if let Some(i) = commands::TITLES.iter().position(|t| t.starts_with(letter)) {
                     self.open_title(i);
                     self.menu_step(1);
