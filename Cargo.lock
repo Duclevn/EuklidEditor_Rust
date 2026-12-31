@@ -1700,6 +1700,7 @@ dependencies = [
  "euklid-preview",
  "euklid-syntax",
  "euklid-term",
+ "i-slint-core",
  "interprocess",
  "notify",
  "open",

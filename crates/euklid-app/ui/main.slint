@@ -185,7 +185,7 @@ export component MainWindow inherits Window {
                 index: i;
                 group: group;
                 // Document Only shows the group in use, alone.
-                visible: !Model.document-only || Model.groups.length == 1 || group.active;
+                visible: !Model.document-only || Model.groups.length == 1 || Model.active-group == i;
                 x: i == 0 || Model.document-only ? 0px : body.first-width + 5px;
                 width: Model.document-only ? parent.width : i == 0 ? body.first-width : parent.width - body.first-width - 5px;
             }

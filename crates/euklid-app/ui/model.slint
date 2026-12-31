@@ -121,7 +121,6 @@ export struct GroupInfo {
     // What a key or the wheel changes stands in models of one row: a change there redraws nothing but itself.
     spot: [SurfaceBox],
     bars: [Scroller],
-    active: bool,
     // What the group shows: 0 text, 1 the start page, 2 a picture or a document without text
     kind: int,
     // 0 arrow, 1 hand, 2 text, 3 something to move about
@@ -246,6 +245,8 @@ export global Model {
 
     // The pane whose title carries the accent: 0 and 1 the groups, 2 the preview, 3 the terminal
     in property <int> active-pane;
+    // The group in use, which Document Only shows alone.
+    in property <int> active-group;
 
     // Editors
     in property <[GroupInfo]> groups;

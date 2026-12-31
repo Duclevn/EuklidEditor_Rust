@@ -103,6 +103,16 @@ def main():
             while w.run.poll() is None and busy(w.run.pid):
                 if time.time() > end:
                     fail("it hangs")
+            # The commands come up wherever the keys are.
+            if w.run.poll() is None and len(did) % 120 == 0:
+                subprocess.run(["xdotool", "windowfocus", win, "key", "--delay", "30", "Escape", "Escape", "Escape", "F1"], env=env, stderr=subprocess.DEVNULL)
+                end = time.time() + 8
+                while w.run.poll() is None and "Palette" not in w.said()[-3000:]:
+                    if time.time() > end:
+                        fail("F1 does nothing")
+                    subprocess.run(["xdotool", "key", "--delay", "30", "a", "BackSpace"], env=env, stderr=subprocess.DEVNULL)
+                    time.sleep(0.1)
+                subprocess.run(["xdotool", "key", "Escape"], env=env, stderr=subprocess.DEVNULL)
         print(f"seed {seed}: ok, {len(did)} steps, left {ended} times")
     finally:
         w.stop()
