@@ -879,6 +879,18 @@ impl App {
                 return true;
             }
         }
+        // The keys that switch editors switch the tabs of the Terminal while it has the keyboard, when there are several.
+        if place == Place::Terminal && self.terminals.len() > 1 && self.chord.is_empty() && !self.program_has_keys() {
+            let step = match name.as_str() {
+                "Ctrl+Tab" | "Ctrl+PageDown" => "terminal.nextTab",
+                "Ctrl+Shift+Tab" | "Ctrl+PageUp" => "terminal.previousTab",
+                _ => "",
+            };
+            if !step.is_empty() {
+                self.run(step);
+                return true;
+            }
+        }
         let asks = matches!(place, Place::Field(Field::Dialog | Field::Palette));
         if !keys::is_alt_gr(e, &raw) && !(asks && self.chord.is_empty() && !name.contains("Ctrl+")) && !(place == Place::Terminal && self.terminal_keeps(&name)) {
             let whole = if self.chord.is_empty() { name.clone() } else { format!("{} {name}", self.chord) };

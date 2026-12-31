@@ -248,6 +248,13 @@ impl App {
     }
     fn let_wait(&mut self, mut w: Waiting) {
         w.files.iter_mut().for_each(|p| *p = crate::documents::tidy(p));
+        // It waits for words to be written, a commit message for one, so they are shown as text.
+        for g in &mut self.groups {
+            for t in g.tabs.iter_mut().filter(|t| t.file.borrow().path.as_ref().is_some_and(|p| w.files.contains(p))) {
+                t.as_text = true;
+            }
+            g.dirty = true;
+        }
         self.waiting.push(w);
         self.say("The command that opened this file waits until its tab is closed.");
         self.end_waits();

@@ -372,7 +372,6 @@ def comparing(w):
     for name, words in (("crlf.txt", "line ending"), ("bom.txt", "utf-8 bom"), ("bin.dat", "")):
         compare(name)
         s = w.sees(name, lambda s: (s["compare"] and not s["compare"]["summary"].startswith("Difference") and words in str(s["compare"]).lower()) or (name == "bin.dat" and (s["dialog"] or s["message"] != "work")))
-        print("       ", name, s["compare"] or s["dialog"] or s["message"])
         w.key("Escape")
         w.sees("closed", lambda s: not s["compare"] and not s["dialog"])
     compare("spaces.txt")
@@ -555,7 +554,6 @@ def the_terminal_goes_along(w):
     w.sees("the shell says where it is", lambda s: s["terminalFolder"])
     w.hand(str(a))
     w.sees("the question", lambda s: "Change" in s["terminalNotice"] + str(s["dialog"]))
-    print("       ", w.state()["terminalNotice"], w.state()["dialog"])
     w.answer("Terminal", "Not Now")
     w.stays("it stays", lambda s: s["terminalFolder"] == str(w.work))
     w.hand(str(b))
@@ -653,7 +651,6 @@ def the_disk_and_what_is_open(w):
     p.write_text("one\n2\ntwo\n")
     q.write_text("other\n")
     w.sees("what has changes here asks", lambda s: now(s)["notice"] and now(s)["file"]["text"] == "mine bee\n")
-    print("       ", now(w.state())["notice"], now(w.state())["actions"])
     w.run_command("file.save")
     d = w.answer("changed on disk", "Cancel")
     assert d["buttons"] == ["Overwrite", "Revert", "Save As\u2026", "Cancel"], d["buttons"]
@@ -751,10 +748,341 @@ def answer_last(w, title, button):
 Window.stop_kindly, Window.answer_last = stop_kindly, answer_last
 
 
+def tabs_and_their_names(w):
+    for d in ("x", "y", "z"):
+        (w.work / d).mkdir()
+        (w.work / d / "same.txt").write_text(d + "\n" * 90 + "end\n")
+    w.file("other.txt", "o\n")
+    w.start(w.work / "x/same.txt", w.work / "y/same.txt", w.work / "other.txt")
+    s = w.sees("two of one name say where they are", lambda s: len(titles(s)) == 3)
+    assert "x" in titles(s)[0] and "y" in titles(s)[1] and titles(s)[2] == "other.txt", titles(s)
+    w.hand("z/same.txt")
+    s = w.sees("three", lambda s: len(titles(s)) == 4)
+    assert len(set(titles(s))) == 4, titles(s)
+    w.key("ctrl+End")
+    w.run_command("file.close")
+    w.sees("closed", lambda s: len(titles(s)) == 3)
+    w.run_command("file.reopenClosed")
+    w.sees("open again where it was left", lambda s: "z" in titles(s)[now(s)["current"]] and now(s)["file"]["selections"][0][1][0] == 92)
+    w.run_command("file.closeOthers")
+    s = w.sees("one, with its plain name", lambda s: titles(s) == ["same.txt"])
+    w.run_command("file.reopenClosed", "file.reopenClosed", "file.reopenClosed")
+    w.sees("all of them", lambda s: len(titles(s)) == 4)
+    (w.work / "other.txt").unlink()
+    w.run_command("file.closeAll")
+    for _ in range(4):
+        w.run_command("file.reopenClosed")
+    s = w.sees("those that are still there", lambda s: len(titles(s)) == 3)
+    w.run_command("view.showAllEditors")
+    s = w.sees("the list, the current one chosen", lambda s: s["palette"] and len(s["palette"]["rows"]) == 3)
+    assert s["palette"]["current"] == now(s)["current"], s["palette"]
+    w.key("Escape")
+    w.key("ctrl+Tab")
+    w.sees("the next one", lambda t: now(t)["current"] != now(s)["current"])
+
+
+def lists_to_pick_from(w):
+    w.file("mainWindow.cpp", "int a;\nint b() {\n}\nint c() {\n}\n")
+    w.file("manual.txt", "x\n" * 40)
+    w.file("domain.txt", "d\n")
+    w.start()
+    w.key("ctrl+p")
+    w.type("mw")
+    w.sees("the capital letters lead", lambda s: s["palette"]["rows"][0]["text"] == "mainWindow.cpp")
+    w.key("Return")
+    w.sees("open", lambda s: titles(s) == ["mainWindow.cpp"] and not s["palette"])
+    w.key("ctrl+p")
+    w.type(">")
+    w.sees("commands", lambda s: any("Save" in r["text"] or ":" in r["text"] for r in s["palette"]["rows"]))
+    w.key("Escape", "ctrl+p")
+    w.sees("files", lambda s: any(r["text"] == "manual.txt" for r in s["palette"]["rows"]))
+    w.type("@")
+    w.sees("symbols", lambda s: [r["text"] for r in s["palette"]["rows"]][-2:] and any("b" in r["text"] for r in s["palette"]["rows"]) and not any("manual" in r["text"] for r in s["palette"]["rows"]))
+    w.type("c")
+    w.key("Return")
+    w.sees("the symbol", lambda s: now(s)["file"]["selections"][0][1][0] == 4)
+    w.key("ctrl+p")
+    w.type("manual.txt:12:2")
+    w.key("Return")
+    w.sees("line and column", lambda s: now(s)["file"]["path"].endswith("manual.txt") and now(s)["file"]["selections"][0][1] == [12, 2])
+    w.key("ctrl+g")
+    w.type("999")
+    w.sees("no such line", lambda s: "between 1 and 41" in s["palette"]["footer"])
+    w.key("BackSpace", "BackSpace", "BackSpace")
+    w.type("41")
+    w.key("Return")
+    w.sees("the last line", lambda s: now(s)["file"]["selections"][0][1][0] == 41)
+    w.key("alt+Left")
+    w.sees("back", lambda s: now(s)["file"]["selections"][0][1] == [12, 2])
+    w.key("alt+Left")
+    w.sees("to the other file", lambda s: now(s)["file"]["path"].endswith("mainWindow.cpp"))
+    w.key("alt+Right")
+    w.sees("and on", lambda s: now(s)["file"]["path"].endswith("manual.txt"))
+    w.key("ctrl+shift+p")
+    w.type("show whitespace")
+    w.key("Return")
+    time.sleep(0.2)
+    w.key("ctrl+shift+p")
+    s = w.sees("what was used last comes first", lambda s: "Show Whitespace" in s["palette"]["rows"][0]["text"] and s["palette"]["rows"][0]["note"])
+    w.key("Escape")
+    assert json.loads((w.config / "settings.json").read_text()).get("showWhitespace") is True or w.until(lambda: json.loads((w.config / "settings.json").read_text()).get("showWhitespace"), "the switch in the settings") is None
+
+
+def keys_of_the_file(w):
+    k = w.config / "keybindings.json"
+    k.unlink()
+    w.file("a.txt", "a\n")
+    w.start()
+    w.key("ctrl+shift+p")
+    w.type("keyboard shortcuts (json)")
+    w.key("Return")
+    s = w.sees("the file, with every command in it", lambda s: titles(s) == ["keybindings.json"] and k.exists())
+    text = k.read_text()
+    left_out = [i for i in E.commands() if i not in text]
+    assert len(left_out) == 9 and "file.exit" in left_out, left_out
+    w.key("ctrl+a")
+    w.paste('[{"key": "ctrl+shift+j", "command": "file.new"}, {"command": "-edit.find"}, {"key": "nonsense+q", "command": "file.save"}]')
+    w.key("ctrl+s")
+    w.sees("what is wrong in it", lambda s: "nonsense" in s["message"] + str(s["dialog"]) or "keybindings" in s["message"])
+    w.key("ctrl+f")
+    w.stays("the key is taken away", lambda s: not s["find"])
+    w.key("ctrl+shift+j")
+    w.sees("the new one works at once", lambda s: "Untitled" in titles(s))
+    w.key("ctrl+shift+p")
+    w.type("new file")
+    w.sees("and stands beside its command", lambda s: s["palette"])
+    w.key("Escape")
+
+
+def the_settings_window(w):
+    w.file("a.py", "x\n")
+    w.start()
+    w.open("a.py")
+    before = json.loads((w.config / "settings.json").read_text())
+    w.key("ctrl+comma")
+    s = w.sees("the window", lambda s: s["settings"] and s["settings"]["page"] == 0)
+    pages = []
+    for _ in range(4):
+        pages.append(w.state()["settings"])
+        w.key("ctrl+Tab")
+        time.sleep(0.15)
+    assert len({p["page"] for p in pages}) == 4
+    rows = [r[1] for p in pages for r in p["rows"]]
+    w.key("Escape")
+    w.sees("closed", lambda s: not s["settings"])
+    time.sleep(1.2)
+    after = json.loads((w.config / "settings.json").read_text())
+    changed = {k for k in before if before[k] != after.get(k)}
+    assert changed <= {"recentFiles", "recentCommands", "windowBounds"}, changed
+
+
+def bookmarks_and_folds(w):
+    w.file("a.cpp", "int a() {\n  if (1) {\n    b();\n  }\n}\nint c() {\n  d();\n}\n")
+    w.start()
+    w.open("a.cpp")
+    line = lambda s: now(s)["file"]["selections"][0][1][0]
+    w.key("F2")
+    w.sees("none yet", lambda s: "bookmark" in s["message"].lower())
+    for n in (3, 7):
+        w.key("ctrl+g")
+        w.type(str(n))
+        w.key("Return")
+        w.run_command("edit.toggleBookmark")
+    w.key("ctrl+Home", "F2")
+    w.sees("the first", lambda s: line(s) == 3)
+    w.key("F2")
+    w.sees("the second", lambda s: line(s) == 7)
+    w.key("F2")
+    w.sees("round", lambda s: line(s) == 3)
+    w.key("shift+F2")
+    w.sees("back round", lambda s: line(s) == 7)
+    w.key("ctrl+Home", "ctrl+Return")
+    w.type("//")
+    w.key("ctrl+Home", "F2")
+    w.sees("they go with their lines", lambda s: line(s) == 4)
+    w.key("ctrl+Home")
+    w.run_command("edit.foldAll")
+    w.key("Down")
+    w.sees("a closed region is one line", lambda s: line(s) == 7)
+    w.key("ctrl+Home", "F2")
+    w.sees("a bookmark opens it", lambda s: line(s) == 4)
+    w.key("Up")
+    w.sees("open", lambda s: line(s) == 3)
+    w.run_command("edit.clearBookmarks", "edit.nextBookmark")
+    w.sees("none left", lambda s: "bookmark" in s["message"].lower() and line(s) == 3)
+
+
+def writing_markdown(w):
+    w.file("a.md", "- one\n\n|a|b|\n|-|-|\n|longer|x|\n")
+    w.file("a.txt", "- one\n")
+    w.start()
+    w.open("a.md")
+    w.key("End", "Return")
+    w.type("two")
+    w.key("Return", "Return")
+    w.type("x")
+    w.sees("the list goes on, and ends at an empty item", lambda s: now(s)["file"]["text"].startswith("- one\n- two\nx\n"))
+    w.key("Up")
+    w.run_command("edit.toggleTaskItem", "edit.toggleTaskItem")
+    w.sees("a task, done", lambda s: "\n- [x] two\n" in now(s)["file"]["text"])
+    w.key("ctrl+g")
+    w.type("6")
+    w.key("Return")
+    w.run_command("edit.formatTable")
+    w.sees("a table in columns", lambda s: "| longer | x   |\n" in now(s)["file"]["text"] and "| a      | b   |\n" in now(s)["file"]["text"])
+    w.key("ctrl+Home")
+    w.run_command("edit.formatTable")
+    w.sees("no table here", lambda s: "table" in s["message"].lower())
+    w.open("a.txt")
+    w.key("End", "Return")
+    w.sees("a text has no lists", lambda s: now(s)["file"]["text"] == "- one\n\n")
+    w.run_command("edit.toggleTaskItem")
+    w.sees("and says so", lambda s: "arkdown" in s["message"])
+
+
+def names_of_terminals(w):
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(1)
+    names = lambda s: [t["title"] for t in s["terminalTabs"]]
+    w.key("ctrl+shift+grave")
+    w.sees("two", lambda s: len(names(s)) == 2 and s["terminalTabs"][1]["active"])
+    time.sleep(0.8)
+    w.type("printf '\\033]0;build\\007'; sleep 2")
+    w.key("Return")
+    w.sees("the title that a program sets", lambda s: names(s)[1] == "build")
+    time.sleep(2.2)
+    w.key("ctrl+Prior")
+    w.sees("the first one", lambda s: s["terminalTabs"][0]["active"])
+    w.key("ctrl+Next")
+    w.key("ctrl+shift+p")
+    w.type("rename terminal tab")
+    w.key("Return")
+    time.sleep(0.3)
+    w.type("  mine ")
+    w.key("Return")
+    w.sees("the typed name wins", lambda s: names(s)[1] == "mine")
+    w.type("printf '\\033]0;later\\007'")
+    w.key("Return")
+    w.stays("and stays", lambda s: names(s)[1] == "mine")
+    w.key("ctrl+shift+p")
+    w.type("duplicate terminal tab")
+    w.key("Return")
+    s = w.sees("a third one, without the typed name", lambda s: len(names(s)) == 3 and names(s)[2] != "mine" and s["terminalTabs"][2]["active"])
+    time.sleep(0.8)
+    w.type("sleep 77")
+    w.key("Return")
+    time.sleep(0.5)
+    w.key("ctrl+shift+p")
+    w.type("close all terminal tabs")
+    w.key("Return")
+    d = w.sees("one question", lambda s: s["dialog"])["dialog"]
+    w.key("Escape")
+    w.stays("all are there", lambda s: len(names(s)) == 3 and not s["dialog"])
+    w.key("ctrl+shift+p")
+    w.type("close all terminal tabs")
+    w.key("Return")
+    w.sees("asked again", lambda s: s["dialog"])
+    w.key("Tab", "Return") if d["default"] else w.key("Return")
+    w.sees("gone, and the panel too", lambda s: not names(s) and not s["terminal"] and not s["dialog"])
+
+
+def showing_and_measuring(w):
+    w.file("two.js", "if (a) {\n  b();\n  if (c) {\n    d();\n  }\n}\n")
+    w.file("tabs.c", "int a() {\n\tb();\n\tif (c) {\n\t\td();\n\t}\n}\n")
+    w.file("plain.txt", "a\nb\n")
+    w.start()
+    said = lambda s: dict(s["status"])
+    w.open("two.js")
+    w.sees("two blanks", lambda s: "Spaces: 2" in said(s).values())
+    w.key("Tab")
+    w.sees("and the key gives two", lambda s: now(s)["file"]["text"].startswith("  if (a)"))
+    w.key("ctrl+z")
+    w.open("tabs.c")
+    w.sees("tabs", lambda s: any(v.startswith("Tabs:") for v in said(s).values()))
+    w.key("Tab")
+    w.sees("a tab", lambda s: now(s)["file"]["text"].startswith("\tint a"))
+    w.key("ctrl+z")
+    w.open("plain.txt")
+    w.sees("nothing to go by", lambda s: "Spaces: 4" in said(s).values())
+    w.run_command("view.toggleWhitespace", "view.toggleLineEndings", "view.toggleWordWrap")
+    keep = lambda: json.loads((w.config / "settings.json").read_text())
+    w.until(lambda: keep().get("showWhitespace") and keep().get("showLineEndings"), "the switches in the settings")
+    wrapped = keep()["wordWrap"]
+    w.run_command("view.toggleWhitespace", "view.toggleLineEndings", "view.toggleWordWrap")
+    w.until(lambda: not keep().get("showWhitespace") and not keep().get("showLineEndings") and keep()["wordWrap"] != wrapped, "and off")
+    w.run_command("view.zoomIn", "view.zoomIn")
+    w.until(lambda: keep()["editorFontSizePx"] == 16, "the size of the letters")
+    w.run_command("view.zoomReset")
+    w.until(lambda: keep()["editorFontSizePx"] == 14, "the usual size")
+
+
+def other_windows_wait(w):
+    w.file("a.md", "# A\n")
+    w.file("b.txt", "b\n")
+    w.settings["readMode"] = True
+    (w.config / "settings.json").write_text(json.dumps(w.settings))
+    w.start()
+    env = {**os.environ, "DISPLAY": SCREEN, "EUKLID_CONFIG": str(w.config), "LC_ALL": "C.UTF-8"}
+    env.pop("EUKLID_STATE")
+    waits = subprocess.Popen([T.BINARY, "--wait", "b.txt", "a.md"], env=env, cwd=w.work)
+    w.sees("both", lambda s: titles(s) == ["b.txt", "a.md"])
+    w.sees("what is waited for is there to be written, not read", lambda s: now(s)["file"]["path"].endswith("a.md") and not now(s)["reads"])
+    w.run_command("view.splitEditor")
+    w.sees("in two groups", lambda s: len(s["groups"]) == 2)
+    w.run_command("file.close")
+    w.open("b.txt")
+    w.run_command("file.close")
+    time.sleep(0.5)
+    assert waits.poll() is None, "one file is still open"
+    w.sees("the first", lambda s: titles(s) == ["a.md"])
+    w.run_command("file.close")
+    assert waits.wait(5) == 0
+    # Nothing to wait for.
+    assert subprocess.run([T.BINARY, "--wait", "gone.txt"], env=env, cwd=w.work, timeout=8).returncode in (0, 1)
+
+
+def claude_code_and_its_limits(w):
+    w.file("a.txt", "one\ntwo\n")
+    w.file("b.txt", "bee\n")
+    w.start()
+    w.open("a.txt")
+    w.key("ctrl+shift+t")
+    time.sleep(1)
+    agent = T.Agent(w)
+    path = str(w.work / "a.txt")
+    say = lambda name, **a: (agent.ask(name, **a), agent.answer(1.5))[1]
+    for bad in ("//server/share/x.txt", "a.txt", "\\\\server\\x"):
+        said = say("openFile", filePath=bad)
+        assert "true" not in str(said).lower() or "success" in str(said) and "false" in str(said).lower(), (bad, said)
+    w.sees("the file, its words chosen, the keys still in the terminal", lambda s: now(s)["file"]["path"].endswith("b.txt") and now(s)["file"]["selections"][0] == [[1, 2], [1, 4]] and s["keys"] == "Terminal")
+    big = "x" * (5 * 1024 * 1024 + 10)
+    said = say("openDiff", old_file_path=path, new_file_path=path, new_file_contents=big, tab_name="big")
+    assert not w.state()["compare"]
+    change = lambda n: agent.ask("openDiff", old_file_path=path, new_file_path=path, new_file_contents=f"{n}\n", tab_name=f"t{n}")
+    for n in range(8):
+        change(n)
+    s = w.sees("eight wait", lambda s: s["compare"] and s["compare"]["review"] == 8)
+    change(9)
+    time.sleep(0.5)
+    w.sees("the ninth is refused", lambda s: s["compare"]["review"] == 8)
+    # The lock and the tabs go with the program.
+    agent.close()
+    w.sees("they end with their program", lambda s: not s["compare"])
+    assert w.file("a.txt").read_text() == "one\ntwo\n"
+    locks = list((w.base / "claude/ide").glob("*.lock"))
+    assert len(locks) == 1, locks
+    w.type("exit")
+    w.key("Return")
+    w.until(lambda: not list((w.base / "claude/ide").glob("*.lock")), "the lock to go with the last shell")
+
+
 Window.paste = lambda w, text: (subprocess.run(["xclip", "-selection", "clipboard"], input=text, env={**os.environ, "DISPLAY": SCREEN}, text=True, check=True), w.key("ctrl+v"))
 
 
-TESTS = [start_page, two_groups, document_only, document_only_with_nothing_open, reading, run_and_selection, comparing, writing_tools, encodings, the_terminal_and_its_place, the_terminal_goes_along, letters_of_the_terminal, finding_in_files, the_disk_and_what_is_open, what_comes_back]
+TESTS = [start_page, two_groups, document_only, document_only_with_nothing_open, reading, run_and_selection, comparing, writing_tools, encodings, the_terminal_and_its_place, the_terminal_goes_along, letters_of_the_terminal, finding_in_files, the_disk_and_what_is_open, what_comes_back,
+         tabs_and_their_names, lists_to_pick_from, keys_of_the_file, the_settings_window, bookmarks_and_folds, writing_markdown, names_of_terminals,
+         showing_and_measuring, other_windows_wait, claude_code_and_its_limits]
 
 
 def main():

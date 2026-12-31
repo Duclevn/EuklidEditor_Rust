@@ -675,6 +675,14 @@ impl App {
 
     // ---- Keys and the mouse ----
 
+    /// A full-screen program or an agent has the terminal in front.
+    fn full_program(&self) -> bool {
+        self.terminals.get(self.terminal).is_some_and(|t| t.term.full_screen_program() || t.agent.is_some())
+    }
+    /// Such a program keeps the window's keys, and so does a shell when the settings say so.
+    pub fn program_has_keys(&self) -> bool {
+        self.settings.terminal_send_keys_to_shell || self.full_program()
+    }
     /// Keys that stay with the shell although they are shortcuts of the window: what a line editor uses, and everything
     /// while a full-screen program runs. The keys that lead out of the terminal always work.
     pub fn terminal_keeps(&self, name: &str) -> bool {
@@ -686,7 +694,7 @@ impl App {
         if ZOOM.iter().any(|z| z.contains(&name)) {
             return true;
         }
-        let full = self.terminals.get(self.terminal).is_some_and(|t| t.term.full_screen_program() || t.agent.is_some());
+        let full = self.full_program();
         // Find opens at the prompt whatever the setting says, as in 1.1.1.
         if !full && self.keys.keys.get("edit.find").is_some_and(|k| k.iter().any(|k| k == name)) {
             return false;

@@ -250,8 +250,11 @@ class Agent:
     def ask(self, tool, **arguments):
         self.id += 1
         data = json.dumps({"jsonrpc": "2.0", "id": self.id, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}).encode()
-        size = bytes([0x80 | len(data)]) if len(data) < 126 else b"\xfe" + struct.pack(">H", len(data))
+        size = bytes([0x80 | len(data)]) if len(data) < 126 else b"\xfe" + struct.pack(">H", len(data)) if len(data) < 65536 else b"\xff" + struct.pack(">Q", len(data))
         self.s.sendall(b"\x81" + size + bytes(4) + data)
+
+    def close(self):
+        self.s.close()
 
     def pressed(self, key, before=None):
         """The answer to a key. One pressed right after the change came up does nothing, and a busy computer shows it late."""
