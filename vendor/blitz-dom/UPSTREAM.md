@@ -21,4 +21,9 @@ From crates.io (DioxusLabs/blitz), MIT or Apache-2.0. Changes, each marked "Eukl
 - What is not shown does not break a line; percentages of a box in a line go by the width of its container; pictures,
   fields and buttons with something in them are laid out as boxes.
 - `util::not_drawn` says what a page asks for that is not drawn; `TextLayout::box_at` finds the box a letter stands for.
+- A `<canvas>` is what stands in it, since no script draws on it.
+- `::marker` with its own colour and words; the triangle of a `<summary>` as large as in a browser (`src/layout/list.rs`).
+- A float among words does not end their line, and one inside of a word that moves to the next line is there once
+  (`src/layout/construct.rs`, `src/layout/inline/layout.rs`).
+- A caption stands right at its table, `border-spacing` or not; `bordercolor` of old pages.
 - Tests, benches and what only they need are left out.

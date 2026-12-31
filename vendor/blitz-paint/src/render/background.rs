@@ -148,10 +148,14 @@ impl ElementCx<'_, '_> {
         if text_run {
             self.begin_text_clip_group(scene);
         }
-        // The canvas already paints this element's background color.
-        if self.context.canvas_background_node_id != Some(self.node.id) {
-            self.draw_solid_bg(scene, &background_clip_path);
+        // The canvas already paints this element's background.
+        if self.context.canvas_background_node_id == Some(self.node.id) {
+            if text_run {
+                self.end_text_clip_group(scene);
+            }
+            return;
         }
+        self.draw_solid_bg(scene, &background_clip_path);
 
         for idx in (0..layer_count).rev() {
             let layer = ImageLayerStyles::from_background(bg_styles, image_data, idx);
@@ -234,6 +238,46 @@ impl ElementCx<'_, '_> {
             BoxModelBox::BorderBox => self.frame.border_box,
             BoxModelBox::PaddingBox => self.frame.padding_box(),
             BoxModelBox::ContentBox => self.frame.content_box(),
+        }
+    }
+
+    /// Euklid Editor: where the pictures of a ground are laid out, the way from there to the scene, and the box they fill.
+    /// The pictures of the page itself lie as in the box of its root and go on over all of the paper.
+    fn layer_areas(&self, layer: &ImageLayerStyles) -> (Rect, Affine, Rect) {
+        if self.layer_is_fixed(layer) {
+            let (viewport_rect, transform) = self.fixed_positioning_area();
+            (viewport_rect, transform, viewport_rect)
+        } else {
+            (self.box_rect(layer.origin), self.transform, self.paper.unwrap_or_else(|| self.box_rect(layer.clip)))
+        }
+    }
+
+    /// Euklid Editor: the tiles, by their number from the first one, that can be seen.
+    fn tiles_in_sight(&self, transform: Affine, x: &AxisTiling, y: &AxisTiling) -> Option<(std::ops::Range<u32>, std::ops::Range<u32>)> {
+        let screen = Rect::new(0.0, 0.0, self.context.width as f64, self.context.height as f64);
+        let all = transform.determinant().abs() > 1e-9;
+        let seen = if all { transform.inverse().transform_rect_bbox(screen) } else { return None };
+        let part = |a: &AxisTiling, from: f64, to: f64| {
+            if a.stride <= 0.0 {
+                return 0..a.count;
+            }
+            let first = ((from - a.rect_len) / a.stride).floor().max(0.0) as u32;
+            let last = (to / a.stride).ceil().max(0.0) as u32;
+            first.min(a.count)..last.min(a.count)
+        };
+        let (x, y) = (part(x, seen.x0, seen.x1), part(y, seen.y0, seen.y1));
+        // More than this are dots that nobody can tell apart, and take long.
+        (x.len() as u64 * y.len() as u64 <= 40_000).then_some((x, y))
+    }
+
+    /// Euklid Editor: the pictures behind the whole page. A browser takes them from the root, or from `<body>` if that has none.
+    pub(super) fn draw_paper(&self, scene: &mut impl PaintScene) {
+        let bg_styles = &self.style.get_background();
+        for idx in (0..bg_styles.background_image.0.len()).rev() {
+            let layer = ImageLayerStyles::from_background(bg_styles, &self.element.background_images, idx);
+            if !layer_paints_nothing(&layer) {
+                self.draw_image_layer(scene, &layer);
+            }
         }
     }
 
@@ -466,11 +510,7 @@ impl ElementCx<'_, '_> {
             return;
         }
 
-        let (origin_rect, base_transform) = if self.layer_is_fixed(layer) {
-            self.fixed_positioning_area()
-        } else {
-            (self.box_rect(layer.origin), self.transform)
-        };
+        let (origin_rect, base_transform, clip_rect) = self.layer_areas(layer);
 
         let frame_w = (origin_rect.width() / self.scale) as f32;
         let frame_h = (origin_rect.height() / self.scale) as f32;
@@ -488,10 +528,10 @@ impl ElementCx<'_, '_> {
         }
         .filter(|r| r.is_finite() && *r > 0.0);
 
-        let bg_size = compute_layer_size(
+        let (bg_pos, bg_size) = compute_layer_position_and_size(
             layer,
-            frame_w,
-            frame_h,
+            frame_w as f64,
+            frame_h as f64,
             BackgroundSizeComputeMode::Intrinsic {
                 width: intrinsic_width,
                 height: intrinsic_height,
@@ -509,20 +549,21 @@ impl ElementCx<'_, '_> {
             (bg_size.height * self.scale) as f32,
         );
 
-        let bg_pos = compute_layer_position(
-            layer,
-            frame_w - bg_size.width as f32,
-            frame_h - bg_size.height as f32,
-        );
-
-        let transform = base_transform
-            * kurbo::Affine::translate((
-                origin_rect.x0 + bg_pos.x * self.scale,
-                origin_rect.y0 + bg_pos.y * self.scale,
-            ))
-            * viewport;
-
-        self.context.draw_svg_image(scene, &svg.tree, transform);
+        // Euklid Editor: repeated as other pictures are.
+        let BackgroundRepeat(repeat_x, repeat_y) = layer.repeat;
+        let (wide, tall) = (bg_size.width * self.scale, bg_size.height * self.scale);
+        let x = axis_tiling(*repeat_x, origin_rect.x0, origin_rect.width(), clip_rect.x0, clip_rect.width(), bg_pos.x * self.scale, wide);
+        let y = axis_tiling(*repeat_y, origin_rect.y0, origin_rect.height(), clip_rect.y0, clip_rect.height(), bg_pos.y * self.scale, tall);
+        let first = base_transform.pre_translate(Vec2::new(x.translate, y.translate));
+        let Some((columns, rows)) = self.tiles_in_sight(first, &x, &y) else {
+            return;
+        };
+        for hc in rows {
+            for wc in columns.clone() {
+                let at = first.pre_translate(Vec2::new(wc as f64 * x.stride, hc as f64 * y.stride));
+                self.context.draw_svg_image(scene, &svg.tree, at * viewport);
+            }
+        }
     }
 
     fn draw_raster_image_layer(&self, scene: &mut impl PaintScene, layer: &ImageLayerStyles) {
@@ -536,11 +577,7 @@ impl ElementCx<'_, '_> {
         let image_rendering = self.style.clone_image_rendering();
         let quality = to_image_quality(image_rendering);
 
-        let (origin_rect, base_transform) = if self.layer_is_fixed(layer) {
-            self.fixed_positioning_area()
-        } else {
-            (self.box_rect(layer.origin), self.transform)
-        };
+        let (origin_rect, base_transform, clip_rect) = self.layer_areas(layer);
 
         let image_width = image_data.width as f64;
         let image_height = image_data.height as f64;
@@ -564,6 +601,7 @@ impl ElementCx<'_, '_> {
             *repeat_x,
             origin_rect.x0,
             origin_rect.width(),
+            (clip_rect.x0, clip_rect.width()),
             bg_pos.x,
             bg_size.width,
             image_width,
@@ -573,6 +611,7 @@ impl ElementCx<'_, '_> {
             *repeat_y,
             origin_rect.y0,
             origin_rect.height(),
+            (clip_rect.y0, clip_rect.height()),
             bg_pos.y,
             bg_size.height,
             image_height,
@@ -615,16 +654,7 @@ impl ElementCx<'_, '_> {
         // For a fixed layer the positioning area (the viewport) already covers
         // everything visible, so it also serves as the clip rect (no extension
         // towards the clip box is needed).
-        let (origin_rect, base_transform, clip_rect) = if self.layer_is_fixed(layer) {
-            let (viewport_rect, transform) = self.fixed_positioning_area();
-            (viewport_rect, transform, viewport_rect)
-        } else {
-            (
-                self.box_rect(layer.origin),
-                self.transform,
-                self.box_rect(layer.clip),
-            )
-        };
+        let (origin_rect, base_transform, clip_rect) = self.layer_areas(layer);
 
         let (bg_pos, bg_size) = compute_layer_position_and_size(
             layer,
@@ -638,7 +668,7 @@ impl ElementCx<'_, '_> {
 
         let BackgroundRepeat(repeat_x, repeat_y) = layer.repeat;
 
-        let x = gradient_axis_tiling(
+        let x = axis_tiling(
             *repeat_x,
             origin_rect.x0,
             origin_rect.width(),
@@ -647,7 +677,7 @@ impl ElementCx<'_, '_> {
             bg_pos.x,
             bg_size.width,
         );
-        let y = gradient_axis_tiling(
+        let y = axis_tiling(
             *repeat_y,
             origin_rect.y0,
             origin_rect.height(),
@@ -657,19 +687,12 @@ impl ElementCx<'_, '_> {
             bg_size.height,
         );
 
-        // FIXME: https://wpt.live/css/css-backgrounds/background-size/background-size-near-zero-gradient.html
-        if x.count as u64 * y.count as u64 > 500 {
-            return;
-        }
-
         let tile_rect = Rect::new(0.0, 0.0, x.rect_len, y.rect_len);
-        let bounding_box = self.frame.border_box.bounding_box();
         let current_color = self.style.clone_color();
 
         let (gradient, gradient_transform) = to_peniko_gradient(
             gradient,
             tile_rect,
-            bounding_box,
             self.scale,
             &current_color,
         );
@@ -680,8 +703,11 @@ impl ElementCx<'_, '_> {
             y: y.translate,
         });
 
-        for hc in 0..y.count {
-            for wc in 0..x.count {
+        let Some((columns, rows)) = self.tiles_in_sight(transform, &x, &y) else {
+            return;
+        };
+        for hc in rows {
+            for wc in columns.clone() {
                 let transform = transform.pre_translate(Vec2 {
                     x: wc as f64 * x.stride,
                     y: hc as f64 * y.stride,
@@ -707,36 +733,41 @@ fn compute_layer_position_and_size(
     size_mode: BackgroundSizeComputeMode,
 ) -> (Point, Size) {
     use BackgroundRepeatKeyword::*;
+    use style::values::generics::length::GenericLengthPercentageOrAuto as Lpa;
 
+    let plain = matches!(size_mode, BackgroundSizeComputeMode::Auto);
     let bg_size = compute_layer_size(layer, container_w as f32, container_h as f32, size_mode);
+
+    let BackgroundRepeat(repeat_x, repeat_y) = layer.repeat;
+
+    let bg_size = if matches!(repeat_x, Round) && matches!(repeat_y, Round) {
+        let count = (container_w / bg_size.width).round().max(1.0);
+        let width = container_w / count;
+
+        let count = (container_h / bg_size.height).round().max(1.0);
+        let height = container_h / count;
+
+        Size::new(width, height)
+    } else if matches!(repeat_x, Round) {
+        let count = (container_w / bg_size.width).round().max(1.0);
+        let width = container_w / count;
+        // Euklid Editor: a side that says nothing goes with the other one.
+        let free = matches!(layer.size, BackgroundSize::ExplicitSize { height: Lpa::Auto, .. }) && !plain;
+        Size::new(width, if free { bg_size.height * width / bg_size.width } else { bg_size.height })
+    } else if matches!(repeat_y, Round) {
+        let count = (container_h / bg_size.height).round().max(1.0);
+        let height = container_h / count;
+        let free = matches!(layer.size, BackgroundSize::ExplicitSize { width: Lpa::Auto, .. }) && !plain;
+        Size::new(if free { bg_size.width * height / bg_size.height } else { bg_size.width }, height)
+    } else {
+        bg_size
+    };
 
     let bg_pos = compute_layer_position(
         layer,
         (container_w - bg_size.width) as f32,
         (container_h - bg_size.height) as f32,
     );
-
-    let BackgroundRepeat(repeat_x, repeat_y) = layer.repeat;
-
-    let bg_size = if matches!(repeat_x, Round) && matches!(repeat_y, Round) {
-        let count = (container_w / bg_size.width).round();
-        let width = container_w / count;
-
-        let count = (container_h / bg_size.height).round();
-        let height = container_h / count;
-
-        Size::new(width, height)
-    } else if matches!(repeat_x, Round) {
-        let count = (container_w / bg_size.width).round();
-        let width = container_w / count;
-        Size::new(width, bg_size.height)
-    } else if matches!(repeat_y, Round) {
-        let count = (container_h / bg_size.height).round();
-        let height = container_h / count;
-        Size::new(bg_size.width, height)
-    } else {
-        bg_size
-    };
 
     (bg_pos, bg_size)
 }
@@ -915,6 +946,7 @@ fn raster_axis_tiling(
     repeat: BackgroundRepeatKeyword,
     origin_start: f64,
     origin_len: f64,
+    (clip_start, clip_len): (f64, f64),
     bg_pos: f64,
     tile_len: f64,
     image_len: f64,
@@ -924,18 +956,26 @@ fn raster_axis_tiling(
 
     match repeat {
         Repeat | Round => {
-            let extend_len = extend(bg_pos, tile_len);
+            // Euklid Editor: from the edge of the box that is filled, which lies outside the one it is laid out in.
+            let start = clip_start.min(origin_start);
+            let end = (clip_start + clip_len).max(origin_start + origin_len);
+            let extend_len = extend(origin_start - start + bg_pos, tile_len);
             AxisTiling {
-                translate: origin_start - extend_len,
-                rect_len: (origin_len + extend_len) / ratio,
+                translate: start - extend_len,
+                rect_len: (end - start + extend_len) / ratio,
                 count: 1,
                 stride: 0.0,
             }
         }
         Space => {
             let (count, stride) = compute_space_count_and_stride(origin_len, tile_len);
+            // Euklid Editor: they go on past the box they are laid out in.
+            let end = (clip_start + clip_len).max(origin_start + origin_len);
+            let before = if count > 1 { ((origin_start - clip_start) / stride).ceil().max(0.0) } else { 0.0 };
+            let after = if count > 1 { ((end - origin_start) / stride).ceil().max(count as f64) as u32 } else { 1 };
+            let count = after + before as u32;
             AxisTiling {
-                translate: origin_start + if count == 1 { bg_pos } else { 0.0 },
+                translate: origin_start - before * stride + if count == 1 { bg_pos } else { 0.0 },
                 rect_len: image_len,
                 count,
                 stride,
@@ -954,7 +994,7 @@ fn raster_axis_tiling(
 /// gradients cannot rely on brush repetition, so `Repeat`/`Round` also produce
 /// explicit tiles. When the clip box extends beyond the origin box, tiling
 /// starts from the clip box edge so the pattern covers the whole clipped area.
-fn gradient_axis_tiling(
+fn axis_tiling(
     repeat: BackgroundRepeatKeyword,
     origin_start: f64,
     origin_len: f64,
@@ -987,8 +1027,13 @@ fn gradient_axis_tiling(
         }
         Space => {
             let (count, stride) = compute_space_count_and_stride(origin_len, tile_len);
+            // Euklid Editor: they go on past the box they are laid out in.
+            let end = (clip_start + clip_len).max(origin_start + origin_len);
+            let before = if count > 1 { ((origin_start - clip_start) / stride).ceil().max(0.0) } else { 0.0 };
+            let after = if count > 1 { ((end - origin_start) / stride).ceil().max(count as f64) as u32 } else { 1 };
+            let count = after + before as u32;
             AxisTiling {
-                translate: origin_start + if count == 1 { bg_pos } else { 0.0 },
+                translate: origin_start - before * stride + if count == 1 { bg_pos } else { 0.0 },
                 rect_len: tile_len,
                 count,
                 stride,

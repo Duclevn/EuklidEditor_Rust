@@ -61,7 +61,7 @@ async function worker() {
         const f = path.join(home, decodeURIComponent(u.pathname).split("/").slice(3).join("/")), kind = f.split(".").pop().toLowerCase();
         if (!f.startsWith(home) || !fs.existsSync(f)) return r.respond({ status: 404, body: "" });
         r.respond({ status: 200, contentType: { svg: "image/svg+xml", jpg: "image/jpeg" }[kind] ?? "image/" + kind, body: fs.readFileSync(f) });
-      }); await page.setViewport({ width: 900, height: 900 });
+      }); await page.setViewport({ width: 900, height: 900, deviceScaleFactor: +(process.env.SCALE ?? 1) });
       await page.setContent("<!doctype html>" + inner, { timeout: 8000, waitUntil: "load" });
       const h = await Promise.race([page.$eval("html", e => Math.ceil(Math.max(e.scrollHeight, e.getBoundingClientRect().height))), new Promise(r => setTimeout(() => r(900), 4000))]);
       await page.screenshot({ path: `${out}/${n}.png`, clip: { x: 0, y: 0, width: 900, height: Math.min(6000, Math.max(900, h)) }, captureBeyondViewport: true });

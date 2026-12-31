@@ -100,6 +100,7 @@ their licence does not allow it.
 | PlantUML | 293 | about 240 | 16 are not drawn and say so; about 37 have the same boxes, links and words in another arrangement |
 | PlantUML, diagrams of seven projects that no correction was made for | 396 | the words of all that 1.1.1 draws are there | 5 mistakes here, corrected since. 18 are drawn only here (1.1.1 gives up or takes more than 25 s); a `par2` stands below what is before it, where 1.1.1 draws it over that |
 | SVG, 1,211 files that no correction was made for | 1,211 | all but one kind (labels in HTML, corrected since) | what moves is shown at its start |
+| SVG, all 231 files of nine Vietnamese projects that no correction was made for | 231 | 227 the same or a hair apart | one mistake here, corrected since: a font that the file brings along (`@font-face` with its data, as Excalidraw writes it) was not used. Of the rest one has a font that this machine lacks, one only parts to be used elsewhere, and one is empty |
 | OpenAPI and Swagger, real APIs, the words of all operations opened | 198 | 174 to the last word, 18 more within 1 % | 6: in 3 1.1.1 shows less (a reference it refuses, `allOf` under a member named `properties`, errors of its own); two texts made for a pattern; one was the same in a second measurement |
 | OpenAPI and Swagger, other real APIs, the height of the page with all operations open, 600 and 900 px wide | 112 | 96 within 1 % (half within 0.13 %) | the rest shows addresses that 1.1.1 leaves out, or has long words by a tag |
 | The same, 148 other APIs that no correction was made for | 129 that 1.1.1 shows whole | 102 to the last word, 17 more within 1 % | 10: one mistake here, corrected since (a list of objects as the value of a field); 1.1.1 shows less or gives up on the others |
@@ -112,7 +113,10 @@ their licence does not allow it.
 | HTML: pages of MDN, e-mails, articles saved from news sites, against a browser without scripts | 257 | 156, and 26 a hair apart | 75: pictures that the collection lacks and the browser's own player for films, most of all; formulas in MathML; every page was drawn, in 0.1 s on average |
 | HTML, 117 small pages for one feature each | 117 | 92, and 16 a hair apart | 9: listed under Differences |
 | HTML, 456 pages that no correction was made for, against the frame of 1.1.1 itself | 456 | 391, and 22 a hair apart | 43: nearly all since more is shown here (SVG, `center`, `header`, styles of `<body>`); fonts of this machine for Arabic and Hindi |
+| HTML, all 97 pages of the same nine projects, against 1.1.1 and a browser without scripts | 97 | 93, or with more shown than in 1.1.1 | two mistakes here, corrected since: colours that run into each other did not cover the page when `<body>` has them, and a `<canvas>` kept its place. The rest are pages that ask for a dark sheet |
 | HTML, 152 small pieces, one way of CSS each | 152 | 141 | 11: listed under Differences |
+| HTML, 111 ways to fill a box or the page (gradients, repeated pictures), at 100 % and at 150 % | 222 | 214 | none left that can be seen. Written after the row on 97 pages, they led to seven more corrections: grids of thin lines, repeated SVG, gradients with a size or towards a corner, colours after the end, rings, `space` and `round`, lengths at 150 % |
+| HTML, 114 pages of layout as reports and dashboards have it (floats, grids, tables, lists, moved and cut boxes) | 114 | 108 | none that hides something. Nine corrections since the first round (104): words beside a float, margins there, signs of lists, `clip-path`, `position: relative` on words, captions. What is left: `subgrid`, `vector-effect`, tabs among letters of unequal width, a few pixels of other fonts |
 | CSV and TSV, against the reader of Python | 1,607 | 1,600 | 7 with the line ends of old Macs, which the editor turns before |
 | YAML and JSON, configuration files and data of other projects, against js-yaml and `JSON.parse` | 8,397 | 8,341, 223 of them refused by both | 1 (corrected since); 55 are read only here: tags of a program's own, `? ` before a map |
 | Format Document, JSON and XML files of others | 3,184 | every file keeps every token; a second run changes nothing | 26 files that are no XML are refused, and stay as they are |
@@ -230,6 +234,7 @@ their licence does not allow it.
 - HTML, not drawn as a browser does, and the status bar says so: vertical writing (it runs across), `filter`, small
   capitals, pictures as borders, text in CSS columns (one column), formulas in MathML (plain text). Without a word of it:
   `::first-letter` and `::first-line`, `ruby`, `list-style-image`, `@container`, a shadow under text is not blurred.
+- HTML, not drawn as a browser does, and without a word of it: `subgrid` (its columns are its own), `vector-effect`.
 - HTML: the sheet of a page ends with the pane; in 1.1.1 it is a little higher, so that there are two bars to scroll.
 - HTML: nothing moves. What a page fades or slides in is there from the start; what it repeats without end stands still.
   1.1.1 plays such movements.

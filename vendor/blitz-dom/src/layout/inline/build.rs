@@ -84,6 +84,20 @@ pub(crate) fn build_inline_layout_into(
             // path already asks for it; without the same span here a marker like
             // disclosure-closed (U+25B8) falls back to the element's own font and
             // renders as a missing glyph.
+            // Euklid Editor: the triangle of `<summary>` as large as Chromium has it, without a say in the height of the line.
+            Marker::Char(sign @ ('\u{25b8}' | '\u{25be}')) => {
+                let size = root_node.primary_styles().map_or(16.0, |s| s.clone_font().font_size.used_size().px());
+                builder.push_modified_span(
+                    [
+                        parley::StyleProperty::FontFamily(BULLET_FONT_FAMILY.into()),
+                        parley::StyleProperty::FontSize(size * 1.7),
+                        parley::StyleProperty::LineHeight(parley::LineHeight::Absolute(0.0)),
+                    ],
+                    CaseTransform::NONE,
+                );
+                builder.push_generated_text(marker_id, &sign.to_string());
+                builder.pop_span();
+            }
             Marker::Char(char) => {
                 builder.push_modified_span(
                     [parley::StyleProperty::FontFamily(BULLET_FONT_FAMILY.into())],

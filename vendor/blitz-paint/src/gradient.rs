@@ -48,7 +48,6 @@ type ConicGradient<'a> = (
 pub(crate) fn to_peniko_gradient(
     gradient: &StyloGradient,
     origin_rect: Rect,
-    bounding_box: Rect,
     scale: f64,
     current_color: &AbsoluteColor,
 ) -> (peniko::Gradient, Option<Affine>) {
@@ -63,7 +62,6 @@ pub(crate) fn to_peniko_gradient(
         } => linear_gradient(
             (direction, items, *flags),
             origin_rect,
-            bounding_box,
             scale,
             current_color,
         ),
@@ -74,27 +72,27 @@ pub(crate) fn to_peniko_gradient(
             flags,
             // compat_mode,
             ..
-        } => radial_gradient((shape, position, items, *flags), origin_rect, current_color),
+        } => radial_gradient((shape, position, items, *flags), origin_rect, scale, current_color),
         GenericGradient::Conic {
             angle,
             position,
             items,
             flags,
             ..
-        } => conic_gradient((angle, position, items, *flags), origin_rect, current_color),
+        } => conic_gradient((angle, position, items, *flags), origin_rect, scale, current_color),
     }
 }
 
 fn linear_gradient(
     gradient: LinearGradient,
     rect: Rect,
-    bounding_box: Rect,
     scale: f64,
     current_color: &AbsoluteColor,
 ) -> (peniko::Gradient, Option<Affine>) {
     let (direction, items, flags) = gradient;
 
-    let center = bounding_box.center();
+    // Euklid Editor: the middle of the picture, which is not that of the box when it has a size of its own.
+    let center = rect.center();
     let (start, end) = match direction {
         LineDirection::Angle(angle) => {
             let angle = -angle.radians64() + std::f64::consts::PI;
@@ -120,15 +118,13 @@ fn linear_gradient(
             }
         }
         LineDirection::Corner(horizontal, vertical) => {
-            let (start_x, end_x) = match horizontal {
-                HorizontalPositionKeyword::Right => (rect.x0, rect.x1),
-                HorizontalPositionKeyword::Left => (rect.x1, rect.x0),
-            };
-            let (start_y, end_y) = match vertical {
-                VerticalPositionKeyword::Top => (rect.y1, rect.y0),
-                VerticalPositionKeyword::Bottom => (rect.y0, rect.y1),
-            };
-            (Point::new(start_x, start_y), Point::new(end_x, end_y))
+            // Euklid Editor: the two other corners have the colour of the middle, so in a box that is no square the line
+            // does not run from corner to corner (CSS Images 3, 3.1.1).
+            let right = if matches!(horizontal, HorizontalPositionKeyword::Right) { 1.0 } else { -1.0 };
+            let down = if matches!(vertical, VerticalPositionKeyword::Bottom) { 1.0 } else { -1.0 };
+            let (w, h) = (rect.width(), rect.height());
+            let half = Vec2::new(h * right, w * down) * (w * h / (w * w + h * h).max(f64::MIN_POSITIVE));
+            (center - half, center + half)
         }
     };
 
@@ -148,7 +144,7 @@ fn linear_gradient(
         &mut gradient,
         repeating,
     );
-    if repeating && gradient.stops.len() > 1 {
+    if gradient.stops.len() > 1 && (first_offset, last_offset) != (0.0, 1.0) {
         gradient.kind = peniko::GradientKind::Linear(LinearGradientPosition {
             start: start + (end - start) * first_offset as f64,
             end: end + (start - end) * (1.0 - last_offset) as f64,
@@ -161,6 +157,7 @@ fn linear_gradient(
 fn radial_gradient(
     gradient: RadialGradient,
     rect: Rect,
+    scale: f64,
     current_color: &AbsoluteColor,
 ) -> (peniko::Gradient, Option<Affine>) {
     let (shape, position, items, flags) = gradient;
@@ -173,13 +170,13 @@ fn radial_gradient(
     });
 
     let (width_px, height_px) = (
-        resolve_gradient_length(&position.horizontal, rect.width()),
-        resolve_gradient_length(&position.vertical, rect.height()),
+        resolve_gradient_length(&position.horizontal, rect.width(), scale),
+        resolve_gradient_length(&position.vertical, rect.height(), scale),
     );
 
     let gradient_scale: Option<Vec2> = match shape {
         GenericEndingShape::Circle(circle) => {
-            let scale = match circle {
+            let radius = match circle {
                 GenericCircle::Extent(extent) => match extent {
                     ShapeExtent::FarthestSide => width_px
                         .max(rect.width() - width_px)
@@ -197,9 +194,9 @@ fn radial_gradient(
                         .hypot(height_px.abs().min((rect.height() - height_px).abs())),
                     _ => 0.0,
                 },
-                GenericCircle::Radius(radius) => radius.0.px() as f64,
+                GenericCircle::Radius(radius) => radius.0.px() as f64 * scale,
             };
-            Some(Vec2::new(scale, scale))
+            Some(Vec2::new(radius, radius))
         }
         GenericEndingShape::Ellipse(ellipse) => match ellipse {
             GenericEllipse::Extent(extent) => match extent {
@@ -226,8 +223,8 @@ fn radial_gradient(
                 _ => None,
             },
             GenericEllipse::Radii(x, y) => Some(Vec2::new(
-                resolve_gradient_length(&x.0, rect.width()),
-                resolve_gradient_length(&y.0, rect.height()),
+                resolve_gradient_length(&x.0, rect.width(), scale),
+                resolve_gradient_length(&y.0, rect.height(), scale),
             )),
         },
     };
@@ -238,18 +235,24 @@ fn radial_gradient(
             let (first_offset, last_offset) = resolve_length_color_stops(
                 current_color,
                 items,
-                CSSPixelLength::new(gradient_scale.x as f32),
+                CSSPixelLength::new((gradient_scale.x / scale) as f32),
                 &mut gradient,
                 repeating,
             );
-            let scale = if repeating && gradient.stops.len() >= 2 {
-                (last_offset - first_offset) as f64
-            } else {
-                1.0
-            };
+            // Euklid Editor: rings that start at some distance from the middle, and colours that stand outside the shape.
+            if gradient.stops.len() > 1 && last_offset > first_offset {
+                let turn = last_offset - first_offset;
+                let start = if first_offset < 0.0 { first_offset.rem_euclid(turn) } else { first_offset };
+                gradient.kind = peniko::GradientKind::Radial(peniko::RadialGradientPosition {
+                    start_center: Point::ZERO,
+                    start_radius: start,
+                    end_center: Point::ZERO,
+                    end_radius: start + turn,
+                });
+            }
             Some(
-                Affine::scale_non_uniform(gradient_scale.x * scale, gradient_scale.y * scale)
-                    .then_translate(get_translation(position, rect)),
+                Affine::scale_non_uniform(gradient_scale.x, gradient_scale.y)
+                    .then_translate(get_translation(position, rect, scale)),
             )
         } else {
             None
@@ -262,6 +265,7 @@ fn radial_gradient(
 fn conic_gradient(
     gradient: ConicGradient,
     rect: Rect,
+    scale: f64,
     current_color: &AbsoluteColor,
 ) -> (peniko::Gradient, Option<Affine>) {
     let (angle, position, items, flags) = gradient;
@@ -281,6 +285,18 @@ fn conic_gradient(
         &mut gradient,
         repeating,
     );
+    // Euklid Editor: what stands after a whole turn is not seen.
+    if !repeating && last_offset > 1.0 {
+        for stop in &mut *gradient.stops {
+            stop.offset *= last_offset;
+        }
+        while gradient.stops.len() > 1 && gradient.stops[gradient.stops.len() - 2].offset >= 1.0 {
+            gradient.stops.pop();
+        }
+        if let [.., a, b] = &mut gradient.stops[..] {
+            *b = ColorStop { offset: 1.0, color: between(a, b, 1.0) };
+        }
+    }
     if repeating && gradient.stops.len() >= 2 {
         gradient.kind = peniko::GradientKind::Sweep(SweepGradientPosition {
             center: Point::new(0.0, 0.0),
@@ -291,7 +307,7 @@ fn conic_gradient(
 
     let gradient_transform = Some(
         Affine::rotate(angle.radians() as f64 - std::f64::consts::PI / 2.0)
-            .then_translate(get_translation(position, rect)),
+            .then_translate(get_translation(position, rect, scale)),
     );
 
     (gradient, gradient_transform)
@@ -374,7 +390,7 @@ fn resolve_color_stops<T>(
             }
         };
 
-        if idx == 0 && !repeating && offset != 0.0 {
+        if idx == 0 && !repeating && offset > 0.0 {
             gradient
                 .stops
                 .push(peniko::ColorStop { color, offset: 0.0 });
@@ -468,6 +484,21 @@ fn resolve_color_stops<T>(
         }
         (first_offset, last_offset)
     } else {
+        // Euklid Editor: colours before the start and after the end.
+        while gradient.stops.len() > 1 && gradient.stops[1].offset <= 0.0 {
+            gradient.stops.remove(0);
+        }
+        if gradient.stops.first().is_some_and(|s| s.offset < 0.0) {
+            let color = if gradient.stops.len() > 1 { between(&gradient.stops[0], &gradient.stops[1], 0.0) } else { gradient.stops[0].color };
+            gradient.stops[0] = ColorStop { offset: 0.0, color };
+        }
+        let last = gradient.stops.last().map_or(1.0, |s| s.offset);
+        if last > 1.0 && gradient.stops.len() > 1 {
+            for stop in &mut *gradient.stops {
+                stop.offset /= last;
+            }
+            return (0.0, last);
+        }
         // Ensure that the gradient ends at offset 1.0
         if gradient.stops.len() > 1 {
             let last_stop = &gradient.stops.last().unwrap();
@@ -481,6 +512,15 @@ fn resolve_color_stops<T>(
         }
         (0.0, 1.0)
     }
+}
+
+/// Euklid Editor: the colour at `at` between two stops, as it is without its opacity.
+fn between(a: &ColorStop, b: &ColorStop, at: f32) -> DynamicColor {
+    let k = ((at - a.offset) / (b.offset - a.offset)).clamp(0.0, 1.0);
+    let ([r, g, b_, x], [r2, g2, b2, x2]) = (a.color.components, b.color.components);
+    let alpha = x + (x2 - x) * k;
+    let mix = |p: f32, q: f32| if alpha > 0.0 { (p * x * (1.0 - k) + q * x2 * k) / alpha } else { 0.0 };
+    DynamicColor::from_alpha_color(Color::new([mix(r, r2), mix(g, g2), mix(b_, b2), alpha]))
 }
 
 #[inline]
@@ -511,22 +551,25 @@ fn resolve_angle_color_stops(
 }
 
 #[inline]
-fn resolve_gradient_length(value: &LengthPercentage, basis: f64) -> f64 {
+fn resolve_gradient_length(value: &LengthPercentage, basis: f64, scale: f64) -> f64 {
     // Percentage resolution can overflow even though computed lengths are finite.
-    value
-        .resolve(CSSPixelLength::new(basis as f32))
+    // Euklid Editor: the page has its lengths in CSS pixels, the box has those of the screen.
+    let length = value
+        .resolve(CSSPixelLength::new((basis / scale) as f32))
         .px()
-        .clamp(f32::MIN, f32::MAX) as f64
+        .clamp(f32::MIN, f32::MAX);
+    length as f64 * scale
 }
 
 #[inline]
 fn get_translation(
     position: &GenericPosition<LengthPercentage, LengthPercentage>,
     rect: Rect,
+    scale: f64,
 ) -> Vec2 {
     Vec2::new(
-        rect.x0 + resolve_gradient_length(&position.horizontal, rect.width()),
-        rect.y0 + resolve_gradient_length(&position.vertical, rect.height()),
+        rect.x0 + resolve_gradient_length(&position.horizontal, rect.width(), scale),
+        rect.y0 + resolve_gradient_length(&position.vertical, rect.height(), scale),
     )
 }
 
@@ -538,7 +581,7 @@ mod tests {
     fn gradient_percentage_overflow_is_clamped() {
         for percentage in [f32::MAX, f32::MIN] {
             let value = LengthPercentage::new_percent(Percentage(percentage));
-            assert_eq!(resolve_gradient_length(&value, 300.0), percentage as f64);
+            assert_eq!(resolve_gradient_length(&value, 300.0, 1.0), percentage as f64);
         }
     }
 
@@ -546,7 +589,7 @@ mod tests {
     fn finite_gradient_lengths_are_preserved() {
         let length = LengthPercentage::new_length(CSSPixelLength::new(-12.0));
         let percentage = LengthPercentage::new_percent(Percentage(-0.5));
-        assert_eq!(resolve_gradient_length(&length, 300.0), -12.0);
-        assert_eq!(resolve_gradient_length(&percentage, 300.0), -150.0);
+        assert_eq!(resolve_gradient_length(&length, 300.0, 1.0), -12.0);
+        assert_eq!(resolve_gradient_length(&percentage, 300.0, 1.0), -150.0);
     }
 }

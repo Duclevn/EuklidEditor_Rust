@@ -640,6 +640,15 @@ fn compute_presentational_hints(node: &Node, elem: &ElementData) -> Presentation
             hints.push(PropertyDeclaration::BackgroundColor(color));
         }
 
+        // Euklid Editor: `bordercolor`, for the four edges.
+        if &**name == "bordercolor"
+            && elem.name.ns == ns!(html)
+            && matches_tag!(tag, "table" | "thead" | "tbody" | "tfoot" | "tr" | "td" | "th")
+            && let Some(color) = parse_color_attr(value)
+        {
+            hints.extend(apply_to_all!(color => BorderTopColor, BorderRightColor, BorderBottomColor, BorderLeftColor));
+        }
+
         if *name == local_name!("hidden") {
             use style::values::specified::Display;
             hints.push(PropertyDeclaration::Display(Display::None));

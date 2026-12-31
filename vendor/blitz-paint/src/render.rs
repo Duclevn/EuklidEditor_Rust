@@ -114,7 +114,11 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                 .map_or(&GenericColor::TRANSPARENT_BLACK, |s| {
                     s.get_background_color()
                 });
-            if *color == GenericColor::TRANSPARENT_BLACK {
+            // Euklid Editor: a root that has a picture keeps its own ground.
+            let bare = styles.as_ref().is_none_or(|s| {
+                s.get_background().background_image.0.iter().all(|i| matches!(i, style::values::generics::image::Image::None))
+            });
+            if *color == GenericColor::TRANSPARENT_BLACK && bare {
                 root.children.iter().find_map(|id| {
                     dom.get_node(*id)
                         .filter(|node| node.data.is_element_with_tag_name(&local_name!("body")))
@@ -215,6 +219,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                 })
         };
 
+        self.draw_paper(scene, root_element, root_transform);
         self.render_element(scene, root_id, root_transform, viewport_clip_rect);
 
         // Render debug overlay
@@ -247,6 +252,22 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
                     self.initial_y,
                 );
             }
+        }
+    }
+
+    /// Euklid Editor: the pictures behind the whole page.
+    fn draw_paper(&self, scene: &mut impl PaintScene, root: &Node, root_transform: Affine) {
+        let Some(node) = self.canvas_background_node_id.and_then(|id| self.dom.get_node(id)) else { return };
+        if node.element_data().is_none() || root.element_data().is_none() {
+            return;
+        }
+        let transform = self.node_transform(root, root_transform);
+        let mut cx = self.element_cx(node, *node.final_layout(), transform, None);
+        cx.frame = self.element_cx(root, *root.final_layout(), transform, None).frame;
+        if transform.determinant().abs() > 1e-9 {
+            let screen = Rect::new(0.0, 0.0, self.width as f64, self.height as f64);
+            cx.paper = Some(transform.inverse().transform_rect_bbox(screen));
+            cx.draw_paper(scene);
         }
     }
 
@@ -809,6 +830,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
             node,
             element,
             transform,
+            paper: None,
             #[cfg(feature = "svg")]
             svg: match element.image_data() {
                 Some(blitz_dom::node::ImageData::Svg(svg)) => Some(svg),
@@ -865,6 +887,8 @@ struct ElementCx<'dom, 'a> {
     node: &'dom Node,
     element: &'dom ElementData,
     transform: Affine,
+    /// Euklid Editor: what the ground of the page fills, when it is that which is drawn.
+    paper: Option<Rect>,
     #[cfg(feature = "svg")]
     svg: Option<&'dom blitz_dom::node::SvgImageData>,
     text_input: Option<&'dom TextInputData>,
@@ -1125,7 +1149,8 @@ impl ElementCx<'_, '_> {
                     scale: k,
                     node,
                     element,
-                    transform: transform * Affine::translate((p.x.0, top)),
+                    transform: transform * Affine::translate((p.x.0, top)) * Affine::translate(crate::text::moved(doc, p.id, root, k)),
+                    paper: None,
                     #[cfg(feature = "svg")]
                     svg: None,
                     text_input: None,
@@ -1298,6 +1323,7 @@ impl ElementCx<'_, '_> {
             marker,
             position: ListItemLayoutPosition::Outside(layout),
             content_box_subpixel_offset,
+            look,
         }) = self.list_item
         {
             let x_padding = match marker {
@@ -1337,7 +1363,7 @@ impl ElementCx<'_, '_> {
                 self.transform * Affine::translate((pos.x * self.scale, pos.y * self.scale));
 
             if let Marker::Char(sign) = marker {
-                return self.draw_sign(scene, *sign, layout, pos);
+                return self.draw_sign(scene, *sign, layout, pos, look.as_deref().unwrap_or(&self.style));
             }
 
             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
@@ -1348,7 +1374,7 @@ impl ElementCx<'_, '_> {
                 transform,
                 TextPaintOptions {
                     scale: self.scale,
-                    brush_override: None,
+                    brush_override: look.as_ref().map(|l| l.clone_color().as_srgb_color()),
                     hint: self.visual_zoom == 1.0,
                 },
                 self.node.id,
@@ -1365,6 +1391,7 @@ impl ElementCx<'_, '_> {
         sign: char,
         layout: &parley::Layout<blitz_dom::node::TextBrush>,
         pos: Point,
+        look: &ComputedValues,
     ) {
         let Some(line) = layout.lines().next() else { return };
         let rtl = self.style.clone_direction() == Direction::Rtl;
@@ -1376,7 +1403,7 @@ impl ElementCx<'_, '_> {
         // The edge of the item's box that the sign stands beside.
         let edge = if rtl { pos.x - 8.0 } else { pos.x + 8.0 + layout.full_width() as f64 / scale };
         let part = (ascent * 2.0 / 3.0).floor();
-        let color = self.style.clone_color().as_srgb_color();
+        let color = look.clone_color().as_srgb_color();
         let place = |far: f64, size: f64| if rtl { edge + far - size } else { edge - far };
         let transform = self.transform * Affine::scale(self.scale);
         let whole = |r: Rect| {
@@ -1386,7 +1413,7 @@ impl ElementCx<'_, '_> {
         };
         match sign {
             '▾' | '▸' => {
-                let size = self.style.clone_font().font_size.used_size().px() as f64 * 0.66;
+                let size = look.clone_font().font_size.used_size().px() as f64 * 0.66;
                 let (x, y) = (place(8.0 + size, size), baseline - size);
                 let points = match (sign, rtl) {
                     ('▾', _) => [(0.0, 0.07), (0.5, 0.93), (1.0, 0.07)],

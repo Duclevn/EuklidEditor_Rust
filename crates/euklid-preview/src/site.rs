@@ -157,7 +157,7 @@ fn own_sheet(paper: Paper) -> String {
     let mut s = format!("body {{ background-color: {}; color: {}; }}", paper.ground.to_hex(), paper.text.to_hex());
     s.push_str(
         "iframe, frame, frameset, object, embed, template, noscript, noembed, noframes, audio:not([controls]), dialog:not([open]) { display: none !important; }
-        canvas { display: inline-block; } video { display: inline-block; width: 300px; height: 150px; background: black; } audio { display: inline-block; width: 300px; height: 54px; border-radius: 27px; background: #f1f3f4; } video > *, audio > *, canvas > * { display: none !important; }
+        video { display: inline-block; width: 300px; height: 150px; background: black; } audio { display: inline-block; width: 300px; height: 54px; border-radius: 27px; background: #f1f3f4; } video > *, audio > * { display: none !important; }
         q::before { content: '\\201C'; } q::after { content: '\\201D'; }
         abbr[title], acronym[title] { text-decoration: underline dotted; }
         ol[type=a s], li[type=a s] { list-style-type: lower-alpha; } ol[type=A s], li[type=A s] { list-style-type: upper-alpha; }
@@ -172,8 +172,9 @@ fn own_sheet(paper: Paper) -> String {
         table[rules=all i] > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 1px solid gray; }
         table[rules=rows i] > :is(thead, tbody, tfoot) > tr { border-top: 1px solid gray; border-bottom: 1px solid gray; }
         table[rules=cols i] > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 0 solid gray; border-left-width: 1px; border-right-width: 1px; }
-        table[border]:not([border='0']) { border: 1px outset; }
+        table[border]:not([border='0']) { border: 1px outset; } caption[align=bottom i] { caption-side: bottom; }
         table[bordercolor] > *, table[bordercolor] > * > tr, table[bordercolor] > * > tr > :is(td, th) { border-color: inherit; }
+        table[bordercolor][border]:not([border='0']) { border-style: solid; } table[bordercolor][border]:not([border='0']) > * > tr > :is(td, th) { border-color: inherit; border-style: solid; }
         *, *::before, *::after { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
         .euklid-gone { display: inline-block; } .euklid-lost > span { display: inline-block; width: 16px; height: 16px; vertical-align: text-bottom; background: url(LOST) center/contain no-repeat; }
         .euklid-bar { display: inline-block; width: 160px; height: 16px; } .euklid-meter { width: 80px; }
@@ -267,8 +268,16 @@ fn pictures(d: &mut BaseDocument, files: &Files) {
                     continue;
                 }
                 // Words stand in for it, or an empty box with the size that the page gives it.
-                let words = of("alt").filter(|w| !w.trim().is_empty());
-                let class = format!("{} {}", if words.is_some() { "euklid-lost" } else { "euklid-gone" }, of("class").unwrap_or_default());
+                // One that says nothing about words has the sign alone; one with empty words is for the eye and leaves nothing.
+                let words = of("alt").or_else(|| of("title")).filter(|w| !w.trim().is_empty());
+                // As in 1.1.1 this is for files beside the page, not for addresses in the network, which are not asked for.
+                let beside = |s: &String| {
+                    let s = s.trim();
+                    let first = s.split(['/', '\\', '?', '#']).next().unwrap_or("");
+                    !first.is_empty() && !first.contains(':') && !s.split(['/', '\\']).any(|p| p == "..")
+                };
+                let sign = words.is_some() || (of("alt").is_none() && src.as_ref().is_some_and(beside));
+                let class = format!("{} {}", if sign { "euklid-lost" } else { "euklid-gone" }, of("class").unwrap_or_default());
                 found.push((id, class, words.unwrap_or_default()));
             }
             kind @ ("progress" | "meter") => {
@@ -974,10 +983,14 @@ impl Viewer for SiteView {
 
 /// A page painted whole, as wide as told and no taller than `tallest`, and its text: for tests and comparisons.
 pub fn whole(html: &str, folder: Option<PathBuf>, paper: Paper, size: (u32, u32), tallest: u32) -> (Picture, String) {
+    whole_at(html, folder, paper, size, tallest, 1.0)
+}
+/// The same on a screen with `scale` pixels for each one of the page; `size` and `tallest` count those of the screen.
+pub fn whole_at(html: &str, folder: Option<PathBuf>, paper: Paper, size: (u32, u32), tallest: u32, scale: f32) -> (Picture, String) {
     let page = Page { html: html.into(), folder, paper };
-    let mut d = read(&page, size, 1.0);
+    let mut d = read(&page, size, scale);
     settle(&mut d);
-    let mut want = Want { page: 1, turns: 0, size, scale: 1.0, top: 0, tall: tallest };
+    let mut want = Want { page: 1, turns: 0, size, scale, top: 0, tall: tallest };
     let l = look(&d, want);
     let p = painted(&mut d, &mut want, &l, paper);
     (p, l.words.text)

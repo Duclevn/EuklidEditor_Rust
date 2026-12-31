@@ -423,3 +423,121 @@ fn a_report_in_vietnamese() {
     // The bars of the chart, in a colour from the page's own variable.
     assert!(s.place([0x0b, 0x6e, 0x4f]).is_some());
 }
+
+/// How far each channel may be off where colours run into each other.
+fn near(a: [u8; 3], b: [u8; 3]) -> bool {
+    a.iter().zip(b).all(|(a, b)| a.abs_diff(b) < 9)
+}
+
+#[test]
+fn the_ground_of_the_page_covers_all_of_it() {
+    // The colours of `<body>` lie as in the root, and go on where it ends.
+    let s = seen("<style>body{height:100px;margin:20px;background:linear-gradient(90deg,#f00,#00f)}</style>");
+    assert!(near(s.at(2, 390), [254, 0, 1]) && near(s.at(300, 390), [128, 0, 128]) && near(s.at(598, 5), [1, 0, 254]), "{:?}", [s.at(2, 390), s.at(300, 390), s.at(598, 5)]);
+    // A root with a ground of its own keeps `<body>` in its box.
+    let s = seen("<style>html{background:#0f0}body{height:100px;margin:20px;background:linear-gradient(#f00,#f00)}</style>");
+    assert_eq!(s.place([255, 0, 0]), Some((20, 20, 560, 100)));
+    // What lies behind the text lies before the ground.
+    let s = seen("<style>body{background:linear-gradient(#f00,#f00)}i{position:absolute;z-index:-1;left:40px;top:50px;width:30px;height:20px;background:#00f}</style><i></i>");
+    assert_eq!(s.place([0, 0, 255]), Some((40, 50, 30, 20)));
+}
+
+#[test]
+fn pictures_are_repeated_and_colours_run_as_told() {
+    const DOT: &str = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'%3E%3Cpath d='M0 0h10v10h-10z' fill='%23f00'/%3E%3C/svg%3E\")";
+    let at = |css: &str, x, y| seen(&format!("<style>body{{margin:0}}div{{width:200px;height:100px;background:{css}}}</style><div></div>")).at(x, y);
+    let (red, blue, white) = ([255, 0, 0], [0, 0, 255], [255, 255, 255]);
+    assert_eq!([at(DOT, 85, 45), at(DOT, 95, 45), at(DOT, 195, 5)], [red, white, white]);
+    let across = format!("{DOT} 5px 0 repeat-x");
+    assert_eq!([at(&across, 90, 5), at(&across, 90, 25)], [red, white]);
+    // A grid of thin lines, thousands of pieces.
+    let grid = "linear-gradient(#00f 1px,transparent 1px) 0 0/5px 5px";
+    assert_eq!([at(grid, 100, 50), at(grid, 100, 52)], [blue, white]);
+    // One that has a size of its own turns around its own middle.
+    let sized = "linear-gradient(90deg,#f00 50%,#00f 50%) 0 0/100px 100px no-repeat";
+    assert_eq!([at(sized, 40, 50), at(sized, 60, 50), at(sized, 150, 50)], [red, blue, white]);
+    // To a corner: the two others have the colour of the middle.
+    let corner = "linear-gradient(to bottom right,#f00,#fff 50%,#00f)";
+    assert!(near(at(corner, 197, 1), white) && near(at(corner, 2, 97), white), "{:?}", at(corner, 197, 1));
+    // Colours that stand after the end.
+    let far = "linear-gradient(90deg,#f00 0,#f00 100px,#00f 100px,#00f 900px)";
+    assert_eq!([at(far, 90, 5), at(far, 110, 5)], [red, blue]);
+    let ring = "repeating-radial-gradient(circle at 0 0,#f00 10px 20px,#00f 20px 30px)";
+    assert_eq!([at(ring, 15, 0), at(ring, 25, 0), at(ring, 5, 0)], [red, blue, blue]);
+}
+
+#[test]
+fn lengths_in_colours_grow_with_the_screen() {
+    let html = "<style>body{margin:0}div{width:200px;height:100px;background:radial-gradient(circle at 100px 50px,#f00 20px,#00f 20px)}</style><div></div>";
+    let (p, _) = euklid_preview::site::whole_at(html, None, PAPER, (600, 400), 4000, 1.5);
+    let s = Seen { wide: p.width as usize, pixels: p.data, text: String::new() };
+    let (x, y, wide, tall) = s.place([255, 0, 0]).unwrap();
+    assert!(x.abs_diff(120) < 2 && y.abs_diff(45) < 2 && wide.abs_diff(60) < 3 && tall.abs_diff(60) < 3, "{:?}", (x, y, wide, tall));
+}
+
+#[test]
+fn a_canvas_is_what_stands_in_it() {
+    let s = seen("<style>body{margin:0}</style><canvas width=300 height=200></canvas><canvas width=300 height=200>no <b>picture</b></canvas><div style='width:9px;height:9px;background:#00f'></div>");
+    assert_eq!(s.text.trim(), "no picture");
+    assert!(s.place([0, 0, 255]).unwrap().1 < 40);
+}
+
+#[test]
+fn a_missing_picture_leaves_its_sign() {
+    let wide = |img: &str| seen(&format!("<style>body{{margin:0}}i{{display:inline-block;width:9px;height:9px;background:#00f}}</style>{img}<i></i>")).place([0, 0, 255]).unwrap().0;
+    assert_eq!([wide("<img src=none.png>"), wide("<img src=none.png alt=''>"), wide("<img>")], [16, 0, 0]);
+    assert!(wide("<img src=none.png alt=word>") > 30 && wide("<img src=none.png title=word>") > 30);
+}
+
+#[test]
+fn lines_go_round_a_float_and_no_further() {
+    // The float ends in the space between the paragraphs, so the second one has its whole width again.
+    let words = "Words that go on for a while so that they need more than one line. ".repeat(3);
+    let page = |tall: u32| {
+        seen(&format!("<style>body{{margin:0;font:16px/20px sans-serif}}i{{float:right;width:300px;height:{tall}px}}p{{margin:16px 0}}b{{background:#00f;color:#00f}}</style><p><i></i>one</p><p><b>{words}</b></p>"))
+    };
+    let (_, _, beside, _) = page(60).place([0, 0, 255]).unwrap();
+    let (_, _, free, _) = page(30).place([0, 0, 255]).unwrap();
+    assert!(beside > 300 && free > 400, "{beside} {free}");
+    let first_line = |s: Seen| (0..600).filter(|x| s.at(*x, 62) == [0, 0, 255]).max().unwrap();
+    assert!(first_line(page(30)) > 400 && first_line(page(60)) < 300);
+    // A float in the middle of a word that goes on to the next line is there once.
+    let s = seen(&format!("<style>body{{margin:0;width:300px;font:16px/20px sans-serif}}i{{float:right;width:50px;height:20px;background:#00f}}</style>{}", "Wo<i></i>rds ".repeat(1) + &words.replace("while", "wh<i></i>ile")));
+    let (x, _, wide, _) = s.place([0, 0, 255]).unwrap();
+    assert!(x >= 150 && x + wide == 300, "{x} {wide}");
+    // One after words does not end their line, also where a paragraph follows.
+    let s = seen("<style>body{margin:0;width:400px;font:16px/20px sans-serif}i{float:right;width:50px;height:20px;background:#00f}b{background:#f00;color:#f00}p{margin:20px 0}</style><div>Some words <i></i><b>and more</b><p>End</p></div>");
+    let (float, more) = (s.place([0, 0, 255]).unwrap(), s.place([255, 0, 0]).unwrap());
+    assert!(float.1 == 0 && float.0 == 350 && more.1 < 5 && more.0 > 60, "{float:?} {more:?}");
+}
+
+#[test]
+fn signs_of_a_list_as_the_page_wants_them() {
+    let s = seen("<style>body{margin:0}li::marker{color:#f00}ol li::marker{content:counter(list-item) ') '}</style><ul><li>a</ul><ol><li>b<li>c</ol>");
+    let (x, y, _, tall) = s.place([255, 0, 0]).unwrap();
+    assert!(x < 40 && y < 40 && tall > 40, "{x} {y} {tall}");
+}
+
+#[test]
+fn what_is_moved_from_its_place_is_drawn_there() {
+    let at = |css: &str| seen(&format!("<style>body{{margin:0}}b{{background:#00f;color:#00f;{css}}}</style><p>a <b>word</b> c</p>")).place([0, 0, 255]).unwrap();
+    let (x, y, _, _) = at("");
+    assert_eq!((at("position:relative;top:7px;left:30px").0, at("position:relative;top:7px;left:30px").1), (x + 30, y + 7));
+    assert_eq!((at("position:relative;bottom:5px;right:3px").0, at("position:relative;bottom:5px;right:3px").1), (x - 3, y - 5));
+}
+
+#[test]
+fn boxes_are_cut_to_a_shape() {
+    let s = |shape: &str| seen(&format!("<style>body{{margin:0}}div{{width:200px;height:100px;background:#00f;clip-path:{shape}}}</style><div></div>"));
+    // A share of the diagonal over the root of two: 158 pixels, not the 200 of the width.
+    let (_, _, wide, _) = s("circle(25%)").place([0, 0, 255]).unwrap();
+    assert!(wide.abs_diff(79) < 3, "{wide}");
+    let round = s("inset(10px round 20px)");
+    assert_eq!([round.at(12, 12), round.at(40, 12), round.at(100, 5)], [[255, 255, 255], [0, 0, 255], [255, 255, 255]]);
+}
+
+#[test]
+fn a_caption_stands_right_at_its_table() {
+    let top = |caption: &str| seen(&format!("<style>body{{margin:0}}table{{border-spacing:6px}}td{{background:#00f}}caption{{height:30px}}</style><table>{caption}<tr><td>a</table>")).place([0, 0, 255]).unwrap().1;
+    assert_eq!((top(""), top("<caption>x</caption>")), (6, 36));
+}

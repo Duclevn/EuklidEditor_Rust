@@ -234,3 +234,24 @@ fn any_style_is_survived() {
         assert!(one.elapsed().as_millis() < 2000, "{} ms: {svg}", one.elapsed().as_millis());
     }
 }
+
+/// A font of one letter: `A` is a black box, twice as wide as it is tall.
+const WIDE: &str = "d09GMgABAAAAAAEUAAoAAAAAAlwAAADNAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAoYOAE2AiQDCAsGAAQgBVcHIBvEAQCeBXaLc4p9NtPTiizGbs9jPJ8N2/s7c5VS488oVDcaJQlGgRVIhO4bD/q+MSV7GNcxJSRlKY0DaUytgP8/uBYpyngRJUqKU6vPvDix4tRwG1OPniCIxo02qv6ISAsFcDcGD7gm1PQGANiBgcKlElxqO7QWPOzXawmAARpBYwVoQDqrp6X5DCYQhJeztpPr/3XVhN/H17Ct3ndVGSDU3ANDMoCP/BEJDy2J1tWuBEQjYFhpJb0RawdzDMcujtD0Z9T91EhFlPaWO4gA";
+
+#[test]
+fn a_drawing_may_bring_its_own_font() {
+    let wide = |css: &str, family: &str| {
+        let svg = format!("<svg xmlns='http://www.w3.org/2000/svg' width='200' height='40'><style>{css}</style><text x='0' y='30' font-size='20' font-family='{family}'>A</text></svg>");
+        let p = Drawing::of_file(&svg).unwrap().paint(1.0).unwrap();
+        let row = &p.data[20 * 200 * 4..21 * 200 * 4];
+        row.as_chunks::<4>().0.iter().filter(|p| p[3] > 200).count()
+    };
+    let face = format!("@font-face {{ font-family: \"Hand\"; src: url(data:font/woff2;base64,{WIDE}) format('woff2'); }}");
+    assert_eq!(wide(&face, "Hand, monospace"), 40, "twice as wide as its size, under the name that the file gives it");
+    assert!(wide(&face, "monospace") < 20);
+    assert!(wide("", "Hand, monospace") < 20);
+    // One that is broken, or that stands somewhere else, is a font that is not there.
+    assert!(wide("@font-face { font-family: Hand; src: url(data:font/woff2;base64,d09GMgABAAAA) }", "Hand, monospace") < 20);
+    assert!(wide("@font-face { font-family: Hand; src: url(https://example.com/a.woff2) }", "Hand, monospace") < 20);
+    assert!(wide("@font-face { font-family: Hand; src: url(", "Hand, monospace") < 20);
+}

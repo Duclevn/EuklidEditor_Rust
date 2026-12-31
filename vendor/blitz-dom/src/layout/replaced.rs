@@ -10,7 +10,7 @@ use taffy::{
 pub(crate) fn is_replaced_element(tag_name: &LocalName) -> bool {
     *tag_name == local_name!("img")
         || *tag_name == local_name!("svg")
-        || *tag_name == local_name!("canvas")
+        // Euklid Editor: no script runs, and then a `<canvas>` is what stands in it.
         || *tag_name == local_name!("video")
         || *tag_name == local_name!("embed")
         || *tag_name == local_name!("iframe")

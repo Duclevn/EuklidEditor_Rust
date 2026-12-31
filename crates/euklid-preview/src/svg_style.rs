@@ -115,6 +115,33 @@ fn declarations(s: &str) -> Vec<(String, String, bool)> {
         .collect()
 }
 
+/// A font that the file brings along.
+pub struct Face {
+    pub family: String,
+    pub weight: u16,
+    pub italic: bool,
+    pub data: Vec<u8>,
+}
+/// The `@font-face` rules whose font stands in the file itself; no other one is fetched.
+pub fn faces(svg: &str) -> Vec<Face> {
+    let mut out = vec![];
+    for part in svg.split("@font-face").skip(1) {
+        let Some(body) = part.trim_start().strip_prefix('{').and_then(|b| b.split_once('}')).map(|b| b.0) else { continue };
+        let body = body.replace("&quot;", "\"").replace("&apos;", "'").replace("&#39;", "'");
+        let all = declarations(&without_comments(&body));
+        let value = |name: &str| all.iter().rfind(|d| d.0 == name).map(|d| d.1.as_str());
+        let bare = |s: &str| s.trim().trim_matches(['"', '\'']).to_string();
+        let source = value("src").into_iter().flat_map(|v| split(v, |c| c == ',')).find_map(|v| {
+            let address = v.trim().strip_prefix("url(")?.split_once(')')?.0;
+            crate::page::embedded(&bare(address))
+        });
+        let (Some(family), Some(data)) = (value("font-family"), source) else { continue };
+        let weight = value("font-weight").and_then(|w| w.split_whitespace().next()).map_or(400, |w| if w == "bold" { 700 } else { w.parse().unwrap_or(400) });
+        out.push(Face { family: bare(family), weight, italic: value("font-style").is_some_and(|s| s != "normal"), data });
+    }
+    out
+}
+
 struct Sheet {
     rules: Vec<Rule>,
     /// The size of the drawing, which `@media` asks for.

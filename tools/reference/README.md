@@ -21,7 +21,8 @@ where the original's source and release are. `pick.py` wrote `crates/euklid-prev
 HTML pages, against the browser without scripts and without a network:
 
 ```sh
-python3 html_small.py pages > pages.txt                               # or any other list of pages
+python3 html_small.py pages > pages.txt                               # or grounds.py, layouts.py, any other list of pages
+export SCALE=1.5                                                      # as on a screen of 150 %, if wanted
 mkdir theirs ours && node html.mjs theirs < pages.txt
 cargo run -p euklid-preview --example sites -- ours < pages.txt
 python3 html.py pages.txt ours theirs
