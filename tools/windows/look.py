@@ -148,6 +148,9 @@ class Program:
         self.run = None
 
     def start(self, *files, settings=None, clean=True, size=SIZE):
+        # A window that is still open would take the files of every later start.
+        if getattr(self, "run", None) and self.run.poll() is None:
+            self.close()
         if clean and self.config.exists():
             shutil.rmtree(self.config, ignore_errors=True)
         self.config.mkdir(parents=True, exist_ok=True)
