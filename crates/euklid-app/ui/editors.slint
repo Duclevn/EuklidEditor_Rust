@@ -1,5 +1,5 @@
 import { Palette, Shape, Icons } from "theme.slint";
-import { Model, TabInfo, GroupInfo, StageInfo, DataInfo, NothingInfo, RecentRow } from "model.slint";
+import { Model, TabInfo, TabStrip, GroupInfo, StageInfo, DataInfo, NothingInfo, RecentRow } from "model.slint";
 import { IconButton, ScrollBar, AcrossBar, LineInput, PushButton, Check, Tips } from "widgets.slint";
 import { Frame } from "overlays.slint";
 import { Surface, Strip } from "surface.slint";
@@ -23,11 +23,10 @@ export component Tab inherits Rectangle {
     callback closed();
     callback dragged(length);
     callback dropped();
-    property <length> content: (info.has-icon ? 38px : 12px) + title.preferred-width + 34px;
-    preferred-width: min(280px, content);
-    width: min(280px, max(76px, content));
+    width: info.width;
     accessible-role: tab;
     accessible-label: info.title;
+    accessible-description: info.tip;
     accessible-item-selected: info.active;
     accessible-action-default => { root.pressed(0, 0, 0); }
     // Taller than the strip, which cuts the lower corners off.
@@ -576,12 +575,29 @@ export component EditorGroup inherits Rectangle {
         visible: !Model.document-only && root.group.kind != 1;
         background: Palette.tabs-background;
         property <int> dragging: -1;
-        TouchArea { double-clicked => { Model.command("file.new"); } }
+        TouchArea {
+            property <length> turned;
+            double-clicked => { Model.command("file.new"); }
+            scroll-event(e) => {
+                self.turned += e.delta-y == 0 ? e.delta-x : e.delta-y;
+                if (abs(self.turned / 1px) >= 40) {
+                    Model.tab-wheel(root.index, self.turned > 0px);
+                    self.turned = 0px;
+                }
+                return accept;
+            }
+        }
+        property <TabStrip> info: root.group.strip.length > 0 ? root.group.strip[0] : { scrolls: false, plus: true, split: true, list: false, total: 0px };
+        // What stands at the right end.
+        property <length> corner: (info.plus ? 30px : 0px) + (info.split ? 34px : 0px) + (info.list ? 30px : 0px);
         tabs := Flickable {
-            width: max(0px, min(parent.width - 42px, tab-row.preferred-width + 32px));
+            width: info.scrolls ? max(0px, parent.width - strip.corner - 52px) : max(0px, min(parent.width - strip.corner, info.total));
             x: 0;
             interactive: false;
-            content-width: tab-row.preferred-width + 32px;
+            content-width: max(self.width, info.total);
+            // When there is more room again, the strip goes back.
+            changed width => { self.content-x = min(0px, max(self.content-x, self.width - self.content-width)); }
+            changed content-width => { self.content-x = min(0px, max(self.content-x, self.width - self.content-width)); }
             tab-row := HorizontalLayout {
                 alignment: start;
                 height: 100%;
@@ -606,14 +622,33 @@ export component EditorGroup inherits Rectangle {
                         else if (x > self.width && i + 1 < root.group.tabs.length) { Model.tab-move(root.index, i, i + 1); }
                     }
                 }
-                VerticalLayout {
-                    alignment: center;
-                    padding-left: 2px;
-                    IconButton { width: 28px; height: 28px; icon: Icons.plus; tip: "New File (Ctrl+N)"; clicked => { Model.command("file.new"); } }
-                }
             }
         }
-        if root.index == Model.groups.length - 1: IconButton {
+        if strip.info.scrolls: IconButton {
+            x: tabs.width;
+            y: 0;
+            width: 26px;
+            height: strip.height;
+            border-radius: 0px;
+            icon: Icons.chevron-left;
+            tip: "Scroll tabs left";
+            enabled: tabs.content-x < 0px;
+            clicked => { tabs.content-x = -Model.tab-scroll(root.index, false, -tabs.content-x, tabs.width); }
+        }
+        if strip.info.scrolls: IconButton {
+            x: tabs.width + 26px;
+            y: 0;
+            width: 26px;
+            height: strip.height;
+            border-radius: 0px;
+            icon: Icons.chevron-right;
+            tip: "Scroll tabs right";
+            enabled: tabs.width - tabs.content-x < tabs.content-width - 0.5px;
+            clicked => { tabs.content-x = -Model.tab-scroll(root.index, true, -tabs.content-x, tabs.width); }
+        }
+        if strip.info.plus: IconButton { x: tabs.width + (strip.info.scrolls ? 52px : 2px); y: (parent.height - self.height) / 2; width: 28px; height: 28px; icon: Icons.plus; tip: "New File (Ctrl+N)"; clicked => { Model.command("file.new"); } }
+        if strip.info.list: IconButton { x: parent.width - 64px; y: (parent.height - self.height) / 2; width: 28px; height: 28px; icon: Icons.chevron-down; tip: "Show All Editors (Ctrl+K, Ctrl+P)"; clicked => { Model.command("view.showAllEditors"); } }
+        if strip.info.split: IconButton {
             x: parent.width - 34px;
             width: 28px;
             height: 28px;

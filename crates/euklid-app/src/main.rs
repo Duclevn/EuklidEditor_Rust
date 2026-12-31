@@ -23,6 +23,7 @@ mod shells;
 mod settings_window;
 mod sign_out;
 mod single;
+mod tab_strip;
 mod taskbar;
 mod terminal_tools;
 mod terminals;
@@ -261,6 +262,8 @@ fn wire(ui: &MainWindow) {
         })
     });
     m.on_tab_close(|g, i| with(move |a| a.close_tab(g as usize, i as usize)));
+    m.on_tab_scroll(|g, right, at, room| crate::app::ask(at, move |a| a.scroll_tabs(g as usize, right, at, room)));
+    m.on_tab_wheel(|g, back| with(move |a| a.wheel_tabs(g as usize, back)));
     m.on_tab_move(|g, i, to| with(move |a| a.move_tab(g as usize, i as usize, to as usize)));
     m.on_editor_pointer(|g, k, b, x, y, m| with(move |a| a.editor_pointer(g as usize, k, b, x, y, m)));
     m.on_editor_wheel(|g, x, y, m| with(move |a| a.editor_wheel(g as usize, x, y, m)));

@@ -338,6 +338,28 @@ def a_folder_that_comes_back(w):
     assert text_of(w) == "four\n"
 
 
+def more_tabs_than_fit(w):
+    names = [f"tài-liệu-số-{i}.txt" for i in range(14)]
+    for n in names:
+        w.file(n, n)
+    w.start()
+    for n in names:
+        w.open(n)
+    assert text_of(w) == names[13]
+    # The buttons at the right bring the tabs that are not seen. At the end they are off, and pressing on makes no new file.
+    for _ in range(12):
+        w.click(1143, 53)
+    w.click(330, 53)
+    assert text_of(w) == names[0]
+    # The button beside the "+" lists them all.
+    w.click(1226, 53)
+    time.sleep(0.3)
+    w.type("số-7")
+    w.key("Return")
+    time.sleep(0.2)
+    assert text_of(w) == names[7]
+
+
 def the_terminal(w):
     w.start()
     w.key("ctrl+shift+t")
