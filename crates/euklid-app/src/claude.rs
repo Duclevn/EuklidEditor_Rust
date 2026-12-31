@@ -22,6 +22,9 @@ const REVIEWS: usize = 16;
 const REVIEWS_OF_ONE: usize = 8;
 /// A review opens by itself, perhaps while something is typed in the terminal: for this long no key answers it.
 const FRESH: Duration = Duration::from_millis(500);
+/// How long Claude Code has to write an accepted change itself.
+const WRITES: Duration = Duration::from_secs(3);
+const STALE: &str = "the document changed while you reviewed it.";
 
 pub struct Review {
     client: u64,
@@ -384,12 +387,15 @@ impl App {
         let r = self.claude.reviews.remove(0);
         let mut text = None;
         if accept {
-            match self.apply_review(&r) {
+            match self.accepted_text(&r) {
                 Ok(t) => text = Some(t),
-                Err(e) => self.say(format!("Claude Code's change was not applied: {e}")),
+                Err(e) => self.not_applied(&e),
             }
         }
         self.answer_review(&r, text.as_deref());
+        if text.is_some() {
+            slint::Timer::single_shot(WRITES, move || with(move |a| a.write_accepted(&r)));
+        }
         self.show_review();
         if self.reviews() == 0 && !self.terminals.is_empty() && self.model().get_show_terminal() {
             // Claude goes on there.
@@ -399,18 +405,35 @@ impl App {
     fn answer_review(&self, r: &Review, text: Option<&str>) {
         self.claude_send(r.client, &ide::saved(&r.id, text, &r.tab));
     }
-    fn apply_review(&mut self, r: &Review) -> Result<String, String> {
-        const STALE: &str = "the document changed while you reviewed it.";
-        if self.only() {
+    fn not_applied(&mut self, why: &str) {
+        self.say(format!("Claude Code's change was not applied: {why}"));
+    }
+    /// What the file will hold once the change is in it, if it is still what was reviewed. The lines end as Claude Code
+    /// counts them, with a line feed; whoever writes the file keeps the ends that it has.
+    fn accepted_text(&self, r: &Review) -> Result<String, String> {
+        if self.only() || std::fs::read(&r.path).ok().as_deref().map(files::hash) != r.disk {
             return Err(STALE.into());
         }
-        let mut on_disk = None;
-        if let Ok(b) = std::fs::read(&r.path) {
-            on_disk = Some(files::hash(&b));
+        if let Some(f) = self.file_at(&r.path) {
+            let file = f.borrow();
+            let doc = file.doc.borrow();
+            if doc.is_modified() || (r.disk.is_some() && (file.disk != r.disk || file.format != r.format)) || doc.read_only {
+                return Err(STALE.into());
+            }
         }
-        if on_disk != r.disk {
-            return Err(STALE.into());
+        Ok(r.text.replace("\r\n", "\n").replace('\r', "\n"))
+    }
+    /// Claude Code writes an accepted change itself, as soon as it hears the answer, and takes a file that somebody else has
+    /// written for one that changed under its hands. For a program that leaves it to the editor it is written here, a while later.
+    fn write_accepted(&mut self, r: &Review) {
+        if std::fs::read(&r.path).ok().as_deref().map(files::hash) == r.disk {
+            if let Err(e) = self.apply_review(r) {
+                self.not_applied(&e);
+            }
         }
+    }
+    fn apply_review(&mut self, r: &Review) -> Result<(), String> {
+        let unix = self.accepted_text(r)?;
         if r.disk.is_none() {
             if let Some(d) = r.path.parent() {
                 std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -428,23 +451,20 @@ impl App {
                 return Err(STALE.into());
             }
             let before = doc.text();
-            let unix = r.text.replace("\r\n", "\n").replace('\r', "\n");
             let text = if before.is_empty() { unix } else { unix.replace('\n', doc.eol.text()) };
             doc.change(&crate::documents::edits_between(&before, &text));
         }
-        // The normal save: when it asks or fails, the change stands in the editor and Claude hears a no.
+        // The normal save: when it asks or fails, the change stands in the editor.
         self.save_to(&f, &r.path, Default::default(), Box::new(|_| {}));
         if r.disk.is_none() {
             // It was opened empty, as a file to write in.
             self.show_as_text(false);
         }
         self.touch_all();
-        let file = f.borrow();
-        if file.modified() {
+        if f.borrow().modified() {
             return Err("it stands in the editor but was not saved.".into());
         }
-        let text = file.doc.borrow().text();
-        Ok(text)
+        Ok(())
     }
 
     /// Hands the file and the selected lines to Claude Code, as its own editors do.

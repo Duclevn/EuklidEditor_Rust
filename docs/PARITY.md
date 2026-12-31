@@ -63,7 +63,7 @@ Everything known to behave otherwise than in 1.1.1 is listed under [Differences]
 | Find, colour schemes, fonts, cursor, scrollback, `profiles.json`, detected agents | Yes | |
 | Ctrl+click on paths and links; problems with F8; run file (F5), run selection (F9) | Yes | |
 | Add to Agent, notes, file references; written files offered in the preview | Yes | tried with a stand-in for Claude Code |
-| Link to Claude Code (open files, selection, review changes) | Yes | tried with a test client that speaks its protocol, not with Claude Code itself |
+| Link to Claude Code (open files, selection, review changes) | Yes | tried with Claude Code 2.1.358 itself, against a stand-in for its server: it connects, shows a change here, takes Accept, Reject and an answer given in the terminal, keeps CRLF and UTF-16, and hears of the chosen lines |
 
 ## Preview
 
@@ -174,6 +174,9 @@ their licence does not allow it.
 
 ### Claude Code
 
+- **Accept leaves the writing to Claude Code.** 1.1.1 saves an accepted change itself, and Claude Code, which writes it too,
+  then reports that the file changed under its hands, and its model starts anew. Here the answer goes out first; only when
+  nobody has written the file three seconds later does the editor do it.
 - A change is reviewed over the editors, one at a time. It can be set aside and comes back from the status bar; Ctrl+Enter
   accepts. For the first half second no key answers.
 
