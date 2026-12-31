@@ -21,7 +21,6 @@ pub const COMMANDS: &[Command] = &[
     c("file.new", "New File", &["Ctrl+N"]),
     c("file.open", "Open File…", &["Ctrl+O"]),
     c("workspace.openFolder", "Open Folder…", &["Ctrl+K Ctrl+O"]),
-    c("workspace.closeFolder", "Close Folder", &[]),
     c("file.openRecent", "Open Recent…", &["Ctrl+R"]),
     c("file.clearRecent", "Clear Recently Opened", &[]),
     c("file.save", "Save", &["Ctrl+S"]),
@@ -195,6 +194,16 @@ pub const COMMANDS: &[Command] = &[
     c("help.documentation", "User Guide", &["F1"]),
     c("help.about", "About Euklid Editor", &[]),
 ];
+
+/// What only a menu or a button does: 1.1.1 has no command for these, so no list of commands shows them.
+const UNLISTED: &[&str] = &[
+    "edit.delete", "edit.selectAll", "file.closeAll", "file.closeRight", "file.closeSaved", "file.exit", "file.revealInSystem", "terminal.clear",
+    "terminal.restart", "terminal.stop", "workspace.newFile",
+];
+/// The commands that the palette, the list of keys and the file for keys know.
+pub fn listed() -> impl Iterator<Item = &'static Command> {
+    COMMANDS.iter().filter(|c| !UNLISTED.contains(&c.id))
+}
 
 pub fn find(id: &str) -> Option<&'static Command> {
     COMMANDS.iter().find(|c| c.id == id)

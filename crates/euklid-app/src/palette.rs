@@ -1,6 +1,6 @@
 //! The box at the top that finds things by a few letters: commands, files, lines, languages and the like.
 use crate::app::{with, App, Place};
-use crate::commands::COMMANDS;
+use crate::commands::listed;
 use crate::{KeyCap, PaletteRow, Piece};
 use euklid_core::encoding::{Format, Kind as Enc, CODE_PAGES};
 use euklid_core::line_commands::TextView;
@@ -143,8 +143,8 @@ impl App {
         match kind {
             Kind::Commands => {
                 let recent = self.settings.recent_commands.clone();
-                let mut ids: Vec<&str> = recent.iter().map(|s| s.as_str()).filter(|id| crate::commands::find(id).is_some()).collect();
-                ids.extend(COMMANDS.iter().map(|c| c.id).filter(|id| !recent.iter().any(|r| r == id)));
+                let mut ids: Vec<&str> = recent.iter().map(|s| s.as_str()).filter(|id| listed().any(|c| c.id == *id)).collect();
+                ids.extend(listed().map(|c| c.id).filter(|id| !recent.iter().any(|r| r == id)));
                 for id in ids {
                     if !self.state_of(id).0 {
                         continue;
@@ -155,8 +155,7 @@ impl App {
                 }
             }
             Kind::Keys => {
-                let mut bound: Vec<Entry> = COMMANDS
-                    .iter()
+                let mut bound: Vec<Entry> = listed()
                     .filter_map(|c| {
                         let keys = self.keys.shown_key(c.id);
                         let (category, name) = (crate::commands::category(c.id), crate::commands::palette_name(c.id));

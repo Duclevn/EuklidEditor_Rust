@@ -121,12 +121,11 @@ impl App {
             "file.closeRight" => tab.is_some() && self.groups[self.active].current + 1 < self.groups[self.active].tabs.len(),
             "file.closeSaved" => tab.is_some(),
             "view.backToReading" => self.could_read(self.active),
-            "file.saveAll" => !self.unsaved().is_empty(),
             "edit.formatDocument" => doc.is_some_and(|d| euklid_core::formatting::kind_of(d.language().id).is_some()),
             "file.revert" | "file.reopenWithEncoding" | "file.copyPath" | "file.revealInSystem" | "terminal.openActiveFileFolder" => has_path,
             "file.saveWithEncoding" => tab.is_some(),
             "file.reopenClosed" => !self.closed.is_empty(),
-            "workspace.closeFolder" | "workspace.newFile" | "workspace.newFolder" | "workspace.collapse" => self.explorer.root().is_some(),
+            "workspace.newFile" | "workspace.newFolder" | "workspace.collapse" => self.explorer.root().is_some(),
             "workspace.revealActiveFile" => has_path && self.explorer.root().is_some(),
             "go.back" => self.history.can_go_back(),
             "go.forward" => self.history.can_go_forward(),
@@ -375,7 +374,6 @@ impl App {
                 self.pick(d, Pick::Files, |a, list| a.open_paths(&list.iter().map(|p| (p.clone(), None)).collect::<Vec<_>>()));
             }
             "workspace.openFolder" => self.pick_folder(),
-            "workspace.closeFolder" => self.close_folder(),
             "file.clearRecent" => {
                 self.settings.recent_files.clear();
                 self.settings.recent_folders.clear();
@@ -462,7 +460,7 @@ impl App {
             "settings.openKeybindings" => {
                 let p = self.config.join("keybindings.json");
                 if !p.exists() {
-                    let list: Vec<_> = crate::commands::COMMANDS.iter().map(|c| (c.id, c.name)).collect();
+                    let list: Vec<_> = crate::commands::listed().map(|c| (c.id, c.name)).collect();
                     let text = euklid_core::keybindings::template(&list, &crate::commands::KeyMap::defaults());
                     let _ = std::fs::create_dir_all(&self.config);
                     if let Err(e) = std::fs::write(&p, text) {
