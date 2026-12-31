@@ -7,6 +7,10 @@ const MOST: usize = 40;
 const LEAST: usize = 20;
 /// What stands beside the name: the icon before it, the cross after it.
 const AROUND: f32 = 72.0;
+/// Where the name may begin, and the room that it may take of `AROUND` when its middle is left out: Qt puts it in the middle
+/// of all that the icon and the cross leave.
+const NAME: f32 = 32.0;
+const SPARE: f32 = 11.0;
 const NARROWEST: f32 = 76.0;
 /// Both buttons that scroll the strip.
 pub const SCROLLERS: f32 = 52.0;
@@ -50,6 +54,8 @@ pub fn without_middle(name: &str, room: f32, wide: &dyn Fn(&str) -> f32) -> Stri
 pub struct Strip {
     pub names: Vec<String>,
     pub widths: Vec<f32>,
+    /// Where each name begins in its tab.
+    pub starts: Vec<f32>,
     /// Not even the narrowest tabs fit: the strip scrolls.
     pub scrolls: bool,
     pub plus: bool,
@@ -84,8 +90,9 @@ pub fn lay(names: &[String], width: f32, last: bool, groups: usize, area: f32, w
             can.into_iter().for_each(|i| widths[i] = (widths[i] - share).max(least[i]));
         }
     }
-    let names = names.iter().zip(&widths).map(|(n, w)| without_middle(n, w - AROUND, wide)).collect();
-    Strip { names, widths, scrolls, plus, split, list: scrolls && lists }
+    let names: Vec<String> = names.iter().zip(&widths).map(|(n, w)| without_middle(n, w - AROUND + SPARE, wide)).collect();
+    let starts = names.iter().zip(&widths).map(|(n, w)| NAME + ((w - AROUND + SPARE - wide(n)).max(0.0) / 2.0).round().min(6.0)).collect();
+    Strip { names, widths, starts, scrolls, plus, split, list: scrolls && lists }
 }
 
 /// Where the strip stands after a press on one of its buttons: the next tab that was cut off is seen whole.
@@ -127,7 +134,7 @@ mod tests {
         assert!(!s.scrolls && s.widths[1] >= 76.0 && s.widths.iter().sum::<f32>() <= 796.0, "{s:?}");
         let s = strip(&[long; 8], 700.0);
         assert!(s.scrolls && s.list && s.widths.iter().all(|w| (*w - 72.0 - 140.0).abs() < 8.0), "{s:?}");
-        assert!(s.names.iter().all(|n| wide(n) <= 148.0));
+        assert!(s.names.iter().all(|n| wide(n) <= 159.0));
     }
 
     #[test]

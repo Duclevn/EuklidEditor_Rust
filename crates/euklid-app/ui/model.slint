@@ -36,8 +36,9 @@ export struct TabInfo {
     line-icon: bool,
     active: bool,
     modified: bool,
-    // Of a tab over an editor.
+    // Of a tab over an editor, and where its name begins.
     width: length,
+    title-x: length,
 }
 export struct TreeRow {
     name: string,

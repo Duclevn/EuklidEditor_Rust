@@ -199,6 +199,10 @@ impl Grid {
     }
     /// Scrolls until the cell is in the view.
     fn reveal(&mut self, r: usize, c: usize) {
+        // Without a size the columns have none either.
+        if self.edges.len() < c + 2 {
+            return;
+        }
         let (i, h) = (self.inner(), self.px(ROW) as f64);
         let y = r as f64 * h;
         self.at.1 = self.at.1.min(y).max(y + h - i.h as f64);
@@ -445,8 +449,8 @@ impl Viewer for Grid {
         }
         self.at.0 += if x < i.x { -step } else if x > i.right() { step } else { 0.0 };
         self.clamp();
-        let row = if self.by_heading { self.rows() - 1 } else { self.row_at(y.clamp(i.y, i.bottom() - 1.0)) };
-        self.now = Some((from, (row, self.column_at(x.clamp(i.x, i.right() - 1.0)))));
+        let row = if self.by_heading { self.rows() - 1 } else { self.row_at(y.min(i.bottom() - 1.0).max(i.y)) };
+        self.now = Some((from, (row, self.column_at(x.min(i.right() - 1.0).max(i.x)))));
     }
     fn release(&mut self, _: f32, _: f32) -> Option<crate::Action> {
         self.held = false;

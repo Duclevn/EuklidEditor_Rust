@@ -360,6 +360,26 @@ def more_tabs_than_fit(w):
     assert text_of(w) == names[7]
 
 
+def many_tabs_and_all_the_menus(w):
+    # The window comes up in its last size: nothing tells it that it was resized.
+    files = [w.file(f"the weekly report number {i} of the group.txt", f"một {i}") for i in range(12)]
+    w.start(*files)
+    geometry = subprocess.run(["xdotool", "getwindowgeometry", "--shell", w.place()], env={**os.environ, "DISPLAY": SCREEN}, capture_output=True, text=True).stdout
+    wide = int(geometry.split("WIDTH=")[1].split()[0])
+    assert text_of(w) == "một 11"
+    # The tab in front is the last one, and its cross stands before the buttons of the strip.
+    w.click(wide - 162, 54)
+    time.sleep(0.4)
+    assert text_of(w) == "một 10"
+    # Tools has a title of its own: URL Encode.
+    w.key("ctrl+a")
+    w.click(258, 18)
+    time.sleep(0.2)
+    w.key("Up", "Up", "Return")
+    time.sleep(0.3)
+    assert text_of(w) == "m%E1%BB%99t%2010", text_of(w)
+
+
 def a_narrow_window(w):
     w.file("a.txt", "một")
     w.start()

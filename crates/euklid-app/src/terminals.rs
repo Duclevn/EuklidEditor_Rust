@@ -881,7 +881,7 @@ impl App {
         let Some(t) = self.terminals.get_mut(self.terminal) else { return self.drag_end() };
         if t.term.is_selecting() && (y < 0.0 || y > height) {
             t.term.scroll(Scroll::Delta(if y < 0.0 { 1 } else { -1 }));
-            t.term.mouse_move(x * k, y.clamp(0.0, height - 1.0) * k, Default::default());
+            t.term.mouse_move(x * k, y.min(height - 1.0).max(0.0) * k, Default::default());
             self.term_dirty = true;
             self.touch();
         }
