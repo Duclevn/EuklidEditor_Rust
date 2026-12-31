@@ -403,6 +403,7 @@ impl App {
         let _time = time::Part::new("flush");
         self.find_follow();
         self.scheduled = false;
+        self.model().set_active_group(self.active as i32);
         for g in 0..self.groups.len() {
             if std::mem::take(&mut self.groups[g].dirty) {
                 self.paint_group(g);
@@ -725,6 +726,7 @@ impl App {
         };
         self.focus_serial += 1;
         let m = self.model();
+        m.set_active_group(self.active as i32);
         m.set_focus_target(target);
         m.set_focus_serial(self.focus_serial);
     }
@@ -742,6 +744,19 @@ impl App {
     /// Something opens over the window and takes the keys: a move of the focus that is still under way is called off.
     pub fn hold_focus(&mut self) {
         self.model().set_focus_target(-1);
+    }
+    /// No part of the window has the keys: what stands in front gets them, or the part that had them last.
+    pub fn take_the_keys_back(&mut self) {
+        log("nobody has the keys");
+        let m = self.model();
+        if m.get_dialog_open() {
+            m.set_dialog_serial(m.get_dialog_serial() + 1);
+        } else if !m.get_palette_open() && !m.get_settings_open() {
+            match self.place {
+                Place::Field(_) => self.focus_editor(),
+                p => self.focus(p),
+            }
+        }
     }
     pub fn focus_changed(&mut self, p: Place, on: bool) {
         log(&format!("focus: {p:?} {on}"));

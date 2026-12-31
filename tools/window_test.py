@@ -133,6 +133,48 @@ def keys_on_the_start_page(w):
     w.until(lambda: w.clipboard() == "chưa lưu", "the copied text")
 
 
+def the_keys_stay_with_a_caret_out_of_sight(w):
+    # Slint takes the keys from a part that is clipped away, and the field of the keys goes where the caret is.
+    long = "".join(f"{i}\n" for i in range(400))
+    w.file("a.txt", long)
+    w.start()
+    w.open("a.txt")
+    w.click(700, 300)
+    w.tool("click", "--repeat", 30, "--delay", 10, 5)
+    w.type("x")
+    w.key("ctrl+s")
+    w.until(lambda: "x" in w.file("a.txt").read_text(), "the letter typed after the text was scrolled away")
+    w.key("ctrl+a", "ctrl+c")
+    w.until(lambda: w.clipboard() == w.file("a.txt").read_text(), "the whole text copied")
+    w.type("neu")
+    w.key("ctrl+s")
+    w.holds("a.txt", "neu")
+    # The caret of a terminal goes out of sight when what came before is read.
+    w.key("ctrl+shift+t")
+    time.sleep(1.2)
+    w.type("seq 500")
+    w.key("Return")
+    time.sleep(0.6)
+    w.tool("mousemove", "--window", w.place(), 700, 740, "click", "--repeat", 20, "--delay", 10, 4)
+    time.sleep(0.3)
+    w.type("echo da > out.txt")
+    w.key("Return")
+    w.holds("out.txt", "da\n")
+
+
+def document_only_shows_the_group_in_use(w):
+    w.file("a.txt", "first\n")
+    w.file("b.txt", "second\n")
+    w.start()
+    w.open("a.txt")
+    w.key("ctrl+backslash")
+    w.open("b.txt")
+    w.key("ctrl+alt+v")
+    time.sleep(0.4)
+    w.key("ctrl+a", "ctrl+c")
+    w.until(lambda: w.clipboard() == "second\n", "the text of the group in use")
+
+
 def unsaved_work_comes_back(w):
     w.file("a.txt", "x\n")
     w.start()

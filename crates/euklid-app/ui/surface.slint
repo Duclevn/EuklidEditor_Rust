@@ -79,8 +79,10 @@ export component Surface inherits Rectangle {
         accessible-role: text-input;
         accessible-label: root.name;
         accessible-value: root.spoken;
-        x: root.spot.x;
-        y: root.spot.y;
+        // Never outside of the surface: a field that is clipped away gives up the keys, and the caret can be far from
+        // what is shown, as after Select All in a long text.
+        x: clamp(root.spot.x, 0px, max(0px, root.width - 2px));
+        y: clamp(root.spot.y, 0px, max(0px, root.height - 2px));
         width: 400px;
         height: max(10px, root.spot.height);
         font-size: 13px;
