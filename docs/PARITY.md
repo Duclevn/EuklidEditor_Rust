@@ -162,7 +162,9 @@ their licence does not allow it.
 
 ### Terminal
 
-- Renaming a tab uses a dialog. The restart of an ended shell begins on a fresh screen (on Windows).
+- The restart of an ended shell begins on a fresh screen (on Windows).
+- Commands on tabs of the terminal are off while no terminal is open, and the palette leaves them out as it does every
+  command that is off. In 1.1.1 they stay, and do nothing.
 - Shift+Page Up and Page Down scroll. Ctrl+Insert and Shift+Insert copy and paste.
 - Notices stand as a strip. Agents are separate lines of the menu.
 
