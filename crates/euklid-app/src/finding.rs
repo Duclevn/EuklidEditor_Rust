@@ -223,8 +223,13 @@ impl App {
         let m = self.model();
         let g = m.get_find_group();
         if !(0..=1).contains(&g) {
+            let gone = g == PREVIEW && !m.get_show_preview() || g == TERMINAL && !m.get_show_terminal();
             if self.finding.on.is_some() {
                 self.leave_text();
+            }
+            if gone {
+                self.end_simple_find();
+                self.model().set_find_group(-1);
             }
             return;
         }

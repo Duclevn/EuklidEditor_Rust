@@ -1398,7 +1398,7 @@ impl App {
             (0, 0) => {
                 self.close_menu();
                 self.active = g;
-                let clicks = self.count_click(x, y);
+                let clicks = self.count_click(button, x, y);
                 if let Some(v) = self.groups[g].view_mut() {
                     v.mouse_down(Mouse { x: px, y: py, shift: m.shift, ctrl: m.control, alt: m.alt, clicks: (clicks - 1) % 3 + 1 });
                 }

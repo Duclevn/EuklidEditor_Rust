@@ -133,13 +133,15 @@ impl Scanner {
             "9" => {
                 if let Some(p) = rest.strip_prefix("9;") {
                     Found::Directory(p.trim_matches('"').into())
-                } else if let Some(p) = rest.strip_prefix("4;") {
-                    let mut n = p.split(';').map(|x| x.parse::<u32>().unwrap_or(0));
-                    let state = n.next().unwrap_or(0);
-                    if state > 4 {
+                } else if let Some(p) = rest.strip_prefix("4").filter(|p| p.is_empty() || p.starts_with(';')) {
+                    // As 1.1.1 reads them: nothing is 0, and what is no number is no state.
+                    let mut n = p.split(';').skip(1).map(|x| if x.trim().is_empty() { 0.0 } else { x.trim().parse::<f32>().unwrap_or(f32::NAN) });
+                    let state = n.next().unwrap_or(0.0);
+                    if ![0.0, 1.0, 2.0, 3.0, 4.0].contains(&state) {
                         return;
                     }
-                    Found::Progress(state as u8, n.next().unwrap_or(0).min(100) as u8)
+                    let percent = n.next().filter(|v| v.is_finite()).unwrap_or(0.0);
+                    Found::Progress(state as u8, percent.round().clamp(0.0, 100.0) as u8)
                 } else {
                     return;
                 }
@@ -186,5 +188,12 @@ mod tests {
         let one: Vec<&[u8]> = text.chunks(1).collect();
         assert_eq!(scan(&one).into_iter().map(|x| x.1).collect::<Vec<_>>(), want);
         assert_eq!(scan(&[b"ab\x1b]133;A\x07cd"])[0].0, 10);
+        let progress = |s: &str| scan(&[format!("\x1b]9;{s}\x07").as_bytes()]).pop().map(|x| x.1);
+        for (said, state, percent) in [("4", 0, 0), ("4;0", 0, 0), ("4;", 0, 0), ("4;1;250", 1, 100), ("4;1;-5", 1, 0), ("4;1;42.6", 1, 43), ("4;2;x", 2, 0), ("4;3", 3, 0), ("4;4;9;8", 4, 9)] {
+            assert_eq!(progress(said), Some(Found::Progress(state, percent)), "{said}");
+        }
+        for said in ["4;5;1", "4;x", "4;-1", "4;1.5", "4;x;5", "42;1", "4x"] {
+            assert_eq!(progress(said), None, "{said}");
+        }
     }
 }

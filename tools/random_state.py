@@ -41,12 +41,15 @@ def wrong(s, work):
             out.append("a caret before the start")
     if s["find"] and 0 <= s["find"]["group"] < 2 and s["find"]["group"] >= len(groups):
         out.append("Find over a group that is gone")
+    if s["find"] and (s["find"]["group"] == 2 and not s["preview"] or s["find"]["group"] == 3 and not s["terminal"]):
+        out.append("Find over a part that is gone")
     if not over:
         if keys == "Terminal" and not s["terminal"]:
             out.append("the keys are with a terminal out of sight")
         if keys == "Preview" and not s["preview"]:
             out.append("the keys are with a preview out of sight")
-        if keys == "Tree" and not (s["side"] and s["sideView"] == 0):
+        # The field of the search tells nothing of itself: the place that the keys came from is kept.
+        if keys == "Tree" and not (s["side"] and s["sideView"] in (0, 1)):
             out.append("the keys are with a tree out of sight")
         if keys.startswith("Editor") and (int(keys[7:-1]) >= len(groups) or (s["terminalMaximized"] and s["terminal"])):
             out.append("the keys are with an editor out of sight")

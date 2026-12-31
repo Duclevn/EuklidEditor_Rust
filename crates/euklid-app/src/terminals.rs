@@ -195,7 +195,7 @@ fn labels(tabs: &[TermTab]) -> Vec<String> {
 }
 
 /// The most telling of all the tabs: an error, then a usual one, a paused one, one at work; the furthest of those.
-fn overall(all: impl Iterator<Item = (u8, u8)>) -> (u8, u8) {
+pub(crate) fn overall(all: impl Iterator<Item = (u8, u8)>) -> (u8, u8) {
     let rank = |s: u8| [0, 3, 4, 1, 2].get(s as usize).copied().unwrap_or(0);
     all.max_by_key(|&(s, v)| (rank(s), v)).unwrap_or_default()
 }
@@ -833,7 +833,7 @@ impl App {
     pub fn terminal_pointer(&mut self, kind: i32, button: i32, x: f32, y: f32, m: KeyboardModifiers) {
         let k = self.scale();
         let mods = keys::mods(&m);
-        let clicks = if kind == 0 { self.count_click(x, y) } else { 1 };
+        let clicks = if kind == 0 { self.count_click(button, x, y) } else { 1 };
         if kind == 0 && button == 0 && m.control && self.open_terminal_link(x, y) {
             return self.hover_terminal(None);
         }

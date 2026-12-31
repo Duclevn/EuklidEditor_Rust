@@ -20,6 +20,20 @@ class Window(T.Window):
         (self.config / "keybindings.json").write_text(json.dumps([{"command": i, "key": k} for i, (k, _) in self.chords.items()]))
         os.environ["EUKLID_STATE"] = str(base / "state.json")
 
+    def usual_keys(self):
+        """With the keys that the program has by itself: a terminal keeps Ctrl+K, the start of the others."""
+        (self.config / "keybindings.json").unlink()
+
+    def choose(self, command):
+        """A command by its name, from wherever the keys are."""
+        self.key("ctrl+shift+p")
+        self.sees("the commands", lambda s: s["palette"])
+        self.type(command)
+        self.sees(command, lambda s: s["palette"]["rows"][0]["text"].rstrip("….").lower() == command.lower())
+        self.key("Return")
+        self.sees("the list to go", lambda s: not s["palette"])
+        time.sleep(0.15)
+
     def state(self):
         return json.loads((self.base / "state.json").read_text())
 
@@ -1361,6 +1375,315 @@ def shells_and_their_tabs(w):
     w.sees("Ctrl+C ends the command", lambda s: "\nafter" in s["terminalText"])
 
 
+def shown_terminal(w):
+    """Opens one, and gives where a cell of it is in the window and how to write to it as a program does."""
+    w.key("ctrl+shift+t")
+    w.sees("a prompt", lambda s: s["terminalText"] and s["terminalText"].rstrip()[-1:] in "$#")
+    time.sleep(0.3)
+    w.type("PS1='$ '; clear")
+    w.key("Return")
+    w.sees("a short one", lambda s: s["terminalText"].strip() == "$")
+
+    def at(row, column):
+        look = w.state()["terminalLook"]
+        (width, height), (x, y, cw, ch) = look["size"], look["cells"]
+        return round(1280 - width + x + column * cw), round(860 - 24 - height + y + row * ch)
+
+    def find(text, more=0):
+        """The cell of a text, the last one of it on the screen."""
+        rows = w.state()["terminalText"].split("\n")
+        row = max(i for i, r in enumerate(rows) if text in r)
+        return at(row, rows[row].rindex(text) + more)
+
+    def enter(line):
+        w.type(line)
+        w.key("Return")
+        time.sleep(0.25)
+
+    return at, find, enter
+
+
+def a_preview_that_goes(w):
+    w.file("a.md", "# One\n\ntext\n")
+    w.start()
+    w.open("a.md")
+    w.run_command("view.togglePreview")
+    w.sees("the preview", lambda s: s["preview"])
+    w.key("ctrl+2")
+    w.sees("it has the keys", lambda s: s["keys"] == "Preview")
+    w.run_command("view.toggleReading")
+    w.sees("the text that is read has them then", lambda s: not s["preview"] and s["keys"] == "Editor(0)" and now(s)["reads"])
+    w.run_command("view.toggleReading")
+    w.sees("written again", lambda s: not now(s)["reads"])
+    w.run_command("view.togglePreview") if not w.state()["preview"] else None
+    w.key("ctrl+2", "ctrl+f")
+    w.type("one")
+    w.sees("a search in the preview", lambda s: s["find"] and s["find"]["group"] == 2)
+    w.run_command("view.togglePreview")
+    w.sees("goes with it", lambda s: not s["preview"] and not s["find"] and s["keys"] == "Editor(0)")
+    w.type("x")
+    w.sees("and the text takes what is typed", lambda s: "x" in now(s)["file"]["text"])
+    w.key("ctrl+z")
+
+
+def marks_on_the_tabs(w):
+    w.usual_keys()
+    w.start()
+    at, find, enter = shown_terminal(w)
+    names = lambda s: [t["title"] for t in s["terminalTabs"]]
+    w.key("ctrl+shift+grave")
+    w.sees("two", lambda s: len(names(s)) == 2)
+    time.sleep(0.8)
+    say = lambda later, what: enter(f"(sleep {later}; printf '{what}') &")
+    say(1, "\\a")
+    w.key("ctrl+Prior")
+    w.sees("a dot for a bell out of sight", lambda s: names(s)[1].startswith("● "))
+    assert not names(w.state())[0].startswith("●")
+    w.key("ctrl+Next")
+    w.sees("gone when it is looked at", lambda s: not names(s)[1].startswith("●"))
+    enter("printf '\\a'")
+    w.stays("no dot for a bell in sight", lambda s: not names(s)[1].startswith("●"))
+    enter("printf '\\033]9;4;1;42\\a'")
+    w.sees("the progress", lambda s: names(s)[1].endswith(" 42%") and s["taskbar"] == [1, 42])
+    w.key("ctrl+Prior")
+    enter("printf '\\033]9;4;1;80\\a'")
+    w.sees("the furthest one", lambda s: s["taskbar"] == [1, 80])
+    enter("printf '\\033]9;4;2;10\\a'")
+    w.sees("an error wins", lambda s: s["taskbar"] == [2, 10])
+    enter("printf '\\033]9;4;9;5\\a\\033]9;4;x\\a'")
+    w.stays("what makes no sense changes nothing", lambda s: s["taskbar"] == [2, 10])
+    enter("printf '\\033]9;4;3\\a'")
+    w.sees("one that says no number comes last", lambda s: names(s)[0].endswith(" …") and s["taskbar"] == [1, 42])
+    w.key("ctrl+Next")
+    enter("printf '\\033]9;4;1;250\\a'")
+    w.sees("not over 100", lambda s: s["taskbar"] == [1, 100])
+    enter("printf '\\033]9;4;0\\a'")
+    w.sees("the other one is left", lambda s: s["taskbar"][0] == 3)
+    w.key("ctrl+Prior")
+    enter("printf '\\033]9;4;0\\a'")
+    w.sees("none", lambda s: s["taskbar"] == [0, 0] and not any("%" in n or n.endswith(" …") for n in names(s)))
+
+
+def links_in_the_terminal(w):
+    w.file("a.txt", "".join(f"line {i}\n" for i in range(1, 9)))
+    (w.work / "src").mkdir()
+    (w.work / "src/only.txt").write_text("1\n2\n3\n")
+    bin = w.base / "bin"
+    bin.mkdir()
+    (bin / "xdg-open").write_text(f'#!/bin/sh\necho "$1" >> {w.base}/opened\n')
+    (bin / "xdg-open").chmod(0o755)
+    path = os.environ["PATH"]
+    os.environ["PATH"] = f"{bin}:{path}"
+    w.usual_keys()
+    try:
+        w.start()
+    finally:
+        os.environ["PATH"] = path
+    at, find, enter = shown_terminal(w)
+
+    def press(text, ctrl=True):
+        x, y = find(text, 2)
+        w.tool("mousemove", "--window", w.place(), x, y)
+        if ctrl:
+            w.tool("keydown", "ctrl", "mousemove", "--window", w.place(), x + 1, y)
+        link = w.state()["terminalLook"]["link"]
+        w.tool("click", 1)
+        if ctrl:
+            w.tool("keyup", "ctrl")
+        return link
+
+    carets = lambda s: now(s)["file"] and now(s)["file"]["selections"]
+    enter("echo a.txt:3:5 'a.txt(2,1)' none.txt:1 src/only.txt:2")
+    press("a.txt:3:5", False)
+    w.stays("a click alone opens nothing", lambda s: not titles(s))
+    press("a.txt:3:5")
+    w.sees("the line and the column", lambda s: titles(s) == ["a.txt"] and carets(s) == [[[3, 5], [3, 5]]])
+    press("a.txt(2,1)")
+    w.sees("as compilers of Windows write it", lambda s: carets(s) == [[[2, 1], [2, 1]]])
+    assert not press("none.txt:1")
+    w.stays("no file, no link", lambda s: titles(s) == ["a.txt"])
+    press("src/only.txt:2")
+    w.sees("below the folder", lambda s: len(titles(s)) == 2 and carets(s) == [[[2, 1], [2, 1]]])
+    w.key("ctrl+w", "ctrl+3")
+    enter("clear; echo only.txt:3")
+    press("only.txt:3")
+    w.stays("not in the folder of the shell", lambda s: titles(s) == ["a.txt"])
+    w.key("ctrl+3")
+    enter("cd src; printf '\\033]9;9;%s\\a' \"$PWD\"; clear; echo only.txt:3")
+    press("only.txt:3")
+    w.sees("but where the shell went", lambda s: titles(s) == ["a.txt", "only.txt"] and carets(s) == [[[3, 1], [3, 1]]])
+    w.key("ctrl+3")
+    columns = w.state()["terminalLook"]["grid"][0]
+    enter(f"cd ..; printf '\\033]9;9;%s\\a' \"$PWD\"; clear; printf '%{columns - 4}s%s\\n' '' a.txt:4")
+    x, y = at(1, 1)
+    w.tool("mousemove", "--window", w.place(), x, y, "keydown", "ctrl", "mousemove", "--window", w.place(), x + 1, y, "click", 1, "keyup", "ctrl")
+    w.sees("a name that goes on in the next row", lambda s: carets(s) == [[[4, 1], [4, 1]]] and titles(s)[now(s)["current"]] == "a.txt")
+    w.key("ctrl+3")
+    enter("clear; echo 'see https://example.org/a?b=1, or file:///etc/passwd'")
+    press("https://")
+    d = w.answer("Open External Link", "Cancel")
+    assert "https://example.org/a?b=1" in d["text"] and "b=1," not in d["text"], d
+    press("https://")
+    w.answer("Open External Link", "Open")
+    w.until(lambda: (w.base / "opened").is_file() and (w.base / "opened").read_text() == "https://example.org/a?b=1\n", "the address handed on")
+    press("file:///")
+    w.stays("no other kind", lambda s: not s["dialog"] and "passwd" not in titles(s))
+    assert (w.base / "opened").read_text().count("\n") == 1
+
+
+def copying_in_the_terminal(w):
+    w.usual_keys()
+    w.start()
+    at, find, enter = shown_terminal(w)
+    clip = lambda text: subprocess.run(["xclip", "-selection", "clipboard"], input=text, env={**os.environ, "DISPLAY": SCREEN}, text=True, check=True)
+    right = lambda text: w.tool("mousemove", "--window", w.place(), *find(text, 1), "click", 3)
+    double = lambda text: w.tool("mousemove", "--window", w.place(), *find(text, 1), "click", "--repeat", 2, "--delay", 60, 1)
+    enter("clear; echo marker other")
+    clip("before")
+    double("marker")
+    w.sees("the word", lambda s: s["terminalLook"]["selection"] == "marker")
+    right("marker")
+    w.until(lambda: w.clipboard() == "marker", "the copied word")
+    w.sees("nothing is selected then, and nothing pasted", lambda s: not s["terminalLook"]["selection"] and s["terminalText"].rstrip().endswith("$"))
+    right("other")
+    w.sees("pasted", lambda s: s["terminalText"].rstrip().endswith("$ marker"))
+    w.key("ctrl+u")
+    double("other")
+    w.key("ctrl+c")
+    w.until(lambda: w.clipboard() == "other", "Ctrl+C copies what is selected")
+    w.stays("and stops nothing", lambda s: "^C" not in s["terminalText"])
+    clip("kept")
+    w.key("ctrl+u")
+    w.click(*at(0, 60))
+    w.key("ctrl+shift+c")
+    time.sleep(0.2)
+    assert w.clipboard() == "kept"
+    w.type("echo ")
+    w.key("ctrl+shift+v")
+    w.sees("pasted once", lambda s: s["terminalText"].rstrip().endswith("$ echo kept"))
+    assert not w.state()["preview"]
+    w.key("ctrl+u")
+    clip("x" * (1 << 20) + "y")
+    w.key("ctrl+v")
+    w.sees("why nothing comes", lambda s: "1 MiB" in s["terminalNotice"])
+    assert w.state()["terminalText"].rstrip().endswith("$")
+    clip("secret")
+    enter("clear; read -rs -t 1 -d x answer < <(printf ''); printf '\\033]52;c;?\\a'; read -rs -t 1 -n 8 answer; echo \"[$answer]\"")
+    w.sees("a program cannot read the clipboard", lambda s: "\n[]" in s["terminalText"] or s["terminalText"].startswith("[]"))
+    enter("clear; printf '\\033]52;c;%s\\a' $(printf 'from a program 20 ok' | base64)")
+    w.until(lambda: w.clipboard() == "from a program 20 ok", "what a program copies")
+    w.sees("and it is said", lambda s: "20" in s["terminalNotice"] + s["message"])
+
+
+def from_command_to_command(w):
+    w.usual_keys()
+    w.start()
+    at, find, enter = shown_terminal(w)
+    # As a shell marks its prompts.
+    enter("PS1='\\[\\033]133;A\\a\\]> '; clear")
+    for n in range(4):
+        enter(f"echo part{n}; seq 60")
+    top = lambda s: s["terminalLook"]["top"]
+    w.choose("Previous Terminal Command")
+    s = w.sees("the prompt above", lambda s: top(s) == "> echo part3; seq 60")
+    assert s["terminalLook"]["scroll"][1] > 0
+    w.choose("Previous Terminal Command")
+    w.sees("one more", lambda s: top(s) == "> echo part2; seq 60")
+    # Another size in between: a narrower terminal, and back.
+    w.tool("windowsize", w.place(), 700, 860)
+    time.sleep(0.5)
+    w.tool("windowsize", w.place(), 1280, 700)
+    time.sleep(0.5)
+    w.choose("Next Terminal Command")
+    w.choose("Next Terminal Command")
+    w.choose("Next Terminal Command")
+    w.sees("the end", lambda s: s["terminalLook"]["scroll"][1] == 0)
+    w.choose("Previous Terminal Command")
+    w.sees("the prompt above, still", lambda s: top(s) == "> echo part3; seq 60")
+    w.type("x")
+    w.sees("typing goes to the end", lambda s: s["terminalLook"]["scroll"][1] == 0)
+
+
+def stop_and_the_most_tabs(w):
+    w.usual_keys()
+    w.start()
+    at, find, enter = shown_terminal(w)
+    names = lambda s: [t["title"] for t in s["terminalTabs"]]
+    enter("sleep 66")
+    w.click(1117, 571)
+    if w.state()["dialog"]:
+        w.key("Return")
+    w.sees("a stopped shell says so", lambda s: "[process stopped]" in s["terminalText"] and not s["terminalLook"]["running"])
+    w.until(lambda: subprocess.run(["pgrep", "-f", "^sleep 66$"], capture_output=True).returncode == 1, "its command to end")
+    w.click(1143, 571)
+    w.sees("it runs again", lambda s: s["terminalLook"]["running"])
+    time.sleep(0.6)
+    enter("echo again")
+    w.sees("and takes what is typed", lambda s: "\nagain" in s["terminalText"])
+    w.click(1169, 571)
+    w.sees("only the prompt", lambda s: "again" not in s["terminalText"] and s["terminalText"].strip()[-1:] in "$#" and "\n" not in s["terminalText"].strip())
+    for n in range(9):
+        w.key("ctrl+shift+grave")
+        time.sleep(0.2)
+    w.sees("ten", lambda s: len(names(s)) == 10 and s["terminalLook"]["full"])
+    w.choose("Duplicate Terminal Tab")
+    w.sees("no more than ten", lambda s: len(names(s)) == 10 and "10" in s["message"])
+    time.sleep(0.6)
+    w.choose("Close Other Terminal Tabs")
+    w.sees("only this one, with no question", lambda s: len(names(s)) == 1 and not s["dialog"])
+    w.key("ctrl+shift+w")
+    w.sees("the panel goes with the last one", lambda s: not s["terminal"] and not names(s))
+
+
+def looking_in_the_terminal(w):
+    w.usual_keys()
+    w.start()
+    at, find, enter = shown_terminal(w)
+    enter("clear; printf 'alpha beta\\nBETA gamma\\nbeta\\ngame beta\\n'")
+    w.key("ctrl+f")
+    w.sees("the field", lambda s: s["find"] and s["find"]["group"] == 3)
+    w.type("beta")
+    result = lambda s: s["find"]["result"]
+    # The typed command holds it three times more.
+    first = w.sees("counted while typing", lambda s: result(s))
+    count = lambda s: int(result(s).split()[-1])
+    all = count(first)
+    w.key("alt+c")
+    w.sees("with its case", lambda s: count(s) < all)
+    w.key("alt+c")
+    w.sees("without", lambda s: count(s) == all)
+    before = result(w.state())
+    w.key("Return")
+    w.sees("the next one", lambda s: result(s) != before and count(s) == all)
+    w.key("shift+Return")
+    w.sees("and back", lambda s: result(s) == before)
+    w.key("ctrl+a")
+    w.type("gam")
+    w.sees("a part of a word", lambda s: result(s)[0].isdigit())
+    w.key("alt+w")
+    w.sees("no whole word", lambda s: not result(s)[0].isdigit())
+    w.key("alt+w", "alt+r", "ctrl+a")
+    w.type("b(")
+    w.sees("no expression", lambda s: s["find"]["error"])
+    w.key("BackSpace")
+    w.type(".ta")
+    w.sees("one", lambda s: not s["find"]["error"] and count(s) == all)
+    w.key("alt+r", "Escape")
+    w.sees("closed, and the shell has the keys", lambda s: not s["find"] and s["keys"] == "Terminal")
+    enter("printf '\\033[?1049h'")
+    w.key("ctrl+f")
+    w.stays("a full-screen program keeps Ctrl+F", lambda s: not s["find"])
+    w.key("F6")
+    w.stays("and F6", lambda s: s["keys"] == "Terminal")
+    w.key("ctrl+1")
+    w.sees("but not what leaves the terminal", lambda s: s["keys"] != "Terminal")
+    w.key("ctrl+3")
+    enter("")
+    enter("printf '\\033[?1049l'")
+    w.key("F6")
+    w.sees("the window has it again", lambda s: s["keys"] != "Terminal")
+
+
 Window.paste = lambda w, text: (subprocess.run(["xclip", "-selection", "clipboard"], input=text, env={**os.environ, "DISPLAY": SCREEN}, text=True, check=True), w.key("ctrl+v"))
 
 
@@ -1368,7 +1691,8 @@ TESTS = [start_page, two_groups, document_only, document_only_with_nothing_open,
          tabs_and_their_names, lists_to_pick_from, keys_of_the_file, the_settings_window, bookmarks_and_folds, writing_markdown, names_of_terminals,
          showing_and_measuring, other_windows_wait, claude_code_and_its_limits,
          names_for_files, a_page_on_paper, files_in_the_tree, a_preview_beside, from_part_to_part,
-         agents_in_the_terminal, files_that_a_command_writes, shells_and_their_tabs]
+         agents_in_the_terminal, files_that_a_command_writes, shells_and_their_tabs,
+         a_preview_that_goes, marks_on_the_tabs, links_in_the_terminal, copying_in_the_terminal, from_command_to_command, stop_and_the_most_tabs, looking_in_the_terminal]
 
 
 def main():

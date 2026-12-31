@@ -427,6 +427,7 @@ impl App {
             self.update_previews();
             self.sync_watches();
             self.keep_session_soon();
+            self.leave_what_is_gone();
         }
         // However the text was scrolled: by the wheel, by the caret, by a search.
         let top = self.active_view().map(|v| v.top_fraction());
@@ -437,6 +438,26 @@ impl App {
             self.paint_preview();
         }
         self.start_idle();
+    }
+
+    /// The preview goes when its text is read in its place, and with the last tab: the keys then belong to the text.
+    fn leave_what_is_gone(&mut self) {
+        let m = self.model();
+        let gone = match self.place {
+            Place::Preview => !m.get_show_preview(),
+            Place::Terminal => !m.get_show_terminal(),
+            _ => false,
+        };
+        if gone {
+            let bar = m.get_find_group();
+            self.place = Place::Editor(self.active);
+            self.find_follow();
+            let m = self.model();
+            let over = m.get_palette_open() || m.get_dialog_open() || m.get_settings_open();
+            if !over && (bar < 0 || self.model().get_find_group() != bar) {
+                self.focus(self.place);
+            }
+        }
     }
 
     /// Colours the rest of a long file while nothing else happens.
@@ -994,7 +1015,12 @@ impl App {
     // ---- The mouse ----
 
     /// 1 for a click, 2 for a double click and so on.
-    pub fn count_click(&mut self, x: f32, y: f32) -> u32 {
+    /// Only the left button makes a double click; another one in between ends it.
+    pub fn count_click(&mut self, button: i32, x: f32, y: f32) -> u32 {
+        if button != 0 {
+            self.clicks.at = None;
+            return 1;
+        }
         let now = Instant::now();
         let c = &mut self.clicks;
         let again = c.at.is_some_and(|t| now - t < Duration::from_millis(500)) && (x - c.place.0).abs() < 5.0 && (y - c.place.1).abs() < 5.0;
