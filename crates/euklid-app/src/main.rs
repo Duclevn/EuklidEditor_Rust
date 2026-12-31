@@ -25,6 +25,7 @@ mod sign_out;
 mod single;
 mod tab_strip;
 mod taskbar;
+mod telling;
 mod terminal_tools;
 mod terminals;
 mod theme;

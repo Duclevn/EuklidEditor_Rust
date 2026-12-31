@@ -5,7 +5,7 @@ use notify::event::{EventKind, ModifyKind};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use slint::{Timer, TimerMode};
 use std::collections::{BTreeSet, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -33,6 +33,15 @@ pub struct Watching {
     heard: Arc<Mutex<Heard>>,
     timer: Timer,
     since: Option<Instant>,
+}
+
+impl Watching {
+    /// This folder is not there: it needs a new watch once it comes back.
+    pub fn miss(&mut self, folder: &Path) {
+        if self.folders.contains(folder) {
+            self.gone.insert(folder.to_owned());
+        }
+    }
 }
 
 impl App {

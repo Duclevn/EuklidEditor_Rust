@@ -539,6 +539,10 @@ impl App {
             }
         }
         self.refresh_terminal_tabs();
+        if self.active_tab().is_none() {
+            // The start page: files that were opened meanwhile, and keys as they are now.
+            self.recent_rows();
+        }
         let folder = self.explorer.folder_name();
         // The shown zoom, when it is not the usual one.
         let zoom = if self.only() { self.settings.view_zoom } else if self.reads(self.active) { self.settings.preview_zoom } else { self.settings.editor_font_size_px as f64 / 14.0 };
@@ -1434,6 +1438,7 @@ impl App {
                     self.flush();
                 }
                 time::frame();
+                self.tell_state();
             }
             E::ModifiersChanged(m) => {
                 let m = m.state();

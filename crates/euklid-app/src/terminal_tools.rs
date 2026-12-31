@@ -483,8 +483,16 @@ impl App {
             warning: false,
             links: vec![],
             answer: Box::new(move |app, i, text| {
-                if i == Some(0) {
-                    app.write_at_prompt(typing::note(&path, &root, a, b, &text));
+                if i != Some(0) {
+                    return;
+                }
+                match typing::note(&path, &root, a, b, &text) {
+                    // Nothing was typed, or something that cannot be: the field stays, and the reason is said.
+                    Err(e) => {
+                        app.say(e);
+                        app.add_note();
+                    }
+                    t => app.write_at_prompt(t),
                 }
             }),
         });

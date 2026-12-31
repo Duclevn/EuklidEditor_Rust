@@ -86,7 +86,7 @@ impl App {
                 let d = f.doc.borrow();
                 // Another view of a file: its text is kept once, with the first.
                 let modified = f.unsaved();
-                if f.help || (f.path.is_none() && !modified) {
+                if f.help || f.glance || (f.path.is_none() && !modified) {
                     continue;
                 }
                 tabs.push(SavedTab {

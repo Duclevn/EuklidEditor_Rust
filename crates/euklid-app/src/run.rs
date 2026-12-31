@@ -1,5 +1,5 @@
 //! What each command does.
-use crate::app::{App, Pick, Place};
+use crate::app::{with, App, Pick, Place};
 use crate::commands::Item;
 use crate::documents::tidy;
 use euklid_core::line_commands::{CaseTransform, LineTool};
@@ -106,15 +106,17 @@ impl App {
         let enabled = match id {
             _ if self.only() && !IN_DOCUMENT_ONLY.contains(&id) => false,
             "edit.replace" | "view.togglePreview" if self.only() => false,
-            "edit.copy" | "edit.selectAll" | "edit.find" | "edit.goToLine" => tab.is_some(),
+            "edit.copy" | "edit.selectAll" | "edit.find" | "edit.replace" | "edit.goToLine" => tab.is_some(),
             _ if reads && (id.starts_with("edit.") || id.starts_with("tools.base64") || id.starts_with("tools.url") || id == "language.select" || id == "file.saveWithEncoding" || id == "file.reopenWithEncoding") => false,
             "view.togglePreview" => tab.is_some_and(|t| t.live || crate::previews::can_render(&t.file.borrow())),
             "file.exportPdf" => self.can_export(),
             "edit.goToSymbol" => tab.is_some(),
+            "tools.compare" => true,
             "tools.compareBeforeReload" => tab.is_some_and(|t| t.file.borrow().before_reload.is_some()),
             "edit.delete" => tab.is_some_and(|t| t.view.has_selection()),
             "edit.undo" => doc.is_some_and(|d| d.can_undo()),
             "edit.redo" => doc.is_some_and(|d| d.can_redo()),
+            "edit.paste" if self.place == Place::Editor(0) => true,
             "edit.cut" | "edit.paste" => tab.is_some() || self.place == Place::Terminal || matches!(self.place, Place::Field(_)),
             "file.save" | "file.saveAs" | "file.close" | "file.closeAll" => tab.is_some(),
             "file.closeOthers" => self.groups[self.active].tabs.len() > 1,
@@ -135,7 +137,8 @@ impl App {
             "terminal.newTab" | "terminal.selectColorScheme" | "terminal.togglePlacement" | "terminal.toggleMaximized" | "terminal.openProfiles" => true,
             "terminal.runActiveFile" => tab.is_some_and(|t| t.file.borrow().path.as_ref().is_some_and(|p| euklid_core::terminal::typing::can_run(&p.to_string_lossy()))),
             "terminal.runSelection" => tab.is_some() && !self.reads(self.active),
-            "terminal.insertFileReference" | "terminal.addNote" => has_path,
+            "terminal.addNote" => has_path && !reads,
+            "terminal.insertFileReference" => has_path,
             "terminal.addToAgent" => tab.is_some(),
             _ if id.starts_with("terminal.") => !self.terminals.is_empty(),
             _ => true,
@@ -542,6 +545,7 @@ impl App {
             "edit.paste" => {
                 if let Some(t) = self.clipboard_text() {
                     // The rows of a rectangle that was copied here go under each other again.
+                    self.leave_start_page();
                     let block = self.block.as_ref().is_some_and(|b| b.lines().eq(t.lines()));
                     self.on_view(|v| if block { v.paste_block(&t) } else { v.paste(&t) });
                 }
@@ -605,6 +609,9 @@ impl App {
             "view.toggleViewOnly" => {
                 let on = !self.only();
                 self.close_find();
+                if !on {
+                    self.drop_glances(true);
+                }
                 self.model().set_document_only(on);
                 if on {
                     self.model().set_search_show_replace(false);
@@ -907,7 +914,7 @@ impl App {
     fn format_document(&mut self) {
         let g = self.active;
         let Some(t) = self.groups[g].current_mut() else { return };
-        let name = t.file.borrow().name();
+        let id = t.file.borrow().id;
         let (text, kind, eol, label) = {
             let d = t.file.borrow().doc.clone();
             let d = d.borrow();
@@ -918,13 +925,33 @@ impl App {
             return self.say("Cannot format: the document is binary");
         }
         let unit = t.view.indent_unit();
-        match euklid_core::formatting::format(kind, &text, &unit, eol) {
+        if text.len() <= 1 << 20 {
+            let done = euklid_core::formatting::format(kind, &text, &unit, eol);
+            return self.formatted(g, &text, done);
+        }
+        // A large one is written beside the window.
+        self.say("Formatting…");
+        std::thread::spawn(move || {
+            let done = euklid_core::formatting::format(kind, &text, &unit, eol);
+            let _ = slint::invoke_from_event_loop(move || {
+                with(move |a| {
+                    let found = a.groups.iter().position(|g| g.current().is_some_and(|t| t.file.borrow().id == id));
+                    match found {
+                        Some(g) if a.groups[g].current().is_some_and(|t| t.view.document().borrow().text() == text) => a.formatted(g, &text, done),
+                        _ => a.say("The document changed while it was being formatted; nothing was changed"),
+                    }
+                })
+            });
+        });
+    }
+
+    fn formatted(&mut self, g: usize, text: &str, done: Result<String, euklid_core::formatting::Problem>) {
+        let Some(t) = self.groups[g].current_mut() else { return };
+        let name = t.file.borrow().name();
+        match done {
             Ok(new) if new == text => self.say(format!("{name} is already formatted")),
             Ok(new) => {
-                let same = |a: &mut dyn Iterator<Item = (char, char)>| a.take_while(|(x, y)| x == y).map(|(x, _)| x.len_utf8()).sum::<usize>();
-                let head = same(&mut text.chars().zip(new.chars()));
-                let tail = same(&mut text[head..].chars().rev().zip(new[head..].chars().rev()));
-                t.view.replace_ranges(vec![euklid_edit::Edit { position: head, removed: text.len() - head - tail, inserted: new[head..new.len() - tail].to_owned() }]);
+                t.view.take_formatted(&new);
                 self.edited(g);
                 self.say(format!("Formatted {name}"));
             }
