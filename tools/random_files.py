@@ -17,6 +17,8 @@ from pathlib import Path
 import window_test as T
 
 GONE = object()
+# Until the program has seen what another one did.
+PATIENCE = 1.3
 
 
 class Model:
@@ -124,8 +126,14 @@ class Model:
         else:
             q = p.with_suffix(".swp")
             q.write_text(self.disk[name])
-            q.replace(p)
-        time.sleep(1.3)
+            for _ in range(50):
+                try:
+                    q.replace(p)
+                    break
+                except PermissionError:
+                    # On Windows a file cannot be replaced while someone reads it.
+                    time.sleep(0.05)
+        time.sleep(PATIENCE)
         if clean:
             self.text[name] = self.base[name] = self.disk[name]
         self.note(f"elsewhere {name}, {'clean' if clean else 'not open or changed'}")
@@ -137,7 +145,7 @@ class Model:
             name = self.r.choice(names)
             (self.w.work / name).unlink()
             self.disk[name] = None
-            time.sleep(1.3)
+            time.sleep(PATIENCE)
             self.note(f"gone {name}")
 
     def crash(self):

@@ -50,6 +50,22 @@ pub fn without_middle(name: &str, room: f32, wide: &dyn Fn(&str) -> f32) -> Stri
     cut(low)
 }
 
+/// The text with its beginning left out, so that it is no wider than `room`: of a folder the end says most.
+pub fn without_start(text: &str, room: f32, wide: &dyn Fn(&str) -> f32) -> String {
+    if wide(text) <= room {
+        return text.into();
+    }
+    let starts: Vec<usize> = text.char_indices().map(|c| c.0).collect();
+    let at = starts.partition_point(|&i| wide(&format!("…{}", &text[i..])) > room);
+    format!("…{}", starts.get(at).map_or("", |&i| &text[i..]))
+}
+/// A line of the interface that does not fit in its place.
+pub fn cut(text: &str, room: f32, size: f32, middle: bool) -> String {
+    let wide = |s: &str| with_text(|t| t.line(s, &[], SpanStyle::new(FontKind::Ui, size, Color::BLACK)).full_width());
+    // Half a pixel less, since the same letters may take a hair more on the screen.
+    (if middle { without_middle } else { without_start })(text, room - 0.5, &wide)
+}
+
 #[derive(Debug, Default, PartialEq, Clone)]
 pub struct Strip {
     pub names: Vec<String>,
@@ -117,6 +133,20 @@ mod tests {
     }
     fn strip(names: &[&str], width: f32) -> Strip {
         lay(&names.iter().map(|n| n.to_string()).collect::<Vec<_>>(), width, true, 1, width, &wide)
+    }
+
+    #[test]
+    fn of_a_folder_the_end_stays() {
+        let wide = |s: &str| s.chars().count() as f32;
+        assert_eq!(without_start("a/b/c", 5.0, &wide), "a/b/c");
+        assert_eq!(without_start("mẹ/con/cháu", 6.0, &wide), "…/cháu");
+        assert_eq!(without_start("abc", 1.0, &wide), "…");
+        assert_eq!(without_start("abc", 0.0, &wide), "…");
+        assert_eq!(without_start("", 0.0, &wide), "");
+        for room in 0..400 {
+            let text = cut("một/thư mục/rất sâu/ghi chú 🙂/báo cáo", room as f32, 12.0, room % 2 == 0);
+            assert!(text.contains('…') || room > 150, "{room}: {text}");
+        }
     }
 
     #[test]

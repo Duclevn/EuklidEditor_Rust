@@ -101,7 +101,9 @@ their licence does not allow it.
 | OpenAPI and Swagger, real APIs, the words of all operations opened | 198 | 174 to the last word, 18 more within 1 % | 6: in 3 1.1.1 shows less (a reference it refuses, `allOf` under a member named `properties`, errors of its own); two texts made for a pattern; one was the same in a second measurement |
 | OpenAPI and Swagger, other real APIs, the height of the page with all operations open, 600 and 900 px wide | 112 | 96 within 1 % (half within 0.13 %) | the rest shows addresses that 1.1.1 leaves out, or has long words by a tag |
 | The same, 148 other APIs that no correction was made for | 129 that 1.1.1 shows whole | 102 to the last word, 17 more within 1 % | 10: one mistake here, corrected since (a list of objects as the value of a field); 1.1.1 shows less or gives up on the others |
-| PDF, the test files of pdf.js, page by page against PDFium | 1,119 | 925, and 41 a hair apart | 48 look otherwise (colour curves for print, slanted fallback letters, damaged files); 88 look the same, but some of their letters are found or copied otherwise; 4 have a blank page; 8 open only here and 5 only in PDFium |
+| The same, 177 more APIs of 88 providers and of Backstage's own code | 163 that 1.1.1 shows whole | 98 to the last word, 34 more within 1 %, 21 within 5 % | 10: two mistakes here, corrected since (members of a base that comes again further down were missing in examples; a schema that is shut had the title of its parts). In the others 1.1.1 breaks an example by taking an address and the quote after it away, or leaves words out |
+| PDF, the test files of pdf.js, page by page against PDFium | 1,119 | 928, and 39 a hair apart | 47 look otherwise (colour curves for print, slanted fallback letters, damaged files); 88 look the same, but some of their letters are found or copied otherwise; 4 have a blank page; 8 open only here and 5 only in PDFium |
+| PDF, 1,004 files of seven other projects that no correction was made for | 1,004 | 751, and 16 a hair apart | two mistakes here, corrected since (a closed line was drawn too dark; the words that a part of a page says it stands for were not used). 193 look the same, and more or other text is found: that of form fields and notes, and letters that PDFium reads as others; 15 look otherwise (damaged files, forms, repeated fallback letters); 11 open only here, 18 nowhere |
 | SVG: logos, flags, icons and drawings of programs | 639 | 614, and 14 a hair apart | 11: draw.io drawings with their texts in HTML, and two pictures one hundred times as tall as wide |
 | SVG, the test files of resvg, against a browser | 1,861 | 1,556, and 38 a hair apart | 262: mostly corners of the standard that the engine here keeps and the browser does not, and thicker lines under text |
 | SVG, 283 ways to write style, colours, sizes and letters | 283 | 265, and 2 a hair apart | 13: `clip-path` with a shape in CSS, small capitals of fonts that have none, animations |
@@ -189,6 +191,7 @@ their licence does not allow it.
   pictures of Markdown and HTML; the SVG preview of 1.1.1 leaves them out.
 - OpenAPI in a `.json` file with a mistake in the JSON shows the mistake and the text. A version that is a number
   (`swagger: 2.0` without quotes) makes no API; the file is shown as a tree. Both as in 1.1.1.
+- OpenAPI: an example that is written out as XML is shown as it is; 1.1.1 puts it as a text into more XML and takes its tags away.
 - PDF: notes and texts on a page that bring no picture are drawn; letters outside Western Europe in such texts are not, and
   the status bar says that something is missing.
 - Pictures below the document's folder may be SVG, or lie on a network drive when the document does.

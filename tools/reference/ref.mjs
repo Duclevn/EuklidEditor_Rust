@@ -46,6 +46,8 @@ async function worker() {
   while (next < files.length) {
     const file = files[next++];
     const text = fs.readFileSync(file).toString("utf8");
+    // The models of an API stay behind in the page when the next one comes; in the app each file has a page of its own.
+    if (format === "openapi" && page.gen) { await page.close().catch(() => {}); page = await fresh(); }
     const g = ++page.gen, name = path.basename(file).replace(/[^\w.-]/g, "_").slice(-200);
     const msg = { type: "preview.update", protocolVersion: 4, generation: g, bufferId: g, formatHint: format, file: { name, extension: "." + name.split(".").pop().slice(0, 30), saved: true },
       source: { kind: "text", text }, theme: "light", previewTokens: { colors, printColors: colors },

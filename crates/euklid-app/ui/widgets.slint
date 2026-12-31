@@ -1,5 +1,33 @@
 import { Palette, Shape, Icons } from "theme.slint";
 
+export global Fit {
+    pure callback cut(string, float, float, bool) -> string;
+}
+
+// A line that keeps its end where it does not fit, as a folder should, or its beginning and its end, as a name should.
+export component Cut inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Palette.foreground;
+    in property <length> font-size: 12px;
+    in property <int> font-weight: 400;
+    in property <bool> middle;
+    min-width: 0px;
+    preferred-width: whole.preferred-width;
+    preferred-height: whole.preferred-height;
+    whole := Text { text: root.text; font-size: root.font-size; font-weight: root.font-weight; visible: false; }
+    Text {
+        x: 0;
+        width: root.width;
+        height: root.height;
+        text: whole.preferred-width <= root.width ? root.text : Fit.cut(root.text, root.width / 1px, root.font-size / 1px, root.middle);
+        color: root.ink;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        vertical-alignment: center;
+        overflow: clip;
+    }
+}
+
 export component IconButton inherits Rectangle {
     in property <image> icon;
     // Letters in place of an icon.

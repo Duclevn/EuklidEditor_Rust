@@ -1,6 +1,6 @@
 import { Palette, Shape, Icons } from "theme.slint";
 import { Model, SettingRow, PaletteRow } from "model.slint";
-import { ScrollBar, LineInput, PushButton, Check, Tips } from "widgets.slint";
+import { ScrollBar, LineInput, PushButton, Check, Tips, Cut } from "widgets.slint";
 
 export component PaletteBox inherits Rectangle {
     TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down) { Model.palette-close(); } } }
@@ -79,7 +79,7 @@ export component PaletteBox inherits Rectangle {
                     if entry.prefix != "": Text { text: entry.prefix; color: faint; font-size: 13px; vertical-alignment: center; }
                     for p in entry.pieces: Text { text: p.text; color: p.found ? Palette.accent : Palette.foreground; font-size: 13px; font-weight: p.found ? 600 : 400; vertical-alignment: center; }
                     if entry.detail != "": Rectangle { width: 10px; }
-                    Text { text: entry.detail; color: faint; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+                    Cut { text: entry.detail; ink: faint; horizontal-stretch: 1; }
                     if entry.note != "": Text { text: entry.note; color: faint; font-size: 12px; vertical-alignment: center; }
                     if entry.dotted: VerticalLayout { alignment: center; padding-left: 10px; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Palette.tabs-dot; } }
                     if entry.checked: VerticalLayout { alignment: center; padding-left: 8px; Image { width: 16px; height: 16px; source: Icons.check; colorize: Palette.accent; } }

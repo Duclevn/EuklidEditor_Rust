@@ -37,9 +37,10 @@ impl Flow<'_> {
                     self.schema(doc, s, &seen, Some(name), look, id, mx, mw);
                     continue;
                 }
-                let own = doc.open(s, &seen);
-                let title = own.v.text("title").unwrap_or(name).to_owned();
                 let shut = !self.shop.is_open(id, false) && !self.shop.print;
+                // While it is shut, what an `allOf` or a reference would bring is not looked at.
+                let title = if shut { s.text("title") } else { None }.map(str::to_owned);
+                let title = title.or_else(|| doc.open(s, &seen).v.text("title").filter(|_| !shut).map(str::to_owned)).unwrap_or_else(|| name.to_string());
                 self.y += self.px(if shut { 19.0 } else { 21.5 });
                 if shut {
                     // Its name alone, whatever it is.

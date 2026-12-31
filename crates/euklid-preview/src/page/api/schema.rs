@@ -38,7 +38,9 @@ impl Flow<'_> {
     pub(super) fn schema(&mut self, doc: &Doc, s: &Value, seen: &Seen, name: Option<&str>, look: Look, id: u64, x: f32, w: f32) {
         let o = doc.open(s, seen);
         let (top, n) = (self.y, self.out.items.len());
-        let title = o.v.get("title").map(Value::scalar);
+        // In the list of schemas one that is shut has the name that stands in it, and not that of a part of it.
+        let shut = name.is_some() && !self.shop.opens(id, false, 1, false);
+        let title = if shut { s.get("title") } else { o.v.get("title") }.map(Value::scalar);
         let own = match name {
             Some(n) => title.unwrap_or_else(|| n.to_owned()),
             None => o.name().or(title).unwrap_or_default(),
