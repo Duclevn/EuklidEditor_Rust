@@ -81,6 +81,12 @@ fn files(kinds: &[&str]) -> Vec<Vec<u8>> {
             files.sort();
             found.extend(files.iter().map(|f| std::fs::read(f).unwrap()));
         }
+        // More of them from elsewhere, for a longer round.
+        if let Some(more) = std::env::var_os(format!("EUKLID_MORE_{}", k.to_uppercase())) {
+            let mut files: Vec<_> = std::fs::read_dir(more).unwrap().map(|f| f.unwrap().path()).filter(|f| f.metadata().is_ok_and(|m| m.is_file() && m.len() < 400_000)).collect();
+            files.sort();
+            found.extend(files.iter().map(|f| std::fs::read(f).unwrap()));
+        }
     }
     assert!(!found.is_empty());
     found
