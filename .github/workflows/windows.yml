@@ -70,6 +70,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: python -X utf8 tools/windows/random_acts.py target/release/euklid-editor.exe old pictures 1 45 2 45 3 45
         timeout-minutes: 15
+      - name: Every command
+        if: ${{ !cancelled() }}
+        run: python -X utf8 tools/windows/every_act.py target/release/euklid-editor.exe old pictures 1 2 3
+        timeout-minutes: 12
       - name: Keep them for the next run, whatever the tests said
         if: always()
         uses: actions/cache/save@v4
