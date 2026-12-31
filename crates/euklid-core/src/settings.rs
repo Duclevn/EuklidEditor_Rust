@@ -203,7 +203,7 @@ impl Settings {
         let zoom = |z: f64| if (0.5..=3.0).contains(&z) { z } else { 1.0 };
         self.view_zoom = zoom(self.view_zoom);
         self.preview_zoom = zoom(self.preview_zoom);
-        self.preview_ratio = if self.preview_ratio > 0.0 && self.preview_ratio < 1.0 { self.preview_ratio.clamp(0.1, 0.9) } else { 0.4 };
+        self.preview_ratio = if self.preview_ratio > 0.0 && self.preview_ratio < 1.0 { self.preview_ratio } else { 0.4 };
         self.explorer_width = finite(self.explorer_width, 232.0).clamp(180.0, 480.0);
         // 240 is what the first builds wrote without any drag.
         let height = finite(self.terminal_height, 0.0);
@@ -361,6 +361,7 @@ mod tests {
         for (t, want) in [
             (r#"{"previewSplitterSizes":[600,400]}"#, 0.4),
             (r#"{"previewSplitterSizes":[700,300]}"#, 0.3),
+            (r#"{"previewSplitterSizes":[3220,280]}"#, 0.08),
             (r#"{"previewSplitterSizes":[600,400],"previewRatio":0.7}"#, 0.7),
             (r#"{"previewRatio":0}"#, 0.4),
             (r#"{"previewRatio":1}"#, 0.4),

@@ -32,7 +32,11 @@ pub fn example(doc: &Doc, schema: Option<(&Value, &Seen)>, media: &str, sides: S
         return None;
     }
     let text = if media.contains("xml") {
-        m.root(schema, given)?
+        match given {
+            // XML that the document has written out is shown as it is, and not as a text within more XML.
+            Some(Value::Text(t)) if t.trim_start().starts_with('<') => t.clone(),
+            given => m.root(schema, given)?,
+        }
     } else {
         let (s, seen) = schema.unwrap_or((&none, &None));
         let v = m.json(s, seen, given)?;

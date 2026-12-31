@@ -154,6 +154,39 @@ fn examples_are_made_as_there() {
     assert_eq!(x, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<pet id=\"0\">\n        <t>\n                <t>a&lt;b</t>\n        </t>\n</pet>");
 }
 
+/// What each part of an `allOf` refers to lies on the way to its own members, not to those of the parts beside it: a base
+/// that a schema and what it holds are both made from is no circle.
+#[test]
+fn a_base_may_come_again_further_down() {
+    let base = r#""Base":{"type":"object","properties":{"id":{"type":"integer"}}}"#;
+    let named = format!(
+        r##"{base},"Person":{{"allOf":[{{"$ref":"#/components/schemas/Base"}},{{"type":"object","properties":{{"name":{{"type":"string"}}}}}}]}},"Story":{{"allOf":[{{"$ref":"#/components/schemas/Base"}},{{"type":"object","properties":{{"by":{{"type":"array","items":{{"$ref":"#/components/schemas/Person"}}}}}}}}]}}"##
+    );
+    let e = |s: &str, named: &str| example("application/json", s, named).split_whitespace().collect::<String>();
+    assert_eq!(e(r##"{"$ref":"#/components/schemas/Story"}"##, &named), r#"{"id":0,"by":[{"id":0,"name":"string"}]}"#);
+    // A base that holds itself goes round in circles all the same, and no further.
+    let tree = r##""Node":{"type":"object","properties":{"next":{"$ref":"#/components/schemas/Node"}}},"Leaf":{"allOf":[{"$ref":"#/components/schemas/Node"},{"properties":{"n":{"type":"integer"},"up":{"$ref":"#/components/schemas/Leaf"}}}]}"##;
+    assert_eq!(e(r##"{"$ref":"#/components/schemas/Leaf"}"##, tree), r#"{"next":"string","n":0,"up":"string"}"#);
+    // Nothing of how that is noted shows.
+    let all = all_open(&api("{}", &format!(",\"components\":{{\"schemas\":{{{tree}}}}}")));
+    assert!(!all.contains('\0'));
+}
+/// The list of schemas names one that is shut as the document does, and by the title of its parts once it is open.
+#[test]
+fn a_schema_that_is_shut_has_its_own_name() {
+    let text = api("{}", r##","components":{"schemas":{"statusOfSms":{"allOf":[{"type":"object","title":"SMS","properties":{"a":{"type":"string"}}}]},"other":{"type":"object","title":"Other"}}}"##);
+    let mut p = page(&text);
+    let shown = words(&mut p);
+    assert!(shown.contains("statusOfSms") && !shown.contains("SMS\n") && shown.contains("Other"), "{shown}");
+}
+/// XML that is written out in the document is not put as a text into more XML.
+#[test]
+fn an_example_of_xml_is_shown_as_it_is() {
+    let given = r#"{"/a":{"get":{"responses":{"200":{"description":"ok","content":{"text/xml":{"example":"<a x=\"1\">\n  <b>2 &lt; 3</b>\n</a>"}}}}}}}"#;
+    let shown = all_open(&api(given, ""));
+    assert!(shown.contains("<a x=\"1\">\n  <b>2 &lt; 3</b>\n</a>") && !shown.contains("notagname"), "{shown}");
+}
+
 #[test]
 fn a_huge_example_ends_and_says_so() {
     // Ten in ten in ten: a million million of them.
@@ -176,8 +209,8 @@ fn json_comes_first_in_an_answer() {
     let text = api(&format!(r#"{{"/a":{{"post":{{"requestBody":{{"content":{}}},"responses":{{"200":{{"description":"ok","content":{}}}}}}}}}}}"#, of("xml", "json"), of("xml", "json")), "");
     let all = all_open(&text);
     let (body, answer) = all.split_once("Responses").expect("both parts");
-    assert!(body.contains("</notagname>") && !body.contains("\"json\": 1"), "{body}");
-    assert!(answer.contains("\"json\": 1") && !answer.contains("notagname"), "{answer}");
+    assert!(body.contains("\n<xml/>") && !body.contains("\"json\": 1"), "{body}");
+    assert!(answer.contains("\"json\": 1") && !answer.contains("<xml/>"), "{answer}");
 }
 /// Tabs were drawn as boxes; an example that is a text is read as YAML where YAML is asked for.
 #[test]

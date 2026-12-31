@@ -88,6 +88,42 @@ pub fn start(at: &str) -> Seen {
     along(&None, at)
 }
 
+/// In a part of an `allOf`, what each reference in it has behind it is written after it: once the parts are one, the way
+/// to a member is that of its own part and not that of the others.
+fn note_way(v: &mut Value, seen: &Seen) {
+    match v {
+        Value::Map(m) => {
+            for (k, x) in m {
+                match x {
+                    Value::Text(r) if k == "$ref" => {
+                        if r.starts_with('#') && !r.contains('\0') {
+                            let mut at = seen;
+                            r.push('\0');
+                            while let Some(l) = at {
+                                r.push_str(&l.to);
+                                r.push('\0');
+                                at = &l.up;
+                            }
+                        }
+                    }
+                    _ if matches!(k.as_str(), "example" | "examples" | "default" | "enum") && !x.is_map() => {}
+                    x => note_way(x, seen),
+                }
+            }
+        }
+        Value::List(l) => l.iter_mut().for_each(|x| note_way(x, seen)),
+        _ => {}
+    }
+}
+/// A reference and the way to it, where that was noted.
+fn way<'r>(r: &'r str, seen: &Seen) -> (&'r str, Seen) {
+    let r = r.trim_start_matches('#');
+    match r.split_once('\0') {
+        None => (r, seen.clone()),
+        Some((to, way)) => (to, way.split_terminator('\0').rev().fold(None, |seen, to| along(&seen, to))),
+    }
+}
+
 /// A value with its references followed and the parts of its `allOf` in one.
 pub struct Open<'a> {
     pub v: Cow<'a, Value>,
@@ -102,7 +138,7 @@ impl Open<'_> {
     }
     /// It would go round in circles from here on.
     pub fn circular(&self) -> Option<&str> {
-        self.v.text("$ref")
+        self.v.text("$ref").map(|r| r.split('\0').next().unwrap_or(r))
     }
 }
 
@@ -138,7 +174,8 @@ impl Doc {
     pub fn open<'a>(&'a self, v: &'a Value, seen: &Seen) -> Open<'a> {
         let (mut v, mut seen, mut at) = (v, seen.clone(), None);
         while let Some(Value::Text(r)) = v.get("$ref") {
-            let to = r.trim_start_matches('#');
+            let (to, behind) = way(r, &seen);
+            seen = behind;
             if within(&seen, to, self.is_new()) {
                 return Open { v: Cow::Borrowed(v), seen, at };
             }
@@ -179,14 +216,17 @@ impl Doc {
     /// The parts of an `allOf` into one, and then what stands beside it.
     fn gather(&self, v: &Value, seen: &mut Seen, all: &mut Value, depth: usize) {
         let own: Vec<(String, Value)> = v.entries().iter().filter(|e| e.0 != "allOf").cloned().collect();
+        let before = seen.clone();
         for part in v.list("allOf") {
             if depth > 32 {
                 break;
             }
             let mut part = part;
+            let mut own = before.clone();
             while let Some(Value::Text(r)) = part.get("$ref") {
-                let to = r.trim_start_matches('#');
-                let Some(x) = self.at(to).filter(|_| !within(seen, to, self.is_new())) else { break };
+                let (to, behind) = way(r, &own);
+                let Some(x) = self.at(to).filter(|_| !within(&behind, to, self.is_new())) else { break };
+                own = along(&behind, to);
                 *seen = along(seen, to);
                 part = x;
             }
@@ -196,10 +236,12 @@ impl Doc {
             }
             if part.get("allOf").is_some() {
                 let mut inner = Value::Map(vec![]);
-                self.gather(part, seen, &mut inner, depth + 1);
+                self.gather(part, &mut own.clone(), &mut inner, depth + 1);
                 blend(all, &inner);
             } else {
-                blend(all, part);
+                let mut part = part.clone();
+                note_way(&mut part, &own);
+                blend(all, &part);
             }
         }
         for k in ["example", "examples"] {
@@ -209,7 +251,9 @@ impl Doc {
                 }
             }
         }
-        blend(all, &Value::Map(own));
+        let mut own = Value::Map(own);
+        note_way(&mut own, &before);
+        blend(all, &own);
     }
 
     pub fn follow<'a>(&'a self, v: &'a Value) -> Cow<'a, Value> {
