@@ -11,7 +11,7 @@ not be run here; their public checklists were followed by hand.
 2. No part of the program is a browser engine, and nothing from the network is loaded by a preview.
 3. The largest debt is **size**: two functions of over 400 lines, and a program of 70 MB on Windows, where the engine for
    Mermaid takes most, about 13 MB.
-4. The window has **few tests of its own**: nine runs of the real program in `tools/window_test.py`, for a program with
+4. The window has **few tests of its own**: 30 runs of the real program in `tools/window_test.py`, for a program with
    163 commands. The rest was tried by hand.
 5. **Windows** was only reached through Wine. The code for ConPTY, file attributes, the recycle bin, snapping and input
    methods waits for a real computer.
@@ -71,13 +71,13 @@ These are times inside the program; the screen adds its own. The Windows build u
 | A5 | Speed | `euklid-app/src/app.rs` | Medium | S | A key gave two frames, the second one up to 16 ms later | **fixed** |
 | A6 | Speed | `euklid-app/src/documents.rs` | Medium | M | A long log that grows was read and replaced in the main thread, and carets were lost | **fixed**, read in a thread and changed in one place, with a test |
 | A7 | Observability | `euklid-app/src/main.rs` | Medium | S | A fault left no trace on Windows, where there is no console | **fixed**, `crash.log` in the settings folder holds the place, never any text |
-| A8 | Test debt | `crates/euklid-app` | High | L | The window was only tested by hand and with throw-away scripts | **begun**: `tools/window_test.py` drives the real program with keys and the mouse; add a case for each fault that is found |
+| A8 | Test debt | `crates/euklid-app` | High | L | The window was only tested by hand and with throw-away scripts | **begun**: `tools/window_test.py` drives the real program with keys and the mouse; add a case for each fault that is found. `tools/random_files.py` and `tools/random_window.py` do anything in any order |
 | A9 | Structure | `euklid-app/src/run.rs` (`run`) | Medium | M | One `match` of 460 lines does all commands | one function for each menu |
 | A10 | Structure | `euklid-syntax/src/generic.rs` (`line`) | Medium | M | One function of 460 lines colours most languages | cut out strings, numbers and comments |
 | A11 | Structure | `euklid-app/src/app.rs` (`App`) | Medium | L | Everything hangs on one structure, and `RefCell` faults only show when they happen | keep borrows short; move terminals and panes into types of their own |
 | A12 | Dependencies | `vendor/` | Medium | M | Four changed copies of other people's crates (`plantuml-core`, `parley_engine`, Slint's software renderer and its window backend) do not get updates by themselves | offer the changes to their authors |
 | A16 | Privacy | `euklid-preview/src/draw.rs` | High | S | An SVG or a diagram could name a file or a share of the network, and drawing it opened that file | **fixed**, only pictures inside the text are drawn, with a test |
-| A13 | Size | `Cargo.toml` | Low | M | 70 MB on Windows, 83 MB on Linux; Mermaid's engine is the largest part | leave out diagram kinds nobody uses, or accept it |
+| A13 | Size | `Cargo.toml` | Low | M | 82 MB on Windows, 98 MB on Linux, some 40 MB packed; Mermaid's engine is the largest part, and the HTML engine added 12 MB | leave out diagram kinds nobody uses, or accept it |
 | A14 | Dependencies | `Cargo.lock` | Low | S | Several versions of `skrifa`, `read-fonts`, `windows-sys` and `hashbrown` through others | look again when Slint and resvg are updated |
 | A15 | Consistency | all crates | Low | S | Some 40 hints of Clippy, one unused dependency, three unused functions | **fixed**, three hints of style are left |
 

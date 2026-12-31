@@ -221,6 +221,8 @@ pub struct Page {
     selecting: Option<Place>,
     found: Vec<(usize, Range<usize>)>,
     found_at: usize,
+    /// What is looked for as soon as the page has a width.
+    awaited: Option<euklid_core::find::Finder>,
     /// The block from which Find looks: more letters are looked for from the same place, not from the last match.
     look_from: Option<usize>,
     /// Which parts were open before something was looked for.
@@ -1353,6 +1355,7 @@ impl Page {
             selecting: None,
             found: vec![],
             found_at: 0,
+            awaited: None,
             look_from: None,
             before_find: None,
         }
@@ -1467,6 +1470,10 @@ impl Page {
             self.relayout();
             if let Some(l) = at {
                 self.scroll_to_line(l);
+            }
+            if let Some(f) = self.awaited.take().filter(|_| self.width >= 1.0) {
+                self.find(Some(&f));
+                self.show_found();
             }
         }
     }
@@ -1959,9 +1966,16 @@ impl Page {
     pub fn clear_selection(&mut self) {
         self.selection = None;
     }
-    pub fn select_all(&mut self) {
-        while self.next < self.slots.len() {
+    /// Lays out all there is. False while the page has no width yet.
+    fn lay_rest(&mut self) -> bool {
+        while self.width >= 1.0 && self.next < self.slots.len() {
             self.work(Duration::from_secs(1));
+        }
+        self.width >= 1.0
+    }
+    pub fn select_all(&mut self) {
+        if !self.lay_rest() {
+            return;
         }
         let last = self.slots.len().saturating_sub(1);
         let end = self.slots.last().and_then(|s| s.laid.as_ref()).map_or(0, |l| l.text.len());
@@ -1983,7 +1997,8 @@ impl Page {
             if !text.is_empty() {
                 text.push_str(if matches!(self.slots[i].block.kind, Kind::List { more: true, .. }) { "\n" } else { "\n\n" });
             }
-            text.push_str(part);
+            // Signs without width only say where a line may end.
+            text.extend(part.split('\u{200b}'));
         }
         Some(text)
     }
@@ -1995,6 +2010,7 @@ impl Page {
     pub fn find(&mut self, finder: Option<&euklid_core::find::Finder>) -> usize {
         self.found.clear();
         self.found_at = 0;
+        self.awaited = None;
         match (finder.is_some(), &self.before_find) {
             (true, None) if self.has_folds() => {
                 // What is folded away is looked through as well.
@@ -2013,8 +2029,10 @@ impl Page {
             self.look_from = None;
         }
         if let Some(f) = finder {
-            while self.next < self.slots.len() {
-                self.work(Duration::from_secs(1));
+            if !self.lay_rest() {
+                // Without a width nothing can be laid out: it is looked for once there is one.
+                self.awaited = Some(f.clone());
+                return 0;
             }
             for (i, s) in self.slots.iter().enumerate() {
                 let Some(l) = &s.laid else { continue };

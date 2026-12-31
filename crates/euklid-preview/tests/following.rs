@@ -164,6 +164,18 @@ fn a_long_list_is_one_list() {
 }
 
 /// Each letter typed into Find looks from where the search began, not from the place that the letters before it led to.
+/// A page that no window has shown yet has no width. Looking for something in it went round for ever.
+#[test]
+fn a_page_without_a_width_is_looked_through_later() {
+    let mut p = Page::new(Theme::plain(), || {});
+    p.set_blocks(euklid_preview::markdown::parse(&document(30).0));
+    let f = euklid_core::find::Finder::new("remark", Default::default()).unwrap();
+    assert_eq!(p.find(Some(&f)), 0);
+    p.select_all();
+    p.resize(700, 500, 1.0);
+    assert_eq!((p.found_count(), p.found_at()), (30, 0));
+}
+
 #[test]
 fn find_goes_on_from_where_it_began() {
     use euklid_core::find::{Finder, Options};
