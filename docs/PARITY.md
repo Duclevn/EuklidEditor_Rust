@@ -129,7 +129,6 @@ their licence does not allow it.
 - Menus that are taller than the window scroll; Qt sets them in columns.
 - The User Guide opens as a tab; 1.1.1 has a window with a list of contents.
 - Reset Settings has a button "Reset, Shortcuts Too" in place of a box to tick.
-- `file.closeAll` is there as a command.
 
 ### Files
 
