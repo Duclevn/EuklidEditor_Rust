@@ -715,10 +715,15 @@ impl<T> Term<T> {
             cmp::max(cmp::min(vi_point.line, viewport_bottom), viewport_top);
         self.vi_mode_cursor.point.column = cmp::min(vi_point.column, self.last_column());
 
-        // Reset scrolling region.
-        self.scroll_region = Line(0)..Line(self.screen_lines() as i32);
-
-        self.main_region = None;
+        // Euklid Editor: a console host keeps the margins that a program has set, so they stay here as well.
+        let whole = Line(0)..Line(num_lines as i32);
+        let kept = |r: &Range<Line>| {
+            let set = r.start.0 > 0 || (r.end.0 as usize) < old_lines;
+            let end = cmp::min(r.end, whole.end);
+            if set && !self.pulls_history && r.start + 1 < end { r.start..end } else { whole.clone() }
+        };
+        self.scroll_region = kept(&self.scroll_region);
+        self.main_region = self.main_region.as_ref().map(kept);
 
         // Resize damage information.
         self.damage.resize(num_cols, num_lines);
@@ -995,7 +1000,7 @@ impl<T> Term<T> {
         self.grid.cursor_cell().flags.insert(Flags::WRAPLINE);
 
         if self.grid.cursor.point.line + 1 >= self.scroll_region.end {
-            self.linefeed();
+            self.next_line();
         } else {
             self.damage_cursor();
             self.grid.cursor.point.line += 1;
@@ -1048,10 +1053,12 @@ impl<T> Term<T> {
             cursor_cell = self.grid.cursor_cell();
         }
 
+        // Euklid Editor: that the row goes on in the next one is not the character's to say.
+        let wraps = cursor_cell.flags & Flags::WRAPLINE;
         cursor_cell.c = c;
         cursor_cell.fg = fg;
         cursor_cell.bg = bg;
-        cursor_cell.flags = flags;
+        cursor_cell.flags = flags | wraps;
         cursor_cell.extra = extra;
     }
 
@@ -1179,6 +1186,16 @@ impl<T> Term<T> {
         self.damage_cursor();
         self.grid.cursor.input_needs_wrap = false;
     }
+    /// Whether a row goes on in the next one. It does until a line feed ends it, whatever is erased or written there.
+    fn wraps(&self, line: Line) -> bool {
+        self.grid[line][self.last_column()].flags.contains(Flags::WRAPLINE)
+    }
+    fn set_wraps(&mut self, line: Line, on: bool) {
+        let last = self.last_column();
+        if self.wraps(line) != on {
+            self.grid[line][last].flags.set(Flags::WRAPLINE, on);
+        }
+    }
     /// Between two columns: half of a wide character that was cut there is blank.
     fn mend_halves(&mut self, line: Line, column: Column) {
         let bg = self.grid.cursor.template.bg;
@@ -1189,6 +1206,23 @@ impl<T> Term<T> {
             row[column - 1] = bg.into();
         } else if spacer && !wide {
             row[column] = bg.into();
+        }
+    }
+    /// To the next row, which may be one that comes in at the bottom.
+    #[inline]
+    fn next_line(&mut self)
+    where
+        T: EventListener,
+    {
+        // A full row that was left does not wrap in the next one.
+        self.grid.cursor.input_needs_wrap = false;
+        let next = self.grid.cursor.point.line + 1;
+        if next == self.scroll_region.end {
+            self.scroll_up_relative(self.scroll_region.start, 1);
+        } else if next < self.screen_lines() {
+            self.damage_cursor();
+            self.grid.cursor.point.line += 1;
+            self.damage_cursor();
         }
     }
     /// Lines move up inside of the margins, and none goes into the history: only what is written pushes lines there.
@@ -1268,6 +1302,8 @@ impl<T: EventListener> Handler for Term<T> {
         if self.mode.contains(TermMode::INSERT) && self.grid.cursor.point.column + width < columns {
             let line = self.grid.cursor.point.line;
             let col = self.grid.cursor.point.column;
+            let wraps = self.wraps(line);
+            self.set_wraps(line, false);
             let row = &mut self.grid[line][..];
 
             for col in (col.0..(columns - width)).rev() {
@@ -1280,6 +1316,7 @@ impl<T: EventListener> Handler for Term<T> {
             self.mend_halves(line, col);
             self.mend_halves(line, col + width);
             self.mend_halves(line, Column(columns));
+            self.set_wraps(line, wraps);
         }
 
         if width == 1 {
@@ -1414,6 +1451,8 @@ impl<T: EventListener> Handler for Term<T> {
 
     #[inline]
     fn insert_blank(&mut self, count: usize) {
+        // Euklid Editor: see `wraps`.
+        let (line_kept, wraps) = (self.grid.cursor.point.line, self.wraps(self.grid.cursor.point.line));
         // Euklid Editor: as in xterm.
         self.grid.cursor.input_needs_wrap = false;
         let cursor = &self.grid.cursor;
@@ -1443,6 +1482,7 @@ impl<T: EventListener> Handler for Term<T> {
         for column in [source, Column(destination), Column(self.columns())] {
             self.mend_halves(line, column);
         }
+        self.set_wraps(line_kept, wraps);
     }
 
     #[inline]
@@ -1637,16 +1677,9 @@ impl<T: EventListener> Handler for Term<T> {
     #[inline]
     fn linefeed(&mut self) {
         trace!("Linefeed");
-        // Euklid Editor: a full row that was left does not wrap in the next one.
-        self.grid.cursor.input_needs_wrap = false;
-        let next = self.grid.cursor.point.line + 1;
-        if next == self.scroll_region.end {
-            self.scroll_up_relative(self.scroll_region.start, 1);
-        } else if next < self.screen_lines() {
-            self.damage_cursor();
-            self.grid.cursor.point.line += 1;
-            self.damage_cursor();
-        }
+        // Euklid Editor: the line ends here, also where it went on before.
+        self.set_wraps(self.grid.cursor.point.line, false);
+        self.next_line();
     }
 
     /// Set current position as a tabstop.
@@ -1740,6 +1773,8 @@ impl<T: EventListener> Handler for Term<T> {
 
     #[inline]
     fn erase_chars(&mut self, count: usize) {
+        // Euklid Editor: see `wraps`.
+        let (line_kept, wraps) = (self.grid.cursor.point.line, self.wraps(self.grid.cursor.point.line));
         let cursor = &self.grid.cursor;
 
         trace!("Erasing chars: count={}, col={}", count, cursor.point.column);
@@ -1759,10 +1794,13 @@ impl<T: EventListener> Handler for Term<T> {
         self.grid.cursor.input_needs_wrap = false;
         self.mend_halves(line, start);
         self.mend_halves(line, end);
+        self.set_wraps(line_kept, wraps);
     }
 
     #[inline]
     fn delete_chars(&mut self, count: usize) {
+        // Euklid Editor: see `wraps`.
+        let (line_kept, wraps) = (self.grid.cursor.point.line, self.wraps(self.grid.cursor.point.line));
         let columns = self.columns();
         let cursor = &self.grid.cursor;
         let bg = cursor.template.bg;
@@ -1791,6 +1829,7 @@ impl<T: EventListener> Handler for Term<T> {
         self.grid.cursor.input_needs_wrap = false;
         self.mend_halves(line, Column(start));
         self.mend_halves(line, Column(end));
+        self.set_wraps(line_kept, wraps);
     }
 
     #[inline]
@@ -1886,12 +1925,14 @@ impl<T: EventListener> Handler for Term<T> {
 
         self.damage.damage_line(point.line.0 as usize, left.0, right.0 - 1);
 
+        let wraps = self.wraps(point.line);
         let row = &mut self.grid[point.line];
         for cell in &mut row[left..right] {
             *cell = bg.into();
         }
         self.mend_halves(point.line, left);
         self.mend_halves(point.line, right);
+        self.set_wraps(point.line, wraps);
 
         let range = self.grid.cursor.point.line..=self.grid.cursor.point.line;
         self.selection = self.selection.take().filter(|s| !s.intersects_range(range));
@@ -2001,15 +2042,21 @@ impl<T: EventListener> Handler for Term<T> {
                 // Euklid Editor: also when it is only one.
                 if cursor.line > 0 {
                     // Fully clear all lines before the current line.
+                    let wraps: Vec<bool> = (0..cursor.line.0).map(|l| self.wraps(Line(l))).collect();
                     self.grid.reset_region(..cursor.line);
+                    for (l, on) in wraps.into_iter().enumerate() {
+                        self.set_wraps(Line(l as i32), on);
+                    }
                 }
 
                 // Clear up to the current column in the current line.
+                let wraps = self.wraps(cursor.line);
                 let end = cmp::min(cursor.column + 1, Column(self.columns()));
                 for cell in &mut self.grid[cursor.line][..end] {
                     *cell = bg.into();
                 }
                 self.mend_halves(cursor.line, end);
+                self.set_wraps(cursor.line, wraps);
 
                 let range = Line(0)..=cursor.line;
                 self.selection = self.selection.take().filter(|s| !s.intersects_range(range));
@@ -2433,6 +2480,10 @@ impl<T: EventListener> Handler for Term<T> {
         trace!("Setting scrolling region: ({start};{end})");
 
         let screen_lines = Line(self.screen_lines() as i32);
+        // Euklid Editor: beyond the last row nothing is set.
+        if start + 1 >= cmp::min(end, screen_lines) || (end > screen_lines && !self.pulls_history) {
+            return;
+        }
         self.scroll_region.start = cmp::min(start, screen_lines);
         self.scroll_region.end = cmp::min(end, screen_lines);
         self.goto(0, 0);

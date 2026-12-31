@@ -14,3 +14,7 @@ cut leaves of a wide character is blank; a sign that becomes wide in the last co
 whole sign; `CSI e` is not held by the margins; `CSI Z` without a stop goes to the first column; 21 is a double line; any
 `l` of the mouse modes ends its reports; `CSI ? 6 l` goes home; each of the two screens has its margins; insert mode shifts the row
 the character lands in; `CSI ! p` is known.
+Another size (`grid/anew.rs`): lines that wrap anew take the blank rows below them before any goes into the history. On Windows
+(`Term::pulls_history` off) the screen changes as the console host's does, which names rows and columns afterwards: nothing comes
+back from the history, margins stay, and a row goes on in the next one until a line feed ends it, whatever is erased in it.
+Checked on Windows itself with `crates/euklid-term/src/console_tests.rs`.

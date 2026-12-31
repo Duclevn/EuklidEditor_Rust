@@ -148,6 +148,8 @@ fn read(p: &Path) -> Value {
     serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap()
 }
 
+/// Left out of the cases are the few where the console host errs itself: a wide character in the last column that it does not
+/// hand over, rows that it puts in a wrong order when the screen becomes much smaller.
 /// `EUKLID_CONSOLE_REPORT=file` keeps every step, to look at it elsewhere.
 #[test]
 fn the_console_and_this_terminal_show_the_same() {

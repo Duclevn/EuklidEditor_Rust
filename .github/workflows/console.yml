@@ -58,6 +58,7 @@ jobs:
         run: |
           P=$(cat program.txt); D=$(dirname "$(cygpath "$P")")
           cd crates/euklid-term
+          rm -rf "$D/conpty"
           EUKLID_CONSOLE_REPORT=../../report/system.jsonl timeout 600 "$P" --exact console_tests::the_console_and_this_terminal_show_the_same --nocapture > ../../report/system.txt 2>&1 || true
           mkdir -p "$D/conpty"
           for f in conpty.dll OpenConsole.exe; do cp "$(find ../../old -iname "$f" | grep -vi arm | head -1)" "$D/conpty/"; done

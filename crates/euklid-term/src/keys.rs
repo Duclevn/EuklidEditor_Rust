@@ -57,17 +57,17 @@ fn number(m: Mods) -> u8 {
     1 + m.shift as u8 + 2 * m.alt as u8 + 4 * m.ctrl as u8 + 8 * m.meta as u8
 }
 
+/// What Ctrl makes of a character, as in xterm.js. With Shift the letters make nothing: they are the window's.
 fn control(c: char) -> Option<u8> {
     Some(match c {
         'a'..='z' => c as u8 - b'a' + 1,
-        'A'..='Z' => c as u8 - b'A' + 1,
-        ' ' | '@' | '2' => 0,
+        ' ' | '@' => 0,
         '[' | '3' => 27,
         '\\' | '4' => 28,
         ']' | '5' => 29,
         '^' | '6' => 30,
-        '_' | '7' | '/' | '-' => 31,
-        '?' | '8' => 127,
+        '_' | '7' | '/' => 31,
+        '8' => 127,
         _ => return None,
     })
 }
@@ -90,7 +90,19 @@ pub fn encode(e: &KeyEvent, mode: TermMode) -> Vec<u8> {
             if m.alt {
                 out.push(0x1b);
             }
-            match control(c).filter(|_| m.ctrl && rest.is_none()) {
+            let made = match c {
+                _ if !m.ctrl || rest.is_some() => None,
+                // AltGr reaches the program as the character it types.
+                'A'..='Z' if m.alt => control(c.to_ascii_lowercase()),
+                'a'..='z' | ' ' if m.alt => control(c),
+                _ if m.alt => None,
+                ' ' if m.shift => return vec![],
+                _ => match control(c) {
+                    None if c.is_ascii() => return vec![],
+                    made => made,
+                },
+            };
+            match made {
                 Some(b) => out.push(b),
                 None => out.extend_from_slice(t.as_bytes()),
             }
@@ -121,7 +133,7 @@ pub fn encode(e: &KeyEvent, mode: TermMode) -> Vec<u8> {
                 Escape if kitty => csi_u(27),
                 Enter => alt(if mode.contains(TermMode::LINE_FEED_NEW_LINE) { b"\r\n" } else { b"\r" }),
                 Tab if m.shift => b"\x1b[Z".to_vec(),
-                Tab => alt(b"\t"),
+                Tab => b"\t".to_vec(),
                 Backspace => alt(if m.ctrl { b"\x08" } else { b"\x7f" }),
                 Escape => alt(b"\x1b"),
                 Up => letter('A'),
@@ -130,8 +142,10 @@ pub fn encode(e: &KeyEvent, mode: TermMode) -> Vec<u8> {
                 Left => letter('D'),
                 Home => letter('H'),
                 End => letter('F'),
-                Insert => tilde(2),
+                Insert if m.shift || m.ctrl => vec![],
+                Insert => b"\x1b[2~".to_vec(),
                 Delete => tilde(3),
+                PageUp | PageDown if m.alt && !m.ctrl && !m.shift => format!("\x1b[{}~", if *k == PageUp { 5 } else { 6 }).into_bytes(),
                 PageUp => tilde(5),
                 PageDown => tilde(6),
                 F(n @ 1..=4) => {
@@ -230,7 +244,7 @@ pub fn encode_win32(e: &KeyEvent) -> Vec<u8> {
         Key::Named(_) => 0,
         Key::Text(t) => {
             let c = t.chars().next().unwrap_or('\0');
-            if m.ctrl && !m.alt { control(c).filter(|_| c.is_ascii_alphabetic() || "[\\]@^_ ".contains(c)).map_or(c as u32, |b| b as u32) } else { c as u32 }
+            if m.ctrl && !m.alt { control(c.to_ascii_lowercase()).filter(|_| c.is_ascii_alphabetic() || "[\\]@^_".contains(c)).map_or(c as u32, |b| b as u32) } else { c as u32 }
         }
     };
     let state = 0x10 * m.shift as u32 + 0x08 * m.ctrl as u32 + 0x02 * m.alt as u32 + 0x100 * extended as u32;
@@ -283,6 +297,51 @@ mod tests {
         assert_eq!(enc(KeyEvent::named(NamedKey::Tab, SHIFT), n), "\x1b[Z");
         assert_eq!(enc(KeyEvent::named(NamedKey::Backspace, Mods::default()), n), "\x7f");
         assert_eq!(enc(KeyEvent::named(NamedKey::Delete, Mods::default()), n), "\x1b[3~");
+    }
+
+    /// Every key of a US keyboard with Shift, Alt and Ctrl: what xterm.js 6 sends, and 1.1.1 where the console wants whole keys.
+    #[test]
+    fn every_key_as_in_the_original() {
+        let keys: serde_json::Value = serde_json::from_str(include_str!("../tests-data/keys.json")).unwrap();
+        let mut wrong = vec![];
+        for k in keys.as_array().unwrap() {
+            let name = k["key"].as_str().unwrap();
+            let bits = k["m"].as_u64().unwrap();
+            let mods = Mods { shift: bits & 1 != 0, alt: bits & 2 != 0, ctrl: bits & 4 != 0, meta: false };
+            use NamedKey::*;
+            let e = if k["named"] == true {
+                let named = match name {
+                    "ArrowUp" => Up,
+                    "ArrowDown" => Down,
+                    "ArrowLeft" => Left,
+                    "ArrowRight" => Right,
+                    "Home" => Home,
+                    "End" => End,
+                    "PageUp" => PageUp,
+                    "PageDown" => PageDown,
+                    "Insert" => Insert,
+                    "Delete" => Delete,
+                    "Enter" => Enter,
+                    "Tab" => Tab,
+                    "Backspace" => Backspace,
+                    "Escape" => Escape,
+                    f => F(f[1..].parse().unwrap()),
+                };
+                KeyEvent::named(named, mods)
+            } else {
+                KeyEvent::text(name, mods)
+            };
+            for (field, got) in [("plain", enc(e.clone(), TermMode::NONE)), ("app", enc(e.clone(), TermMode::APP_CURSOR)), ("win", String::from_utf8(encode_win32(&e)).unwrap())] {
+                // Shift+Page Up and Down scroll, there and here.
+                if k[field] != got && k[field] != "<2>" && k[field] != "<3>" {
+                    if k[field] == "<none>" && got.is_empty() {
+                        continue;
+                    }
+                    wrong.push(format!("{field} {name} shift {} alt {} ctrl {}: {got:?}, should be {}", mods.shift, mods.alt, mods.ctrl, k[field]));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} differ\n{}", wrong.len(), wrong.join("\n"));
     }
 
     #[test]

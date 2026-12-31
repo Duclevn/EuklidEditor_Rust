@@ -28,7 +28,7 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
         let place = |c: &crate::grid::Cursor<T>| (c.point.line.0 as usize, c.point.column.0 + usize::from(c.input_needs_wrap));
         let cursor = place(&self.cursor);
         let saved = (self.saved_cursor.point.line.0 as usize, self.saved_cursor.point.column.0);
-        let last = rows[history..].iter().rposition(|r| !r.is_clear()).unwrap_or(0);
+        let last = rows[history..].iter().rposition(|r| !r.into_iter().all(GridCell::is_blank)).unwrap_or(0);
         let used = max(cursor.0, last) + 1;
         rows.truncate(history + used);
         let full = used >= self.lines;
@@ -48,13 +48,15 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
             all = reflow(rows, columns, &mut above);
             places = [cursor, saved, (shown.saturating_sub(history), 0), (0, 0)];
             let screen = reflow(screen, columns, &mut places);
+            // The console keeps one screen of rows from the cursor on, and of those with those before it the last ones.
+            let kept = min(screen.len(), places[0].0 + lines);
             for p in &mut places {
                 p.0 += all.len();
             }
             if shown < history {
                 places[2] = above[0];
             }
-            first = all.len() + screen.len().saturating_sub(lines);
+            first = all.len() + kept.saturating_sub(lines);
             all.extend(screen);
         }
 
@@ -85,6 +87,9 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
 
 /// Whole lines cut into rows of another width. The places move along with their cells.
 fn reflow<T: GridCell + Default>(rows: Vec<Row<T>>, columns: usize, places: &mut [Place]) -> Vec<Row<T>> {
+    if rows.first().is_none_or(|r| r.len() == columns) {
+        return rows;
+    }
     let mut out: Vec<Row<T>> = Vec::with_capacity(rows.len());
     let count = rows.len();
     let given = places.to_vec();
@@ -123,12 +128,24 @@ fn reflow<T: GridCell + Default>(rows: Vec<Row<T>>, columns: usize, places: &mut
                 (at, row) = rows.next().unwrap();
             }
         } else {
+            // Most lines fit as they are.
+            if inside.is_empty() {
+                match row.shrink(columns) {
+                    None => {
+                        row.grow(columns);
+                        out.push(row);
+                        continue;
+                    }
+                    Some(mut rest) => row.append(&mut rest),
+                }
+            }
             let wide = row.len();
             cells = row.front_split_off(wide);
         }
-        let written = cells.iter().rposition(|c| !c.is_empty()).map_or(0, |i| i + 1);
+        let written = cells.iter().rposition(|c| !c.is_blank()).map_or(0, |i| i + 1);
         let end = inside.iter().filter(|p| p.0 < 2).map(|p| p.1).fold(written, max);
-        cells.truncate(end);
+        // Blank cells with a color stay where they are seen, but do not make rows.
+        cells.truncate(if end <= columns { columns } else { end });
         let total = cells.len();
         let top = out.len();
         let mut starts = vec![];
