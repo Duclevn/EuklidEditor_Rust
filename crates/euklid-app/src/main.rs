@@ -259,7 +259,7 @@ fn wire(ui: &MainWindow) {
     m.on_window_focus(|on| with(move |a| a.focus_changed(Place::Window, on)));
     m.on_tree_focus(|on| with(move |a| a.focus_changed(Place::Tree, on)));
     m.on_tree_key(move |e| used(ask(false, |a| a.key(Place::Tree, &e))));
-    m.on_tree_commit(|t, ok| with(move |a| a.tree_commit(&t, ok)));
+    m.on_tree_commit(|t, ok, back| with(move |a| a.tree_commit(&t, ok, back)));
 
     m.on_tab_click(|g, i, b, x, y| {
         with(move |a| {

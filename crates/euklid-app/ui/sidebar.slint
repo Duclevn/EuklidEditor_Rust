@@ -255,11 +255,11 @@ component Explorer inherits Rectangle {
                     inset: 4px;
                     init => { self.text = Model.tree-edit-text; self.take-focus(); }
                     key(e) => {
-                        if (e.text == Key.Return) { Model.tree-commit(self.text, true); return accept; }
-                        if (e.text == Key.Escape) { Model.tree-commit("", false); return accept; }
+                        if (e.text == Key.Return) { Model.tree-commit(self.text, true, true); return accept; }
+                        if (e.text == Key.Escape) { Model.tree-commit("", false, true); return accept; }
                         return reject;
                     }
-                    focus-changed(on) => { if (!on) { Model.tree-commit(self.text, true); } }
+                    focus-changed(on) => { if (!on) { Model.tree-commit(self.text, true, false); } }
                 }
             }
         }

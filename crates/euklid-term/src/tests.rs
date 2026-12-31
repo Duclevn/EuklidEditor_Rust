@@ -23,7 +23,13 @@ fn feeds_and_marks() {
 
 #[test]
 fn marks_survive_scrolling_and_wrapping() {
+    marks_survive(true);
+    marks_survive(false);
+}
+/// `pulls`: as with the shells of Linux, or as with a console host.
+fn marks_survive(pulls: bool) {
     let mut t = Terminal::new(Appearance { scrollback: 1000, ..Default::default() }, Rc::new(TermTheme::default()));
+    t.term.pulls_history = pulls;
     t.resize(800, 500, 1.0);
     let mut n = vec![];
     for i in 0..20_000 {
@@ -47,6 +53,25 @@ fn marks_survive_scrolling_and_wrapping() {
     check(&mut t);
     t.resize(1200, 300, 1.0);
     check(&mut t);
+    // Also while a program with a screen of its own runs.
+    t.feed(b"\x1b[?1049h", &mut n);
+    for (w, h) in [(500, 200), (300, 600), (900, 400)] {
+        t.resize(w, h, 1.0);
+    }
+    t.feed(b"\x1b[?1049l", &mut n);
+    check(&mut t);
+    // Every prompt that is still there keeps its line, whatever the sizes in between.
+    t.feed(b"\r\n", &mut n);
+    for (i, w) in [330, 1100, 260, 800, 640].into_iter().enumerate() {
+        for k in 0..40 {
+            t.feed(format!("\x1b]133;A\x07prompt {i} {k}\r\n{}\r\n", "long ".repeat(k)).as_bytes(), &mut n);
+        }
+        t.resize(w, 200 + 90 * i as u32, 1.0);
+        for m in t.marks.clone() {
+            let text = t.line_at(alacritty_terminal::index::Point::new(t.line_of(m.line), alacritty_terminal::index::Column(0))).text;
+            assert!(text.starts_with("prompt "), "{pulls} {i}: {text}");
+        }
+    }
 }
 
 #[test]
@@ -218,6 +243,8 @@ fn the_recordings_of_xterm() {
         // As through a pseudo-terminal: a line feed becomes CR LF.
         let text = String::from_utf8_lossy(&std::fs::read(&f).unwrap()).replace('\n', "\r\n");
         let mut t = vt();
+        // A console host leaves out margins that end below the screen, which xterm.js does not.
+        t.term.pulls_history = true;
         t.feed(text.as_bytes(), &mut vec![]);
         let g = t.term.grid();
         let got: Vec<String> = (0..25).map(|l| t.text_between(Line(l), Line(l)).trim_end().to_owned()).collect();

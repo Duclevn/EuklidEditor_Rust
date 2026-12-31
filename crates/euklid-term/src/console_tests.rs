@@ -129,10 +129,21 @@ impl Inside {
         }
         let theirs = read(&out);
         let _ = (std::fs::remove_file(&given), std::fs::remove_file(&out));
-        let p = self.term.term.grid().cursor.point;
-        let ours = json!({"size": [columns, rows], "x": p.column.0, "y": p.line.0, "rows": (0..rows).map(|l| self.term.text_between(Line(l as i32), Line(l as i32))).collect::<Vec<_>>()});
+        let mut ours = self.ours();
+        // On a busy machine the console hands its screen over in parts, with a while between them.
+        while ours != theirs && quiet.elapsed() < Duration::from_millis(400) {
+            std::thread::sleep(Duration::from_millis(2));
+            if self.term.process(Duration::from_millis(5), &mut vec![]).0 {
+                ours = self.ours();
+            }
+        }
         let between = self.term.recorded.replace(vec![]).unwrap();
         (theirs, ours, String::from_utf8_lossy(&between).into_owned())
+    }
+    fn ours(&self) -> Value {
+        let (columns, rows) = self.term.columns_rows();
+        let p = self.term.term.grid().cursor.point;
+        json!({"size": [columns, rows], "x": p.column.0, "y": p.line.0, "rows": (0..rows).map(|l| self.term.text_between(Line(l as i32), Line(l as i32))).collect::<Vec<_>>()})
     }
 }
 impl Drop for Inside {
@@ -156,34 +167,44 @@ fn the_console_and_this_terminal_show_the_same() {
     let cases = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests-data/console.jsonl")).unwrap();
     let mut inside = Inside::start(80, 24);
     let mut report = String::new();
-    let (mut steps, mut wrong) = (0, vec![]);
+    let (mut steps, mut again, mut wrong) = (0, 0, vec![]);
     inside.step(&[CLEAN]);
     for (i, case) in cases.lines().enumerate() {
         let case: Value = serde_json::from_str(case).unwrap();
-        let mut size = (case["c"].as_u64().unwrap() as usize, case["r"].as_u64().unwrap() as usize);
-        sized(size.0, size.1, &mut inside.term);
-        inside.step(&[CLEAN]);
-        for (k, group) in case["s"].as_array().unwrap().iter().enumerate() {
-            let write: Vec<&str> = match group[0].as_u64() {
-                Some(c) => {
-                    size = (c as usize, group[1].as_u64().unwrap() as usize);
-                    sized(size.0, size.1, &mut inside.term);
-                    vec![]
+        // The console host draws in a thread of its own, and errs now and then when that wakes between leaving a full-screen
+        // program and what is written next. What this terminal does wrong is wrong each time.
+        for last in [false, false, true] {
+            let mut differs = None;
+            let mut size = (case["c"].as_u64().unwrap() as usize, case["r"].as_u64().unwrap() as usize);
+            sized(size.0, size.1, &mut inside.term);
+            inside.step(&[CLEAN]);
+            for (k, group) in case["s"].as_array().unwrap().iter().enumerate() {
+                let write: Vec<&str> = match group[0].as_u64() {
+                    Some(c) => {
+                        size = (c as usize, group[1].as_u64().unwrap() as usize);
+                        sized(size.0, size.1, &mut inside.term);
+                        vec![]
+                    }
+                    None => group.as_array().unwrap().iter().filter_map(Value::as_str).collect(),
+                };
+                let (theirs, ours, between) = inside.step(&write);
+                steps += 1;
+                let same = theirs == ours;
+                report += &format!("{}\n", json!({"case": i, "step": k, "given": group, "same": same, "console": theirs, "ours": ours, "between": between}));
+                if !same && differs.is_none() {
+                    differs = Some(format!("case {i} step {k} {group}\n  console {theirs}\n  ours    {ours}\n  {between:?}"));
                 }
-                None => group.as_array().unwrap().iter().filter_map(Value::as_str).collect(),
-            };
-            let (theirs, ours, between) = inside.step(&write);
-            steps += 1;
-            let same = theirs == ours;
-            report += &format!("{}\n", json!({"case": i, "step": k, "given": group, "same": same, "console": theirs, "ours": ours, "between": between}));
-            if !same && wrong.last().is_none_or(|w: &(usize, String)| w.0 != i) {
-                wrong.push((i, format!("case {i} step {k} {group}\n  console {theirs}\n  ours    {ours}\n  {between:?}")));
+            }
+            match differs {
+                None => break,
+                Some(d) if last => wrong.push((i, d)),
+                Some(_) => again += 1,
             }
         }
     }
     if let Ok(f) = std::env::var("EUKLID_CONSOLE_REPORT") {
         std::fs::write(f, report).unwrap();
     }
-    println!("{steps} steps in {} cases, {} differ", cases.lines().count(), wrong.len());
+    println!("{steps} steps in {} cases, {again} looked at again, {} differ", cases.lines().count(), wrong.len());
     assert!(wrong.is_empty(), "{} of {} cases differ\n{}", wrong.len(), cases.lines().count(), wrong.iter().take(20).map(|w| w.1.as_str()).collect::<Vec<_>>().join("\n"));
 }

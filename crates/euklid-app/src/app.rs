@@ -908,7 +908,14 @@ impl App {
                 f => f,
             };
             match found {
-                Found::Command(id) if matches!(place, Place::Field(_) | Place::Tree | Place::Compare(_) | Place::Window) && Self::field_keeps(&id) => return false,
+                Found::Command(id) if matches!(place, Place::Field(_) | Place::Tree | Place::Compare(_) | Place::Window) && Self::field_keeps(&id) => {
+                    let ends_a_chord = !std::mem::take(&mut self.chord).is_empty();
+                    if ends_a_chord {
+                        self.message_text.clear();
+                        self.touch_chrome();
+                    }
+                    return ends_a_chord;
+                }
                 Found::Command(id) => {
                     if !self.chord.is_empty() {
                         self.chord.clear();
