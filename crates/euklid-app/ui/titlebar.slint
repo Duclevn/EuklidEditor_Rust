@@ -1,6 +1,6 @@
 import { Palette, Shape, Icons } from "theme.slint";
 import { Model } from "model.slint";
-import { Switch, IconButton, Tips } from "widgets.slint";
+import { Switch, IconButton, Tips, Cut } from "widgets.slint";
 
 component WindowButton inherits Rectangle {
     in property <int> kind;
@@ -168,13 +168,11 @@ export component TitleBar inherits Rectangle {
                 alignment: center;
                 Image { source: Model.center-icon; width: 16px; height: 16px; }
             }
-            Text {
+            Cut {
                 text: Model.center-text;
-                color: Model.document-only ? Palette.foreground : Palette.muted;
-                font-size: 12px;
+                ink: Model.document-only ? Palette.foreground : Palette.muted;
                 font-weight: Model.document-only ? 600 : 400;
-                vertical-alignment: center;
-                overflow: elide;
+                middle: true;
             }
         }
         if !Model.document-only && Model.center-keys != "" && self.width > 330px: Text { x: parent.width - self.width - 12px; text: Model.center-keys; color: Palette.muted; font-size: 12px; }

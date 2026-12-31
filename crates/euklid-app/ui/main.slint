@@ -1,14 +1,14 @@
 import { Palette, Shape, Icons } from "theme.slint";
 import { Model, GroupInfo, CompareInfo, SettingRow, TabInfo, TreeRow, MenuRow, MenuLevel, MenuTitle, StatusItem, PaletteRow, Piece, KeyCap, Scroller, RecentRow, SearchRow } from "model.slint";
 import { Blink, SurfaceBox, Strip, Pressed } from "surface.slint";
-import { Tips } from "widgets.slint";
+import { Tips, Fit } from "widgets.slint";
 import { TitleBar } from "titlebar.slint";
 import { Menus } from "menus.slint";
 import { Rail, SideBar } from "sidebar.slint";
 import { EditorGroup, PreviewPane, ComparePane, TerminalPane } from "editors.slint";
 import { PaletteBox, DialogBox, SettingsBox, TipBox } from "overlays.slint";
 
-export { Strip, Palette, Model, Blink, Tips, Icons, Pressed }
+export { Strip, Palette, Model, Blink, Tips, Fit, Icons, Pressed }
 
 // Drags the edge between two panes. `at` is the edge's place when the drag began.
 component Edge inherits Rectangle {

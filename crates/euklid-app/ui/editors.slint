@@ -1,6 +1,6 @@
 import { Palette, Shape, Icons } from "theme.slint";
 import { Model, TabInfo, TabStrip, GroupInfo, StageInfo, DataInfo, NothingInfo, RecentRow } from "model.slint";
-import { IconButton, ScrollBar, AcrossBar, LineInput, PushButton, Check, Tips } from "widgets.slint";
+import { IconButton, ScrollBar, AcrossBar, LineInput, PushButton, Check, Tips, Cut } from "widgets.slint";
 import { Frame } from "overlays.slint";
 import { Surface, Strip } from "surface.slint";
 
@@ -177,8 +177,8 @@ component RecentLine inherits Rectangle {
         x: 34px;
         width: parent.width - 42px;
         spacing: 12px;
-        Text { text: entry.name; color: Palette.foreground; font-size: 13px; vertical-alignment: center; }
-        Text { text: entry.place; color: touch.has-hover ? Palette.foreground : Palette.muted; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        Cut { width: min(self.preferred-width, parent.width); text: entry.name; font-size: 13px; middle: true; }
+        Cut { text: entry.place; ink: touch.has-hover ? Palette.foreground : Palette.muted; horizontal-stretch: 1; }
     }
 }
 

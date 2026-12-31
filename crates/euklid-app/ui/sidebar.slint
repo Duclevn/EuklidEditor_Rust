@@ -1,6 +1,6 @@
 import { Palette, Shape, Icons } from "theme.slint";
 import { Model, SearchRow } from "model.slint";
-import { IconButton, ScrollBar, LineInput, PushButton, Tips } from "widgets.slint";
+import { IconButton, ScrollBar, LineInput, PushButton, Tips, Cut } from "widgets.slint";
 
 component RailButton inherits Rectangle {
     in property <image> icon;
@@ -405,9 +405,9 @@ component SearchPane inherits Rectangle {
                 x: 40px;
                 width: parent.width - 46px;
                 spacing: 6px;
-                Text { text: entry.name; color: ink; font-size: 13px; vertical-alignment: center; }
-                Text { text: entry.detail; color: Palette.side-muted; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-                Text { text: crossed ? "" : entry.number; color: Palette.side-muted; font-size: 13px; vertical-alignment: center; }
+                Cut { width: min(self.preferred-width, max(0px, parent.width - counted.preferred-width - 12px)); text: entry.name; ink: ink; font-size: 13px; middle: true; }
+                Cut { text: entry.detail; ink: Palette.side-muted; font-size: 13px; horizontal-stretch: 1; }
+                counted := Text { text: crossed ? "" : entry.number; color: Palette.side-muted; font-size: 13px; vertical-alignment: center; }
             }
             if !entry.file: Text { x: 32px; width: digits.preferred-width; text: entry.number; horizontal-alignment: right; color: entry.selected ? ink : Palette.side-muted; font-size: 13px; }
             if !entry.file: Rectangle {
