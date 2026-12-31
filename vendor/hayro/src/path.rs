@@ -73,6 +73,9 @@ impl Renderer<'_> {
         if let Some(clip_path) = clip_path.as_ref() {
             self.push_clip_path_inner(clip_path, FillRule::NonZero);
         }
+        // Euklid Editor: a line that is closed runs forth and back, and must not be drawn darker for it.
+        let once = forth_and_back(path, self.ctx.stroke());
+        let path = once.as_ref().unwrap_or(path);
         if let Some(outline) = single_segment_outline(path, self.ctx.stroke()) {
             self.ctx.set_fill_rule(convert_fill_rule(FillRule::NonZero));
             self.ctx.fill_path(&outline);
@@ -170,6 +173,46 @@ pub(crate) fn max_factor(transform: &Affine) -> f32 {
         .to_vec2()
         .length()
         .max(y_advance.to_vec2().length()) as f32
+}
+
+/// The path with each part that is one line, closed, or a box without a height or a width drawn as one line; `None`
+/// when it has no such part.
+fn forth_and_back(path: &BezPath, stroke: &kurbo::Stroke) -> Option<BezPath> {
+    use kurbo::PathEl::{ClosePath, LineTo, MoveTo};
+
+    if !stroke.dash_pattern.is_empty() || stroke.join == kurbo::Join::Round {
+        return None;
+    }
+    // Where the line ends that the closed part from here to `close` amounts to.
+    let line = |part: &[kurbo::PathEl]| match *part {
+        [MoveTo(a), LineTo(b), ClosePath] if a != b => Some((a, b)),
+        [MoveTo(a), LineTo(b), LineTo(c), LineTo(d), ClosePath] if a != c && ((a == b && c == d) || (b == c && d == a)) => {
+            Some((a, c))
+        }
+        _ => None,
+    };
+    let old = path.elements();
+    let mut new = BezPath::new();
+    let mut found = false;
+    let mut i = 0;
+    while i < old.len() {
+        let end = i + old[i..].iter().position(|e| matches!(e, ClosePath)).unwrap_or(old.len() - i - 1);
+        let start = old[i..=end].iter().rposition(|e| matches!(e, MoveTo(_))).map_or(i, |k| i + k);
+        old[i..start].iter().for_each(|e| new.push(*e));
+        if let Some((a, b)) = line(&old[start..=end]) {
+            found = true;
+            new.push(MoveTo(a));
+            new.push(LineTo(b));
+            // What goes on without a new start goes on from where the closed part began.
+            if old.get(end + 1).is_some_and(|e| !matches!(e, MoveTo(_))) {
+                new.push(MoveTo(a));
+            }
+        } else {
+            old[start..=end].iter().for_each(|e| new.push(*e));
+        }
+        i = end + 1;
+    }
+    found.then_some(new)
 }
 
 fn single_segment_outline(path: &BezPath, stroke: &kurbo::Stroke) -> Option<BezPath> {

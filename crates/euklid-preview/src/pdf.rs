@@ -160,8 +160,9 @@ impl Document {
         let (w, h) = self.pages[page];
         let cache = InterpreterCache::new();
         let mut c = Context::new(t, BRect::new(0.0, 0.0, w as f64, h as f64), &cache, p.xref(), InterpreterSettings { font_resolver: Arc::new(fonts::find), ..Default::default() });
-        let mut d = Reader { out: Words::default(), last: None, size: (w as f64, h as f64), drawn: HashMap::new(), shapes: HashMap::new() };
+        let mut d = Reader { out: Words::default(), last: None, size: (w as f64, h as f64), drawn: HashMap::new(), shapes: HashMap::new(), marked: 0, said: None };
         interpret_page(p, &mut c, &mut d);
+        d.finish_said();
         let mut out = d.out;
         for a in p.raw().get::<Array>("Annots").iter().flat_map(|a| a.filter_iter::<Dict>()) {
             if a.get::<Name>("Subtype").is_none_or(|n| n.as_str() != "Link") {
@@ -267,6 +268,16 @@ struct Reader {
     drawn: HashMap<(char, i32, i32), Vec<Point>>,
     /// The letters of fonts that do not say what their shapes stand for, by the shape.
     shapes: HashMap<usize, HashMap<u32, char>>,
+    /// The parts that are marked, with those inside, and the letters drawn in one that says what it reads as.
+    marked: usize,
+    said: Option<Said>,
+}
+/// A part of a page that comes with the words it stands for, as ligatures, broken words and Arabic often do.
+struct Said {
+    text: String,
+    /// Its place among the marked parts.
+    depth: usize,
+    drawn: Vec<(String, Affine, f64)>,
 }
 #[derive(Clone, Copy)]
 struct Last {
@@ -317,14 +328,20 @@ impl Reader {
             }
             self.drawn.entry((first, x, y)).or_default().push(start);
         }
+        // A letter drawn twice, a little to the side, is a bold one.
+        if self.last.is_some_and(|l| l.char == first && (start - l.start).hypot() < 0.12 * size) {
+            return;
+        }
+        self.space(start, along, size, first);
+        self.push(text, reach(t, advance));
+        self.last = Some(Last { end, start, size, char: first });
+    }
+    /// What stands between the letter before and one at `start`: nothing, a space or a new line.
+    fn space(&mut self, start: Point, along: hayro::vello_cpu::kurbo::Vec2, size: f64, first: char) {
         if let Some(l) = self.last {
             let d = start - l.end;
             let (ahead, off) = (d.dot(along), d.cross(along).abs());
             let big = size.max(l.size);
-            // A letter drawn twice, a little to the side, is a bold one.
-            if l.char == first && (start - l.start).hypot() < 0.12 * size {
-                return;
-            }
             let ends = self.out.text.ends_with(char::is_whitespace);
             if off > 0.6 * big || ahead < -1.2 * big {
                 while self.out.text.ends_with(' ') {
@@ -333,17 +350,92 @@ impl Reader {
                     self.out.letters.pop_if(|l| l.end > n);
                 }
                 self.out.text.push('\n');
-            } else if ahead > 0.18 * size && !ends && !text.starts_with(char::is_whitespace) {
+            } else if ahead > 0.18 * size && !ends && !first.is_whitespace() {
                 self.out.text.push(' ');
             }
         }
-        let corners = [(0.0, -220.0), (0.0, 880.0), (advance, -220.0), (advance, 880.0)].map(|p| t * Point::from(p));
-        let least = |f: fn(&Point) -> f64| corners.iter().map(f).fold(f64::MAX, f64::min) as f32;
-        let most = |f: fn(&Point) -> f64| corners.iter().map(f).fold(f64::MIN, f64::max) as f32;
-        let from = self.out.text.len() as u32;
+    }
+    fn push(&mut self, text: &str, place: [f32; 4]) {
+        let start = self.out.text.len() as u32;
         self.out.text.push_str(text);
-        self.out.letters.push(Letter { place: [least(|p| p.x), least(|p| p.y), most(|p| p.x), most(|p| p.y)], start: from, end: self.out.text.len() as u32 });
-        self.last = Some(Last { end, start, size, char: first });
+        self.out.letters.push(Letter { place, start, end: self.out.text.len() as u32 });
+    }
+    /// Takes the words that a part says it stands for in place of its letters, spread over the places of those.
+    fn finish_said(&mut self) {
+        let Some(said) = self.said.take() else { return };
+        let bare = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+        let shown: String = said.drawn.iter().map(|d| d.0.as_str()).collect();
+        if bare(&shown) == bare(&said.text) {
+            for (text, t, advance) in said.drawn {
+                self.letter(&text, t, advance);
+            }
+            return;
+        }
+        let mut drawn: Vec<(Point, Point, f64, [f32; 4])> = vec![];
+        for (_, t, advance) in &said.drawn {
+            let (start, end) = (*t * Point::ZERO, *t * Point::new(*advance, 0.0));
+            let size = (*t * Point::new(0.0, 1000.0) - start).hypot();
+            let on = start.x > -size && start.y > -size && start.x < self.size.0 + size && start.y < self.size.1 + size;
+            if size > 0.1 && on {
+                drawn.push((start, end, size, reach(*t, *advance)));
+            }
+        }
+        let letters: Vec<char> = said.text.chars().collect();
+        let (Some(&(start, end, size, _)), Some(&first)) = (drawn.first(), letters.first()) else { return };
+        // The same part drawn again, for a shadow.
+        if self.last.is_some_and(|l| l.char == first && (start - l.start).hypot() < 0.12 * size) {
+            return;
+        }
+        let along = (end - start).normalize();
+        let along = if along.x.is_finite() { along } else { (1.0, 0.0).into() };
+        self.space(start, along, size, first);
+        let &(_, last_end, last_size, _) = drawn.last().unwrap();
+        // Arabic and Hebrew are drawn from left to right and read from right to left.
+        let to_left = letters.iter().any(|c| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{fefc}'));
+        if to_left && drawn.iter().all(|d| (d.0 - start).cross(along).abs() < size) {
+            drawn.sort_by(|a, b| (b.0 - start).dot(along).total_cmp(&(a.0 - start).dot(along)));
+        }
+        let (n, m) = (letters.len(), drawn.len());
+        for k in 0..n.min(m) {
+            let (text, own) = if n >= m { (k * n / m..(k + 1) * n / m, k..k + 1) } else { (k..k + 1, k * m / n..(k + 1) * m / n) };
+            let mut place = drawn[own.start].3;
+            for d in &drawn[own] {
+                // Letters on another line do not make a box that covers both.
+                if d.3[1] < place[3] && place[1] < d.3[3] {
+                    place = [place[0].min(d.3[0]), place[1].min(d.3[1]), place[2].max(d.3[2]), place[3].max(d.3[3])];
+                }
+            }
+            self.push(&letters[text].iter().collect::<String>(), place);
+        }
+        self.last = Some(Last { end: last_end, start, size: last_size, char: first });
+    }
+}
+/// The box around a letter.
+fn reach(t: Affine, advance: f64) -> [f32; 4] {
+    let corners = [(0.0, -220.0), (0.0, 880.0), (advance, -220.0), (advance, 880.0)].map(|p| t * Point::from(p));
+    let least = |f: fn(&Point) -> f64| corners.iter().map(f).fold(f64::MAX, f64::min) as f32;
+    let most = |f: fn(&Point) -> f64| corners.iter().map(f).fold(f64::MIN, f64::max) as f32;
+    [least(|p| p.x), least(|p| p.y), most(|p| p.x), most(|p| p.y)]
+}
+/// Without what only steers: control characters, soft hyphens and marks of the byte order.
+fn plain(text: &str) -> String {
+    let text = text.replace(['\r', '\n', '\t', '\u{a0}'], " ");
+    text.chars().filter(|c| !c.is_control() && !matches!(c, '\u{ad}' | '\u{feff}')).collect()
+}
+/// The words of a string outside the content of a page.
+fn text_of(bytes: &[u8]) -> String {
+    match bytes {
+        [0xfe, 0xff, rest @ ..] => String::from_utf16_lossy(&rest.as_chunks().0.iter().map(|c| u16::from_be_bytes(*c)).collect::<Vec<_>>()),
+        [0xff, 0xfe, rest @ ..] => String::from_utf16_lossy(&rest.as_chunks().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()),
+        [0xef, 0xbb, 0xbf, rest @ ..] => String::from_utf8_lossy(rest).into_owned(),
+        _ => bytes
+            .iter()
+            .map(|b| match b {
+                0x80..=0x9e => ['•', '†', '‡', '…', '—', '–', 'ƒ', '⁄', '‹', '›', '−', '‰', '„', '“', '”', '‘', '’', '‚', '™', 'ﬁ', 'ﬂ', 'Ł', 'Œ', 'Š', 'Ÿ', 'Ž', 'ı', 'ł', 'œ', 'š', 'ž'][*b as usize - 0x80],
+                0xa0 => '€',
+                _ => *b as char,
+            })
+            .collect(),
     }
 }
 impl<'a> Device<'a> for Reader {
@@ -367,11 +459,28 @@ impl<'a> Device<'a> for Reader {
                     by_shape.or(char::from_u32(code)).filter(|c| *c > ' ').map(String::from).unwrap_or_default()
                 }
             };
-            let text = text.replace(['\r', '\n', '\t', '\u{a0}'], " ").replace(['\0', '\u{ad}'], "");
-            if !text.is_empty() {
-                self.letter(&text, props.transform * g.transform(), advance.unwrap_or(500.0) as f64);
+            let text = plain(&text);
+            let (t, advance) = (props.transform * g.transform(), advance.unwrap_or(500.0) as f64);
+            if let Some(said) = &mut self.said {
+                said.drawn.push((text, t, advance));
+            } else if !text.is_empty() {
+                self.letter(&text, t, advance);
             }
         }
+    }
+    fn begin_marked_content(&mut self, _: &[u8], about: Option<&Dict<'_>>) {
+        self.marked += 1;
+        if self.said.is_none() {
+            let text = about.and_then(|d| d.get::<PdfString>("ActualText")).map(|t| text_of(t.as_ref())).unwrap_or_default();
+            let text = plain(&text);
+            self.said = (!text.is_empty()).then(|| Said { text, depth: self.marked, drawn: vec![] });
+        }
+    }
+    fn end_marked_content(&mut self) {
+        if self.said.as_ref().is_some_and(|s| s.depth == self.marked) {
+            self.finish_said();
+        }
+        self.marked = self.marked.saturating_sub(1);
     }
     fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}
     fn push_clip_path(&mut self, _: &ClipPath) {}
@@ -459,6 +568,65 @@ mod tests {
             let d = mark(group);
             assert_eq!((at(&d, 50.0, 50.0), at(&d, 10.0, 10.0)), ([0, 0, 0], [255, 255, 0]), "{group}");
         }
+    }
+
+    /// Closed lines and flat boxes, as many programs draw the rules of a table, are as dark as plain lines.
+    #[test]
+    fn a_closed_line_is_as_dark_as_an_open_one() {
+        let row = |d: &Document, y: f32| -> Vec<u8> { (-5..=5).map(|k| at(d, 50.0, y + k as f32 / 4.0)[0]).collect() };
+        // Where a line lies on the pixels can change a shade by one.
+        let same = |a: &[u8], b: &[u8]| a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) < 3);
+        for width in ["0", "0.3", "1.6"] {
+            let d = page(
+                &format!("{width} w 10 20.3 m 90 20.3 l S 10 40.3 m 90 40.3 l s 10 60.3 80 0 re S 10 80.3 m 90 80.3 l h 90 95 l S"),
+                "",
+                "",
+                vec![],
+            );
+            let open = row(&d, 20.3);
+            assert!(open.iter().any(|v| *v < 255), "{open:?}");
+            for y in [40.3, 60.3, 80.3] {
+                assert!(same(&row(&d, y), &open), "{width} at {y}: {:?}, not {open:?}", row(&d, y));
+            }
+            assert!((0..40).any(|k| at(&d, 85.0, 90.0 + k as f32 / 10.0)[0] < 255), "what goes on after a closed line");
+        }
+        let upright = page("0 w 20.3 10 m 20.3 90 l S 40.3 10 0 80 re S", "", "", vec![]);
+        let column = |x: f32| -> Vec<u8> { (-5..=5).map(|k| at(&upright, x + k as f32 / 4.0, 50.0)[0]).collect() };
+        assert!(same(&column(20.3), &column(40.3)));
+    }
+
+    /// Parts that say what they stand for are found and copied as that, letter by letter where they can be.
+    #[test]
+    fn words_that_a_part_says_it_stands_for() {
+        let read = |content: &str| {
+            let d = page(&format!("BT /F 10 Tf 5 50 Td {content} ET"), "/Font << /F 5 0 R >> /Properties << /P << /ActualText (named) >> >>", "", vec![
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+            ]);
+            let w = d.words(0);
+            let letters: Vec<_> = w.letters.iter().map(|l| (w.text[l.start as usize..l.end as usize].to_owned(), l.place[0])).collect();
+            (w.text.clone(), letters)
+        };
+        let words = |content: &str| read(content).0;
+        assert_eq!(words("(e) Tj /Span << /ActualText (ffi) >> BDC (#) Tj EMC (cient) Tj"), "efficient");
+        assert_eq!(words("(a) Tj /Span /P BDC (xyzzy) Tj EMC (b) Tj"), "anamedb");
+        assert_eq!(words("/Span << /ActualText <FEFF1EC71ECD> >> BDC (??) Tj EMC"), "ệọ");
+        assert_eq!(words("/Span << /ActualText (soft\\223 end) >> BDC (soft- end) Tj EMC"), "softﬁ end");
+        assert_eq!(words("/Span << /ActualText <FEFFFEFF0041009F> >> BDC (?) Tj EMC (\\237) Tj"), "A\u{178}", "no characters that only steer");
+        // Parts within parts, one that never ends, and one with nothing to say.
+        assert_eq!(words("/Span << /ActualText (one) >> BDC /Span << /ActualText (no) >> BDC (12) Tj EMC (3) Tj EMC (4) Tj"), "one4");
+        assert_eq!(words("(a) Tj /Span << /ActualText (rest) >> BDC (bcd) Tj"), "arest");
+        assert_eq!(words("EMC EMC /Span << /ActualText () >> BDC (kept) Tj EMC"), "kept");
+        assert_eq!(words("/P << /ActualText (two words) >> BDC (two) Tj 0 -20 Td (words) Tj EMC"), "two\nwords", "the same words keep their lines");
+        // Fewer letters than shapes, more, and none drawn at all.
+        let (_, few) = read("/Span << /ActualText (AB) >> BDC (abcd) Tj EMC");
+        assert_eq!(few.len(), 2);
+        assert!(few[0].1 < few[1].1);
+        assert_eq!(read("/Span << /ActualText (abcdef) >> BDC (xy) Tj EMC").1.iter().map(|l| l.0.as_str()).collect::<Vec<_>>(), ["abc", "def"]);
+        assert_eq!(words("/Span << /ActualText (nothing) >> BDC EMC (x) Tj"), "x");
+        // Read from right to left, drawn from left to right.
+        let (text, hebrew) = read("/Span << /ActualText <FEFF05D005D105D2> >> BDC (abc) Tj EMC");
+        assert_eq!(text, "אבג");
+        assert!(hebrew[0].1 > hebrew[1].1 && hebrew[1].1 > hebrew[2].1, "{hebrew:?}");
     }
 
     #[test]
