@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::System::Console::*;
 
-const CLEAN: &str = "\x1b[?1049l\x1b[?6l\x1b[?7h\x1b[4l\x1b[r\x1b[0m\x1b(B\x0f\x1b[?25h\x1b[H\x1b[2J\x1b[3J";
+const CLEAN: &str = "\x1b[?1049l\x1b[?6l\x1b[?7h\x1b[4l\x1b[r\x1b[0m\x1b(B\x0f\x1b[?25h\x1b[?5W\x1b[H\x1b[2J\x1b[3J";
 
 /// Runs inside of the console, started by the test below: writes what it is given and says what stands on the screen then.
 #[test]
@@ -23,7 +23,7 @@ fn inside_the_console() {
     unsafe {
         let mut mode = 0;
         GetConsoleMode(out, &mut mode);
-        SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING | ENABLE_PROCESSED_OUTPUT | ENABLE_WRAP_AT_EOL_OUTPUT);
+        SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING | ENABLE_PROCESSED_OUTPUT | ENABLE_WRAP_AT_EOL_OUTPUT | DISABLE_NEWLINE_AUTO_RETURN);
         SetConsoleOutputCP(65001);
     }
     let started = Instant::now();

@@ -301,6 +301,9 @@ pub struct Term<T> {
     /// Euklid Editor: the margins of the main screen while the other one is shown.
     main_region: Option<Range<Line>>,
 
+    /// Euklid Editor: whether rows come back from the history when the screen grows.
+    pub pulls_history: bool,
+
     scroll_region: Range<Line>,
 
     /// Modified terminal colors.
@@ -429,6 +432,7 @@ impl<T> Term<T> {
             inactive_grid,
             scroll_region,
             main_region: None,
+            pulls_history: true,
             event_proxy,
             damage,
             config,
@@ -680,9 +684,16 @@ impl<T> Term<T> {
         delta = cmp::min(cmp::max(delta, min_delta), history_size as i32);
         self.vi_mode_cursor.point.line += delta;
 
+        // Euklid Editor: the screen with a history in its own way.
         let is_alt = self.mode.contains(TermMode::ALT_SCREEN);
-        self.grid.resize(!is_alt, num_lines, num_cols);
-        self.inactive_grid.resize(is_alt, num_lines, num_cols);
+        if is_alt {
+            self.grid.resize(false, num_lines, num_cols);
+            self.inactive_grid.resize_anew(num_lines, num_cols, self.pulls_history);
+        } else {
+            self.grid.resize_anew(num_lines, num_cols, self.pulls_history);
+            self.inactive_grid.resize(false, num_lines, num_cols);
+        }
+        let delta = history_size as i32 - self.history_size() as i32;
 
         // Invalidate selection and tabs only when necessary.
         if old_cols != num_cols {
@@ -1309,6 +1320,32 @@ impl<T: EventListener> Handler for Term<T> {
         }
     }
 
+    /// Euklid Editor: the settings that xterm.js tells, in its words.
+    fn report_setting(&mut self, asked: &str) {
+        let told = match asked {
+            "m" => "0m".to_owned(),
+            "r" => format!("{};{}r", self.scroll_region.start.0 + 1, self.scroll_region.end.0),
+            " q" => {
+                let style = self.cursor_style();
+                let shape = match style.shape {
+                    CursorShape::Underline => 4,
+                    CursorShape::Beam => 6,
+                    _ => 2,
+                };
+                format!("{} q", shape - u8::from(style.blinking))
+            },
+            "\"p" => "61;1\"p".to_owned(),
+            "\"q" => "0\"q".to_owned(),
+            _ => return self.event_proxy.send_event(Event::PtyWrite("\x1bP0$r\x1b\\".into())),
+        };
+        self.event_proxy.send_event(Event::PtyWrite(format!("\x1bP1$r{told}\x1b\\")));
+    }
+
+    fn report_cursor_extended(&mut self) {
+        let Point { line, column } = self.grid.cursor.point;
+        self.event_proxy.send_event(Event::PtyWrite(format!("\x1b[?{};{}R", line.0 + 1, column.0 + 1)));
+    }
+
     /// Euklid Editor: beyond the margins too, but in origin mode.
     fn move_down_freely(&mut self, lines: usize) {
         let last = if self.mode.contains(TermMode::ORIGIN) { self.scroll_region.end - 1 } else { self.bottommost_line() };
@@ -1449,13 +1486,13 @@ impl<T: EventListener> Handler for Term<T> {
         match intermediate {
             None => {
                 trace!("Reporting primary device attributes");
-                let text = String::from("\x1b[?6c");
+                let text = String::from("\x1b[?1;2c");
                 self.event_proxy.send_event(Event::PtyWrite(text));
             },
             Some('>') => {
                 trace!("Reporting secondary device attributes");
-                let version = version_number(env!("CARGO_PKG_VERSION"));
-                let text = format!("\x1b[>0;{version};1c");
+                // Euklid Editor: as xterm.js, which programs know how to handle.
+                let text = String::from("\x1b[>0;276;0c");
                 self.event_proxy.send_event(Event::PtyWrite(text));
             },
             _ => debug!("Unsupported device attributes intermediate"),
@@ -2512,27 +2549,6 @@ impl From<bool> for ModeState {
     fn from(value: bool) -> Self {
         if value { Self::Set } else { Self::Reset }
     }
-}
-
-/// Terminal version for escape sequence reports.
-///
-/// This returns the current terminal version as a unique number based on alacritty_terminal's
-/// semver version. The different versions are padded to ensure that a higher semver version will
-/// always report a higher version number.
-fn version_number(mut version: &str) -> usize {
-    if let Some(separator) = version.rfind('-') {
-        version = &version[..separator];
-    }
-
-    let mut version_number = 0;
-
-    let semver_versions = version.split('.');
-    for (i, semver_version) in semver_versions.rev().enumerate() {
-        let semver_number = semver_version.parse::<usize>().unwrap_or(0);
-        version_number += usize::pow(100, i as u32) * semver_number;
-    }
-
-    version_number
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

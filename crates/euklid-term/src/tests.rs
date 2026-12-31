@@ -201,8 +201,6 @@ fn the_recordings_of_xterm() {
         ("t0101-NLM", "xterm.js leaves it out"),
         ("t0103-reverse_wrap", "xterm.js leaves it out"),
         ("t0504-vim", "xterm.js leaves it out"),
-        ("t0040-REP", "repeats the last letter also after a line break"),
-        ("t0079-DECSTBM_VPR", "the margins hold VPR as they hold CUD"),
         ("t600-DECSTBM_SR", "scrolling to the side is not known here"),
         ("t601-DECSTBM_SL", "scrolling to the side is not known here"),
         ("t602-DECSTBM_DECIC", "columns are not inserted"),
@@ -722,6 +720,32 @@ pub(crate) fn sized(columns: usize, rows: usize, t: &mut Terminal) {
     assert_eq!(t.columns_rows(), (columns, rows));
 }
 
+/// What xterm.js 6 answers to the questions of programs, and so what 1.1.1 did.
+#[test]
+fn answers_to_programs() {
+    for (asked, answer) in [
+        ("\x1b[6n", "\x1b[1;3R"),
+        ("\x1b[5n", "\x1b[0n"),
+        ("\x1b[c", "\x1b[?1;2c"),
+        ("\x1b[0c", "\x1b[?1;2c"),
+        ("\x1b[>c", "\x1b[>0;276;0c"),
+        ("\x1b[?6n", "\x1b[?1;3R"),
+        ("\x1b[?2004$p", "\x1b[?2004;2$y"),
+        ("\x1b[?25$p", "\x1b[?25;1$y"),
+        ("\x1b[?1049$p", "\x1b[?1049;2$y"),
+        ("\x1b[4$p", "\x1b[4;2$y"),
+        ("\x1bP$qm\x1b\\", "\x1bP1$r0m\x1b\\"),
+        ("\x1bP$qr\x1b\\", "\x1bP1$r1;24r\x1b\\"),
+        ("\x1bP$q q\x1b\\", "\x1bP1$r1 q\x1b\\"),
+        ("\x1bP$q\"p\x1b\\", "\x1bP1$r61;1\"p\x1b\\"),
+    ] {
+        let mut t = Terminal::new(Appearance::default(), Rc::new(TermTheme::default()));
+        sized(80, 24, &mut t);
+        t.feed(format!("ab{asked}").as_bytes(), &mut vec![]);
+        assert_eq!(String::from_utf8_lossy(&t.said.borrow()), answer, "{asked:?}");
+    }
+}
+
 /// Plays sequences written by chance and writes the screens they leave, for `EUKLID_CASES=file EUKLID_SCREENS=file`.
 #[test]
 fn screens_to_compare() {
@@ -733,9 +757,26 @@ fn screens_to_compare() {
     std::fs::write(to, out).unwrap();
 }
 
+/// Sequences written by chance, and the letters, looks, modes and history that xterm.js 6 has after them (1.1.1 draws with it).
+/// Written by `tools/reference/terminals.py`; what xterm.js does by mistake is left out there.
+#[test]
+fn sequences_by_chance_as_in_xterm() {
+    let mut wrong = vec![];
+    let cases = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests-data/random.jsonl")).unwrap();
+    for l in cases.lines() {
+        let case: serde_json::Value = serde_json::from_str(l).unwrap();
+        let got = picture(&played(&case));
+        if let Some((k, v)) = case["screen"].as_object().unwrap().iter().find(|(k, v)| got[k.as_str()] != **v) {
+            wrong.push(format!("{:?}\n  {k} is {}\n  should be {v}", case["s"], got[k]));
+        }
+    }
+    assert!(cases.lines().count() > 300 && wrong.is_empty(), "{} differ\n{}", wrong.len(), wrong.iter().take(5).cloned().collect::<Vec<_>>().join("\n"));
+}
+
 fn played(case: &serde_json::Value) -> Terminal {
     let n = |v: &serde_json::Value| v.as_u64().unwrap() as usize;
     let mut t = Terminal::new(Appearance { scrollback: 1000, ..Default::default() }, Rc::new(TermTheme::default()));
+    t.term.pulls_history = case["win"] != true;
     sized(n(&case["c"]), n(&case["r"]), &mut t);
     for s in case["s"].as_array().unwrap() {
         match s.as_str() {
