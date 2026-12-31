@@ -110,7 +110,10 @@ def main():
                 while w.run.poll() is None and "Palette" not in w.said()[-3000:]:
                     if time.time() > end:
                         fail("the commands do not come up")
-                    subprocess.run(["xdotool", "key", "--delay", "30", "a", "BackSpace"], env=env, stderr=subprocess.DEVNULL)
+                    # Without a window manager nobody gives the keyboard back when a box of the system ends.
+                    has = subprocess.run(["xdotool", "getwindowfocus"], env=env, capture_output=True, text=True).stdout.strip()
+                    again = [] if has == win else ["windowfocus", win, "key", "Escape", "key", "ctrl+shift+p"]
+                    subprocess.run(["xdotool", *again, "key", "--delay", "30", "a", "BackSpace"], env=env, stderr=subprocess.DEVNULL)
                     time.sleep(0.1)
                 subprocess.run(["xdotool", "key", "Escape"], env=env, stderr=subprocess.DEVNULL)
         print(f"seed {seed}: ok, {len(did)} steps, left {ended} times")
