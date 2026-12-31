@@ -19,8 +19,6 @@ from pathlib import Path
 import window_test as T
 
 HERE = Path(__file__).resolve().parent.parent
-sys.argv, given = sys.argv[:1], sys.argv[1:]
-SEED, ROUNDS = int(given[0]) if given else 1, int(given[1]) if len(given) > 1 else 3
 WORDS = ["a", "(", "x y\n", "# T\n", "- [ ] b\n", "| a | b |\n|---|---|\n| 1 | 2 |", "```sh\nls\n```\n", "é", "1", ".*"]
 
 
@@ -36,7 +34,19 @@ def keys(ids):
     return {i: (f"Ctrl+K {m}{k.upper()}", ["ctrl+k", f"{m.lower()}{k}"]) for i, (m, k) in zip(ids, second)}
 
 
+def samples(to):
+    """Three files of each kind, under names that Go to File tells apart."""
+    kinds, names = {}, []
+    for i, f in enumerate(sorted((HERE / "crates").rglob("tests/data/**/*"))):
+        if f.is_file() and f.stat().st_size < 300_000 and len(kinds.setdefault(f.suffix, [])) < 3:
+            kinds[f.suffix].append(f)
+            names.append(f"{i}{f.name}")
+            shutil.copy(f, to / names[-1])
+    return names
+
+
 def main():
+    SEED, ROUNDS = int(sys.argv[1]) if len(sys.argv) > 1 else 1, int(sys.argv[2]) if len(sys.argv) > 2 else 3
     r = random.Random(SEED)
     screen = subprocess.Popen(["Xvfb", T.SCREEN, "-screen", "0", "1280x860x24", "-nolisten", "tcp", "-noreset"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.8)
@@ -44,13 +54,7 @@ def main():
     w = T.Window(base, readMode=SEED % 2 == 0)
     chords = keys(commands())
     (w.config / "keybindings.json").write_text(json.dumps([{"command": i, "key": k} for i, (k, _) in chords.items()]))
-    names = []
-    kinds = {}
-    for i, f in enumerate(sorted((HERE / "crates").rglob("tests/data/**/*"))):
-        if f.is_file() and f.stat().st_size < 300_000 and len(kinds.setdefault(f.suffix, [])) < 3:
-            kinds[f.suffix].append(f)
-            names.append(f"{i}{f.name}")
-            shutil.copy(f, w.work / names[-1])
+    names = samples(w.work)
     crash, env = w.config / "crash.log", {**os.environ, "DISPLAY": T.SCREEN, "LC_ALL": "C.UTF-8"}
     did, ended = [], 0
 
@@ -109,4 +113,5 @@ def main():
         shutil.rmtree(base, ignore_errors=True)
 
 
-main()
+if __name__ == "__main__":
+    main()
