@@ -43,6 +43,8 @@ struct Laid {
 }
 
 pub struct Compare {
+    /// Where the keys were before.
+    back: Place,
     sources: [Source; 2],
     texts: Option<[(String, Format); 2]>,
     pub views: [View; 2],
@@ -204,8 +206,10 @@ impl App {
         let views = [view(&left), view(&right)];
         let size = self.compare.as_ref().map_or([(0.0, 0.0); 2], |c| c.size);
         let ignore_spaces = self.compare.as_ref().is_some_and(|c| c.ignore_spaces);
+        let back = self.compare.as_ref().map_or(self.place, |c| c.back);
         self.compare = Some(Compare {
             boards: Default::default(),
+            back,
             sources: [left, right],
             texts: None,
             views,
@@ -312,10 +316,14 @@ impl App {
         self.end_compare();
     }
     pub fn end_compare(&mut self) {
-        if self.compare.take().is_some() {
+        if let Some(c) = self.compare.take() {
             self.ui.global::<Model>().set_compare_open(false);
             if matches!(self.place, Place::Compare(_)) {
-                self.focus_editor();
+                // Whoever was typing in the Terminal goes on there, not in a file.
+                match c.back {
+                    Place::Terminal if self.model().get_show_terminal() => self.focus(Place::Terminal),
+                    _ => self.focus_editor(),
+                }
             }
         }
     }

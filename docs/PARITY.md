@@ -168,6 +168,7 @@ their licence does not allow it.
 
 ### Finding
 
+- While a document is read, Ctrl+F looks through the page itself; 1.1.1 shows the text for that. Ctrl+H and a line do show the text, as there.
 - Esc in the text closes Find as well.
 - "Replaced n occurrences" stays until the next change.
 - Replace also takes a match that was selected by hand.
@@ -180,6 +181,7 @@ their licence does not allow it.
 - The restart of an ended shell begins on a fresh screen (on Windows).
 - Commands on tabs of the terminal are off while no terminal is open, and the palette leaves them out as it does every
   command that is off. In 1.1.1 they stay, and do nothing.
+- Ctrl+Shift+` and Ctrl+Shift+W, a new tab and an end of it, work over an agent or a full-screen program too; 1.1.1 gives them to it.
 - Shift+Page Up and Page Down scroll. Ctrl+Insert and Shift+Insert copy and paste.
 - Notices stand as a strip. Agents are separate lines of the menu.
 

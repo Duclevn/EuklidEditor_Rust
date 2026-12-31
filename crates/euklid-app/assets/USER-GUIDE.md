@@ -79,7 +79,7 @@ Install your agent separately. In the Terminal, click the arrow beside **+** to 
 
 - Right-click a file or folder in the Explorer, or right-click an editor tab. Choose **Add to Claude Code** or the matching command for your agent. If several agents are running, pick one from the submenu.
 - Right-click selected text in the editor and choose **Add Selection to Claude Code**. You can also press `Ctrl+Alt+K` to add the selection, or the current file if nothing is selected.
-- In Markdown Preview, right-click a selection to add its source lines.
+- In Markdown Preview, right-click a selection to add its source lines. With no selection, choose **Add Shown Lines to Claude Code**.
 - Claude Code shows a reference such as `@notes.md#L5-9` at the prompt. If the file has unsaved edits, the editor quotes your selection. Add your question and press `Enter` to send it.
 - For a saved file, **Run → Insert File Reference in Terminal** puts the path and any selected line numbers at the prompt. **Run → Add Note to Terminal** adds a one-line note about the selection or current line.
 

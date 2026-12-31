@@ -510,7 +510,7 @@ impl App {
         self.show_tree();
     }
     /// The name was typed (or given up).
-    pub fn tree_commit(&mut self, text: &str, accept: bool) {
+    pub fn tree_commit(&mut self, text: &str, accept: bool, back: bool) {
         let Some((i, what)) = self.explorer.editing.take() else { return };
         let node = self.explorer.nodes[i].clone();
         let text = text.trim();
@@ -548,12 +548,17 @@ impl App {
                 self.explorer.reload();
                 self.reveal_in_tree(&p);
                 if what == (Editing::New { folder: false }) {
+                    let place = self.place;
                     self.open_file(&p, None);
-                } else {
+                    if !back && place == Place::Terminal {
+                        self.focus(place);
+                    }
+                } else if back {
                     self.focus(Place::Tree);
                 }
             }
-            Ok(None) => self.focus(Place::Tree),
+            Ok(None) if back => self.focus(Place::Tree),
+            Ok(None) => {}
             Err(e) => self.tell("The name could not be used", &e),
         }
         self.show_tree();

@@ -145,6 +145,8 @@ pub struct App {
     pub raw: Raw,
     chord: String,
     pub place: Place,
+    /// What had the keys when the last one was pressed, fields included.
+    pub heard: Place,
     pub groups: Vec<Group>,
     pub group_model: Rc<VecModel<crate::GroupInfo>>,
     pub active: usize,
@@ -283,6 +285,7 @@ impl App {
             raw: Raw::default(),
             chord: String::new(),
             place: Place::Editor(0),
+            heard: Place::Editor(0),
             groups: vec![],
             group_model,
             active: 0,
@@ -539,6 +542,10 @@ impl App {
             }
         }
         self.refresh_terminal_tabs();
+        if self.active_tab().is_none() {
+            // The start page: files that were opened meanwhile, and keys as they are now.
+            self.recent_rows();
+        }
         let folder = self.explorer.folder_name();
         // The shown zoom, when it is not the usual one.
         let zoom = if self.only() { self.settings.view_zoom } else if self.reads(self.active) { self.settings.preview_zoom } else { self.settings.editor_font_size_px as f64 / 14.0 };
@@ -775,6 +782,8 @@ impl App {
         }
         self.focus(match self.place {
             Place::Field(_) => Place::Editor(self.active),
+            // The side bar was closed or shows the search.
+            Place::Tree if !m.get_show_side() || m.get_side_view() != 0 || self.explorer.root().is_none() => Place::Editor(self.active),
             p => p,
         });
         true
@@ -848,6 +857,7 @@ impl App {
             e.modifiers.shift |= self.held.2;
         }
         let e = &e;
+        self.heard = place;
         log(&format!("key {:?} in {place:?}, {:?}", e.text, self.raw));
         self.ui.global::<crate::Tips>().set_text("".into());
         self.wake_caret();
@@ -875,11 +885,37 @@ impl App {
                 return true;
             }
         }
+        // The keys that switch editors switch the tabs of the Terminal while it has the keyboard, when there are several.
+        if place == Place::Terminal && self.terminals.len() > 1 && self.chord.is_empty() && !self.program_has_keys() {
+            let step = match name.as_str() {
+                "Ctrl+Tab" | "Ctrl+PageDown" => "terminal.nextTab",
+                "Ctrl+Shift+Tab" | "Ctrl+PageUp" => "terminal.previousTab",
+                _ => "",
+            };
+            if !step.is_empty() {
+                self.run(step);
+                return true;
+            }
+        }
         let asks = matches!(place, Place::Field(Field::Dialog | Field::Palette));
         if !keys::is_alt_gr(e, &raw) && !(asks && self.chord.is_empty() && !name.contains("Ctrl+")) && !(place == Place::Terminal && self.terminal_keeps(&name)) {
             let whole = if self.chord.is_empty() { name.clone() } else { format!("{} {name}", self.chord) };
-            match self.keys.look_up(&whole) {
-                Found::Command(id) if matches!(place, Place::Field(_) | Place::Tree | Place::Compare(_) | Place::Window) && Self::field_keeps(&id) => return false,
+            let found = match self.keys.look_up(&whole) {
+                // The sign that Shift writes: Ctrl and + on a keyboard that has it over the =.
+                Found::Nothing if self.chord.is_empty() && e.modifiers.shift && keys::printable(&e.text) && !e.text.chars().all(char::is_alphanumeric) => {
+                    self.keys.look_up(&name.replace(&format!("Shift+{}", raw.base), &e.text))
+                }
+                f => f,
+            };
+            match found {
+                Found::Command(id) if matches!(place, Place::Field(_) | Place::Tree | Place::Compare(_) | Place::Window) && Self::field_keeps(&id) => {
+                    let ends_a_chord = !std::mem::take(&mut self.chord).is_empty();
+                    if ends_a_chord {
+                        self.message_text.clear();
+                        self.touch_chrome();
+                    }
+                    return ends_a_chord;
+                }
                 Found::Command(id) => {
                     if !self.chord.is_empty() {
                         self.chord.clear();
@@ -904,8 +940,9 @@ impl App {
                 }
                 Found::Nothing => {}
             }
-            // Alt and the first letter of a menu's title.
-            if let Some(letter) = name.strip_prefix("Alt+").filter(|l| l.len() == 1) {
+            // Alt and the first letter of a menu's title. In a search it turns a switch: Alt+R is no way to Run there.
+            let switch = matches!(place, Place::Field(Field::Find { .. } | Field::Search)) && matches!(name.as_str(), "Alt+C" | "Alt+W" | "Alt+R" | "Alt+L");
+            if let Some(letter) = name.strip_prefix("Alt+").filter(|l| l.len() == 1 && !switch) {
                 if let Some(i) = commands::TITLES.iter().position(|t| t.starts_with(letter)) {
                     self.open_title(i);
                     self.menu_step(1);
@@ -1388,7 +1425,9 @@ impl App {
         let dialog = dialog.set_parent(&window);
         // In a thread of its own: the system's dialog runs a loop, and the window keeps painting.
         std::thread::spawn(move || {
+            let answered = crate::telling::picked();
             let got = match how {
+                _ if answered.is_some() => answered.unwrap_or_default(),
                 Pick::Files => dialog.pick_files().unwrap_or_default(),
                 Pick::File => dialog.pick_file().into_iter().collect(),
                 Pick::Folder => dialog.pick_folder().into_iter().collect(),
@@ -1434,6 +1473,7 @@ impl App {
                     self.flush();
                 }
                 time::frame();
+                self.tell_state();
             }
             E::ModifiersChanged(m) => {
                 let m = m.state();

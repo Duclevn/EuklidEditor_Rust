@@ -250,8 +250,11 @@ class Agent:
     def ask(self, tool, **arguments):
         self.id += 1
         data = json.dumps({"jsonrpc": "2.0", "id": self.id, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}).encode()
-        size = bytes([0x80 | len(data)]) if len(data) < 126 else b"\xfe" + struct.pack(">H", len(data))
+        size = bytes([0x80 | len(data)]) if len(data) < 126 else b"\xfe" + struct.pack(">H", len(data)) if len(data) < 65536 else b"\xff" + struct.pack(">Q", len(data))
         self.s.sendall(b"\x81" + size + bytes(4) + data)
+
+    def close(self):
+        self.s.close()
 
     def pressed(self, key, before=None):
         """The answer to a key. One pressed right after the change came up does nothing, and a busy computer shows it late."""
@@ -415,6 +418,24 @@ def a_folder_that_comes_back(w):
     (d / "a.txt").write_text("four\n")
     time.sleep(1.5)
     assert text_of(w) == "four\n"
+
+
+def a_folder_elsewhere_that_comes_back(w):
+    """No other folder that is shown tells of this one: the file is looked for as long as it is missed."""
+    d = w.base / "elsewhere"
+    d.mkdir()
+    (d / "a.txt").write_text("one\n")
+    w.start(d / "a.txt")
+    time.sleep(0.5)
+    shutil.rmtree(d)
+    time.sleep(2)
+    d.mkdir()
+    (d / "a.txt").write_text("two\n")
+    time.sleep(4.5)
+    assert text_of(w) == "two\n"
+    (d / "a.txt").write_text("three\n")
+    time.sleep(1.5)
+    assert text_of(w) == "three\n"
 
 
 def more_tabs_than_fit(w):

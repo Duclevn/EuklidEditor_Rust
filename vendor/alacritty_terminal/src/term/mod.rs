@@ -304,6 +304,9 @@ pub struct Term<T> {
     /// Euklid Editor: whether rows come back from the history when the screen grows.
     pub pulls_history: bool,
 
+    /// Euklid Editor: rows of the main screen, counted from the first of its history, that go along when the size changes.
+    pub carried: Vec<i64>,
+
     scroll_region: Range<Line>,
 
     /// Modified terminal colors.
@@ -433,6 +436,7 @@ impl<T> Term<T> {
             scroll_region,
             main_region: None,
             pulls_history: true,
+            carried: vec![],
             event_proxy,
             damage,
             config,
@@ -688,9 +692,9 @@ impl<T> Term<T> {
         let is_alt = self.mode.contains(TermMode::ALT_SCREEN);
         if is_alt {
             self.grid.resize(false, num_lines, num_cols);
-            self.inactive_grid.resize_anew(num_lines, num_cols, self.pulls_history);
+            self.inactive_grid.resize_anew(num_lines, num_cols, self.pulls_history, &mut self.carried);
         } else {
-            self.grid.resize_anew(num_lines, num_cols, self.pulls_history);
+            self.grid.resize_anew(num_lines, num_cols, self.pulls_history, &mut self.carried);
             self.inactive_grid.resize(false, num_lines, num_cols);
         }
         let delta = history_size as i32 - self.history_size() as i32;

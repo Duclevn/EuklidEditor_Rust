@@ -1888,6 +1888,43 @@ impl View {
         self.commit(edits, sels, m, EditKind::Step)
     }
 
+    /// The text as a formatter wrote it, as one step. The caret stays by the letter it is at, and at its height in the view.
+    pub fn take_formatted(&mut self, new: &str) -> bool {
+        let old = self.doc.borrow().text();
+        let same = |a: &mut dyn Iterator<Item = (char, char)>| a.take_while(|(x, y)| x == y).map(|(x, _)| x.len_utf8()).sum::<usize>();
+        let head = same(&mut old.chars().zip(new.chars()));
+        let tail = same(&mut old[head..].chars().rev().zip(new[head..].chars().rev()));
+        if head + tail == old.len() && old.len() == new.len() {
+            return false;
+        }
+        let blank = |b: u8| matches!(b, b' ' | b'\t' | b'\r' | b'\n');
+        let moved = |at: usize| {
+            let count = old.as_bytes()[..at].iter().filter(|b| !blank(**b)).count();
+            let bytes = new.as_bytes();
+            let mut to = match count {
+                0 => 0,
+                n => bytes.iter().enumerate().filter(|(_, b)| !blank(**b)).nth(n - 1).map_or(new.len(), |(i, _)| i + 1),
+            };
+            if at == 0 || blank(old.as_bytes()[at - 1]) {
+                to += bytes[to..].iter().take_while(|b| blank(**b)).count();
+            }
+            to
+        };
+        let s = self.main_selection();
+        let (anchor, caret) = (moved(s.anchor), moved(s.caret));
+        self.sync();
+        let above = self.place(s.caret).0 as f64 * self.line_height as f64 - self.scroll_y;
+        if !self.replace_ranges(vec![Edit::new(head, old.len() - head - tail, &new[head..new.len() - tail])]) {
+            return false;
+        }
+        self.select(anchor, caret);
+        self.sync();
+        self.scroll_y = self.place(self.main_selection().caret).0 as f64 * self.line_height as f64 - above;
+        self.clamp_scroll();
+        self.reveal();
+        true
+    }
+
     /// Every line break becomes `eol`, as one step; new lines use it from now on.
     pub fn convert_eol(&mut self, eol: Eol) -> bool {
         let edits: Vec<Edit> = {

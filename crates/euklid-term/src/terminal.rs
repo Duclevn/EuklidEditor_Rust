@@ -315,12 +315,16 @@ impl Terminal {
         if size == self.size {
             return;
         }
-        let logical = (size.columns != self.size.columns).then(|| self.logical_marks());
         self.size = size;
+        self.term.carried = self.marks.iter().map(|m| m.line).chain(self.command).map(|l| l - self.trimmed).collect();
         self.term.resize(size);
-        if let Some(l) = logical {
-            self.restore_marks(l);
+        let mut carried = std::mem::take(&mut self.term.carried).into_iter().map(|l| l + self.trimmed);
+        for (m, l) in self.marks.iter_mut().zip(&mut carried) {
+            m.line = l;
         }
+        self.command = self.command.and(carried.next());
+        let top = self.trimmed;
+        self.marks.retain(|m| m.line >= top);
         self.matches.clear();
         if let Some(p) = &mut self.pty {
             p.resize(size.columns as u16, size.rows as u16);
@@ -351,58 +355,6 @@ impl Terminal {
     }
     pub(crate) fn line_of(&self, absolute: i64) -> Line {
         Line((absolute - self.trimmed - self.term.grid().history_size() as i64) as i32)
-    }
-    /// Marks as counts of whole lines, which stay the same when lines wrap anew.
-    fn logical_marks(&self) -> Vec<(i64, Vec<usize>)> {
-        let g = self.term.grid();
-        let last = Column(g.columns() - 1);
-        let top = -(g.history_size() as i32);
-        let mut wanted: Vec<(i64, usize)> = self.marks.iter().enumerate().map(|(i, m)| (m.line, i)).collect();
-        if let Some(c) = self.command {
-            wanted.push((c, usize::MAX));
-        }
-        wanted.sort();
-        let mut out: Vec<(i64, Vec<usize>)> = vec![];
-        let mut n = 0i64;
-        let mut w = wanted.into_iter().peekable();
-        for l in top..g.screen_lines() as i32 {
-            let a = self.absolute(Line(l));
-            while let Some(&(line, i)) = w.peek() {
-                if line > a {
-                    break;
-                }
-                out.push((n, vec![i]));
-                w.next();
-            }
-            if !g[Line(l)][last].flags.contains(Flags::WRAPLINE) {
-                n += 1;
-            }
-        }
-        out
-    }
-    fn restore_marks(&mut self, logical: Vec<(i64, Vec<usize>)>) {
-        let g = self.term.grid();
-        let last = Column(g.columns() - 1);
-        let top = -(g.history_size() as i32);
-        let mut w = logical.into_iter().peekable();
-        let mut placed = vec![];
-        let mut n = 0i64;
-        let mut start = true;
-        for l in top..g.screen_lines() as i32 {
-            if start {
-                while w.peek().is_some_and(|x| x.0 <= n) {
-                    placed.push((self.absolute(Line(l)), w.next().unwrap().1[0]));
-                }
-            }
-            start = !g[Line(l)][last].flags.contains(Flags::WRAPLINE);
-            n += start as i64;
-        }
-        for (line, i) in placed {
-            match self.marks.get_mut(i) {
-                Some(m) => m.line = line,
-                None => self.command = Some(line),
-            }
-        }
     }
 
     // ---- Output ----

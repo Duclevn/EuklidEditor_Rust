@@ -42,6 +42,8 @@ pub struct OpenFile {
     pub before_reload: Option<std::rc::Rc<(String, Format)>>,
     /// A page of the help: it is read, and never written or remembered.
     pub help: bool,
+    /// Opened in Document Only, to be looked at: it goes when the next one comes, and the next start does not bring it back.
+    pub glance: bool,
 }
 /// How a file is written.
 #[derive(Clone, Copy, Default)]
@@ -502,6 +504,7 @@ impl App {
             binary: None,
             before_reload: None,
             help: false,
+            glance: false,
         }
     }
 
@@ -548,6 +551,7 @@ impl App {
                 binary: Some(Arc::new(bytes)),
                 before_reload: None,
             help: false,
+            glance: false,
             });
         }
         let (text, format) = encoding::decode(bytes);
@@ -568,6 +572,7 @@ impl App {
             binary: None,
             before_reload: None,
             help: false,
+            glance: false,
         })
     }
 
@@ -628,11 +633,15 @@ impl App {
                 }
             }
             None => {
-                let f = Self::read_file(&path)?;
+                let mut f = Self::read_file(&path)?;
+                f.glance = self.only();
                 self.add_tab(Rc::new(RefCell::new(f)));
                 settings::remember(&mut self.settings.recent_files, &path.to_string_lossy(), settings::MAX_RECENT);
                 self.save_settings_soon();
             }
+        }
+        if self.only() {
+            self.drop_glances(false);
         }
         if let (Some((line, column)), Some(v)) = (at, self.active_view()) {
             v.go_to(line, column);
@@ -642,6 +651,24 @@ impl App {
         self.reveal_in_tree(&path);
         self.focus_editor();
         Ok(())
+    }
+
+    /// Closes the files that Document Only showed before the one in front. Once it ends, the last one is a tab like others.
+    pub fn drop_glances(&mut self, ends: bool) {
+        let front = self.active_tab().map(|t| t.file.clone());
+        for f in self.files() {
+            if front.as_ref().is_some_and(|o| Rc::ptr_eq(o, &f)) {
+                f.borrow_mut().glance &= !ends;
+            } else if f.borrow().glance && !f.borrow().modified() {
+                self.drop_view(&f);
+            }
+        }
+    }
+    /// The start page takes text as a new file does, which it says.
+    pub fn leave_start_page(&mut self) {
+        if self.groups.len() == 1 && self.groups[0].tabs.is_empty() && !self.only() {
+            self.new_file("");
+        }
     }
 
     fn add_tab(&mut self, file: FileRef) {
@@ -994,6 +1021,18 @@ impl App {
 
     /// Looks at the open files on disk: unchanged tabs take the new text, changed ones ask.
     pub fn check_disk(&mut self) {
+        self.look_at_files();
+        // Nothing is heard of a file whose folder went with it, so it is looked for as long as it is missed.
+        if self.files().iter().any(|f| f.borrow().conflict == Some(Conflict::Gone)) && !self.look_again.running() {
+            self.look_again.start(slint::TimerMode::SingleShot, std::time::Duration::from_secs(3), || {
+                with(|a| {
+                    a.watch_returned();
+                    a.check_disk();
+                })
+            });
+        }
+    }
+    fn look_at_files(&mut self) {
         for f in self.files() {
             let (path, old, chosen) = {
                 let file = f.borrow();
@@ -1005,6 +1044,9 @@ impl App {
                 continue;
             }
             let Some(at) = now else {
+                if let Some(d) = path.parent().filter(|d| !d.is_dir()) {
+                    self.watching.miss(d);
+                }
                 if is_gone(&path) && f.borrow().conflict != Some(Conflict::Gone) {
                     let mut file = f.borrow_mut();
                     (file.stamp, file.conflict) = (None, Some(Conflict::Gone));
@@ -1227,6 +1269,10 @@ impl App {
             return self.preview_key(g + 1, name);
         }
         let raw = self.raw.clone();
+        let typed = keys::printable(&e.text) && ((!e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta) || keys::is_alt_gr(e, &raw));
+        if typed || matches!(name, "Enter" | "Tab") {
+            self.leave_start_page();
+        }
         let Some(v) = self.groups.get_mut(g).and_then(Group::view_mut) else { return false };
         let shift = e.modifiers.shift;
         let bare = name.replace("Shift+", "");
@@ -1291,7 +1337,7 @@ impl App {
                     return true;
                 }
             }
-            _ if keys::printable(&e.text) && ((!e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta) || keys::is_alt_gr(e, &raw)) => {
+            _ if typed => {
                 v.insert_text(&e.text);
             }
             _ => return false,
@@ -1305,6 +1351,9 @@ impl App {
         if self.reads(g) {
             return;
         }
+        if !text.is_empty() {
+            self.leave_start_page();
+        }
         if let Some(v) = self.groups.get_mut(g).and_then(Group::view_mut) {
             v.set_preedit("", 0);
             v.insert_text(text);
@@ -1314,6 +1363,9 @@ impl App {
     pub fn editor_composing(&mut self, g: usize, text: &str) {
         if self.reads(g) {
             return;
+        }
+        if !text.is_empty() {
+            self.leave_start_page();
         }
         if let Some(v) = self.groups.get_mut(g).and_then(Group::view_mut) {
             v.set_preedit(text, text.len());

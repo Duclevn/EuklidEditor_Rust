@@ -15,7 +15,9 @@ type Place = (usize, usize);
 impl<T: GridCell + Default + PartialEq> Grid<T> {
     /// `pull`: rows come back from the history when the screen grows and nothing is blank below the cursor. A console host
     /// knows nothing of the history and says by numbers where its cursor stands, so there the screen has to stay by itself.
-    pub fn resize_anew<D>(&mut self, lines: usize, columns: usize, pull: bool)
+    /// `carried`: rows, counted from the first of the history, that come back as where they are afterwards. One that is gone
+    /// from the history comes back as less than zero.
+    pub fn resize_anew<D>(&mut self, lines: usize, columns: usize, pull: bool, carried: &mut [i64])
     where
         T: ResetDiscriminant<D>,
         D: PartialEq,
@@ -34,28 +36,30 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
         let full = used >= self.lines;
         let shown = history - self.display_offset;
 
-        let mut places;
+        let mut places = vec![(history + cursor.0, cursor.1), (history + saved.0, saved.1), (shown, 0), (history, 0)];
+        let own = places.len();
+        places.extend(carried.iter().map(|r| (max(*r, 0) as usize, 0)));
         let (mut all, first);
         if pull {
-            places = [(history + cursor.0, cursor.1), (history + saved.0, saved.1), (shown, 0), (history, 0)];
             all = reflow(rows, columns, &mut places);
             let from = places[3].0;
             let bottom = all.len().saturating_sub(lines);
             first = min(if full { bottom } else { max(from, bottom) }, places[0].0);
         } else {
             let screen = rows.split_off(history);
-            let mut above = [(shown, 0)];
-            all = reflow(rows, columns, &mut above);
-            places = [cursor, saved, (shown.saturating_sub(history), 0), (0, 0)];
-            let screen = reflow(screen, columns, &mut places);
+            let (above, below): (Vec<usize>, Vec<usize>) = (0..places.len()).partition(|&i| places[i].0 < history);
+            let mut old: Vec<Place> = above.iter().map(|&i| places[i]).collect();
+            all = reflow(rows, columns, &mut old);
+            let mut new: Vec<Place> = below.iter().map(|&i| (places[i].0 - history, places[i].1)).collect();
+            let screen = reflow(screen, columns, &mut new);
+            for (i, p) in above.into_iter().zip(old) {
+                places[i] = p;
+            }
+            for (i, p) in below.into_iter().zip(new) {
+                places[i] = (all.len() + p.0, p.1);
+            }
             // The console keeps one screen of rows from the cursor on, and of those with those before it the last ones.
-            let kept = min(screen.len(), places[0].0 + lines);
-            for p in &mut places {
-                p.0 += all.len();
-            }
-            if shown < history {
-                places[2] = above[0];
-            }
+            let kept = min(screen.len(), places[0].0 - all.len() + lines);
             first = all.len() + kept.saturating_sub(lines);
             all.extend(screen);
         }
@@ -67,6 +71,9 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
         all.drain(..gone);
         let first = first - gone;
         all.reverse();
+        for (r, p) in carried.iter_mut().zip(&places[own..]) {
+            *r = if *r < 0 { *r } else { p.0 as i64 - gone as i64 };
+        }
 
         let on_screen = |p: Place| (Line(min(p.0.saturating_sub(first + gone), lines - 1) as i32), min(p.1, columns));
         let (line, column) = on_screen(places[0]);
@@ -93,12 +100,21 @@ fn reflow<T: GridCell + Default>(rows: Vec<Row<T>>, columns: usize, places: &mut
     let mut out: Vec<Row<T>> = Vec::with_capacity(rows.len());
     let count = rows.len();
     let given = places.to_vec();
+    let mut order: Vec<usize> = (0..given.len()).collect();
+    order.sort_by_key(|&i| given[i].0);
+    let mut next = 0;
+    // The places in a row; asked for from the first row to the last.
+    let mut places_in = |row: usize| {
+        let from = next + order[next..].partition_point(|&i| given[i].0 < row);
+        next = from + order[from..].partition_point(|&i| given[i].0 == row);
+        order[from..next].to_vec()
+    };
     // A place below the last row stays as far from it.
     let mut rows = rows.into_iter().enumerate().peekable();
     while let Some((number, mut row)) = rows.next() {
         let wraps = |r: &Row<T>| r.last().is_some_and(|c| c.flags().contains(Flags::WRAPLINE));
         // Offsets of the places in this line.
-        let mut inside: Vec<(usize, usize)> = given.iter().enumerate().filter(|(_, p)| p.0 == number).map(|(i, p)| (i, p.1)).collect();
+        let mut inside: Vec<(usize, usize)> = places_in(number).into_iter().map(|i| (i, given[i].1)).collect();
         let mut cells: Vec<T>;
         if wraps(&row) && rows.peek().is_some() {
             cells = Vec::with_capacity(row.len() * 2);
@@ -118,7 +134,7 @@ fn reflow<T: GridCell + Default>(rows: Vec<Row<T>>, columns: usize, places: &mut
                 let wide = own.len();
                 cells.append(&mut own);
                 if at != number {
-                    inside.extend(given.iter().enumerate().filter(|(_, p)| p.0 == at).map(|(i, p)| (i, start + min(p.1, wide))));
+                    inside.extend(places_in(at).into_iter().map(|i| (i, start + min(given[i].1, wide))));
                 } else {
                     inside.iter_mut().for_each(|p| p.1 = min(p.1, wide));
                 }

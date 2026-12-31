@@ -438,6 +438,8 @@ impl App {
         match self.place {
             Place::Preview => Some(0),
             Place::Editor(g) if self.reads(g) => Some(g + 1),
+            // The Explorer leaves the part in use as it was.
+            Place::Tree if self.reads(self.active) => Some(self.active + 1),
             _ => None,
         }
     }

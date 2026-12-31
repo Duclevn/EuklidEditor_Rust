@@ -1,5 +1,5 @@
 //! Search and replace in the open folder.
-use crate::app::{with, App, Field, Place};
+use crate::app::{with, App};
 use crate::documents::FileRef;
 use crate::SearchRow;
 use euklid_core::files;
@@ -72,7 +72,7 @@ fn short(t: &str, most: usize) -> String {
 impl App {
     pub fn open_search(&mut self, replace: Option<bool>) {
         let mut seed = None;
-        if !self.reads(self.active) && self.place != Place::Field(Field::Search) {
+        if !self.reads(self.active) {
             if let Some(t) = self.active_tab() {
                 let chosen = t.view.main_selection();
                 // Coming back from a result keeps the list it is in.

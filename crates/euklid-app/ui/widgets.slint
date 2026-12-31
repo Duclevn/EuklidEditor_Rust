@@ -276,6 +276,14 @@ export component LineInput inherits Rectangle {
         x: root.inset;
         width: root.width - root.inset - root.room;
         clip: true;
+        property <length> caret;
+        // Keeps the caret in sight, and the text at the left as long as it fits. The field may get its width after its text.
+        function settle() {
+            if (input.preferred-width + 2px <= self.width) { input.x = 0; }
+            else if (caret + input.x < 0) { input.x = -caret; }
+            else if (caret + input.x > self.width - 2px) { input.x = self.width - caret - 2px; }
+        }
+        changed width => { self.settle(); }
         input := TextInput {
             // The field around it speaks for it.
             accessible-role: none;
@@ -292,10 +300,7 @@ export component LineInput inherits Rectangle {
             edited => { root.edited(self.text); }
             key-pressed(e) => { return root.key(e); }
             changed has-focus => { root.focus-changed(self.has-focus); }
-            cursor-position-changed(p) => {
-                if (p.x + self.x < 0) { self.x = -p.x; }
-                else if (p.x + self.x > parent.width - 2px) { self.x = parent.width - p.x - 2px; }
-            }
+            cursor-position-changed(p) => { parent.caret = p.x; parent.settle(); }
         }
     }
 }

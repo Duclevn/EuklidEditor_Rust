@@ -134,6 +134,7 @@ component Explorer inherits Rectangle {
         }
         keys := FocusScope {
             focus-on-click: false;
+            changed has-focus => { Model.tree-focus(self.has-focus); }
             property <int> serial: Model.focus-serial;
             changed serial => { if (Model.focus-target == 10 && !Model.tree-open) { self.focus(); } }
             key-pressed(e) => {
@@ -159,10 +160,11 @@ component Explorer inherits Rectangle {
         y: Shape.header-height + 22px;
         height: root.height - self.y;
         key-pressed(e) => { return Model.tree-key(e); }
+        changed has-focus => { Model.tree-focus(self.has-focus); }
         property <int> serial: Model.focus-serial;
         changed serial => { if (Model.focus-target == 10) { self.focus(); } }
         // It was asked for before it was there: the side bar showed the search.
-        init => { if (Model.focus-target == 10) { self.focus(); } }
+        init => { if (Model.focus-target == 10) { self.focus(); Model.tree-focus(true); } }
         TouchArea {
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { Model.tree-menu(-1, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
@@ -253,11 +255,11 @@ component Explorer inherits Rectangle {
                     inset: 4px;
                     init => { self.text = Model.tree-edit-text; self.take-focus(); }
                     key(e) => {
-                        if (e.text == Key.Return) { Model.tree-commit(self.text, true); return accept; }
-                        if (e.text == Key.Escape) { Model.tree-commit("", false); return accept; }
+                        if (e.text == Key.Return) { Model.tree-commit(self.text, true, true); return accept; }
+                        if (e.text == Key.Escape) { Model.tree-commit("", false, true); return accept; }
                         return reject;
                     }
-                    focus-changed(on) => { if (!on) { Model.tree-commit(self.text, true); } }
+                    focus-changed(on) => { if (!on) { Model.tree-commit(self.text, true, false); } }
                 }
             }
         }

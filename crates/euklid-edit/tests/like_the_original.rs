@@ -332,3 +332,20 @@ fn a_closed_region_opens_when_its_first_line_heads_it_no_more() {
     assert_eq!(text(&v), "a \n  b;\n}\nc {\n  d;\n}\n");
     assert!(!v.is_folded(0) && v.is_folded(3));
 }
+
+#[test]
+fn a_formatted_text_keeps_the_caret_at_its_letter() {
+    let new = "{\n    \"b\": [\n        1,\n        2\n    ],\n    \"tên\": {}\n}";
+    for at in [0, 1, 4, 7, 8, 13, 18, 21, 23] {
+        let mut v = view("{\"b\":[1,2],\"tên\":{}}  ");
+        v.select(at, at);
+        assert!(v.take_formatted(new));
+        assert_eq!(v.document().borrow().text(), new);
+        let caret = v.main_selection().caret;
+        assert_eq!(new[..caret].bytes().filter(|b| !b.is_ascii_whitespace()).count(), "{\"b\":[1,2],\"tên\":{}}  "[..at].bytes().filter(|b| !b.is_ascii_whitespace()).count(), "{at}");
+        assert!(caret == 0 || at == 23 || !new.as_bytes()[caret - 1].is_ascii_whitespace(), "{at}: right after the letter it was after");
+        assert!(!v.take_formatted(new), "nothing more to do");
+        v.undo();
+        assert_eq!(v.document().borrow().text(), "{\"b\":[1,2],\"tên\":{}}  ");
+    }
+}
