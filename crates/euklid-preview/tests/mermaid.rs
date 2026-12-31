@@ -77,8 +77,10 @@ fn work() {
         }
         // Other fonts on another system, so only close.
         let near = if cfg!(target_os = "linux") { 0.05 } else { 0.2 };
+        // 1.1.1 sets the words of use cases beside their ovals, and the ovals further apart.
+        let slack = if cfg!(target_os = "linux") && !name.starts_with("usecase") { 2.0 } else { 18.0 };
         let (w, h): (f32, f32) = (w.parse().unwrap(), h.parse().unwrap());
-        if (d.width - w).abs() > w * near + 2.0 || (d.height - h).abs() > h * near + 18.0 {
+        if (d.width - w).abs() > w * near + 2.0 || (d.height - h).abs() > h * near + slack {
             wrong.push(format!("{name}: {:.0}x{:.0} in place of {w}x{h}", d.width, d.height));
         }
     }

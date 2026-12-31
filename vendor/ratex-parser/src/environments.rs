@@ -255,7 +255,8 @@ pub fn parse_array(
         let next = parser.fetch()?.text.clone();
 
         if next == "&" {
-            if let Some(max) = config.max_num_cols {
+            // `array` with more columns than letters for them is drawn all the same.
+            if let Some(max) = config.max_num_cols.filter(|_| config.single_row || config.col_separation_type.is_some()) {
                 if row.len() >= max {
                     return Err(ParseError::msg("Too many tab characters: &"));
                 }
@@ -263,6 +264,8 @@ pub fn parse_array(
             parser.consume();
         } else if next == "\\end" {
             // Check for trailing empty row and remove it
+            // A last row of one empty cell is no row; `C & &` is one, although its last cell is empty.
+            let one_cell = row.len() == 1;
             let is_empty_trailing = if let Some(s) = style {
                 if s == StyleStr::Text || s == StyleStr::Display {
                     if let ParseNode::Styling { body: ref sb, .. } = cell {
@@ -287,7 +290,7 @@ pub fn parse_array(
             row_tags.push(row_tag);
             body.push(row);
 
-            if is_empty_trailing && (body.len() > 1 || !config.empty_single_row) {
+            if one_cell && is_empty_trailing && (body.len() > 1 || !config.empty_single_row) {
                 body.pop();
                 row_tags.pop();
             }
