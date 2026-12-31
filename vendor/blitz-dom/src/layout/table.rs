@@ -467,6 +467,14 @@ pub(crate) fn build_table_context(
         style.border = lines.outside().map(style_helpers::length);
     }
 
+    // Euklid Editor: there is no space for borders between a caption and its table.
+    let between = style.gap.height.resolve_or_zero(None, resolve_calc_value);
+    for (i, cell) in cells.iter_mut().enumerate().filter(|(_, c)| c.caption) {
+        let margin = &mut cell.style.margin;
+        let side = if i < captions.0 { &mut margin.bottom } else { &mut margin.top };
+        *side = style_helpers::length(side.resolve_or_zero(None, resolve_calc_value) - between);
+    }
+
     let layout_children = cells
         .iter()
         .map(|cell| cell.node_id)
@@ -1157,14 +1165,17 @@ impl taffy::LayoutPartialTree for TableTreeWrapper<'_, '_> {
 
     fn set_unrounded_layout(&mut self, node_id: taffy::NodeId, layout: &taffy::Layout) {
         let mut shifted = *layout;
+        let between = self.ctx.style.gap.height.resolve_or_zero(None, resolve_calc_value);
         let cell = &self.ctx.cells[usize::from(node_id)];
         if cell.caption && self.ctx.captions.0 > cell.row as usize {
             // A caption stands above the border of its table, which is painted from below it.
             let above = |r: taffy::Rect<taffy::LengthPercentage>| r.resolve_or_zero(None, resolve_calc_value);
             shifted.location.y -= above(self.ctx.style.border).top + above(self.ctx.style.padding).top;
+            shifted.margin.bottom += between;
         } else if cell.caption {
             let below = |r: taffy::Rect<taffy::LengthPercentage>| r.resolve_or_zero(None, resolve_calc_value);
             shifted.location.y += below(self.ctx.style.border).bottom + below(self.ctx.style.padding).bottom;
+            shifted.margin.top += between;
         }
         let layout = &shifted;
         let node_id = crate::taffy_node_id(self.ctx.cells[usize::from(node_id)].node_id);

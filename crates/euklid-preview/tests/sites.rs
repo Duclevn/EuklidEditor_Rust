@@ -488,3 +488,56 @@ fn a_missing_picture_leaves_its_sign() {
     assert_eq!([wide("<img src=none.png>"), wide("<img src=none.png alt=''>"), wide("<img>")], [16, 0, 0]);
     assert!(wide("<img src=none.png alt=word>") > 30 && wide("<img src=none.png title=word>") > 30);
 }
+
+#[test]
+fn lines_go_round_a_float_and_no_further() {
+    // The float ends in the space between the paragraphs, so the second one has its whole width again.
+    let words = "Words that go on for a while so that they need more than one line. ".repeat(3);
+    let page = |tall: u32| {
+        seen(&format!("<style>body{{margin:0;font:16px/20px sans-serif}}i{{float:right;width:300px;height:{tall}px}}p{{margin:16px 0}}b{{background:#00f;color:#00f}}</style><p><i></i>one</p><p><b>{words}</b></p>"))
+    };
+    let (_, _, beside, _) = page(60).place([0, 0, 255]).unwrap();
+    let (_, _, free, _) = page(30).place([0, 0, 255]).unwrap();
+    assert!(beside > 300 && free > 400, "{beside} {free}");
+    let first_line = |s: Seen| (0..600).filter(|x| s.at(*x, 62) == [0, 0, 255]).max().unwrap();
+    assert!(first_line(page(30)) > 400 && first_line(page(60)) < 300);
+    // A float in the middle of a word that goes on to the next line is there once.
+    let s = seen(&format!("<style>body{{margin:0;width:300px;font:16px/20px sans-serif}}i{{float:right;width:50px;height:20px;background:#00f}}</style>{}", "Wo<i></i>rds ".repeat(1) + &words.replace("while", "wh<i></i>ile")));
+    let (x, _, wide, _) = s.place([0, 0, 255]).unwrap();
+    assert!(x >= 150 && x + wide == 300, "{x} {wide}");
+    // One after words does not end their line, also where a paragraph follows.
+    let s = seen("<style>body{margin:0;width:400px;font:16px/20px sans-serif}i{float:right;width:50px;height:20px;background:#00f}b{background:#f00;color:#f00}p{margin:20px 0}</style><div>Some words <i></i><b>and more</b><p>End</p></div>");
+    let (float, more) = (s.place([0, 0, 255]).unwrap(), s.place([255, 0, 0]).unwrap());
+    assert!(float.1 == 0 && float.0 == 350 && more.1 < 5 && more.0 > 60, "{float:?} {more:?}");
+}
+
+#[test]
+fn signs_of_a_list_as_the_page_wants_them() {
+    let s = seen("<style>body{margin:0}li::marker{color:#f00}ol li::marker{content:counter(list-item) ') '}</style><ul><li>a</ul><ol><li>b<li>c</ol>");
+    let (x, y, _, tall) = s.place([255, 0, 0]).unwrap();
+    assert!(x < 40 && y < 40 && tall > 40, "{x} {y} {tall}");
+}
+
+#[test]
+fn what_is_moved_from_its_place_is_drawn_there() {
+    let at = |css: &str| seen(&format!("<style>body{{margin:0}}b{{background:#00f;color:#00f;{css}}}</style><p>a <b>word</b> c</p>")).place([0, 0, 255]).unwrap();
+    let (x, y, _, _) = at("");
+    assert_eq!((at("position:relative;top:7px;left:30px").0, at("position:relative;top:7px;left:30px").1), (x + 30, y + 7));
+    assert_eq!((at("position:relative;bottom:5px;right:3px").0, at("position:relative;bottom:5px;right:3px").1), (x - 3, y - 5));
+}
+
+#[test]
+fn boxes_are_cut_to_a_shape() {
+    let s = |shape: &str| seen(&format!("<style>body{{margin:0}}div{{width:200px;height:100px;background:#00f;clip-path:{shape}}}</style><div></div>"));
+    // A share of the diagonal over the root of two: 158 pixels, not the 200 of the width.
+    let (_, _, wide, _) = s("circle(25%)").place([0, 0, 255]).unwrap();
+    assert!(wide.abs_diff(79) < 3, "{wide}");
+    let round = s("inset(10px round 20px)");
+    assert_eq!([round.at(12, 12), round.at(40, 12), round.at(100, 5)], [[255, 255, 255], [0, 0, 255], [255, 255, 255]]);
+}
+
+#[test]
+fn a_caption_stands_right_at_its_table() {
+    let top = |caption: &str| seen(&format!("<style>body{{margin:0}}table{{border-spacing:6px}}td{{background:#00f}}caption{{height:30px}}</style><table>{caption}<tr><td>a</table>")).place([0, 0, 255]).unwrap().1;
+    assert_eq!((top(""), top("<caption>x</caption>")), (6, 36));
+}

@@ -172,8 +172,9 @@ fn own_sheet(paper: Paper) -> String {
         table[rules=all i] > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 1px solid gray; }
         table[rules=rows i] > :is(thead, tbody, tfoot) > tr { border-top: 1px solid gray; border-bottom: 1px solid gray; }
         table[rules=cols i] > :is(thead, tbody, tfoot) > tr > :is(td, th) { border: 0 solid gray; border-left-width: 1px; border-right-width: 1px; }
-        table[border]:not([border='0']) { border: 1px outset; }
+        table[border]:not([border='0']) { border: 1px outset; } caption[align=bottom i] { caption-side: bottom; }
         table[bordercolor] > *, table[bordercolor] > * > tr, table[bordercolor] > * > tr > :is(td, th) { border-color: inherit; }
+        table[bordercolor][border]:not([border='0']) { border-style: solid; } table[bordercolor][border]:not([border='0']) > * > tr > :is(td, th) { border-color: inherit; border-style: solid; }
         *, *::before, *::after { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
         .euklid-gone { display: inline-block; } .euklid-lost > span { display: inline-block; width: 16px; height: 16px; vertical-align: text-bottom; background: url(LOST) center/contain no-repeat; }
         .euklid-bar { display: inline-block; width: 160px; height: 16px; } .euklid-meter { width: 80px; }
@@ -269,7 +270,13 @@ fn pictures(d: &mut BaseDocument, files: &Files) {
                 // Words stand in for it, or an empty box with the size that the page gives it.
                 // One that says nothing about words has the sign alone; one with empty words is for the eye and leaves nothing.
                 let words = of("alt").or_else(|| of("title")).filter(|w| !w.trim().is_empty());
-                let sign = words.is_some() || (of("alt").is_none() && src.is_some());
+                // As in 1.1.1 this is for files beside the page, not for addresses in the network, which are not asked for.
+                let beside = |s: &String| {
+                    let s = s.trim();
+                    let first = s.split(['/', '\\', '?', '#']).next().unwrap_or("");
+                    !first.is_empty() && !first.contains(':') && !s.split(['/', '\\']).any(|p| p == "..")
+                };
+                let sign = words.is_some() || (of("alt").is_none() && src.as_ref().is_some_and(beside));
                 let class = format!("{} {}", if sign { "euklid-lost" } else { "euklid-gone" }, of("class").unwrap_or_default());
                 found.push((id, class, words.unwrap_or_default()));
             }

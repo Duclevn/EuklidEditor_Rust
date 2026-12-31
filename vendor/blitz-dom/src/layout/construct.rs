@@ -1122,6 +1122,13 @@ fn collect_complex_layout_children(
         {
             out.push_wrapped(container_node_id, child_id, doc);
         }
+        // Euklid Editor: a float in the middle of words stands beside the line they are on, and does not end it.
+        else if child_flow == ChildFlow::Block
+            && doc.nodes[child_id].primary_styles().is_some_and(|s| s.clone_float() != Float::None && !s.clone_position().is_absolutely_positioned())
+            && out.anonymous_block_id.is_some_and(|id| doc.nodes[id].children.iter().any(|c| !doc.nodes[*c].is_whitespace_node()))
+        {
+            out.push_wrapped(container_node_id, child_id, doc);
+        }
         // Push nodes that need wrapping into the current "anonymous block container".
         // If there is not an open one then we create one.
         else if needs_wrap(

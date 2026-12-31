@@ -116,6 +116,7 @@ their licence does not allow it.
 | HTML, all 97 pages of the same nine projects, against 1.1.1 and a browser without scripts | 97 | 93, or with more shown than in 1.1.1 | two mistakes here, corrected since: colours that run into each other did not cover the page when `<body>` has them, and a `<canvas>` kept its place. The rest are pages that ask for a dark sheet |
 | HTML, 152 small pieces, one way of CSS each | 152 | 141 | 11: listed under Differences |
 | HTML, 111 ways to fill a box or the page (gradients, repeated pictures), at 100 % and at 150 % | 222 | 214 | none left that can be seen. Written after the row on 97 pages, they led to seven more corrections: grids of thin lines, repeated SVG, gradients with a size or towards a corner, colours after the end, rings, `space` and `round`, lengths at 150 % |
+| HTML, 114 pages of layout as reports and dashboards have it (floats, grids, tables, lists, moved and cut boxes) | 114 | 108 | none that hides something. Nine corrections since the first round (104): words beside a float, margins there, signs of lists, `clip-path`, `position: relative` on words, captions. What is left: `subgrid`, `vector-effect`, tabs among letters of unequal width, a few pixels of other fonts |
 | CSV and TSV, against the reader of Python | 1,607 | 1,600 | 7 with the line ends of old Macs, which the editor turns before |
 | YAML and JSON, configuration files and data of other projects, against js-yaml and `JSON.parse` | 8,397 | 8,341, 223 of them refused by both | 1 (corrected since); 55 are read only here: tags of a program's own, `? ` before a map |
 | Format Document, JSON and XML files of others | 3,184 | every file keeps every token; a second run changes nothing | 26 files that are no XML are refused, and stay as they are |
@@ -233,6 +234,7 @@ their licence does not allow it.
 - HTML, not drawn as a browser does, and the status bar says so: vertical writing (it runs across), `filter`, small
   capitals, pictures as borders, text in CSS columns (one column), formulas in MathML (plain text). Without a word of it:
   `::first-letter` and `::first-line`, `ruby`, `list-style-image`, `@container`, a shadow under text is not blurred.
+- HTML, not drawn as a browser does, and without a word of it: `subgrid` (its columns are its own), `vector-effect`.
 - HTML: the sheet of a page ends with the pane; in 1.1.1 it is a little higher, so that there are two bars to scroll.
 - HTML: nothing moves. What a page fades or slides in is there from the start; what it repeats without end stands still.
   1.1.1 plays such movements.

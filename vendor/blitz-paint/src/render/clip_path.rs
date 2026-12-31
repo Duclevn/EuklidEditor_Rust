@@ -120,7 +120,11 @@ impl ElementCx<'_, '_> {
         match shape {
             GenericBasicShape::Circle(circle) => {
                 let (cx, cy) = resolve_position(&circle.position, w, h, ox, oy);
-                let r = resolve_shape_radius(&circle.radius, w, h, cx - ox, cy - oy);
+                // Euklid Editor: a share is one of the diagonal over the root of two (CSS Shapes, 3.1).
+                let r = match &circle.radius {
+                    GenericShapeRadius::Length(lp) => resolve_lp(&lp.0, w.hypot(h) / std::f64::consts::SQRT_2),
+                    other => resolve_shape_radius(other, w, h, cx - ox, cy - oy),
+                };
                 Some(Circle::new(Point::new(cx, cy), r).into_path(0.1))
             }
             GenericBasicShape::Ellipse(ellipse) => {
@@ -165,8 +169,11 @@ impl ElementCx<'_, '_> {
                 let x1 = (ox + w - right).max(x0);
                 let y1 = (oy + h - bottom).max(y0);
 
-                // TODO: Support border-radius on inset()
-                Some(kurbo::Rect::new(x0, y0, x1, y1).into_path(0.1))
+                // Euklid Editor: with round corners.
+                let round = &inset_rect.round;
+                let corners = [&round.top_left, &round.top_right, &round.bottom_right, &round.bottom_left]
+                    .map(|c| Vec2::new(resolve_lp(&c.0.width.0, w), resolve_lp(&c.0.height.0, h)));
+                Some(rounded(kurbo::Rect::new(x0, y0, x1, y1), corners))
             }
             GenericBasicShape::PathOrShape(path_or_shape) => match path_or_shape {
                 GenericPathOrShapeFunction::Path(path) => svg_path_to_bezpath(
@@ -243,6 +250,33 @@ fn resolve_position(
 }
 
 /// Resolve a shape radius keyword or length value
+/// Euklid Editor: a box with a radius for each corner, from the upper left one clockwise.
+fn rounded(r: Rect, mut corners: [Vec2; 4]) -> BezPath {
+    // Corners that do not fit beside each other are all made smaller alike.
+    let sums = [
+        (r.width(), corners[0].x + corners[1].x),
+        (r.height(), corners[1].y + corners[2].y),
+        (r.width(), corners[2].x + corners[3].x),
+        (r.height(), corners[3].y + corners[0].y),
+    ];
+    let fit = sums.iter().filter(|(_, sum)| *sum > 0.0).map(|(side, sum)| side / sum).fold(1.0, f64::min);
+    corners.iter_mut().for_each(|c| *c *= fit);
+    // How far the handles of a quarter of a circle stand from its corner.
+    const K: f64 = 1.0 - 0.552_284_75;
+    let points = [(r.x0, r.y0, 1.0, 1.0), (r.x1, r.y0, -1.0, 1.0), (r.x1, r.y1, -1.0, -1.0), (r.x0, r.y1, 1.0, -1.0)];
+    let mut path = BezPath::new();
+    for (i, ((x, y, right, down), c)) in points.into_iter().zip(corners).enumerate() {
+        let across = |k: f64| Point::new(x + c.x * right * k, y);
+        let along = |k: f64| Point::new(x, y + c.y * down * k);
+        // Each corner is walked clockwise.
+        let (from, a, b, to) = if i % 2 == 0 { (along(1.0), along(K), across(K), across(1.0)) } else { (across(1.0), across(K), along(K), along(1.0)) };
+        if i == 0 { path.move_to(from) } else { path.line_to(from) }
+        path.curve_to(a, b, to);
+    }
+    path.close_path();
+    path
+}
+
 fn resolve_shape_radius(
     radius: &GenericShapeRadius<LengthPercentage>,
     primary_size: f64,

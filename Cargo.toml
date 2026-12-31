@@ -53,6 +53,7 @@ i-slint-backend-winit = { path = "vendor/i-slint-backend-winit" }
 blitz-dom = { path = "vendor/blitz-dom" }
 blitz-html = { path = "vendor/blitz-html" }
 stylo_taffy = { path = "vendor/stylo_taffy" }
+taffy = { path = "vendor/taffy" }
 blitz-paint = { path = "vendor/blitz-paint" }
 
 [profile.dev]

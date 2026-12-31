@@ -2,6 +2,7 @@ use blitz_traits::node_id::NodeId;
 use markup5ever::local_name;
 use parley_web::{CaseTransform, InlineBuilder};
 use style::computed_values::list_style_type::T as ListStyleType;
+use style::values::computed::{Content, ContentItem};
 use style::{
     computed_values::list_style_position::T as ListStylePosition, counter_style::CounterStyle,
 };
@@ -118,12 +119,46 @@ fn node_list_item_child(
     let styles = node.primary_styles().unwrap();
     let list_style_type = styles.get_list_style_type();
     let list_style_position = styles.clone_list_style_position();
-    let marker = marker_for_style(list_style_type, index)?;
+    // Euklid Editor: `::marker`, and words of its own for the sign.
+    let look = {
+        use style::shared_lock::StylesheetGuards;
+        let guard = doc.guard.read();
+        doc.stylist.lazily_compute_pseudo_element_style(
+            &StylesheetGuards::same(&guard),
+            crate::stylo::BlitzNode(node),
+            &style::selector_parser::PseudoElement::Marker,
+            style::stylist::RuleInclusion::All,
+            &styles,
+            false,
+            None,
+        )
+    };
+    let own = match look.as_ref().map(|l| &l.get_counters().content) {
+        Some(Content::Items(data)) => {
+            let mut words = String::new();
+            for item in &data.items[0..data.alt_start] {
+                match item {
+                    ContentItem::String(s) => words.push_str(s),
+                    ContentItem::Counter(_, kind) | ContentItem::Counters(_, _, kind) => {
+                        words.push_str(&counter(kind, index.saturating_add(1).clamp(i32::MIN as i64, i32::MAX as i64) as i32));
+                    }
+                    _ => {}
+                }
+            }
+            Some(Marker::String(words))
+        }
+        Some(Content::None) => return None,
+        _ => None,
+    };
+    let marker = match own {
+        Some(own) => own,
+        None => marker_for_style(list_style_type, index)?,
+    };
 
     let position = match list_style_position {
         ListStylePosition::Inside => ListItemLayoutPosition::Inside,
         ListStylePosition::Outside => {
-            let mut parley_style = stylo_to_parley::style(child_id, &styles);
+            let mut parley_style = stylo_to_parley::style(child_id, look.as_ref().unwrap_or(&styles));
             // The UA stylesheet gives `::marker` `white-space: pre` (CSS Lists 3
             // §3.1). Without it the builder collapses the trailing space of
             // "1. " away and an outside marker ends flush against the item text.
@@ -158,6 +193,7 @@ fn node_list_item_child(
 
     Some(ListItemLayout {
         marker,
+        look,
         position,
         content_box_subpixel_offset: taffy::Point::ZERO,
     })

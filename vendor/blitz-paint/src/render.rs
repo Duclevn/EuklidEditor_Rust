@@ -1149,7 +1149,7 @@ impl ElementCx<'_, '_> {
                     scale: k,
                     node,
                     element,
-                    transform: transform * Affine::translate((p.x.0, top)),
+                    transform: transform * Affine::translate((p.x.0, top)) * Affine::translate(crate::text::moved(doc, p.id, root, k)),
                     paper: None,
                     #[cfg(feature = "svg")]
                     svg: None,
@@ -1323,6 +1323,7 @@ impl ElementCx<'_, '_> {
             marker,
             position: ListItemLayoutPosition::Outside(layout),
             content_box_subpixel_offset,
+            look,
         }) = self.list_item
         {
             let x_padding = match marker {
@@ -1362,7 +1363,7 @@ impl ElementCx<'_, '_> {
                 self.transform * Affine::translate((pos.x * self.scale, pos.y * self.scale));
 
             if let Marker::Char(sign) = marker {
-                return self.draw_sign(scene, *sign, layout, pos);
+                return self.draw_sign(scene, *sign, layout, pos, look.as_deref().unwrap_or(&self.style));
             }
 
             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
@@ -1373,7 +1374,7 @@ impl ElementCx<'_, '_> {
                 transform,
                 TextPaintOptions {
                     scale: self.scale,
-                    brush_override: None,
+                    brush_override: look.as_ref().map(|l| l.clone_color().as_srgb_color()),
                     hint: self.visual_zoom == 1.0,
                 },
                 self.node.id,
@@ -1390,6 +1391,7 @@ impl ElementCx<'_, '_> {
         sign: char,
         layout: &parley::Layout<blitz_dom::node::TextBrush>,
         pos: Point,
+        look: &ComputedValues,
     ) {
         let Some(line) = layout.lines().next() else { return };
         let rtl = self.style.clone_direction() == Direction::Rtl;
@@ -1401,7 +1403,7 @@ impl ElementCx<'_, '_> {
         // The edge of the item's box that the sign stands beside.
         let edge = if rtl { pos.x - 8.0 } else { pos.x + 8.0 + layout.full_width() as f64 / scale };
         let part = (ascent * 2.0 / 3.0).floor();
-        let color = self.style.clone_color().as_srgb_color();
+        let color = look.clone_color().as_srgb_color();
         let place = |far: f64, size: f64| if rtl { edge + far - size } else { edge - far };
         let transform = self.transform * Affine::scale(self.scale);
         let whole = |r: Rect| {
@@ -1411,7 +1413,7 @@ impl ElementCx<'_, '_> {
         };
         match sign {
             '▾' | '▸' => {
-                let size = self.style.clone_font().font_size.used_size().px() as f64 * 0.66;
+                let size = look.clone_font().font_size.used_size().px() as f64 * 0.66;
                 let (x, y) = (place(8.0 + size, size), baseline - size);
                 let points = match (sign, rtl) {
                     ('▾', _) => [(0.0, 0.07), (0.5, 0.93), (1.0, 0.07)],

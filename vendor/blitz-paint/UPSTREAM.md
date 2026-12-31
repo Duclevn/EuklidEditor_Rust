@@ -15,4 +15,6 @@ From crates.io (DioxusLabs/blitz), MIT or Apache-2.0. Changes, each marked "Eukl
   Of many small pieces only those in sight are drawn, instead of none beyond 500.
 - Gradients: the angle turns around the middle of the picture, `to` a corner as CSS says, colours before the start and after
   the end, rings that start away from the middle, lengths on screens with a scale.
+- Inline elements with `position: relative` are drawn where they are moved to (`src/text/parley.rs`); signs of lists in
+  the colour of `::marker`; the bevels of tables; `circle()` in percent and `inset(… round …)` (`src/render/clip_path.rs`).
 - Tests are left out.

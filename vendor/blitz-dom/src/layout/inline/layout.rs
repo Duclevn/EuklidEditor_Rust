@@ -926,6 +926,8 @@ impl LayoutPassState<'_> {
             let mut line_slot = block_ctx.find_content_slot(0.0, 0.0, Clear::None, None);
             let mut has_active_floats = line_slot.segment_id.is_some();
             let mut pending_floats: Vec<PendingFloat> = Vec::new();
+            // Euklid Editor: a float in a word that moves on to the next line is met twice.
+            let mut placed_floats: SmallVec<[NodeId; 4]> = SmallVec::new();
             let state = breaker.state_mut();
             state.set_layout_max_advance(max_advance);
             set_line_slot(state, &line_slot, scale, slack);
@@ -965,6 +967,7 @@ impl LayoutPassState<'_> {
                         if !pending_floats.is_empty() {
                             let min_y = state.line_y() as f32 / scale;
                             for float in pending_floats.drain(..) {
+                                placed_floats.push(float.node_id);
                                 self.place_inline_float(
                                     &mut block_ctx,
                                     float,
@@ -998,6 +1001,9 @@ impl LayoutPassState<'_> {
                     YieldData::FloatedBox(box_break_data) => {
                         let state = breaker.state_mut();
                         let node_id = NodeId::from_u64(box_break_data.id);
+                        if placed_floats.contains(&node_id) {
+                            continue;
+                        }
 
                         let (direction, clear, width_style, margin) = {
                             let style = self.child_layout_style(&self.nodes[node_id]);
@@ -1039,6 +1045,7 @@ impl LayoutPassState<'_> {
                         if !fits_on_line {
                             pending_floats.push(float);
                         } else {
+                            placed_floats.push(node_id);
                             let min_y = state.line_y() as f32 / scale;
                             self.place_inline_float(
                                 &mut block_ctx,

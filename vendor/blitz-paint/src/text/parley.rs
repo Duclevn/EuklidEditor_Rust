@@ -18,6 +18,31 @@ use crate::{FONT_EMBOLDEN_ENABLED, SELECTION_COLOR};
 pub(crate) struct RunRecord {
     pub(crate) fill_color: Color,
     pub(crate) shadows: Option<Arc<[ResolvedTextShadow]>>,
+    /// Euklid Editor: how far `position: relative` moves it.
+    pub(crate) shift: kurbo::Vec2,
+}
+
+/// Euklid Editor: how far `position: relative` moves the text of an inline element, by itself and by those around it.
+pub(crate) fn moved(doc: &BaseDocument, id: NodeId, root: NodeId, scale: f64) -> kurbo::Vec2 {
+    use style::computed_values::position::T as Position;
+    use style::values::{computed::{CSSPixelLength, position::Inset}, generics::position::GenericInset};
+    let mut shift = kurbo::Vec2::ZERO;
+    let mut at = Some(id).filter(|id| *id != root);
+    while let Some(node) = at.and_then(|id| doc.get_node(id)) {
+        if let Some(style) = node.primary_styles()
+            && style.get_box().position == Position::Relative
+        {
+            let p = style.get_position();
+            let px = |i: &Inset| match i {
+                GenericInset::LengthPercentage(l) => Some(l.resolve(CSSPixelLength::new(0.0)).px() as f64),
+                _ => None,
+            };
+            let one = |a: &Inset, b: &Inset| px(a).or_else(|| px(b).map(|b| -b)).unwrap_or(0.0);
+            shift += kurbo::Vec2::new(one(&p.left, &p.right), one(&p.top, &p.bottom)) * scale;
+        }
+        at = node.parent.filter(|id| *id != root);
+    }
+    shift
 }
 
 /// Reusable scratch storage for drawing text across all inline formatting contexts in a
@@ -71,6 +96,7 @@ pub(crate) fn stroke_text<'a>(
     // ancestor chain on every run, we cache each node's resolved values here and,
     // for each run, only resolve styles for the nodes newly descended into (popping
     // as we ascend). `path_scratch` is a reusable buffer for the run's node path.
+    let mut last_moved = (None, kurbo::Vec2::ZERO);
     for line in lines {
         // Decorations accumulated for this line, keyed by decorating box, so each box is
         // painted once (spanning all its runs) using its own font — matching Firefox, which
@@ -91,7 +117,7 @@ pub(crate) fn stroke_text<'a>(
             };
             // Euklid Editor: the edge of an inline box is no text.
             if glyph_run.style().brush.edge != 0 {
-                run_records.push(RunRecord { fill_color: Color::TRANSPARENT, shadows: None });
+                run_records.push(RunRecord { fill_color: Color::TRANSPARENT, shadows: None, shift: Default::default() });
                 continue;
             }
             let run = glyph_run.run();
@@ -138,9 +164,14 @@ pub(crate) fn stroke_text<'a>(
             let fill_color = brush_override.unwrap_or(fill_color);
             let shadows = shadows.filter(|_| brush_override.is_none());
             line_has_shadows |= shadows.is_some();
+            // Runs of one element stand together, so the walk is not made twice for most of them.
+            if last_moved.0 != Some(style.brush.id) {
+                last_moved = (Some(style.brush.id), moved(doc, style.brush.id, inline_root_id, scale));
+            }
             run_records.push(RunRecord {
                 fill_color,
                 shadows,
+                shift: last_moved.1,
             });
 
             // Accumulate this run's contribution to each decorating box on its ancestor
@@ -225,20 +256,22 @@ pub(crate) fn stroke_text<'a>(
 
         // Pass 3: the glyphs themselves.
         for (glyph_run, record) in glyph_runs(&line).zip(run_records.iter()) {
-            draw_glyph_run(scene, &glyph_run, record.fill_color, transform, hint);
+            draw_glyph_run(scene, &glyph_run, record.fill_color, transform.pre_translate(record.shift), hint);
         }
 
         // Pass 4: decorations, on top of the glyphs.
-        flush_line_decorations(
-            scene,
-            transform,
-            options,
-            deco_boxes,
-            win_ascent_ratios,
-            inline_root_id,
-            line.metrics().baseline,
-            None,
-        );
+        for boxes in deco_boxes.chunks(1).rev() {
+            flush_line_decorations(
+                scene,
+                transform.pre_translate(moved(doc, boxes[0].node_id, inline_root_id, scale)),
+                options,
+                boxes,
+                win_ascent_ratios,
+                inline_root_id,
+                line.metrics().baseline,
+                None,
+            );
+        }
         if let Some(composing) = composing {
             flush_line_decorations(
                 scene,

@@ -1014,6 +1014,8 @@ impl std::fmt::Debug for SpecialElementData {
 #[derive(Clone)]
 pub struct ListItemLayout {
     pub marker: Marker,
+    /// Euklid Editor: what the page says of the item's `::marker`.
+    pub look: Option<style::servo_arc::Arc<style::properties::ComputedValues>>,
     pub position: ListItemLayoutPosition,
     /// Offset (in physical CSS px) of the unrounded content box origin from the rounded one in
     /// `final_layout`. Paint draws text from the unrounded origin so that it keeps its sub-pixel

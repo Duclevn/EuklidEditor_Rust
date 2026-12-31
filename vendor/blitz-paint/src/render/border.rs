@@ -152,10 +152,13 @@ impl ElementCx<'_, '_> {
         }
         let border = self.style.get_border();
         let current_color = self.style.clone_color();
+        // Euklid Editor: in tables the colour of the text counts as one that is named.
+        use style::values::specified::box_::{DisplayInside, DisplayOutside};
+        let in_table = matches!(kind.inside(), DisplayInside::Table | DisplayInside::TableCell) || kind.outside() == DisplayOutside::TableCaption;
         let side = |style: BorderStyle, color: &StyloColor| BorderSide {
             style,
             color: color.resolve_to_absolute(&current_color).as_srgb_color(),
-            of_the_text: color.is_currentcolor(),
+            of_the_text: color.is_currentcolor() && !in_table,
         };
         let sides = [
             side(border.border_top_style, &border.border_top_color),
