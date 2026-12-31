@@ -27,6 +27,7 @@ Rust 1.88 or later. On Linux also `libfontconfig1-dev`.
     cargo test --workspace
     python3 tools/window_test.py    # drives the real window; needs Xvfb, xdotool and xclip
     python3 tools/random_window.py 7 600   # 600 steps in any order; it must neither end nor hang
+    EUKLID_SECONDS=60 EUKLID_SEED=7 cargo test --release --workspace --test any_order   # the previews alone, in any order
 
 ## Licence
 

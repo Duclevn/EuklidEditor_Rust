@@ -1453,7 +1453,9 @@ impl Page {
             })
             .collect();
         self.selection = None;
+        // Whoever looks for something looks again in the new text.
         self.found.clear();
+        (self.found_at, self.finder, self.awaited) = (0, None, None);
         self.look_from = None;
         self.next = 0;
         self.settled = false;
@@ -1701,7 +1703,7 @@ impl Page {
             if let Some((i, y)) = self.block_at(y) {
                 let pane = self.slots[i].laid.as_mut().and_then(|l| l.panes.iter_mut().find(|p| p.tall > p.rect.h && p.rect.contains(x, y)));
                 if let Some(p) = pane {
-                    let to = (p.down + dy).clamp(0.0, p.tall - p.rect.h);
+                    let to = (p.down + dy).min(p.tall - p.rect.h).max(0.0);
                     if to != p.down {
                         p.down = to;
                         return;

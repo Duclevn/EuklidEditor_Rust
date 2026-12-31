@@ -1277,7 +1277,7 @@ impl View {
                 self.scroll_by(-self.cell.width * 2.0, 0.0);
             }
         }
-        let y = y.clamp(0.0, self.height as f32 - 1.0);
+        let y = y.min(self.height as f32 - 1.0).max(0.0);
         let pos = self.position_from_point(x, y);
         match self.drag {
             Drag::Letters => {

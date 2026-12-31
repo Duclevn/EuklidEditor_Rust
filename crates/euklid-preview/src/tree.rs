@@ -539,7 +539,7 @@ impl Tree {
     }
     fn place(&mut self, x: f32, y: f32) -> Option<Place> {
         let i = self.inner();
-        let y = y.clamp(i.y, i.bottom() - 1.0);
+        let y = y.min(i.bottom() - 1.0).max(i.y);
         let row = self.row_at(y).unwrap_or(if self.at > 0.0 || y > i.y + self.px(20.0) { self.rows.len() - 1 } else { 0 });
         let left = i.x + self.indent(self.nodes[self.rows[row].node].depth);
         let line = ((y - self.y_of(row) - self.px(AIR)) / self.px(LINE).round()).max(0.0) as usize;
