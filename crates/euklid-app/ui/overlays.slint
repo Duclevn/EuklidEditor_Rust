@@ -127,7 +127,10 @@ export component Frame inherits Rectangle {
     callback closed;
     property <length> dx;
     property <length> dy;
-    TouchArea { }
+    // So much at the top of the window still takes the mouse: a comparison is a window of its own beside this one, a
+    // question is not.
+    in property <length> free;
+    TouchArea { y: root.free; height: parent.height - root.free; }
     box := Rectangle {
         x: clamp((root.width - self.width) / 2 + root.dx, 60px - self.width, root.width - 60px);
         y: clamp((root.height - self.height) / 2 + root.dy, 0px, max(0px, root.height - 32px));

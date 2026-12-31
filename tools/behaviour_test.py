@@ -627,14 +627,14 @@ def finding_in_files(w):
     w.sees("whole words", lambda s: "4 results" in s["search"]["message"])
     w.key("alt+c")
     w.sees("the case", lambda s: "3 results" in s["search"]["message"])
-    w.key("alt+c", "alt+w", "alt+r")
+    w.key("alt+c", "alt+w", "Escape")
     w.key("ctrl+a")
     w.type("(")
     w.sees("a bad pattern", lambda s: s["search"]["error"])
     w.key("ctrl+a")
     w.type("b.ta")
     w.sees("a good one", lambda s: "4 results" in s["search"]["message"] and not s["search"]["error"])
-    w.key("alt+r")
+    w.key("Escape")
     w.key("ctrl+a")
     w.type("beta")
     w.sees("words again", lambda s: "4 results" in s["search"]["message"])
@@ -652,7 +652,7 @@ def finding_in_files(w):
     w.key("alt+r", "ctrl+a")
     w.type("b.ta")
     w.sees("a pattern in Find", lambda s: s["find"]["result"].endswith("of 3"))
-    w.key("alt+r")
+    w.key("Escape")
     w.sees("and no pattern", lambda s: "o results" in s["find"]["result"])
 
 
@@ -1089,6 +1089,88 @@ def claude_code_and_its_limits(w):
     w.type("exit")
     w.key("Return")
     w.until(lambda: not list((w.base / "claude/ide").glob("*.lock")), "the lock to go with the last shell")
+
+
+def what_an_agent_asks(w):
+    """The questions of Claude Code over the link, one after another, as the program answers them."""
+    w.file("a.txt", "one\ntwo\n")
+    (w.work / "win.txt").write_bytes(b"one\r\ntwo\r\n")
+    w.start()
+    w.open("a.txt")
+    w.key("ctrl+shift+t")
+    time.sleep(1)
+    agent = T.Agent(w)
+    path = lambda name: str(w.work / name)
+    say = lambda tool, **a: (agent.ask(tool, **a), agent.answer(1.5))[1]
+    review = lambda name, text, tab: agent.ask("openDiff", old_file_path=path(name), new_file_path=path(name), new_file_contents=text, tab_name=tab)
+    opened = lambda: (w.sees("a review", lambda s: s["compare"] and s["compare"]["review"] == 1), w.sees("that can be accepted", lambda s: s["compare"]["canAccept"]))[1]
+    gone = lambda: w.sees("no review", lambda s: not s["compare"])
+    assert w.work.name in say("getWorkspaceFolders")[0]
+    assert json.loads(say("getDiagnostics")[0]) == []
+    assert "a.txt" in say("getOpenEditors")[0]
+    assert "b.txt" not in say("getOpenEditors")[0]
+    # What is typed and not saved is known, a change to it refused, and saved when asked.
+    w.key("ctrl+1")
+    w.type("x")
+    assert '"isDirty":true' in say("checkDocumentDirty", filePath=path("a.txt"))[0].replace(" ", "")
+    review("a.txt", "new\n", "dirty")
+    assert "REJECTED" in str(agent.answer(1.5)) or "unsaved" in str(agent.answer(0.2)), "a change under unsaved text"
+    w.sees("why, in the status bar", lambda s: not s["compare"] and "unsaved" in s["message"])
+    say("saveDocument", filePath=path("a.txt"))
+    w.holds("a.txt", "xone\ntwo\n")
+    assert '"isDirty":false' in say("checkDocumentDirty", filePath=path("a.txt"))[0].replace(" ", "")
+    # A file of Windows stays one.
+    review("win.txt", "one\nTWO\n", "win")
+    s = opened()
+    assert "win.txt" in s["compare"]["title"] + s["compare"]["left"] + s["compare"]["right"] + s["title"], s["compare"]
+    assert "FILE_SAVED" in agent.pressed("ctrl+Return")[0]
+    w.until(lambda: (w.work / "win.txt").read_bytes() == b"one\r\nTWO\r\n", "the ends of its lines")
+    gone()
+    # A file that is not there yet; and one that came meanwhile.
+    review("new.txt", "made\n", "new")
+    opened()
+    assert not (w.work / "new.txt").exists()
+    assert "FILE_SAVED" in agent.pressed("ctrl+Return")[0]
+    w.holds("new.txt", "made\n")
+    gone()
+    review("late.txt", "made\n", "late")
+    opened()
+    (w.work / "late.txt").write_text("mine\n")
+    time.sleep(1)
+    w.key("ctrl+Return")
+    time.sleep(1)
+    assert (w.work / "late.txt").read_text() == "mine\n", "a file that came meanwhile was written over"
+    if w.state()["compare"]:
+        assert "REJECTED" in agent.pressed("Escape")[0]
+    gone()
+    # Taken back by the one who asked.
+    review("a.txt", "other\n", "back")
+    first = agent.id
+    opened()
+    agent.ask("close_tab", tab_name="back")
+    w.sees("closed by its own program", lambda s: not s["compare"])
+    assert (w.work / "a.txt").read_text() == "xone\ntwo\n"
+    agent.answer(1)
+    # The window goes with a review open: it is answered, and the lock goes.
+    review("a.txt", "last\n", "last")
+    opened()
+    stop_kindly(w)
+    said = agent.answer(3)
+    assert said and "REJECTED" in said[0], said
+    assert not list((w.base / "claude/ide").glob("*.lock"))
+    assert (w.work / "a.txt").read_text() == "xone\ntwo\n"
+
+
+def no_link(w):
+    w.settings["claudeCodeLink"] = False
+    (w.config / "settings.json").write_text(json.dumps(w.settings))
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(1)
+    w.type("env | grep -ci 'sse_port\\|ENABLE_IDE'")
+    w.key("Return")
+    w.sees("nothing for the shell", lambda s: "\n0\n" in s["terminalText"])
+    assert not list((w.base / "claude").glob("ide/*.lock"))
 
 
 def picks(w, *paths):
@@ -1692,7 +1774,7 @@ TESTS = [start_page, two_groups, document_only, document_only_with_nothing_open,
          showing_and_measuring, other_windows_wait, claude_code_and_its_limits,
          names_for_files, a_page_on_paper, files_in_the_tree, a_preview_beside, from_part_to_part,
          agents_in_the_terminal, files_that_a_command_writes, shells_and_their_tabs,
-         a_preview_that_goes, marks_on_the_tabs, links_in_the_terminal, copying_in_the_terminal, from_command_to_command, stop_and_the_most_tabs, looking_in_the_terminal]
+         what_an_agent_asks, no_link, a_preview_that_goes, marks_on_the_tabs, links_in_the_terminal, copying_in_the_terminal, from_command_to_command, stop_and_the_most_tabs, looking_in_the_terminal]
 
 
 def main():
