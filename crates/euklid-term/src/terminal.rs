@@ -142,6 +142,9 @@ pub struct Terminal {
     refused: std::cell::Cell<bool>,
     /// The selection is a place that was shown, not one the user made.
     shown_range: bool,
+    /// What came from the console, for the tests that look at it.
+    #[cfg(test)]
+    pub(crate) recorded: Option<Vec<u8>>,
 }
 
 /// A line of the output, with the cell of each character.
@@ -214,6 +217,8 @@ impl Terminal {
             half_typed: false,
             refused: Default::default(),
             shown_range: false,
+            #[cfg(test)]
+            recorded: None,
         };
         t.measure();
         t
@@ -404,7 +409,13 @@ impl Terminal {
         while let Some(e) = self.pty.as_ref().and_then(Pty::try_read) {
             changed = true;
             match e {
-                PtyEvent::Output(b) => self.feed(&b, notices),
+                PtyEvent::Output(b) => {
+                    #[cfg(test)]
+                    if let Some(r) = &mut self.recorded {
+                        r.extend_from_slice(&b);
+                    }
+                    self.feed(&b, notices)
+                }
                 PtyEvent::Exit(code) => {
                     self.exited = true;
                     self.running = false;

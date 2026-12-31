@@ -308,6 +308,20 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
         }
     }
 
+    /// Euklid Editor: lines move up inside of a region, without a history.
+    pub fn shift_up<D>(&mut self, region: &Range<Line>, positions: usize)
+    where
+        T: ResetDiscriminant<D>,
+        D: PartialEq,
+    {
+        for i in (region.start.0..region.end.0 - positions as i32).map(Line::from) {
+            self.raw.swap(i, i + positions);
+        }
+        for i in (region.end.0 - positions as i32..region.end.0).map(Line::from) {
+            self.raw[i].reset(&self.cursor.template);
+        }
+    }
+
     pub fn clear_viewport<D>(&mut self)
     where
         T: ResetDiscriminant<D>,

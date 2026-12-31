@@ -298,6 +298,9 @@ pub struct Term<T> {
     /// Scroll region.
     ///
     /// Range going from top to bottom of the terminal, indexed from the top of the viewport.
+    /// Euklid Editor: the margins of the main screen while the other one is shown.
+    main_region: Option<Range<Line>>,
+
     scroll_region: Range<Line>,
 
     /// Modified terminal colors.
@@ -425,6 +428,7 @@ impl<T> Term<T> {
         Term {
             inactive_grid,
             scroll_region,
+            main_region: None,
             event_proxy,
             damage,
             config,
@@ -703,6 +707,8 @@ impl<T> Term<T> {
         // Reset scrolling region.
         self.scroll_region = Line(0)..Line(self.screen_lines() as i32);
 
+        self.main_region = None;
+
         // Resize damage information.
         self.damage.resize(num_cols, num_lines);
     }
@@ -732,6 +738,13 @@ impl<T> Term<T> {
         self.set_keyboard_mode(keyboard_mode, KeyboardModesApplyBehavior::Replace);
 
         mem::swap(&mut self.grid, &mut self.inactive_grid);
+        // Euklid Editor: each screen has its margins, and the other one starts without any.
+        let whole = Line(0)..Line(self.screen_lines() as i32);
+        if self.mode.contains(TermMode::ALT_SCREEN) {
+            self.scroll_region = self.main_region.take().unwrap_or(whole);
+        } else {
+            self.main_region = Some(mem::replace(&mut self.scroll_region, whole));
+        }
         self.mode ^= TermMode::ALT_SCREEN;
         self.selection = None;
         self.mark_fully_damaged();
@@ -995,13 +1008,24 @@ impl<T> Term<T> {
 
         // Clear all related cells when overwriting a fullwidth cell.
         if cursor_cell.flags.intersects(Flags::WIDE_CHAR | Flags::WIDE_CHAR_SPACER) {
-            // Remove wide char and spacer.
+            // Euklid Editor: the half that stays is blank, and looks as what is written now.
             let wide = cursor_cell.flags.contains(Flags::WIDE_CHAR);
             let point = self.grid.cursor.point;
+            let blank = |cell: &mut Cell| {
+                *cell = Cell { c: ' ', fg, bg, flags: flags & !(Flags::WIDE_CHAR | Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER), extra: extra.clone() }
+            };
             if wide && point.column < self.last_column() {
-                self.grid[point.line][point.column + 1].flags.remove(Flags::WIDE_CHAR_SPACER);
+                if flags.contains(Flags::WIDE_CHAR) {
+                    // The second half of the new one is written next.
+                    self.grid[point.line][point.column + 1].flags.remove(Flags::WIDE_CHAR_SPACER);
+                } else {
+                    blank(&mut self.grid[point.line][point.column + 1]);
+                }
             } else if point.column > 0 {
-                self.grid[point.line][point.column - 1].clear_wide();
+                let before = &mut self.grid[point.line][point.column - 1];
+                if before.flags.contains(Flags::WIDE_CHAR) && !flags.contains(Flags::WIDE_CHAR_SPACER) {
+                    blank(before);
+                }
             }
 
             // Remove leading spacers.
@@ -1060,7 +1084,7 @@ impl<T> Dimensions for Term<T> {
 }
 
 /// Euklid Editor: signs of several characters.
-impl<T> Term<T> {
+impl<T: EventListener> Term<T> {
     /// What people see as one sign takes the cells of its widest character, as the newer console of Windows and xterm.js count
     /// (a skin tone, what a zero width joiner joins, the marks of Hindi or Thai); the mark for the colored form gives a sign
     /// two cells (`⚠️`). Returns whether the character is done with.
@@ -1092,7 +1116,34 @@ impl<T> Term<T> {
         }
         let flag = matches!(c, '\u{1f1e6}'..='\u{1f1ff}');
         let widens = !cell.flags.contains(Flags::WIDE_CHAR) && (width == 2 || c == '\u{fe0f}' || flag);
-        // Without room for a second cell the sign stays as narrow as it is.
+        // Without room for a second cell the sign moves to the next row, as in xterm.js.
+        if widens && wraps {
+            if !self.mode.contains(TermMode::LINE_WRAP) {
+                return true;
+            }
+            self.grid.cursor.template.flags.insert(Flags::LEADING_WIDE_CHAR_SPACER);
+            self.write_at_cursor(' ');
+            self.grid.cursor.template.flags.remove(Flags::LEADING_WIDE_CHAR_SPACER);
+            self.wrapline();
+            let mut signs = whole.chars();
+            self.grid.cursor.template.flags.insert(Flags::WIDE_CHAR);
+            self.write_at_cursor(signs.next().unwrap_or(' '));
+            self.grid.cursor.template.flags.remove(Flags::WIDE_CHAR);
+            let line = self.grid.cursor.point.line;
+            for c in signs {
+                self.grid[line][Column(0)].push_zerowidth(c);
+            }
+            self.grid.cursor.point.column = Column(1);
+            self.grid.cursor.template.flags.insert(Flags::WIDE_CHAR_SPACER);
+            self.write_at_cursor(' ');
+            self.grid.cursor.template.flags.remove(Flags::WIDE_CHAR_SPACER);
+            if self.columns() > 2 {
+                self.grid.cursor.point.column = Column(2);
+            } else {
+                self.grid.cursor.input_needs_wrap = true;
+            }
+            return true;
+        }
         self.grid[line][at].push_zerowidth(c);
         if widens && !wraps {
             self.grid[line][at].flags.insert(Flags::WIDE_CHAR);
@@ -1116,6 +1167,26 @@ impl<T> Term<T> {
         self.grid.cursor.point = Point::new(line, cmp::min(column, self.last_column()));
         self.damage_cursor();
         self.grid.cursor.input_needs_wrap = false;
+    }
+    /// Between two columns: half of a wide character that was cut there is blank.
+    fn mend_halves(&mut self, line: Line, column: Column) {
+        let bg = self.grid.cursor.template.bg;
+        let row = &mut self.grid[line];
+        let spacer = column < row.len() && row[column].flags.contains(Flags::WIDE_CHAR_SPACER);
+        let wide = column > 0 && row[column - 1].flags.contains(Flags::WIDE_CHAR);
+        if wide && !spacer {
+            row[column - 1] = bg.into();
+        } else if spacer && !wide {
+            row[column] = bg.into();
+        }
+    }
+    /// Lines move up inside of the margins, and none goes into the history: only what is written pushes lines there.
+    fn shift_up(&mut self, origin: Line, lines: usize) {
+        let region = origin..self.scroll_region.end;
+        let lines = cmp::min(lines, (region.end - region.start).0 as usize);
+        self.selection = self.selection.take().filter(|s| !s.intersects_range(region.start..=region.end - 1i32));
+        self.grid.shift_up(&region, lines);
+        self.mark_fully_damaged();
     }
     /// The margins hold a cursor that is between them (or that comes from beyond the other one).
     fn move_lines(&mut self, lines: i64, column: Column) {
@@ -1166,8 +1237,23 @@ impl<T: EventListener> Handler for Term<T> {
             self.wrapline();
         }
 
-        // If in insert mode, first shift cells to the right.
         let columns = self.columns();
+        // Euklid Editor: before the cells are shifted, so that it is those of the next row.
+        if width == 2 && self.grid.cursor.point.column + 1 >= columns {
+            if self.mode.contains(TermMode::LINE_WRAP) {
+                // Insert placeholder before wide char if glyph does not fit in this row.
+                self.grid.cursor.template.flags.insert(Flags::LEADING_WIDE_CHAR_SPACER);
+                self.write_at_cursor(' ');
+                self.grid.cursor.template.flags.remove(Flags::LEADING_WIDE_CHAR_SPACER);
+                self.wrapline();
+            } else {
+                // Prevent out of bounds crash when linewrapping is disabled.
+                self.grid.cursor.input_needs_wrap = true;
+                return;
+            }
+        }
+
+        // If in insert mode, first shift cells to the right.
         if self.mode.contains(TermMode::INSERT) && self.grid.cursor.point.column + width < columns {
             let line = self.grid.cursor.point.line;
             let col = self.grid.cursor.point.column;
@@ -1176,25 +1262,18 @@ impl<T: EventListener> Handler for Term<T> {
             for col in (col.0..(columns - width)).rev() {
                 row.swap(col + width, col);
             }
+            // Euklid Editor: nothing of what came from the end of the row stays in the gap.
+            for cell in &mut row[col.0..col.0 + width] {
+                *cell = Cell::default();
+            }
+            self.mend_halves(line, col);
+            self.mend_halves(line, col + width);
+            self.mend_halves(line, Column(columns));
         }
 
         if width == 1 {
             self.write_at_cursor(c);
         } else {
-            if self.grid.cursor.point.column + 1 >= columns {
-                if self.mode.contains(TermMode::LINE_WRAP) {
-                    // Insert placeholder before wide char if glyph does not fit in this row.
-                    self.grid.cursor.template.flags.insert(Flags::LEADING_WIDE_CHAR_SPACER);
-                    self.write_at_cursor(' ');
-                    self.grid.cursor.template.flags.remove(Flags::LEADING_WIDE_CHAR_SPACER);
-                    self.wrapline();
-                } else {
-                    // Prevent out of bounds crash when linewrapping is disabled.
-                    self.grid.cursor.input_needs_wrap = true;
-                    return;
-                }
-            }
-
             // Write full width glyph to current cursor cell.
             self.grid.cursor.template.flags.insert(Flags::WIDE_CHAR);
             self.write_at_cursor(c);
@@ -1214,17 +1293,52 @@ impl<T: EventListener> Handler for Term<T> {
         }
     }
 
+    /// Euklid Editor: the whole sign before the cursor, not only its last character.
+    fn repeat_last(&mut self, _c: char, count: usize) {
+        let Point { line, column } = self.grid.cursor.point;
+        let mut at = if self.grid.cursor.input_needs_wrap { column } else { column - cmp::min(column.0, 1) };
+        if self.grid[line][at].flags.contains(Flags::WIDE_CHAR_SPACER) && at > 0 {
+            at -= 1;
+        }
+        let cell = &self.grid[line][at];
+        let sign: Vec<char> = std::iter::once(cell.c).chain(cell.zerowidth().unwrap_or_default().iter().copied()).collect();
+        for _ in 0..cmp::min(count, 10_000) {
+            for &c in &sign {
+                self.input(c);
+            }
+        }
+    }
+
+    /// Euklid Editor: beyond the margins too, but in origin mode.
+    fn move_down_freely(&mut self, lines: usize) {
+        let last = if self.mode.contains(TermMode::ORIGIN) { self.scroll_region.end - 1 } else { self.bottommost_line() };
+        let to = cmp::min(self.grid.cursor.point.line.0 as i64 + lines as i64, last.0 as i64);
+        self.place_cursor(Line(to as i32), self.grid.cursor.point.column);
+    }
+
+    /// Euklid Editor: as in xterm.js; what is written stays.
+    fn soft_reset(&mut self) {
+        self.mode.insert(TermMode::SHOW_CURSOR | TermMode::LINE_WRAP);
+        self.mode.remove(TermMode::ORIGIN | TermMode::INSERT | TermMode::APP_CURSOR | TermMode::APP_KEYPAD | TermMode::BRACKETED_PASTE | TermMode::FOCUS_IN_OUT);
+        self.scroll_region = Line(0)..Line(self.screen_lines() as i32);
+        self.active_charset = Default::default();
+        self.grid.cursor.template = Cell::default();
+        self.grid.cursor.charsets = Default::default();
+        self.grid.saved_cursor = Default::default();
+    }
+
     #[inline]
     fn decaln(&mut self) {
         trace!("Decalnning");
 
         for line in (0..self.screen_lines()).map(Line::from) {
             for column in 0..self.columns() {
-                let cell = &mut self.grid[line][Column(column)];
-                *cell = Cell::default();
-                cell.c = 'E';
+                let Cell { fg, bg, flags, .. } = self.grid.cursor.template;
+                self.grid[line][Column(column)] = Cell { c: 'E', fg, bg, flags, ..Cell::default() };
             }
         }
+        // Euklid Editor: as in xterm.
+        self.goto(0, 0);
 
         self.mark_fully_damaged();
     }
@@ -1288,6 +1402,9 @@ impl<T: EventListener> Handler for Term<T> {
         // fill in between source and dest with blanks.
         for cell in &mut row[source.0..destination] {
             *cell = bg.into();
+        }
+        for column in [source, Column(destination), Column(self.columns())] {
+            self.mend_halves(line, column);
         }
     }
 
@@ -1487,7 +1604,7 @@ impl<T: EventListener> Handler for Term<T> {
         self.grid.cursor.input_needs_wrap = false;
         let next = self.grid.cursor.point.line + 1;
         if next == self.scroll_region.end {
-            self.scroll_up(1);
+            self.scroll_up_relative(self.scroll_region.start, 1);
         } else if next < self.screen_lines() {
             self.damage_cursor();
             self.grid.cursor.point.line += 1;
@@ -1546,14 +1663,17 @@ impl<T: EventListener> Handler for Term<T> {
 
     #[inline]
     fn scroll_up(&mut self, lines: usize) {
-        let origin = self.scroll_region.start;
-        self.scroll_up_relative(origin, lines);
+        // Euklid Editor: the lines are gone, as in xterm.js.
+        self.shift_up(self.scroll_region.start, lines);
     }
 
     #[inline]
     fn scroll_down(&mut self, lines: usize) {
         let origin = self.scroll_region.start;
+        // Euklid Editor: the new lines have no color, as in xterm.js.
+        let bg = mem::replace(&mut self.grid.cursor.template.bg, Color::Named(NamedColor::Background));
         self.scroll_down_relative(origin, lines);
+        self.grid.cursor.template.bg = bg;
     }
 
     #[inline]
@@ -1576,7 +1696,7 @@ impl<T: EventListener> Handler for Term<T> {
         trace!("Deleting {lines} lines");
 
         if lines > 0 && self.scroll_region.contains(&origin) {
-            self.scroll_up_relative(origin, lines);
+            self.shift_up(origin, lines);
             self.place_cursor(origin, Column(0));
         }
     }
@@ -1598,6 +1718,10 @@ impl<T: EventListener> Handler for Term<T> {
         for cell in &mut row[start..end] {
             *cell = bg.into();
         }
+        // Euklid Editor: the cursor stands in the last column again.
+        self.grid.cursor.input_needs_wrap = false;
+        self.mend_halves(line, start);
+        self.mend_halves(line, end);
     }
 
     #[inline]
@@ -1623,10 +1747,13 @@ impl<T: EventListener> Handler for Term<T> {
 
         // Clear last `count` cells in the row. If deleting 1 char, need to delete
         // 1 cell.
-        let end = columns - count;
+        let end = cmp::max(columns - count, start);
         for cell in &mut row[end..] {
             *cell = bg.into();
         }
+        self.grid.cursor.input_needs_wrap = false;
+        self.mend_halves(line, Column(start));
+        self.mend_halves(line, Column(end));
     }
 
     #[inline]
@@ -1634,6 +1761,10 @@ impl<T: EventListener> Handler for Term<T> {
         trace!("Moving backward {count} tabs");
 
         let old_col = self.grid.cursor.point.column.0;
+        // Euklid Editor: nothing after a full row, and without a stop to the first column, as in xterm.js.
+        if self.grid.cursor.input_needs_wrap {
+            return;
+        }
         for _ in 0..count {
             let mut col = self.grid.cursor.point.column;
 
@@ -1641,7 +1772,9 @@ impl<T: EventListener> Handler for Term<T> {
                 break;
             }
 
-            for i in (0..(col.0)).rev() {
+            let start = col.0;
+            col = Column(0);
+            for i in (0..start).rev() {
                 if self.tabs[index::Column(i)] {
                     col = index::Column(i);
                     break;
@@ -1720,6 +1853,8 @@ impl<T: EventListener> Handler for Term<T> {
         for cell in &mut row[left..right] {
             *cell = bg.into();
         }
+        self.mend_halves(point.line, left);
+        self.mend_halves(point.line, right);
 
         let range = self.grid.cursor.point.line..=self.grid.cursor.point.line;
         self.selection = self.selection.take().filter(|s| !s.intersects_range(range));
@@ -1826,7 +1961,8 @@ impl<T: EventListener> Handler for Term<T> {
                 let cursor = self.grid.cursor.point;
 
                 // If clearing more than one line.
-                if cursor.line > 1 {
+                // Euklid Editor: also when it is only one.
+                if cursor.line > 0 {
                     // Fully clear all lines before the current line.
                     self.grid.reset_region(..cursor.line);
                 }
@@ -1836,14 +1972,19 @@ impl<T: EventListener> Handler for Term<T> {
                 for cell in &mut self.grid[cursor.line][..end] {
                     *cell = bg.into();
                 }
+                self.mend_halves(cursor.line, end);
 
                 let range = Line(0)..=cursor.line;
                 self.selection = self.selection.take().filter(|s| !s.intersects_range(range));
             },
             ansi::ClearMode::Below => {
                 let cursor = self.grid.cursor.point;
-                for cell in &mut self.grid[cursor.line][cursor.column..] {
-                    *cell = bg.into();
+                // Euklid Editor: after a full row the cursor is behind its last character, which stays.
+                if !self.grid.cursor.input_needs_wrap {
+                    for cell in &mut self.grid[cursor.line][cursor.column..] {
+                        *cell = bg.into();
+                    }
+                    self.mend_halves(cursor.line, cursor.column);
                 }
 
                 if (cursor.line.0 as usize) < screen_lines - 1 {
@@ -1854,19 +1995,8 @@ impl<T: EventListener> Handler for Term<T> {
                 self.selection = self.selection.take().filter(|s| !s.intersects_range(range));
             },
             ansi::ClearMode::All => {
-                if self.mode.contains(TermMode::ALT_SCREEN) {
-                    self.grid.reset_region(..);
-                } else {
-                    let old_offset = self.grid.display_offset();
-
-                    self.grid.clear_viewport();
-
-                    // Compute number of lines scrolled by clearing the viewport.
-                    let lines = self.grid.display_offset().saturating_sub(old_offset);
-
-                    self.vi_mode_cursor.point.line =
-                        (self.vi_mode_cursor.point.line - lines).grid_clamp(self, Boundary::Grid);
-                }
+                // Euklid Editor: what was on the screen does not go into the history, as in xterm.js.
+                self.grid.reset_region(..);
 
                 self.selection = None;
             },
@@ -1908,6 +2038,7 @@ impl<T: EventListener> Handler for Term<T> {
         self.cursor_style = None;
         self.grid.reset();
         self.inactive_grid.reset();
+        self.main_region = None;
         self.scroll_region = Line(0)..Line(self.screen_lines() as i32);
         self.tabs = TabStops::new(self.columns());
         self.title_stack = Vec::new();
@@ -1931,7 +2062,7 @@ impl<T: EventListener> Handler for Term<T> {
         self.grid.cursor.input_needs_wrap = false;
         // If cursor is at the top.
         if self.grid.cursor.point.line == self.scroll_region.start {
-            self.scroll_down(1);
+            self.scroll_down_relative(self.scroll_region.start, 1);
         } else {
             self.damage_cursor();
             self.grid.cursor.point.line = cmp::max(self.grid.cursor.point.line - 1, Line(0));
@@ -1963,7 +2094,11 @@ impl<T: EventListener> Handler for Term<T> {
             Attr::Reverse => cursor.template.flags.insert(Flags::INVERSE),
             Attr::CancelReverse => cursor.template.flags.remove(Flags::INVERSE),
             Attr::Bold => cursor.template.flags.insert(Flags::BOLD),
-            Attr::CancelBold => cursor.template.flags.remove(Flags::BOLD),
+            // Euklid Editor: 21 is a double line under the text in xterm.js and Windows' console, and bold stays.
+            Attr::CancelBold => {
+                cursor.template.flags.remove(Flags::ALL_UNDERLINES);
+                cursor.template.flags.insert(Flags::DOUBLE_UNDERLINE);
+            },
             Attr::Dim => cursor.template.flags.insert(Flags::DIM),
             Attr::CancelBoldDim => cursor.template.flags.remove(Flags::BOLD | Flags::DIM),
             Attr::Italic => cursor.template.flags.insert(Flags::ITALIC),
@@ -2077,6 +2212,8 @@ impl<T: EventListener> Handler for Term<T> {
             // Euklid Editor: the cursor stays where the other screen left it.
             PrivateMode::Unknown(47 | 1047) if self.mode.contains(TermMode::ALT_SCREEN) => {
                 self.inactive_grid.cursor.point = self.grid.cursor.point;
+                self.inactive_grid.cursor.template = self.grid.cursor.template.clone();
+                self.inactive_grid.cursor.charsets = self.grid.cursor.charsets.clone();
                 self.inactive_grid.cursor.input_needs_wrap = self.grid.cursor.input_needs_wrap;
                 return self.swap_alt();
             },
@@ -2097,16 +2234,17 @@ impl<T: EventListener> Handler for Term<T> {
             },
             NamedPrivateMode::ShowCursor => self.mode.remove(TermMode::SHOW_CURSOR),
             NamedPrivateMode::CursorKeys => self.mode.remove(TermMode::APP_CURSOR),
+            // Euklid Editor: any of them ends the reports, whichever began them.
             NamedPrivateMode::ReportMouseClicks => {
-                self.mode.remove(TermMode::MOUSE_REPORT_CLICK);
+                self.mode.remove(TermMode::MOUSE_MODE);
                 self.event_proxy.send_event(Event::MouseCursorDirty);
             },
             NamedPrivateMode::ReportCellMouseMotion => {
-                self.mode.remove(TermMode::MOUSE_DRAG);
+                self.mode.remove(TermMode::MOUSE_MODE);
                 self.event_proxy.send_event(Event::MouseCursorDirty);
             },
             NamedPrivateMode::ReportAllMouseMotion => {
-                self.mode.remove(TermMode::MOUSE_MOTION);
+                self.mode.remove(TermMode::MOUSE_MODE);
                 self.event_proxy.send_event(Event::MouseCursorDirty);
             },
             NamedPrivateMode::ReportFocusInOut => self.mode.remove(TermMode::FOCUS_IN_OUT),
@@ -2115,7 +2253,10 @@ impl<T: EventListener> Handler for Term<T> {
             NamedPrivateMode::Utf8Mouse => self.mode.remove(TermMode::UTF8_MOUSE),
             NamedPrivateMode::AlternateScroll => self.mode.remove(TermMode::ALTERNATE_SCROLL),
             NamedPrivateMode::LineWrap => self.mode.remove(TermMode::LINE_WRAP),
-            NamedPrivateMode::Origin => self.mode.remove(TermMode::ORIGIN),
+            NamedPrivateMode::Origin => {
+                self.mode.remove(TermMode::ORIGIN);
+                self.goto(0, 0);
+            },
             NamedPrivateMode::ColumnMode => self.deccolm(),
             NamedPrivateMode::BlinkingCursor => {
                 let style = self.cursor_style.get_or_insert(self.config.default_cursor_style);
