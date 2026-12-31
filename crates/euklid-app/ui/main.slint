@@ -67,6 +67,15 @@ export component MainWindow inherits Window {
 
     out property <length> bar-height: bar.height;
 
+    // Hears the keys for the window while the part that had them is out of sight: a shortcut works all the same.
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        property <int> serial: Model.focus-serial;
+        changed serial => { if (Model.focus-target == 20) { self.focus(); } }
+        key-pressed(e) => { return Model.window-key(e); }
+        changed has-focus => { Model.window-focus(self.has-focus); }
+    }
     bar := TitleBar { y: 0; }
     status := Rectangle {
         y: root.height - self.height;

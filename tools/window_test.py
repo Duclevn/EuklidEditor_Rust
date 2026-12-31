@@ -162,6 +162,28 @@ def the_keys_stay_with_a_caret_out_of_sight(w):
     w.holds("out.txt", "da\n")
 
 
+def shortcuts_work_while_a_part_is_out_of_sight(w):
+    w.file("a.txt", "x\n")
+    w.start()
+    w.open("a.txt")
+    # The Explorer has the keys, and finds no room in a narrow window.
+    w.key("ctrl+shift+e")
+    time.sleep(0.3)
+    w.tool("windowsize", w.place(), 548, 670)
+    time.sleep(0.5)
+    w.key("ctrl+shift+p")
+    w.until(lambda: "nobody has the keys" in w.said(), "the part with the keys to be out of sight")
+    w.type("new file")
+    w.until(lambda: '"w" in Field(Palette)' in w.said(), "the commands")
+    w.key("Escape")
+    w.tool("windowsize", w.place(), 1200, 800)
+    time.sleep(0.5)
+    w.key("ctrl+1")
+    w.type("y")
+    w.key("ctrl+s")
+    w.holds("a.txt", "yx\n")
+
+
 def document_only_shows_the_group_in_use(w):
     w.file("a.txt", "first\n")
     w.file("b.txt", "second\n")
