@@ -1983,7 +1983,8 @@ impl Page {
             if !text.is_empty() {
                 text.push_str(if matches!(self.slots[i].block.kind, Kind::List { more: true, .. }) { "\n" } else { "\n\n" });
             }
-            text.push_str(part);
+            // Signs without width only say where a line may end.
+            text.extend(part.split('\u{200b}'));
         }
         Some(text)
     }

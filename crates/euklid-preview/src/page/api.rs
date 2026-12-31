@@ -601,20 +601,6 @@ impl Flow<'_> {
         }
     }
 
-    /// A path that is too long goes on in another line before one of its slashes.
-    fn lines_of(&self, path: &str, style: SpanStyle, width: f32) -> String {
-        let (mut out, mut line) = (String::with_capacity(path.len() + 4), String::new());
-        for (i, part) in path.split('/').enumerate() {
-            let part = if i > 0 { format!("/{part}") } else { part.to_owned() };
-            if !line.is_empty() && self.wide(&format!("{line}{part}"), style) > width {
-                out += &std::mem::take(&mut line);
-                out.push('\n');
-            }
-            line += &part;
-        }
-        out + &line
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn operation(&mut self, doc: &Doc, op: &Value, seen: &Seen, id: u64, method: &str, path: &str, x: f32, w: f32, room: f32) {
         let k = self.shop.k;
@@ -637,7 +623,8 @@ impl Flow<'_> {
         let left = x + k + self.px(5.0 + 80.0 + 10.0);
         let text = w - 2.0 * k - self.px(10.0 + 80.0 + 20.0 + 32.0 + if locked { 30.0 } else { 0.0 });
         let (pw, dw) = (self.wide(path, way), self.wide(about, words));
-        let path = &self.lines_of(path, way, text);
+        // One that is too long goes on in another line before a slash: a sign without width is where it may end.
+        let path = &if pw > text { path.split('/').collect::<Vec<_>>().join("\u{200b}/") } else { path.to_owned() };
         let column = room <= 550.0 || pw + self.px(10.0) + dw > text;
         let size = |f: &mut Self, s: &str, style| if s.is_empty() { 0.0 } else { f.shape(&Rich::plain(s), style, Some(text), Align::Start, 1.5).height() };
         let (ph, dh) = (size(self, path, way), size(self, about, words));
