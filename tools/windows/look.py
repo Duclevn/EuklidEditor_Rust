@@ -596,6 +596,28 @@ def many_tabs(p):
 
 
 @scene
+def memory_of_tabs(p):
+    """Twenty documents that are read, each of them looked at once: diagrams, formulas, tables and code."""
+    folder = WORK / "docs" / "tabs"
+    folder.mkdir(exist_ok=True)
+    files = []
+    for i in range(20):
+        files.append(folder / f"note-{i + 1}.md")
+        files[-1].write_text(f"# Note {i + 1}\n\n```mermaid\nflowchart LR\nA{i}[Start] --> B{i}{{Check}} --> C{i}[Done]\n```\n\n$$\\sum_{{k={i}}}^n k^2$$\n\n" + "| a | b |\n|---|---|\n" + "".join(f"| {k} | {k * i} |\n" for k in range(40)) + "\nSome words of it.\n" * 60, encoding="utf-8")
+    p.start(*files, settings={"readMode": True})
+    time.sleep(3)
+    note(p.name, "20 tabs, just opened: memory:", p.memory())
+    for _ in files:
+        key("ctrl+tab", wait=1.2)
+    time.sleep(2)
+    note(p.name, "20 tabs, each seen once: memory:", p.memory())
+    p.close()
+    for f in files:
+        f.unlink()
+    folder.rmdir()
+
+
+@scene
 def compare(p):
     a, b = (HERE / "scene/compare" / n for n in ("shot-a.cpp", "shot-b.cpp"))
     p.start(b, a, settings=DARK_BLUE)
