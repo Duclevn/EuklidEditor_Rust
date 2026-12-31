@@ -1,0 +1,9 @@
+  "name": "harbour",
+  "sizes": [1, -2.5, 3e10],
+  // a comment
+  "boat": {
+   xt": "a line",
+    /* block */
+
+    "deep": { "empty": {}, "list": [] }
+  wrong: 'x',

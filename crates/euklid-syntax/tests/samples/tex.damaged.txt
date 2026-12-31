@@ -1,0 +1,19 @@
+\documentclass[a4paper]{article}
+\usepackage{graphicx} \title{Boats}
+\title{Boats}
+\newcommand{\boat}[1]{\textbf{#1}}
+\begin{document}
+\maketitle
+\section{Sails}
+Text with $x^2 + y_1$ and 50\% more.
+\subsection{Deep}
+  \sum_{i=1}^n i
+
+\begin{itemize}
+  \item one \ two
+  \item
+ three
+\end{itemize}
+%%--{{ marked
+%%}
+\end{document}

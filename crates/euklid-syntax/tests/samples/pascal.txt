@@ -1,0 +1,43 @@
+{ a made-up unit }
+unit Harbour;
+interface
+uses SysUtils, Classes;
+{$IFDEF FPC}{$MODE DELPHI}{$ENDIF}
+type
+  IFloats = interface
+    procedure Float;
+  end;
+  TBoat = class;
+  TKind = class of TBoat;
+  TPoint = record
+    X, Y: Integer;
+  end;
+  TBoat = class(TObject)
+  private
+    FName: string;
+  public
+    property Name: string read FName write FName default 'x';
+    class function Make: TBoat; static;
+  end;
+implementation
+(* another
+   comment *)
+procedure TBoat.Sail(Speed: Integer);
+var I: Integer;
+begin
+  for I := 1 to $1F do // count
+    case I of
+      1: WriteLn('one''s', #13#10);
+      2: begin
+        Speed := Speed * 2 + 1.5E3;
+      end;
+    end;
+  try
+    asm
+      mov eax, 1
+    end;
+  finally
+    Free;
+  end;
+end;
+end.

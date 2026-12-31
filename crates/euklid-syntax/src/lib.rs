@@ -3,10 +3,8 @@
 //! agree again. The keyword lists and what each kind of token is coloured as come from the
 //! original's `editor/language-data`.
 
-mod generic;
-mod markup;
+mod lexilla;
 mod rules;
-mod text;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -96,24 +94,52 @@ pub struct State {
     pub(crate) flag: u8,
     pub(crate) n: u32,
     pub(crate) hash: u32,
+    /// What the folder of a language hands on.
+    pub(crate) fold: u32,
 }
 
 /// How a language folds.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Folding {
     None,
-    /// `LineInfo::fold` counts what the line opens minus what it closes.
-    Pairs,
-    /// By indentation (Python, YAML).
-    Indentation,
-    /// `LineInfo::fold` is the heading level (Markdown).
-    Headings,
+    /// By what each line opens and closes (`LineInfo::fold`).
+    Levels(Last),
+    /// By indentation (Python, YAML, CoffeeScript); lines with only a comment go with the lines around them.
+    Indentation {
+        /// A comment may have blanks before it.
+        indented: bool,
+        /// An empty last line takes no part.
+        to_text: bool,
+    },
+}
+pub use lexilla::folds::Last;
+
+/// What a line does to the level of folding: it lies on `own`, the next line starts from `next`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Fold {
+    pub own: i16,
+    pub next: i16,
+    pub flags: u8,
+}
+
+impl Fold {
+    /// `own` and `next` are the levels themselves; without it they count from the level the lines before reached.
+    pub const FIXED: u8 = 1;
+    /// The line heads a region.
+    pub const HEAD: u8 = 2;
+    /// It does if the next line lies deeper.
+    pub const MAYBE: u8 = 4;
+    /// Nothing but blanks: it goes with the region above it.
+    pub const BLANK: u8 = 8;
+    pub fn has(self, flag: u8) -> bool {
+        self.flags & flag != 0
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct LineInfo {
     pub next: State,
-    pub fold: i16,
+    pub fold: Fold,
 }
 
 /// Smart indentation: what opens and closes a block, and the words that start one.
@@ -128,6 +154,11 @@ pub struct Lexer {
     pub(crate) id: &'static str,
     pub(crate) rules: rules::Rules,
     pub(crate) words: Words,
+    run: lexilla::Run,
+    folder: Option<lexilla::folds::Folder>,
+    /// A line's colours can depend on this many lines after it.
+    reach: usize,
+    styles: lexilla::Styles,
 }
 
 #[derive(Default)]
@@ -154,6 +185,9 @@ impl Words {
             }
         }
         w
+    }
+    pub(crate) fn all(&self, set: usize) -> impl Iterator<Item = &'static str> + '_ {
+        self.sets.get(set).into_iter().flatten().copied()
     }
     /// `set` counts from 1.
     pub(crate) fn has(&self, set: usize, word: &[u8]) -> bool {
@@ -192,21 +226,26 @@ keyword_files!(
     "rust", "scala", "scss", "shellscript", "sql", "swift", "tcl", "tex", "typescript", "verilog", "vhdl", "yaml",
 );
 
-static LEXERS: LazyLock<Mutex<HashMap<&'static str, Option<Arc<Lexer>>>>> = LazyLock::new(Default::default);
+/// The languages that have a lexer.
+pub const IDS: [&str; 48] = [
+    "assembly", "batch", "cmake", "coffeescript", "cpp", "csharp", "css", "d", "dart", "diff", "dockerfile", "fortran", "fortran77", "go",
+    "groovy", "html", "ini", "java", "javascript", "json", "kotlin", "less", "lua", "makefile", "markdown", "pascal", "perl", "php", "po",
+    "powershell", "properties", "python", "ruby", "rust", "scala", "scss", "shellscript", "sql", "svg", "swift", "tcl", "tex", "toml",
+    "typescript", "verilog", "vhdl", "xml", "yaml",
+];
+
+static LEXERS: LazyLock<Mutex<HashMap<&'static str, Arc<Lexer>>>> = LazyLock::new(Default::default);
 
 /// The lexer of a language by its id (`euklid_core::languages`), or `None` when it has none.
 pub fn lexer(id: &str) -> Option<Arc<Lexer>> {
-    let id = rules::canonical(id)?;
-    LEXERS
-        .lock()
-        .unwrap()
-        .entry(id)
-        .or_insert_with(|| {
-            let rules = rules::rules(id)?;
-            let words = Words::load(keyword_file(id), rules.fold_case);
-            Some(Arc::new(Lexer { id, rules, words }))
-        })
-        .clone()
+    let id = if id == "jsonc" { "json" } else { IDS.into_iter().find(|i| *i == id)? };
+    let made = LEXERS.lock().unwrap().entry(id).or_insert_with(|| {
+        let rules = rules::rules(id);
+        let folder = lexilla::folds::of(id).map(|f| f.0);
+        let words = Words::load(keyword_file(id), rules.fold_case);
+        Arc::new(Lexer { id, rules, words, run: lexilla::run(id), folder, reach: lexilla::reach(id), styles: lexilla::styles(id) })
+    }).clone();
+    Some(made)
 }
 
 /// The language of a fenced code block's info string ("js", "rust,ignore", "c++").
@@ -258,29 +297,31 @@ impl Lexer {
         self.rules.blocks
     }
 
+    /// How many lines before an edit may change with it.
+    pub fn reach(&self) -> usize {
+        self.reach
+    }
+
     /// Lexes one line, given without its line break.
     pub fn line(&self, state: State, line: &[u8], out: &mut Vec<Token>) -> LineInfo {
+        self.line_before(state, line, &|_| None, out)
+    }
+
+    /// Lexes one line; `ahead(n)` is the n-th line after it, which a few languages look at.
+    pub fn line_before(&self, state: State, line: &[u8], ahead: &dyn Fn(usize) -> Option<Vec<u8>>, out: &mut Vec<Token>) -> LineInfo {
         out.clear();
-        let mut s = Scan { line, i: 0, out, fold: 0 };
-        // A NUL byte or a very long line is no source code: leave it plain and keep the state.
         if line.len() > MAX_LINE {
-            return LineInfo { next: state, fold: 0 };
+            return LineInfo { next: state, fold: Fold::default() };
         }
-        let next = match self.rules.family {
-            rules::Family::Generic => generic::line(self, state, &mut s),
-            rules::Family::Html | rules::Family::Xml | rules::Family::Php => markup::line(self, state, &mut s),
-            rules::Family::Css => text::css(self, state, &mut s),
-            rules::Family::Json => text::json(state, &mut s),
-            rules::Family::Yaml => text::yaml(self, state, &mut s),
-            rules::Family::Markdown => text::markdown(state, &mut s),
-            rules::Family::Ini => text::ini(self, state, &mut s),
-            rules::Family::Diff => text::diff(state, &mut s),
-            rules::Family::Makefile => text::makefile(state, &mut s),
-            rules::Family::Batch => text::batch(self, state, &mut s),
-            rules::Family::Tex => text::tex(self, state, &mut s),
-            rules::Family::Po => text::po(state, &mut s),
-        };
-        LineInfo { next, fold: s.fold.clamp(i16::MIN as i32, i16::MAX as i32) as i16 }
+        let mut scan = Scan { line, out };
+        let mut cx = lexilla::Cx::new(&mut scan, &self.styles, ahead);
+        let mut next = (self.run)(self, state, &mut cx);
+        next.fold = state.fold;
+        let fold = self.folder.map_or(Fold::default(), |f| {
+            cx.end_style();
+            f(self, &cx, &mut next.fold)
+        });
+        LineInfo { next, fold }
     }
 }
 
@@ -289,24 +330,10 @@ pub const MAX_LINE: usize = 200_000;
 
 pub(crate) struct Scan<'a> {
     pub line: &'a [u8],
-    pub i: usize,
     pub out: &'a mut Vec<Token>,
-    pub fold: i32,
 }
 
 impl Scan<'_> {
-    pub fn peek(&self, k: usize) -> u8 {
-        self.line.get(self.i + k).copied().unwrap_or(0)
-    }
-    pub fn done(&self) -> bool {
-        self.i >= self.line.len()
-    }
-    pub fn at(&self, s: &str) -> bool {
-        self.line[self.i.min(self.line.len())..].starts_with(s.as_bytes())
-    }
-    pub fn at_no_case(&self, s: &str) -> bool {
-        self.line.get(self.i..self.i + s.len()).is_some_and(|x| x.eq_ignore_ascii_case(s.as_bytes()))
-    }
     pub fn token(&mut self, start: usize, end: usize, class: Class) {
         if start >= end || class == Class::Text {
             return;
@@ -319,56 +346,6 @@ impl Scan<'_> {
         }
         self.out.push(Token { start: start as u32, end: end as u32, class });
     }
-    /// The bytes from `start` to here.
-    pub fn take(&mut self, start: usize, class: Class) {
-        let end = self.i.min(self.line.len());
-        self.token(start, end, class);
-    }
-    pub fn rest(&mut self, class: Class) {
-        let (a, b) = (self.i, self.line.len());
-        self.token(a, b, class);
-        self.i = b;
-    }
-    pub fn find(&self, s: &str) -> Option<usize> {
-        find(self.line, self.i, s.as_bytes())
-    }
-    pub fn skip_space(&mut self) {
-        while matches!(self.peek(0), b' ' | b'\t') {
-            self.i += 1;
-        }
-    }
-    /// The identifier here: ASCII letters, digits, `_`, any non-ASCII letter and `extra`.
-    pub fn word(&self, extra: &[u8]) -> usize {
-        self.line[self.i..].iter().take_while(|&&b| is_word(b) || extra.contains(&b)).count()
-    }
-}
-
-pub(crate) fn find(hay: &[u8], from: usize, needle: &[u8]) -> Option<usize> {
-    let hay = hay.get(from..)?;
-    if needle.is_empty() || hay.len() < needle.len() {
-        return None;
-    }
-    let first = needle[0];
-    let mut i = 0;
-    while let Some(p) = hay[i..].iter().position(|&b| b == first) {
-        i += p;
-        if hay[i..].starts_with(needle) {
-            return Some(from + i);
-        }
-        i += 1;
-        if i + needle.len() > hay.len() {
-            return None;
-        }
-    }
-    None
-}
-
-pub(crate) fn is_word(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80
-}
-
-pub(crate) fn hash(b: &[u8]) -> u32 {
-    b.iter().fold(0x811c9dc5u32, |h, &c| (h ^ c as u32).wrapping_mul(0x01000193)) | 1
 }
 
 #[cfg(test)]

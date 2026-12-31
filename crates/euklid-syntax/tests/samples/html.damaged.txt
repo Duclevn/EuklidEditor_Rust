@@ -1,0 +1,23 @@
+</div>
+<head>
+  <meta charset="utf-8">
+  <title>A made-up page &amp; more</title>
+  <style type="text/css"><!-- hidden { color: red } --></style>
+  <script type="text/javascript">
+    // sail
+      var name = "boat", other = 'x', n = 0x1F;
+      if (speed > 1.5 && /a[/]b/.test(name)) {
+      }
+   eturn `about ${speed}`;
+    }
+  </script>
+</head>
+
+<body class="main" onload='go()'>
+<!-- a comment
+<div id=deck data-x="1">
+  <p>Text <br/> more <img src="a.png" alt="no end">
+  <input disabled value=12>
+  )</p>
+<html lang="vi">
+</body>

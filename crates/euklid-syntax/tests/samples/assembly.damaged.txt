@@ -1,0 +1,18 @@
+        section .data
+greeting: db 'xin chao', 0Dh, 0Ah, "tail" count    equ 0x1F
+count    equ 0x1F
+        section .text
+        global _start
+_start:
+        mov     eax, [ebx + 4*ecx - 10h]   ; load
+        cmp     al, 0b1010
+        jne     .next
+        movaps  xmm0, xmm1
+%o  twice 1
+        add %1, %1
+%endmaro
+.next: 
+ ret
+COMMENT ~ nothing
+ in here ~
+        call  intf

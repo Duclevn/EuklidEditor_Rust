@@ -201,8 +201,6 @@ fn the_recordings_of_xterm() {
         ("t0101-NLM", "xterm.js leaves it out"),
         ("t0103-reverse_wrap", "xterm.js leaves it out"),
         ("t0504-vim", "xterm.js leaves it out"),
-        ("t0040-REP", "repeats the last letter also after a line break"),
-        ("t0079-DECSTBM_VPR", "the margins hold VPR as they hold CUD"),
         ("t600-DECSTBM_SR", "scrolling to the side is not known here"),
         ("t601-DECSTBM_SL", "scrolling to the side is not known here"),
         ("t602-DECSTBM_DECIC", "columns are not inserted"),
@@ -651,4 +649,207 @@ mod on_windows {
         t.key(&KeyEvent::text("c", Mods { ctrl: true, ..Default::default() }));
         run(&mut t, |t, _| !t.has_running_command());
     }
+}
+
+/// One screen as lines of text and runs of looks, to compare with what `tools/reference/terminals.mjs` says of xterm.js.
+fn picture(t: &Terminal) -> serde_json::Value {
+    use alacritty_terminal::grid::Dimensions;
+    use alacritty_terminal::index::{Column, Point};
+    use alacritty_terminal::term::{cell::Flags, TermMode};
+    use alacritty_terminal::vte::ansi::Color;
+    let g = t.term.grid();
+    let columns = t.columns_rows().0;
+    let color = |c: Color| match c {
+        Color::Named(n) if (n as usize) < 16 => (n as usize).to_string(),
+        Color::Named(_) => "d".to_owned(),
+        Color::Indexed(i) => i.to_string(),
+        Color::Spec(c) => format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b),
+    };
+    let row = |l: Line| {
+        let mut s = String::new();
+        for x in 0..columns {
+            let c = &g[Point::new(l, Column(x))];
+            if !c.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+                s.push(c.c);
+                s.extend(c.zerowidth().into_iter().flatten());
+            }
+        }
+        s.trim_end_matches(' ').to_owned()
+    };
+    let looks = |l: Line| {
+        let (mut runs, mut last) = (vec![], String::new());
+        for x in 0..columns {
+            let c = &g[Point::new(l, Column(x))];
+            if c.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                continue;
+            }
+            let mut a = format!("{}/{}/", color(c.fg), color(c.bg));
+            for (f, letter) in [(Flags::BOLD, 'b'), (Flags::DIM, 'f'), (Flags::ITALIC, 'i'), (Flags::ALL_UNDERLINES, 'u'), (Flags::INVERSE, 'r'), (Flags::HIDDEN, 'h'), (Flags::STRIKEOUT, 's')] {
+                // A link has a line under it.
+                if c.flags.intersects(f) || letter == 'u' && c.hyperlink().is_some() {
+                    a.push(letter);
+                }
+            }
+            if a == "d/d/" {
+                a.clear();
+            }
+            if a != last {
+                runs.push(format!("{x}:{}", if a.is_empty() { "d/d/" } else { &a }));
+                last = a;
+            }
+        }
+        runs.join(" ")
+    };
+    let screen = || (0..t.columns_rows().1).map(|l| Line(l as i32));
+    let history = g.history_size() as i32;
+    let m = t.term.mode();
+    let mouse = [(TermMode::MOUSE_MOTION, "any"), (TermMode::MOUSE_DRAG, "drag"), (TermMode::MOUSE_REPORT_CLICK, "vt200")].iter().find(|f| m.contains(f.0)).map_or("none", |f| f.1);
+    serde_json::json!({
+        "x": g.cursor.point.column.0, "y": g.cursor.point.line.0,
+        "rows": screen().map(row).collect::<Vec<_>>(), "at": screen().map(looks).collect::<Vec<_>>(),
+        "hist": (1..=history.min(30)).rev().map(|l| row(Line(-l))).collect::<Vec<_>>(),
+        "wraps": screen().map(|l| g[Point::new(l, Column(columns - 1))].flags.contains(Flags::WRAPLINE) as u8).collect::<Vec<_>>(),
+        "alt": m.contains(TermMode::ALT_SCREEN),
+        "modes": [m.contains(TermMode::APP_CURSOR), m.contains(TermMode::APP_KEYPAD), m.contains(TermMode::BRACKETED_PASTE), m.contains(TermMode::INSERT), mouse, m.contains(TermMode::ORIGIN), m.contains(TermMode::FOCUS_IN_OUT), m.contains(TermMode::LINE_WRAP)],
+    })
+}
+
+pub(crate) fn sized(columns: usize, rows: usize, t: &mut Terminal) {
+    let (left, pad) = t.inset();
+    let (w, h) = ((columns as f32 + 0.5) * t.cell_w + left + pad + 14.0, (rows as f32 + 0.5) * t.cell_h + 2.0 * pad);
+    t.resize(w as u32, h as u32, 1.0);
+    assert_eq!(t.columns_rows(), (columns, rows));
+}
+
+/// Lines that wrap anew take the blank rows below; the row that the console names for its cursor stays the right one.
+#[test]
+fn another_size() {
+    let new = |pulls: bool, text: &str| {
+        let mut t = Terminal::new(Appearance { scrollback: 1000, ..Default::default() }, Rc::new(TermTheme::default()));
+        t.term.pulls_history = pulls;
+        sized(30, 8, &mut t);
+        t.feed(text.as_bytes(), &mut vec![]);
+        t
+    };
+    let state = |t: &Terminal| (t.screen_text(), t.term.grid().cursor.point.line.0, t.term.grid().cursor.point.column.0, t.scroll_state().0);
+    for pulls in [true, false] {
+        let mut t = new(pulls, "012345678901234567890123456789\r\nPS> ");
+        sized(20, 8, &mut t);
+        assert_eq!(state(&t), ("012345678901234567890123456789\nPS>".into(), 2, 4, 0));
+        sized(40, 3, &mut t);
+        assert_eq!(state(&t), ("012345678901234567890123456789\nPS>".into(), 1, 4, 0));
+    }
+    // More rows: from the history, or blank ones where a console believes them blank.
+    let many: String = (0..20).map(|n| format!("line {n}\r\n")).collect::<String>() + "PS> ";
+    let mut t = new(true, &many);
+    sized(30, 10, &mut t);
+    assert_eq!((state(&t).1, t.screen_text().lines().next().unwrap()), (9, "line 11"));
+    let mut t = new(false, &many);
+    sized(30, 10, &mut t);
+    assert_eq!((state(&t).1, t.screen_text().lines().next().unwrap()), (7, "line 13"));
+}
+
+/// Whatever the sizes, no letter is lost or doubled, and the cursor stays on its letter.
+#[test]
+fn many_sizes_keep_every_letter() {
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut next = move |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    for round in 0..300 {
+        let mut t = Terminal::new(Appearance { scrollback: 4000, ..Default::default() }, Rc::new(TermTheme::default()));
+        t.term.pulls_history = round % 2 == 0;
+        sized(10 + next(60), 4 + next(20), &mut t);
+        let mut lines = vec![];
+        for n in 0..next(40) {
+            let piece = ["漢字", "ab c", "ề", "x", "👩\u{200d}💻", "-----------", "\x1b[31mr\x1b[0m"];
+            lines.push(format!("{n}:{}", (0..next(40)).map(|_| piece[next(piece.len())]).collect::<String>()));
+        }
+        t.feed((lines.join("\r\n") + "\r\n@").as_bytes(), &mut vec![]);
+        // On the sign, not behind it.
+        t.feed(b"\x08", &mut vec![]);
+        let letters = |t: &Terminal| t.all_text().replace(['\n', ' '], "");
+        let before = letters(&t);
+        for _ in 0..12 {
+            let (c, r) = (2 + next(120), 1 + next(40));
+            sized(c, r, &mut t);
+            assert_eq!(letters(&t), before, "round {round}, {c} x {r}");
+            let g = t.term.grid();
+            assert_eq!(g[g.cursor.point].c, '@', "round {round}, {c} x {r}\n{}", t.screen_text());
+            if t.term.pulls_history {
+                let whole = t.output_lines(5000).iter().filter(|l| !l.text.trim().is_empty()).count();
+                assert_eq!(whole, lines.len() + 1);
+            }
+        }
+    }
+}
+
+/// What xterm.js 6 answers to the questions of programs, and so what 1.1.1 did.
+#[test]
+fn answers_to_programs() {
+    for (asked, answer) in [
+        ("\x1b[6n", "\x1b[1;3R"),
+        ("\x1b[5n", "\x1b[0n"),
+        ("\x1b[c", "\x1b[?1;2c"),
+        ("\x1b[0c", "\x1b[?1;2c"),
+        ("\x1b[>c", "\x1b[>0;276;0c"),
+        ("\x1b[?6n", "\x1b[?1;3R"),
+        ("\x1b[?2004$p", "\x1b[?2004;2$y"),
+        ("\x1b[?25$p", "\x1b[?25;1$y"),
+        ("\x1b[?1049$p", "\x1b[?1049;2$y"),
+        ("\x1b[4$p", "\x1b[4;2$y"),
+        ("\x1bP$qm\x1b\\", "\x1bP1$r0m\x1b\\"),
+        ("\x1bP$qr\x1b\\", "\x1bP1$r1;24r\x1b\\"),
+        ("\x1bP$q q\x1b\\", "\x1bP1$r1 q\x1b\\"),
+        ("\x1bP$q\"p\x1b\\", "\x1bP1$r61;1\"p\x1b\\"),
+    ] {
+        let mut t = Terminal::new(Appearance::default(), Rc::new(TermTheme::default()));
+        sized(80, 24, &mut t);
+        t.feed(format!("ab{asked}").as_bytes(), &mut vec![]);
+        assert_eq!(String::from_utf8_lossy(&t.said.borrow()), answer, "{asked:?}");
+    }
+}
+
+/// Plays sequences written by chance and writes the screens they leave, for `EUKLID_CASES=file EUKLID_SCREENS=file`.
+#[test]
+fn screens_to_compare() {
+    let (Ok(from), Ok(to)) = (std::env::var("EUKLID_CASES"), std::env::var("EUKLID_SCREENS")) else { return };
+    let mut out = String::new();
+    for l in std::fs::read_to_string(from).unwrap().lines() {
+        out += &format!("{}\n", picture(&played(&serde_json::from_str(l).unwrap())));
+    }
+    std::fs::write(to, out).unwrap();
+}
+
+/// Sequences written by chance, and the letters, looks, modes and history that xterm.js 6 has after them (1.1.1 draws with it).
+/// Written by `tools/reference/terminals.py`; what xterm.js does by mistake is left out there.
+#[test]
+fn sequences_by_chance_as_in_xterm() {
+    let mut wrong = vec![];
+    let cases = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests-data/random.jsonl")).unwrap();
+    for l in cases.lines() {
+        let case: serde_json::Value = serde_json::from_str(l).unwrap();
+        let got = picture(&played(&case));
+        if let Some((k, v)) = case["screen"].as_object().unwrap().iter().find(|(k, v)| got[k.as_str()] != **v) {
+            wrong.push(format!("{:?}\n  {k} is {}\n  should be {v}", case["s"], got[k]));
+        }
+    }
+    assert!(cases.lines().count() > 300 && wrong.is_empty(), "{} differ\n{}", wrong.len(), wrong.iter().take(5).cloned().collect::<Vec<_>>().join("\n"));
+}
+
+fn played(case: &serde_json::Value) -> Terminal {
+    let n = |v: &serde_json::Value| v.as_u64().unwrap() as usize;
+    let mut t = Terminal::new(Appearance { scrollback: 1000, ..Default::default() }, Rc::new(TermTheme::default()));
+    t.term.pulls_history = case["win"] != true;
+    sized(n(&case["c"]), n(&case["r"]), &mut t);
+    for s in case["s"].as_array().unwrap() {
+        match s.as_str() {
+            Some(s) => t.feed(s.as_bytes(), &mut vec![]),
+            None => sized(n(&s[0]), n(&s[1]), &mut t),
+        }
+    }
+    t
 }

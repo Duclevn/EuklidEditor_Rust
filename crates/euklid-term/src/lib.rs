@@ -16,3 +16,5 @@ pub use terminal::{OutputLine, Appearance, CursorStyle, MarkKind, Notice, Scroll
 
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, windows))]
+mod console_tests;

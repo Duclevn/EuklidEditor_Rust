@@ -1,0 +1,23 @@
+// a made-up file
+package harbour
+import kotlin.math.max
+/** A boat. */
+data class Boat(val name: String, var size: Double = 1.5) : Ship(), Floats {
+    companion object {
+        const val LIMIT = 0xFF
+    }
+    @JvmStatic
+    override fun sail(speed: Int): Boolean {
+        val label = "going fast"
+        return when (speed) {
+            in 1..10 -> true
+            else -> {
+                println(label)
+                false
+            }
+        }
+    }
+    /* note
+       here */
+    suspend fun wait() = listOf(1, 2).map { it * 2 }
+}

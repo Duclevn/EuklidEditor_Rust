@@ -1,0 +1,32 @@
+# A ma:de)-up page
+> a quote
+
+Heading below ## Lists
+=============
+ -
+## Lists
+
+- one
+- two
+  * deeper
+1. first
+2. second
+
+Some *weak* and **strong** text, `code`, ~~gone~~ and a [link](https://example.com).
+
+```js
+let x = 1;
+```
+
+### Last
+
+~~
+es
+~~~
+
+***
+
+Auto <https://example.com> and __al)so strong__ _weak_.
+
+    indented co
+de

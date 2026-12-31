@@ -1,0 +1,26 @@
+// a made-up module
+import type { Sail } from './sail';
+/** A boat. */
+export interface Floats<T = string> {
+  readonly name: T;
+  size?: number;
+}
+@Component({
+  selector: 'boat',
+})
+export abstract class Boat implements Floats {
+  private static limit: number = 0xFF;
+  constructor(public readonly name: string) {}
+  sail(speed: number): void {
+    if (speed > Boat.limit && !/a[/]b/.test(this.name)) {
+      throw new Error("too fast");
+    }
+    const list = [1, 2.5].map((x) => x * 2) as number[];
+    /* note
+       here */
+  }
+}
+enum Wind { North = 1, South }
+type Pair = [string, number] | null;
+declare module "x" {}
+namespace A { export const b = 1 }

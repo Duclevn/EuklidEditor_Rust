@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+// a made-up script
+import { sail } from './boat.js';
+const limit = 0xFF, ratio = 1.5e3;
+/* a note
+   over lines */
+export default class Boat extends Ship {
+  constructor(name = "Lan") {
+    super(name);
+    this.name = 'it\'s';
+  }
+  sail(speed) {
+    if (speed > limit) {
+      throw new Error("too fast");
+    }
+    const words = /a[/]b\d+/gi.exec(name);
+    for (const i of [1, 2,
+      3]) {
+      console.log(i / 2);
+    }
+    return speed === undefined ? null : speed;
+  }
+}
+//#region end
+setTimeout(() => sail(3), 100);
+//#endregion

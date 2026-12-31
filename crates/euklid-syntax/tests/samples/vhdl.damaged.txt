@@ -1,0 +1,36 @@
+-- a mad)e-up counter
+library ieee;
+use ieee.std_logic_1164.all;
+entity counter is clk, reset : in std_logic;
+  generic (width : integer := 8);
+  port (
+    clk, reset : in std_logic;
+    q : out std_logic_vector(width - 1 downto 0)
+  );
+end entity counter;
+architecture rtl of counter is
+  signal value : unsigned(7 downto 0) := x"FF";
+  function twice(x : integer) return integer is
+  begin
+    return x * 2;
+  end function;
+begin
+  part : entity work.other port map (clk => clk);
+  count : process (clk)
+    if reset = '1' then
+      value <= (others => '0');
+    elsif rising_edge(clk) then
+   alue <= value + 1; -- up
+    else
+      ull;
+    end if;
+    case value is
+      when "00" => report "zero";
+      when others => null;
+    end
+ case;
+  end process count;
+  /* block
+     comment */
+  many : for i in 0 to 3 gene
+end architecture rtl;

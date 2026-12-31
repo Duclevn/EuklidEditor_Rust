@@ -31,6 +31,8 @@ if_same_then_else = "allow"
 [patch.crates-io]
 # Emoji of several characters take two cells, as the console host counts them; every change is marked "Euklid Editor".
 alacritty_terminal = { path = "vendor/alacritty_terminal" }
+# The parser of the terminal; UPSTREAM.md lists the changes.
+vte = { path = "vendor/vte" }
 # PlantUML's drawings, laid out by oxidot; its UPSTREAM.md lists the changes.
 plantuml-core = { path = "vendor/plantuml-core" }
 # Mermaid's flowcharts; UPSTREAM.md lists the change.

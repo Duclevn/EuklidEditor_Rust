@@ -27,3 +27,20 @@ mkdir theirs ours && node html.mjs theirs < pages.txt
 cargo run -p euklid-preview --example sites -- ours < pages.txt
 python3 html.py pages.txt ours theirs
 ```
+
+The terminal, against xterm.js 6 with 1.1.1's settings: `terminals.py` (its first lines say how). What the console host of
+Windows believes to be on the screen is compared on Windows itself, by `crates/euklid-term/src/console_tests.rs`.
+`crates/euklid-term/tests-data/keys.json` holds what xterm.js 6 (`Keyboard.ts`) and 1.1.1 (`win32input.ts`) send for each key with
+Shift, Alt and Ctrl.
+
+The colours and folds of code, against the lexers of 1.1.1 themselves, without a window:
+
+```sh
+# colours.cpp is built with the original's source, as colours.py says at its top
+./colours list.txt theirs && cargo run -p euklid-syntax --example classes list.txt ours
+python3 colours.py theirs ours list.txt                               # list.txt: "language<TAB>path" in each line
+HTML_FOLDS=1 ./colours list.txt theirs && cargo run -p euklid-edit --example folds list.txt ours
+python3 folds.py theirs ours list.txt
+python3 damage.py list.txt ruby 1 50 out more.txt                     # damaged copies, which find most mistakes
+python3 samples.py ./colours                                          # what the tests expect of the samples in the repository
+```

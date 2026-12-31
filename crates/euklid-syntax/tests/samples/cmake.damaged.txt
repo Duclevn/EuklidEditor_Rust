@@ -1,0 +1,22 @@
+
+# a made-up project set(SOURCES "main.cpp" deck.cpp) # sources
+set(SOURCES "main.cpp" deck.cpp) # sources
+if(WIN32 AND NOT MINGW)
+    message(STATUS "size ${SIZE} $ENV{HOME} \"quoted\"")
+    foreach(item IN LISTS SOURCES)
+        list(APPEND ALL ${item})
+    endforeach()
+elseif(APPLE)
+else()
+   ion(FAST "go fast" ON)
+endif()
+function(pain target colour)
+  target_link_libraries(${targ
+et} PRIVATE sail 42)
+endfunction()
+macro(empty)
+while(F)
+
+endwhile()
+
+project(Boat LANGUAGES CXX)

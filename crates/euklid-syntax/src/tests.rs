@@ -28,75 +28,40 @@ fn has(id: &str, text: &str, want: &[(&str, Class)]) {
 
 use Class::*;
 
+/// What 1.1.1 leaves plain or takes for something else, and why it has a colour here (docs/PARITY.md). That everything else
+/// is as in 1.1.1 is for the samples in `tests/samples` to show (euklid-edit/tests/samples.rs).
 #[test]
-fn c_family() {
-    has("cpp", "#include <a.h>\nint x = 0xFF; // hi\n/* a\nb */ return \"s\\\"t\"; 'c'", &[
-        ("#include <a.h>", Meta), ("int", Keyword), ("0xFF", Number), ("// hi", Comment), ("/* a", Comment), ("b */", Comment),
-        ("return", Keyword), ("\"s\\\"t\"", String), ("'c'", String),
+fn colours_the_original_does_not_have() {
+    has("python", "return f'a {x} b'", &[("f'a {", String), ("x", Variable), ("} b'", String)]);
+    has("json", "{ \"a:b\": \"see https://x.y \\n\" }", &[("\"a:b\"", Property), ("\"see https://x.y \\n\"", String)]);
+    has("javascript", "/** a */ let x = `one ${a + 1}\ntwo`; this.#hidden = 10_000", &[
+        ("/** a */", Comment), ("let", Keyword), ("`one ", String), ("1", Number), ("two`", String), ("10_000", Number),
     ]);
-    has("cpp", "auto s = R\"x(a\n)\" b\n)x\"; int", &[("R\"x(a", String), (")\" b", String), (")x\"", String), ("int", Keyword)]);
-    has("javascript", "const r = /a[/]b/g; x = a / b;\nlet t = `one\ntwo`; let", &[("/a[/]b/g", String), ("two`", String), ("let", Keyword)]);
-    has("rust", "fn f<'a>(x: &'a str) { println!(\"{}\", 'x'); let r = r#\"a\"b\"#; /* a /* b */ c */ }", &[
-        ("fn", Keyword), ("'a", Type), ("println!", Meta), ("'x'", String), ("r#\"a\"b\"#", String), ("/* a /* b */ c */", Comment),
-    ]);
-    has("csharp", "var s = @\"a\\\"; var t = \"\"\"x\ny\"\"\"; int", &[("@\"a\\\"", String), ("y\"\"\"", String), ("int", Keyword)]);
-}
-
-#[test]
-fn scripts() {
-    has("python", "@dec\ndef foo(x):  # c\n    \"\"\"doc\n    end\"\"\"\n    return f'{x}'\nclass Bar: pass", &[
-        ("foo", Function), ("def", Keyword), ("# c", Comment), ("\"\"\"doc", String), ("    end\"\"\"", String), ("Bar", Type), ("f'{x}'", String),
-    ]);
-    has("shellscript", "echo \"a $HOME ${x:-1}\" # c\ncat <<EOF\nif\nEOF\nif true; then", &[
-        ("$HOME", Variable), ("${x:-1}", Variable), ("# c", Comment), ("<<EOF", String), ("if", String), ("EOF", String), ("if", Keyword),
-    ]);
-    has("powershell", "$x = Get-ChildItem -Path 'a' <# b\n c #> if ($x -eq 1) { }", &[("$x", Variable), ("-eq", Operator), (" c #>", Comment), ("if", Keyword)]);
-    has("lua", "--[[ a\nb ]] local s = [==[ x ]] ]==] -- c", &[("--[[ a", Comment), ("local", Keyword), ("[==[ x ]] ]==]", String), ("-- c", Comment)]);
-    has("sql", "SELECT 'it''s' FROM t -- c", &[("SELECT", Keyword), ("'it''s'", String), ("-- c", Comment)]);
-}
-
-#[test]
-fn markup_and_data() {
-    has("html", "<!DOCTYPE html>\n<div class=\"a\">&amp;<!-- c\n--></div><script>let a = 1;</script><style>p { color: red }</style>", &[
-        ("<div", Tag), ("class", Attribute), ("\"a\"", String), ("&amp;", Link), ("-->", Comment), ("let", Keyword), ("1", Number), ("color", Property), ("red", Constant),
-    ]);
-    has("php", "<p><?php $a = \"x\"; echo $a; ?></p>", &[("<?php", Meta), ("echo", Keyword), ("?>", Meta), ("</p>", Tag)]);
-    has("xml", "<?xml version=\"1.0\"?>\n<a b='1'><![CDATA[<x>]]></a>", &[("<a", Tag), ("b", Attribute), ("<![CDATA[<x>]]>", String), ("</a>", Tag)]);
-    has("json", "{ \"a\": [1.5e3, true, \"b\"], // c\n x }", &[("\"a\"", Property), ("1.5e3", Number), ("true", Boolean), ("\"b\"", String), ("// c", Comment), ("x", Error)]);
-    has("yaml", "a: 1\nb: |\n  text: x\n\nc: \"q # r\" # n\n- d: yes\ne: { f: 1 }\ng: *h\n# i", &[("a", Property), ("1", Number), ("  text: x", String), ("# n", Comment), ("- d", Property), ("yes", Keyword), ("e", Property), ("*h", Link), ("# i", Comment)]);
-    has("css", "a.b:hover { color: #fff; margin: -1px } /* c */ @media x { }", &[("a", Tag), (".b:hover", Type), ("margin", Property), ("color", Property), ("#fff", Constant), ("/* c */", Comment), ("@media", Meta)]);
-    has("toml", "[a.b]\nx = \"y\" # c\nz = [1,\n 2]\n[c]", &[("[a.b]", Heading), ("x", Property), ("\"y\"", String), ("# c", Comment), ("2", Number), ("[c]", Heading)]);
-    has("ini", "; c\n[s]\nk=v", &[("; c", Comment), ("[s]", Heading), ("k", Property)]);
-}
-
-#[test]
-fn markdown_and_fences() {
-    has("markdown", "---\ntitle: x\n---\n# Hi\n- a **b** `c` [d](e)\n```js\nlet x = 1; /* a\nlet */\n```\n> q\n---", &[
-        ("title: x", Meta), ("#", Heading), ("**b**", Keyword), ("`c`", String), ("[d](e)", Link), ("let x = 1; /* a", String), ("let */", String), ("---", Operator),
+    has("csharp", "var t = \"\"\"x\ny\"\"\"; int", &[("\"\"\"x", String), ("y\"\"\"", String), ("int", Keyword)]);
+    has("kotlin", "val s = \"\"\"a\n\"b\"\n\"\"\"; val", &[("\"b\"", String), ("val", Keyword)]);
+    has("groovy", "def a = \'\'\'x\ny\'\'\'; return", &[("y\'\'\'", String), ("return", Keyword)]);
+    has("rust", "let a = c\"x\";", &[("c\"x\"", String)]);
+    has("html", "<my-thing odd=1><br/><style>\np { color: red }\n</style>", &[("><br/><style>", Tag), (" color", Property)]);
+    has("xml", "<?xml version=\"1.0\"?>\n<!DOCTYPE a>\n<a b=\'1\'><![CDATA[<x>]]></a>", &[("<?", Meta), ("DOCTYPE", Meta), ("CDATA", Meta), ("<x>", String)]);
+    has("toml", "[a.b]\nx = \"y\" # c\nz = [1,\n 2]\ns = \"\"\"\n[no]\n\"\"\"\n[c]", &[
+        ("[a.b]", Heading), ("x", Property), ("\"y\"", String), ("# c", Comment), ("2", Number), ("[no]", String), ("[c]", Heading),
     ]);
 }
 
 #[test]
-fn folds() {
-    let net = |id: &str, t: &str| {
-        let l = lexer(id).unwrap();
-        let mut st = State::default();
-        let mut v = vec![];
-        t.split('\n').map(|x| { let i = l.line(st, x.as_bytes(), &mut v); st = i.next; i.fold }).collect::<Vec<_>>()
-    };
-    assert_eq!(net("cpp", "#if A\nint f() {\n // {\n \"{\";\n}\n#endif"), [1, 1, 0, 0, -1, -1]);
-    assert_eq!(net("html", "<div>\n<br>\n<p>a</p>\n</div>"), [1, 0, 0, -1]);
-    assert_eq!(net("json", "{\"a\": [\n1]}"), [2, -2]);
-    assert_eq!(net("markdown", "# a\nx\n### b"), [1, 0, 3]);
+fn fences_name_their_language() {
+    for (tag, id) in [("js", "javascript"), ("rust,ignore", "rust"), ("C++", "cpp"), (" sh ", "shellscript"), ("jsonc", "json")] {
+        assert_eq!(lexer_for_tag(tag).map(|l| l.id()), Some(id), "{tag}");
+    }
+    assert!(lexer_for_tag("mermaid").is_none() && lexer_for_tag("").is_none());
 }
 
 /// Every language survives awkward input, and its states stay finite.
 #[test]
 fn no_panics() {
-    let ids = ["assembly", "batch", "csharp", "cpp", "cmake", "coffeescript", "css", "d", "dart", "diff", "dockerfile", "fortran", "fortran77", "go", "groovy", "html", "ini", "java", "javascript", "json", "kotlin", "less", "lua", "makefile", "markdown", "pascal", "perl", "php", "po", "powershell", "properties", "python", "ruby", "rust", "scala", "scss", "shellscript", "sql", "svg", "swift", "tcl", "tex", "toml", "typescript", "verilog", "vhdl", "xml", "yaml"];
     let bits = ["\"", "'", "`", "\\", "/", "*", "#", "{", "}", "<", ">", "[", "]", "=", "-", ":", "$", "@", "%", "!", "|", "&", "(", ")", " ", "a", "é", "漢", "0", ".", "\t", "\n", "\u{1F600}", "'''", "\"\"\"", "<<EOF", "R\"", "r#\"", "```", "<script>", "<?php"];
     let mut x = 12345u32;
-    for id in ids {
+    for id in IDS {
         for _ in 0..300 {
             let mut t = std::string::String::new();
             for _ in 0..40 {

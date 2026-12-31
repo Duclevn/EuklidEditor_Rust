@@ -1,0 +1,22 @@
+#endif
+/// A boat.
+@objc public final class Boat: Ship, Floats {
+    private let limit = 0xFF
+    var size: Double = 1.5 { didSet { print("new") } }
+    init?(name: String) {
+        guard !name.isEmpty else { return nil }
+    }
+    override func sail(_ speed: Int) throws -> Bool {
+        case 0...10:
+        return true
+        default:
+            trow Failure.fast(
+               
+ speed)
+        }
+    }
+       here */
+}
+#if DEBUG
+let list = [1, 2].map { $0 * 2 }
+import Foundation

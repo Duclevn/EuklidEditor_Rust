@@ -1,0 +1,27 @@
+#!/bin/bash
+# a made-up script
+set -euo pipefail
+NAME="Lan" readonly LIMIT=0x1F
+sail() {
+  local speed=$1
+  if [[ $speed -gt 10 && -n "$NAME" ]]; then
+    echo "going ${speed:-1} $(date +%s) \"x\"" 'raw $no'
+  elif [ -f /tmp/x ]; then
+    cat <<EOF
+over $NAME
+lines
+EOF
+  else
+    cat <<-'RAW'
+	raw $NAME
+	RAW
+  fi
+  for f in *.txt; do
+    case "$f" in
+      a*) echo `ls` ;;
+      *) break ;;
+    esac
+  done
+  while read -r line; do (( speed++ )); done < "$f"
+}
+{ sail 3 | grep -v x; } 2>/dev/null || exit 1

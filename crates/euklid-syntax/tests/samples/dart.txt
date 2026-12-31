@@ -1,0 +1,23 @@
+// a made-up library
+library harbour;
+import 'dart:async';
+/// A boat.
+abstract class Boat extends Ship with Sails implements Floats {
+  final String name;
+  static const double limit = 12.5;
+  Boat(this.name, {required int size}) : super(size);
+  @override
+  Future<void> sail(int speed) async {
+    if (speed > 0x10) {
+      print('going $speed knots');
+    } else {
+      await Future.delayed(
+        const Duration(seconds: 1),
+      );
+    }
+    /* block
+       comment */
+    for (var i = 0; i < 3; i++) { speed--; }
+  }
+}
+enum Wind { north, south }

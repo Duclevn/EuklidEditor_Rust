@@ -142,6 +142,12 @@ pub struct Terminal {
     refused: std::cell::Cell<bool>,
     /// The selection is a place that was shown, not one the user made.
     shown_range: bool,
+    /// What came from the console, for the tests that look at it.
+    #[cfg(test)]
+    pub(crate) recorded: Option<Vec<u8>>,
+    /// What went to the program.
+    #[cfg(test)]
+    pub(crate) said: RefCell<Vec<u8>>,
 }
 
 /// A line of the output, with the cell of each character.
@@ -180,7 +186,9 @@ impl Terminal {
     pub fn new(look: Appearance, theme: Rc<TermTheme>) -> Self {
         let events = Events::default();
         let size = Size { columns: 80, rows: 24 };
-        let term = Term::new(config(&look), &size, events.clone());
+        let mut term = Term::new(config(&look), &size, events.clone());
+        // The console host of Windows knows its own screen only, and names the row of its cursor after each change.
+        term.pulls_history = !cfg!(windows);
         let mut t = Self {
             term,
             parser: Processor::new(),
@@ -214,6 +222,10 @@ impl Terminal {
             half_typed: false,
             refused: Default::default(),
             shown_range: false,
+            #[cfg(test)]
+            recorded: None,
+            #[cfg(test)]
+            said: Default::default(),
         };
         t.measure();
         t
@@ -404,7 +416,13 @@ impl Terminal {
         while let Some(e) = self.pty.as_ref().and_then(Pty::try_read) {
             changed = true;
             match e {
-                PtyEvent::Output(b) => self.feed(&b, notices),
+                PtyEvent::Output(b) => {
+                    #[cfg(test)]
+                    if let Some(r) = &mut self.recorded {
+                        r.extend_from_slice(&b);
+                    }
+                    self.feed(&b, notices)
+                }
                 PtyEvent::Exit(code) => {
                     self.exited = true;
                     self.running = false;
@@ -536,6 +554,9 @@ impl Terminal {
 
     /// Bytes for the program, as they are.
     pub fn write(&self, b: impl Into<Vec<u8>>) -> bool {
+        let b = b.into();
+        #[cfg(test)]
+        self.said.borrow_mut().extend_from_slice(&b);
         self.pty.as_ref().is_some_and(|p| p.write(b))
     }
     /// The same for what the user typed.

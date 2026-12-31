@@ -1,0 +1,9 @@
+  path : /home/boat
+boat.name=Lan
+boat.size = 12
+! also a comm:ent ! also a comment
+[ion]
+long=on
+e \
+  two
+$

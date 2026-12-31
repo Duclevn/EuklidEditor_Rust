@@ -1,0 +1,25 @@
+# a made-up script
+<#
+.SYNOPSIS
+  Sails a boat.
+.PARAMETER Speed
+#>
+function Start-Boat {
+    [CmdletBinding()]
+    param([int]$Speed = 5, [string]$Name)
+    if ($Speed -gt 0x1F -and -not $Name) {
+        Write-Host "going $Speed `"fast`"" -ForegroundColor Red
+    } else {
+        Get-ChildItem | Where-Object { $_.Length -gt 1.5 } | % { $_.Name }
+    }
+    $table = @{ a = 1; b = 'x' }
+    foreach ($i in 1..3) { $env:PATH }
+}
+$text = @"
+over $Name
+lines
+"@
+$raw = @'
+no $Name
+'@
+try { Start-Boat } catch { throw }

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>A made-up page &amp; more</title>
+  <style type="text/css"><!-- hidden { color: red } --></style>
+  <script type="text/javascript">
+    // sail
+    function sail(speed) {
+      var name = "boat", other = 'x', n = 0x1F;
+      if (speed > 1.5 && /a[/]b/.test(name)) {
+        document.write("<b>" + name + "<\/b>"); /* wind */
+      }
+      return `about ${speed}`;
+    }
+  </script>
+</head>
+<body class="main" onload='go()'>
+<!-- a comment
+     over lines -->
+<div id=deck data-x="1">
+  <p>Text <br/> more <img src="a.png" alt="no end">
+  <input disabled value=12>
+  </p>
+</div>
+<svg-boat x="1"></svg-boat>
+</body>
+</html>

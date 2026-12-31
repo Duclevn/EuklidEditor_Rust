@@ -1,0 +1,32 @@
+# A made-up page
+
+Some *weak* and **strong** text, `code`, ~~gone~~ and a [link](https://example.com).
+
+Heading below
+=============
+
+## Lists
+
+- one
+- two
+  * deeper
+1. first
+2. second
+
+> a quote
+
+```js
+let x = 1;
+```
+
+### Last
+
+~~~
+tildes
+~~~
+
+***
+
+Auto <https://example.com> and __also strong__ _weak_.
+
+    indented code

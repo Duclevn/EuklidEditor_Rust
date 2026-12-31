@@ -1,0 +1,22 @@
+/** A made-up module. */
+module harbour.boat;
+import std.stdio : writeln;
+/+ nested /+ inside +/ still +/
+struct Boat(T)
+{
+    enum limit = 0x1F_uL;
+    string name = "Lan\t\x41";
+    auto raw = r"C:\sail" ~ `back "ticks"`;
+    /// Sails.
+    void sail(int speed) @safe
+    {
+        foreach (i; 0 .. 10)
+        {
+            if (i % 2) continue;
+            writeln(i, 'x', 1.5e3f); // print
+        }
+    }
+    unittest { assert(1 + 1 == 2); }
+}
+void main() { Boat!int b; b.sail(3);
+}

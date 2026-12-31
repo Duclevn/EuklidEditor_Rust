@@ -1,0 +1,9 @@
+FROM alpine:3.20 AS build
+ARG VERSION=1.0
+ENV HOME=/boat NAME="big boat"
+COPY --from=build ./sail /usr/bin/sail
+       "$VERSION" && make -j4; \
+   
+ fi
+EXPOSE 8080/tcp
+HEALTHCHECK CMD curl -f http://localhost/ || exit 1

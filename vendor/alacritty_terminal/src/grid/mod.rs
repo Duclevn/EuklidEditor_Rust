@@ -10,6 +10,7 @@ use crate::index::{Column, Line, Point};
 use crate::term::cell::{Flags, ResetDiscriminant};
 use crate::vte::ansi::{CharsetIndex, StandardCharset};
 
+mod anew;
 pub mod resize;
 mod row;
 mod storage;
@@ -22,6 +23,11 @@ use self::storage::Storage;
 pub trait GridCell: Sized {
     /// Check if the cell contains any content.
     fn is_empty(&self) -> bool;
+
+    /// Euklid Editor: whether there is no letter in it, whatever its color.
+    fn is_blank(&self) -> bool {
+        self.is_empty()
+    }
 
     /// Perform an opinionated cell reset based on a template cell.
     fn reset(&mut self, template: &Self);
@@ -303,6 +309,20 @@ impl<T: GridCell + Default + PartialEq> Grid<T> {
         }
 
         // Ensure all new lines are fully cleared.
+        for i in (region.end.0 - positions as i32..region.end.0).map(Line::from) {
+            self.raw[i].reset(&self.cursor.template);
+        }
+    }
+
+    /// Euklid Editor: lines move up inside of a region, without a history.
+    pub fn shift_up<D>(&mut self, region: &Range<Line>, positions: usize)
+    where
+        T: ResetDiscriminant<D>,
+        D: PartialEq,
+    {
+        for i in (region.start.0..region.end.0 - positions as i32).map(Line::from) {
+            self.raw.swap(i, i + positions);
+        }
         for i in (region.end.0 - positions as i32..region.end.0).map(Line::from) {
             self.raw[i].reset(&self.cursor.template);
         }

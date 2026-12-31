@@ -1,0 +1,38 @@
+! a made-up module
+! with a note
+! over
+! four lines
+module harbour
+  implicit none
+  type :: boat
+    real(8) :: size = 1.5d0
+    character(len=10) :: name = "Lan"
+  end type boat
+contains
+  subroutine sail(b, speed)
+    type(boat), intent(in) :: b
+    integer, intent(inout) :: speed
+    integer :: i
+!$omp parallel do
+    do i = 1, 10
+      if (i > 5 .and. speed == 0) then
+        print *, 'fast', i
+      else if (i == 3) then
+        cycle
+      else
+        speed = speed + 1
+      end if
+    end do
+    select case (speed)
+    case (1)
+      call stop_now()
+    case default
+      write(*, '(a)') "go on" // &
+        & " now"
+    end select
+    where (list > 0)
+      list = 0
+    end where
+    forall (i = 1:3) list(i) = i
+  end subroutine sail
+end module harbour

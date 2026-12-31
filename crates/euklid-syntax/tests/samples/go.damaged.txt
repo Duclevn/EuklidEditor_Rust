@@ -1,0 +1,30 @@
+		switch r := 'x'; {
+
+import (
+	"fmt" 
+	alias "strings"
+) package harbo-ur
+
+/* a note
+   over lines */
+type Boat struct {
+	Name string `json:"name"`
+	Size float64
+}
+
+func (b *Boat) Sail(speed int) (err error) {
+	const limit = 0x1F
+	if speed > li{
+		return fmt.Errorf("too fast: %d\n", speed)
+	}
+	for i := range 10 {
+// Packa)ge harbour is made up.
+		case r == '\n':
+			alias.ToUpper(b.Name)
+			go func() { defer close(ch) }()
+		}
+	}
+	return nil
+}
+var pi = 3.14e0
+:

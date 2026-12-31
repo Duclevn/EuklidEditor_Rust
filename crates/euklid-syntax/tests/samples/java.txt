@@ -1,0 +1,25 @@
+package harbour;
+import java.util.List;
+/**
+ * A made-up boat.
+ * @author nobody
+ */
+@Deprecated
+public class Boat<T extends Sail> implements Floats {
+    private static final long LIMIT = 0xFFL;
+    private final String name = "Lan \"L\"";
+    // sails
+    @Override
+    public void sail(int speed) throws Exception {
+        for (int i = 0; i < 10; i++) {
+            if (speed > LIMIT) { throw new Exception("fast"); }
+            char c = '\u0041';
+            list.stream()
+                .map(x -> x * 1.5f)
+                .toList();
+        }
+        /* note
+         * here */
+    }
+    enum Wind { NORTH, SOUTH }
+}

@@ -1,0 +1,19 @@
+// a made-up sheet
+@use "base";
+$main: #0a7 !default;
+@mixin rounded($radius: 4px) {
+  border-radius: $radius;
+}
+%shared { padding: 0 }
+.boat {
+  @include rounded(6px);
+  @extend %shared;
+  color: darken($main, 10%);
+  &:hover { width: calc(100% - #{$size}); }
+  .sail {
+    margin: 1px auto;
+    /* note */
+    @if $main == blue { display: none; } @else { display: block; }
+  }
+}
+@each $name in a, b { .#{$name} { top: 0; } }

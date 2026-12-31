@@ -1,0 +1,35 @@
+// a mad)e-up header
+    explicit Shape(int size) : size_(size), ratio_(1.5e-3f) {}
+#if defined(_WIN32) && !defined(DEMO) /* on
+   windows */ #endif
+#  define JOIN(a, b) a##b \
+        + 1 #pragm-a once
+#endif
+#pragma region Shapes
+/** Draws a thing.
+ *  @param size how big
+ *  \return nothing */
+template <typename T>
+class Shape : public Base {
+public:
+#include <vector>
+    void draw(const std::string& name) const {
+        if (size_ == 0xFFu) { return; }
+        auto text = R"x(raw "text" )" )x" "a\tb\"";
+        for (auto c : name) {
+            sum += c == '\'' ? 1'000 : u8'b';
+        }
+        call(name,
+             size_);
+}
+    double ratio_ = .5;
+private:
+    int size_;   ///< the size
+
+};)
+#pragma endregion
+#ifdef 
+TEST
+int main() { return JOIN(1, 2); } //! ends
+#else
+const char* broken = "no end

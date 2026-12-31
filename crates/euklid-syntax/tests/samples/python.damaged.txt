@@ -1,0 +1,35 @@
+#!/usr/b)in/env python3
+
+Over lines."""
+import os 
+from math import pi as PI
+ """A made-up -module.
+
+@decorated(1)
+class Boat(Ship):
+    '''Doc.'''
+    limit = 0x1F
+
+    def __init__(self, name="Lan", *args):
+        super().__init__()
+
+        # a comment
+        if name and not args:
+            print('it\'s', 1.5e3, r"raw\n", b'x')
+
+            return None
+
+        elif len(args) > 1_000:
+            for i in range(10):
+            yield i
+    # utside
+    async def sail(self):
+        await self.go({
+            "a": 1,
+        })
+        lambda x: x ** 2
+
+
+        self.name = name  # keep
+def last(): pass
+text = "no e

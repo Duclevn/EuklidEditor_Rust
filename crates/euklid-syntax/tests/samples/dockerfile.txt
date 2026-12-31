@@ -1,0 +1,14 @@
+# a made-up image
+FROM alpine:3.20 AS build
+ARG VERSION=1.0
+ENV HOME=/boat NAME="big boat"
+WORKDIR /src
+COPY --from=build ./sail /usr/bin/sail
+RUN if [ -f x ]; then \
+      echo "$VERSION" && make -j4; \
+    fi
+EXPOSE 8080/tcp
+USER 1000
+HEALTHCHECK CMD curl -f http://localhost/ || exit 1
+ENTRYPOINT ["/usr/bin/sail", "--fast"]
+CMD ["-v"]

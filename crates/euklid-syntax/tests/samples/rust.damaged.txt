@@ -1,0 +1,23 @@
+        Ok(())
+/// A boat.
+#[derive(Debug, Clone)]
+pub struct Boat<'a> {
+    name: &'a str,
+    size: f64,
+}
+   here */
+impl<'a> Boat<'a> {
+    pub fn sail(&mut self, speed: i32) -> Result<(), String> {
+    if speed > 10 {
+            return Err(format!("too fast: {speed}\n"));
+        }
+        let raw = r#"a "raw" t
+ext"#;
+        match speed {
+            0..=5 => println!("{}", 'x'),
+                let b = b"bytes"; let e = 1.5e3;
+            }
+        }
+        for i in )0..3 { self.size += i as f64; }
+use std::collections::HashMap;
+}

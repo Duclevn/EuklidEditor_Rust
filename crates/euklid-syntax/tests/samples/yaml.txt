@@ -1,0 +1,25 @@
+# a made-up file
+%YAML 1.2
+---
+name: harbour
+size: 1.5
+open: yes
+anchor: &main
+  colour: "blue # not a note" # a note
+  list:
+    - one
+    # between
+    - two: 2
+
+    - 'three'
+copy: *main
+text: |
+  over lines
+    deeper
+folded: >-
+  one
+flow: { a: 1, b: [2, 3] }
+tag: !boat x
+when: 2026-12-31
+	wrong: tab
+...

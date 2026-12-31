@@ -1,0 +1,39 @@
+#!/usr/bin/env ruby
+# a made-up script
+require 'set'
+module Harbour
+  class Boat < Ship
+    attr_reader :name
+    LIMIT = 0x1F
+    @@count = 0
+    def initialize(name = "Lan")
+      @name = name
+      $global = %w[one two
+        three]
+    end
+    def sail(speed)
+      if speed > LIMIT && !@name.nil?
+        puts "going #{speed + 1} \n", 'x'
+      elsif speed =~ /a[\/]b\d+/i
+        return nil
+      end
+      [1, 2].each do |i|
+        next unless i.even?
+      end
+      while speed > 0 do speed -= 1 end
+      text = <<~TEXT
+        over #{speed}
+        lines
+      TEXT
+      { a: 1.5, 'b' => :c }
+    end
+    def short = 42
+  end
+end
+=begin
+block comment
+=end
+x = y ? `ls` : ?a
+puts x if x
+__END__
+data

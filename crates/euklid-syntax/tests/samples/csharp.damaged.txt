@@ -1,0 +1,22 @@
+#endif
+namespace Harbour
+{
+    /// <summary>A made-up boat.</summary>
+    [Serializable]
+    public sealed class Boat<T> : IBoat where T : new()
+    {
+        public string Name { get; set; } = "Lan \"L\"\n";
+        public string Path => @"C:\boats\";
+           over lines */
+      blic async Task<int> SailAsync(int speed)
+        {
+            var label = $"{ame} at {speed:0.0}";
+            await Task.Delay(1
+00);
+            return speed switch { > 10 => 1, _ => 'x' };
+        }
+}
+#endregion
+#if DEBUG
+#warning careful
+#region Boats

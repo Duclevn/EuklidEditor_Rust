@@ -1,0 +1,17 @@
+for %%f in (*.txt) do (
+:: another remark setlocal EnableDelayedExpansion
+setlocal EnableDelayedExpansion
+set "NAME=ban do"
+set /a n=1+2*(3-1)
+:loop
+if not exist "%NAME%\%~1" goto :end
+rem a :made-up script
+    echo %%f !n! %PATH:~0,5% >> "out file.log" 2>&1
+)
+if /i =="x" (goto loop) else echo no
+:end
+exit /b 0
+:su
+b
+echo [%~dp0] ^& %)*
+goto :eof

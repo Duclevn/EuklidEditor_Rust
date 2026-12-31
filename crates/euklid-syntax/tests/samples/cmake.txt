@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.20)
+project(Boat LANGUAGES CXX)
+# a made-up project
+set(SOURCES "main.cpp" deck.cpp) # sources
+if(WIN32 AND NOT MINGW)
+    message(STATUS "size ${SIZE} $ENV{HOME} \"quoted\"")
+    foreach(item IN LISTS SOURCES)
+        list(APPEND ALL ${item})
+    endforeach()
+elseif(APPLE)
+    add_definitions(-DAPPLE=1)
+else()
+    option(FAST "go fast" ON)
+endif()
+function(paint target colour)
+  target_link_libraries(${target} PRIVATE sail 42)
+endfunction()
+macro(empty)
+endmacro()
+while(FALSE)
+
+endwhile()
+

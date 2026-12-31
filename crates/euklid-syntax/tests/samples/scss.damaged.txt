@@ -1,0 +1,15 @@
+@use "base(";
+$main: #0a7 !default; @mixin rounded($radius: 4px) {
+@mixin rounded($radius: 4px) {
+  border-radius: $radius;
+}
+%shared { padding: 0 }
+.boat {
+  @include roun/*ded(6px);
+  @extend %shared;
+  &:hover { width: calc(100% - #{$size}); }
+ il {
+    margin: 1px auto;
+    /* note */
+  }
+}

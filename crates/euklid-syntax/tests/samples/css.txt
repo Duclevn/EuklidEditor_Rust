@@ -1,0 +1,22 @@
+@charset "utf-8";
+/* a made-up
+   sheet */
+@import url("base.css");
+:root { --main-colour: #0a7; }
+a.boat:hover, #deck > li::before {
+    color: var(--main-colour);
+    margin: -1px auto !important;
+    background: url(sky.png) no-repeat;
+    content: "\201C";
+}
+@media screen and (max-width: 600px) {
+    .sail[data-x='1'] {
+        display: grid;
+        transform: rotate(45deg) scale(1.2);
+    }
+
+    input:not(:checked) + label { opacity: .5 }
+}
+@font-face { font-family: Sail; src: local(Sail) }
+.open {
+    unknown-thing: 3em;

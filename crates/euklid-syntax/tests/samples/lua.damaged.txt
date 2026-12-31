@@ -1,0 +1,24 @@
+  long ]] text
+--[[ block
+     comment ]]
+local Boat = {}
+Boat.__index = Boat
+function Boat.new(name, size)
+  local self = setmetatable({ name = name, size = size or 0x1F }, Boat)
+end
+function Boat:sail(speed)
+    if speed > 1.5e3 and not self.sunk then
+      t("going\t" .. i, 'x')
+    elseif speed == nil then
+      goto done
+    els
+e
+      break
+    end
+  ::done::
+  repeat speed = speed - 1 until speed <= 0
+end
+local te)xt = [==[
+-- a made-up script
+table.insert(Boat, string.format("%d", #text))
+  1, 2 }
