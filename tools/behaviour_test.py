@@ -1255,13 +1255,120 @@ def a_preview_beside(w):
     w.sees("room again", lambda s: s["preview"])
 
 
+def agents_in_the_terminal(w):
+    """`cat` under the names of two agents: it keeps what is put at its prompt."""
+    b = w.base / "bin"
+    b.mkdir()
+    for name in ("claude", "codex"):
+        shutil.copy("/bin/cat", b / name)
+    d = w.work / "src"
+    d.mkdir()
+    (d / "notes.txt").write_text("one\ntwo\nthree\nfour\n")
+    w.start()
+    w.open("notes.txt")
+    w.key("ctrl+shift+t")
+    time.sleep(1)
+    w.key("ctrl+1")
+    w.run_command("terminal.addToAgent")
+    w.sees("none runs", lambda s: "No coding agent" in s["message"])
+    w.key("ctrl+3")
+    w.type(f"{b}/claude > got.txt")
+    w.key("Return")
+    time.sleep(1.6)
+    w.key("F6")
+    w.stays("an agent keeps the keys", lambda s: s["keys"] == "Terminal")
+    w.key("ctrl+1")
+    w.sees("but this one leads out", lambda s: s["keys"] == "Editor(0)")
+    w.key("ctrl+g")
+    w.type("2")
+    w.key("Return")
+    w.key("shift+Down", "shift+Down")
+    w.run_command("terminal.addToAgent")
+    w.sees("the lines that are chosen, at the prompt", lambda s: "@notes.txt#L2-3" in s["terminalText"] and s["keys"] == "Terminal")
+    w.key("Return")
+    w.key("ctrl+1")
+    w.key("Left")
+    w.run_command("terminal.addToAgent")
+    w.sees("the file", lambda s: s["terminalText"].rstrip().endswith("@notes.txt"))
+    w.key("Return")
+    # Words that are not on the disk go as they are.
+    w.key("ctrl+1", "ctrl+Home")
+    w.type("new ")
+    w.key("ctrl+Home", "shift+End")
+    w.run_command("terminal.addToAgent")
+    w.sees("a quote", lambda s: "new one" in s["terminalText"])
+    w.key("Return", "ctrl+d")
+    w.sees("it ended", lambda s: s["terminalText"].rstrip().endswith("#"))
+    time.sleep(1.5)
+    w.key("ctrl+3", "F6")
+    w.sees("the keys are the window's again", lambda s: s["keys"] != "Terminal")
+    w.key("ctrl+1")
+    w.key("ctrl+z", "Left")
+    w.run_command("terminal.insertFileReference")
+    w.sees("a path at the prompt, nothing is run", lambda s: s["terminalText"].rstrip().endswith("src/notes.txt"))
+    w.key("ctrl+u", "ctrl+1")
+    w.key("ctrl+g")
+    w.type("3")
+    w.key("Return")
+    w.run_command("terminal.addNote")
+    d = w.sees("what the note is about", lambda s: s["dialog"] and "line 3" in s["dialog"]["title"])
+    w.key("Return")
+    w.sees("an empty one is no note", lambda s: s["dialog"] and "line 3" in s["dialog"]["title"])
+    w.type("look here")
+    w.key("Return")
+    w.sees("the note, not sent", lambda s: "src/notes.txt" in s["terminalText"] and s["terminalText"].rstrip().endswith("look here"))
+
+
+def files_that_a_command_writes(w):
+    w.file("old.md", "# Old\n")
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(1.2)
+    w.type("ls old.md")
+    w.key("Return")
+    w.stays("it was there before", lambda s: not s["terminalOffer"], 1.5)
+    w.type("echo '# New' > new.md; echo wrote new.md")
+    w.key("Return")
+    s = w.sees("the new one is offered", lambda s: "new.md" in s["terminalOffer"], 8)
+
+
+def shells_and_their_tabs(w):
+    (w.config / "profiles.json").write_text(json.dumps({"profiles": [{"name": "Mine", "commandLine": "/bin/bash", "arguments": ["--norc"], "startDirectory": str(w.base), "environment": {"WHO": "me"}}, {"name": "Broken"}]}))
+    w.settings["terminalDefaultProfile"] = "Mine"
+    (w.config / "settings.json").write_text(json.dumps(w.settings))
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(1.2)
+    w.type("echo $WHO in $PWD")
+    w.key("Return")
+    w.sees("its folder and its environment", lambda s: f"me in {w.base}\n" in s["terminalText"])
+    w.type("exit 3")
+    w.key("Return")
+    w.sees("how it ended, and what starts it again", lambda s: "3" in s["terminalText"] and "Enter" in s["terminalText"] + s["terminalNotice"])
+    w.type("x")
+    w.stays("no other key does", lambda s: "Enter" in s["terminalText"] + s["terminalNotice"])
+    w.key("Return")
+    time.sleep(1)
+    w.type("echo again")
+    w.key("Return")
+    w.sees("again", lambda s: "\nagain" in s["terminalText"])
+    w.type("sleep 50")
+    w.key("Return")
+    time.sleep(0.4)
+    w.key("ctrl+c")
+    w.type("echo after")
+    w.key("Return")
+    w.sees("Ctrl+C ends the command", lambda s: "\nafter" in s["terminalText"])
+
+
 Window.paste = lambda w, text: (subprocess.run(["xclip", "-selection", "clipboard"], input=text, env={**os.environ, "DISPLAY": SCREEN}, text=True, check=True), w.key("ctrl+v"))
 
 
 TESTS = [start_page, two_groups, document_only, document_only_with_nothing_open, reading, run_and_selection, comparing, writing_tools, encodings, the_terminal_and_its_place, the_terminal_goes_along, letters_of_the_terminal, finding_in_files, the_disk_and_what_is_open, what_comes_back,
          tabs_and_their_names, lists_to_pick_from, keys_of_the_file, the_settings_window, bookmarks_and_folds, writing_markdown, names_of_terminals,
          showing_and_measuring, other_windows_wait, claude_code_and_its_limits,
-         names_for_files, a_page_on_paper, files_in_the_tree, a_preview_beside, from_part_to_part]
+         names_for_files, a_page_on_paper, files_in_the_tree, a_preview_beside, from_part_to_part,
+         agents_in_the_terminal, files_that_a_command_writes, shells_and_their_tabs]
 
 
 def main():
