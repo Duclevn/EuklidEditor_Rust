@@ -38,7 +38,11 @@ pub fn example(doc: &Doc, schema: Option<(&Value, &Seen)>, media: &str, sides: S
         let v = m.json(s, seen, given)?;
         let is_map = matches!(v, Value::Map(_) | Value::List(_) | Value::Null);
         if media.contains("yaml") || media.contains("yml") {
-            yaml(&v)
+            // The page reads an example that is a text as YAML first.
+            match &v {
+                Value::Text(t) => yaml(&crate::yaml::load(t, crate::yaml::Schema::Core).ok().and_then(|mut v| v.pop()).unwrap_or(v)),
+                v => yaml(v),
+            }
         } else if is_map || media.contains("json") && matches!(v, Value::Text(_)) {
             v.json(0)
         } else {

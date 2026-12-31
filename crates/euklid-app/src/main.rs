@@ -295,6 +295,7 @@ fn wire(ui: &MainWindow) {
     m.on_data_filter(|p, t| with(move |a| a.data_filter(p as usize, &t)));
     m.on_preview_focus(|on| with(move |a| a.focus_changed(Place::Preview, on)));
 
+    m.on_terminal_rename(|t, keep, back| with(move |a| a.name_terminal(&t, keep, back)));
     m.on_terminal_tab(|i, b, x, y| {
         with(move |a| {
             let i = i as usize;

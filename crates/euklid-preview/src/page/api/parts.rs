@@ -1,5 +1,6 @@
 //! What stands in an operation: its parameters, what is sent and what comes back.
 use super::*;
+use super::notes::columns;
 use crate::openapi::sample::{self, Example, Sides};
 
 /// The model of something, as deep as it opens by itself, and the members that count on its side.
@@ -35,7 +36,7 @@ impl Flow<'_> {
         let about = doc.about(op);
         if !about.is_empty() {
             self.y += self.px(if op.is("deprecated") { 44.0 } else { 29.0 });
-            self.words(&about, x + pad, w - 2.0 * pad, 14.0);
+            self.words(&about, x + pad, w - 2.0 * pad, Tone::OPERATION);
             self.y += self.px(34.0);
         }
         if let Some((d, url)) = op.get("externalDocs").and_then(|d| Some((d, d.text("url")?))) {
@@ -45,7 +46,7 @@ impl Flow<'_> {
             let own = doc.about(d);
             if !own.is_empty() {
                 self.y += self.px(24.0);
-                self.words(&own, x + pad, w - 2.0 * pad, 14.0);
+                self.words(&own, x + pad, w - 2.0 * pad, Tone::OPERATION);
                 self.y += self.px(14.0);
             }
             let style = self.sans(12.0, 400, INK);
@@ -130,7 +131,7 @@ impl Flow<'_> {
         let (bx, bw) = (x + pad, w - 2.0 * pad);
         let v: Vec<(String, openapi::Open)> = all.into_iter().flat_map(|(n, v)| v.into_iter().map(move |p| (n.clone(), p))).collect();
         let rows: Vec<Row> = v.iter().map(|(place, p)| Row::of(doc, place, p)).collect();
-        let first = self.names(&rows, bw);
+        let first = self.names(&rows, 96.0, bw);
         self.heads(&[("Name", bx, 12.0), ("Description", bx + first, 12.0)], bx, bw);
         for (r, (place, p)) in rows.iter().zip(&v) {
             let top = self.y + self.px(10.0);
@@ -139,8 +140,8 @@ impl Flow<'_> {
             let own = sub(sub(id, place), &r.name);
             let (dx, dw) = (bx + first, bw - first);
             let mut first = r.about.is_empty();
-            self.words(&r.about, dx, dw, 16.0);
-            if r.about.len() > 1 && r.facts.is_empty() {
+            self.words(&r.about, dx, dw, Tone::PARAMETER);
+            if r.about.len() > 1 && r.facts.is_empty() && matches!(r.about.last(), Some(Block { kind: Kind::Paragraph(..), .. })) {
                 self.y += self.px(16.0);
             }
             for (n, t) in &r.facts {
@@ -162,20 +163,20 @@ impl Flow<'_> {
         self.y += pad;
     }
     /// How much room the names of a table take.
-    fn names(&self, v: &[Row], w: f32) -> f32 {
+    fn names(&self, v: &[Row], least: f32, w: f32) -> f32 {
         let style = self.fixed(12.0, 600, INK);
         let name = self.sans(16.0, 400, INK);
         let widest = v.iter().map(|r| {
-            let more = if r.required { self.px(66.0) } else { 0.0 };
+            let more = if r.required { self.px(73.0) } else { 0.0 };
             (self.wide(&r.name, SpanStyle { weight: if r.required { 700 } else { 400 }, ..name }) + more).max(self.wide(&format!("{}{}", r.kind, r.format), style))
         });
-        widest.fold(self.px(96.0), f32::max).min(w * 0.5)
+        widest.fold(self.px(least), f32::max).min(w * 0.5)
     }
     fn name(&mut self, r: &Row, x: f32, y: f32, first: f32) -> f32 {
         let mut y = y;
         let color = if r.gone { INK.with_alpha(128) } else { INK };
         let style = SpanStyle { weight: if r.required { 700 } else { 400 }, ..self.sans(16.0, 400, color) };
-        let (nw, h) = self.say(&r.name, style, x, y, Some(first), Align::Start);
+        let (nw, h) = if r.name.is_empty() { (0.0, -self.px(5.0)) } else { self.say(&r.name, style, x, y, Some(first), Align::Start) };
         if r.required {
             let red = self.sans(16.0, 700, Color::rgb(255, 0, 0));
             let (sw, _) = self.say("*", red, x + nw + self.px(4.0), y, None, Align::Start);
@@ -223,13 +224,14 @@ impl Flow<'_> {
             let xml = now.to_lowercase().contains("xml");
             let e = sample::example(doc, Some((body, &p.seen)), if xml { "xml" } else { "" }, Sides { read: false, write: true }, None);
             let look = Look { sides: Sides { read: false, write: true }, deep: 2 };
+            self.y += self.px(4.0);
             let shown = self.sample(doc, e.as_ref(), p.v.get("schema").map(|s| (s, &p.seen)), look, id, x, w);
             if shown {
                 self.y += self.px(8.0);
                 let style = self.sans(12.0, 700, INK);
                 self.say("Parameter content type", style, x, self.y, None, Align::Start);
-                self.choice(&media, pick, x, self.y + self.px(21.0), 230.0, w, INK);
-                self.y += self.px(51.0 + 8.0);
+                self.choice_within(&media, pick, x, self.y + self.px(21.0), self.least(w), w, INK, 1.0);
+                self.y += self.px(51.0 + 11.0);
             }
             return;
         }
@@ -326,7 +328,7 @@ impl Flow<'_> {
             self.field(&field, x, w);
         }
         if let Some(e) = chosen {
-            self.example_words(doc, e, x, w);
+            self.example_words(doc, e, Tone::PARAMETER, x, w);
         }
     }
 
@@ -396,25 +398,29 @@ impl Flow<'_> {
 
     /// Which of several examples is shown.
     fn examples(&mut self, names: &[String], id: u64, label: bool, x: f32, w: f32) -> usize {
-        let mut at = x;
+        let mut least = self.least(0.0);
         if label {
             let style = self.sans(14.4, 700, INK);
-            let (lw, _) = self.say("Examples:", style, x, self.y + self.px(4.0), None, Align::Start);
-            at += lw + self.px(8.0);
+            let (lw, _) = self.say("Examples:", style, x, self.y - self.px(3.0), None, Align::Start);
+            // Under the words, and as wide as both would be side by side.
+            let bold = self.sans(14.0, 700, INK);
+            let own = names.iter().map(|n| self.wide(n, bold)).fold(0.0, f32::max) / self.shop.k + 54.0;
+            least = lw / self.shop.k + 8.0 + own.max(least);
+            self.y += self.px(19.0);
         }
-        let (now, _) = self.choice(names, id, at, self.y, 230.0, x + w - at, INK);
-        self.y += self.px(32.0);
+        let (now, _) = self.choice(names, id, x, self.y, least, w, INK);
+        self.y += self.px(if label { 39.0 } else { 32.0 });
         now
     }
     /// What an example says of itself.
-    fn example_words(&mut self, doc: &Doc, e: &Value, x: f32, w: f32) {
+    fn example_words(&mut self, doc: &Doc, e: &Value, tone: Tone, x: f32, w: f32) {
         let bold = self.sans(14.0, 700, INK);
         let about = doc.about(e);
         if !about.is_empty() {
             self.y += self.px(18.0);
             let (_, h) = self.say("Example Description", bold, x, self.y, None, Align::Start);
-            self.y += h + self.px(8.0);
-            self.words(&about, x, w, 14.0);
+            self.y += h + self.px(15.0);
+            self.words(&about, x, w, tone);
         }
     }
 
@@ -439,8 +445,8 @@ impl Flow<'_> {
         let mut now = 0;
         if !media.is_empty() {
             let widest = media.iter().map(|m| self.wide(m, bold)).fold(0.0, f32::max);
-            let cw = (widest + self.px(54.0)).max(self.px(230.0)).min(w - 3.0 * pad - tw);
-            now = self.choice(&media, pick, x + w - pad - cw, y, 230.0, cw, INK).0;
+            let cw = (widest + self.px(54.0)).max(self.px(self.least(0.0))).min(w - 3.0 * pad - tw);
+            now = self.choice(&media, pick, x + w - pad - cw, y, self.least(0.0), cw, INK).0;
         }
         self.y += self.px(14.0);
         let (x, w) = (x + pad, w - 2.0 * pad);
@@ -468,8 +474,8 @@ impl Flow<'_> {
         let form = own.as_ref().filter(|o| form && sample::kind(doc, &o.v) == "object" && !o.v.map("properties").is_empty());
         let (x, w) = if form.is_some() { (x + pad, w - 2.0 * pad) } else { (x, w) };
         if !about.is_empty() {
-            self.y += self.px(if form.is_some() { 33.0 } else { 0.0 });
-            self.words(&about, x, w, 14.0);
+            self.y += self.px(if form.is_some() { 36.0 } else { 18.0 });
+            self.words(&about, x, w, Tone::OPERATION);
             self.y += self.px(14.0);
         }
         if let Some(o) = form {
@@ -494,13 +500,13 @@ impl Flow<'_> {
                     }
                 })
                 .collect();
-            let first = self.names(&rows, w);
-            self.y += self.px(6.0);
+            let first = self.names(&rows, 72.0, w);
+            self.y += self.px(if about.is_empty() { 20.0 } else { 1.0 });
             for r in &rows {
                 let top = self.y + self.px(10.0);
                 let bottom = self.name(r, x, top, first);
                 self.y = top;
-                self.words(&r.about, x + first, w - first, 14.0);
+                self.words(&r.about, x + first, w - first, Tone::FORM);
                 self.y = self.y.max(bottom) + self.px(10.0);
             }
             self.y += self.px(80.0);
@@ -515,9 +521,12 @@ impl Flow<'_> {
         let given = if m.v.get("examples").is_some() { chosen.and_then(|e| e.get("value")) } else { m.v.get("example") };
         let sides = Sides { read: false, write: true };
         let e = sample::example(doc, schema.map(|s| (s, &m.seen)), media, sides, given).unwrap_or_default();
+        self.in_body = true;
         self.sample(doc, Some(&e), schema.map(|s| (s, &m.seen)), Look { sides, deep: 2 }, id, x, w);
+        self.in_body = false;
         if let Some(e) = chosen {
-            self.example_words(doc, e, x, w);
+            self.example_words(doc, e, Tone::EXAMPLE, x, w);
+            self.y += self.px(if doc.about(e).is_empty() { 0.0 } else { 14.0 });
         }
         self.y += self.px(60.0);
     }
@@ -539,9 +548,9 @@ impl Flow<'_> {
             let widest = made.iter().map(|m| self.wide(m, bold)).fold(0.0, f32::max);
             let small = self.sans(12.0, 700, INK);
             let label = self.wide("Response content type", small);
-            let cw = (widest + self.px(54.0)).max(self.px(230.0)).min(w - 4.0 * pad - label - self.wide("Responses", bold));
+            let cw = (widest + self.px(54.0)).max(self.px(self.least(0.0))).min(w - 4.0 * pad - label - self.wide("Responses", bold));
             self.say("Response content type", small, x + w - pad - cw - label - self.px(10.0), y + self.px(6.0), None, Align::Start);
-            let now = self.choice(&made, sub(id, "produces"), x + w - pad - cw, y, 230.0, cw, INK).0;
+            let now = self.choice(&made, sub(id, "produces"), x + w - pad - cw, y, self.least(0.0), cw, INK).0;
             media = made[now].clone();
         }
         self.y += pad;
@@ -570,7 +579,8 @@ impl Flow<'_> {
             self.y += self.px(10.0);
             let top = self.y;
             let (_, h) = self.say(code, style, bx, top, Some(first - self.px(6.0)), Align::Start);
-            let mut bottom = top + h;
+            // Without words, the line of the links is what gives the row its height.
+            let mut bottom = top + if !doc.is_two() && doc.about(&r.v).is_empty() { h.max(self.px(24.0)) } else { h };
             self.answer(doc, &r.v, &r.seen, &media, !doc.is_two() && leads == Some(i), sub(sub(id, "answers"), code), bx + first, inner);
             if !doc.is_two() {
                 let end = self.go(top);
@@ -597,7 +607,7 @@ impl Flow<'_> {
             self.y += h + self.px(14.0);
             let about = doc.about(&l);
             if !about.is_empty() {
-                self.words(&about, x, w, 14.0);
+                self.words(&about, x, w, Tone::OPERATION);
                 self.y += self.px(14.0);
             }
             let (_, h) = self.say(&link_words(&l), self.fixed(14.0, 400, INK), x, self.y, Some(w), Align::Start);
@@ -609,7 +619,7 @@ impl Flow<'_> {
     fn answer(&mut self, doc: &Doc, r: &Value, seen: &Seen, media: &str, leads: bool, id: u64, x: f32, w: f32) {
         let about = doc.about(r);
         if !about.is_empty() {
-            self.words(&about, x, w, 16.0);
+            self.words(&about, x, w, Tone::RESPONSE);
         }
         let sides = Sides { read: true, write: doc.is_two() };
         let look = Look { sides: Sides { read: true, write: false }, deep: 2 };
@@ -618,7 +628,7 @@ impl Flow<'_> {
             let given = r.get("examples").and_then(|e| e.get(media)).filter(|v| v.truthy());
             let e = sample::example(doc, schema, media, sides, given);
             if e.is_some() || schema.is_some() {
-                self.y += self.px(6.0);
+                self.y += self.px(4.0);
                 self.sample(doc, e.as_ref(), schema, look, id, x, w);
             }
         } else if let Some(content) = r.get("content").filter(|c| c.is_map()) {
@@ -628,25 +638,31 @@ impl Flow<'_> {
             let (_, h) = self.say("Media type", small, x, self.y, None, Align::Start);
             let pick = sub(id, "media");
             let top = self.y;
+            // JSON where there is a choice, whatever stands first.
+            self.shop.picked_or(pick, all.iter().position(|m| m == "application/json").unwrap_or(0));
             let edge = if leads { Color::rgb(0, 0x80, 0) } else { INK };
-            let (now, cw) = if all.is_empty() { (0, 0.0) } else { self.choice(&all, pick, x, top + h + self.px(2.0), 230.0, w, edge) };
+            let (now, cw) = if all.is_empty() { (0, 0.0) } else { self.choice(&all, pick, x, top + h + self.px(2.0), self.least(0.0), w, edge) };
             let empty = Value::Map(vec![]);
             let m = doc.open(content.entries().get(now).map_or(&empty, |c| &c.1), seen);
             let examples: Vec<(String, Value)> = m.v.map("examples").iter().map(|(n, e)| (n.clone(), doc.follow(e).into_owned())).collect();
             self.y = top + h + self.px(35.0);
             if leads {
                 let mut r = Rich::plain("Controls ");
-                r.push("Accept", &[Mark::Mono, Mark::Bold]);
+                r.push("Accept", &[Mark::Mono]);
                 r.push(" header.", &[]);
                 let green = SpanStyle { color: Color::rgb(0, 0x80, 0), ..small };
                 let (_, h) = self.say_rich(&r, green, x, self.y + self.px(2.0), None, Align::Start);
                 self.y += h + self.px(2.0);
+            } else {
+                self.y -= self.px(5.0);
             }
             let mut chosen = None;
             if !examples.is_empty() {
                 let left = x + cw + self.px(14.0);
                 // Beside the media type, or under it where there is no room.
-                let beside = left + self.px(200.0) <= x + w;
+                let bold = self.sans(14.0, 700, INK);
+                let widest = names(&examples).iter().map(|n| self.wide(n, bold)).fold(0.0, f32::max) + self.px(54.0);
+                let beside = left + widest.max(self.px(self.least(0.0))) <= x + w;
                 let (ex, ey) = if beside { (left, top) } else { (x, self.y + self.px(8.0)) };
                 self.say("Examples", small, ex, ey, None, Align::Start);
                 let end = self.go(ey + h + self.px(2.0));
@@ -664,7 +680,7 @@ impl Flow<'_> {
                 self.sample(doc, e.as_ref(), schema, look, sub(id, all.get(now).map_or("", String::as_str)), x, w);
             }
             if let Some(e) = chosen {
-                self.example_words(doc, e, x, w);
+                self.example_words(doc, e, Tone::RESPONSE, x, w);
             }
         }
         let headers = r.map("headers");
@@ -678,36 +694,60 @@ impl Flow<'_> {
         let (_, h) = self.say("Headers:", bold, x, self.y, None, Align::Start);
         self.y += h + self.px(5.0);
         let line = self.fixed(12.0, 600, INK);
-        let gap = self.px(8.0);
-        // A third for each, and more for the names where they need it.
-        let name = v.iter().map(|h| self.wide(&h.0, line)).fold(0.0, f32::max) + self.px(16.0);
-        let name = name.max(w * 0.384).min(w * 0.5);
-        let kind = (w - name) * 0.375;
-        self.heads(&[("Name", x, 12.0), ("Description", x + name, 12.0), ("Type", x + w - kind, 12.0)], x, w);
-        for (n, h) in v {
-            if !h.is_map() {
-                continue;
+        let grey = SpanStyle { italic: true, color: Color::rgb(0x6b, 0x6b, 0x6b), ..line };
+        let rows: Vec<_> = v
+            .iter()
+            .filter(|h| h.1.is_map())
+            .map(|(n, h)| {
+                let o = doc.open(h, seen);
+                let s = o.v.get("schema").map(|s| doc.open(s, &o.seen));
+                let from = s.as_ref().map_or(&*o.v, |s| &*s.v);
+                let t = from.get("type").map(|t| match t {
+                    Value::List(l) => l.iter().map(Value::scalar).collect::<Vec<_>>().join(""),
+                    t => t.scalar(),
+                });
+                let e = s.as_ref().and_then(|s| s.v.get("example")).filter(|e| e.truthy());
+                let e = e.map(|e| format!("Example: {}", if e.is_map() { e.json(0) } else { sample::shown(e) }));
+                (n, doc.about(&o.v), t.unwrap_or_default(), e)
+            })
+            .collect();
+        let head = |f: &Self, s: &str| f.wide(s, bold);
+        let mut least = [self.px(72.0), head(self, "Description"), head(self, "Type")];
+        let mut most = least;
+        let old = (self.face, self.weight, self.body);
+        ((self.face, self.weight), self.body) = (self.hand(Tone::HEADER), 12.0);
+        for (n, about, t, e) in &rows {
+            let word = |f: &Self, s: &str, by: &[char]| s.split_inclusive(by).map(|w| f.wide(w.trim_end(), line)).fold(0.0, f32::max);
+            let (a, t) = (self.extent(about), self.wide(t, line));
+            let (e, ew) = e.as_ref().map_or((0.0, 0.0), |e| (self.wide(e, grey), word(self, e, &[' ', '-'])));
+            for (i, (l, m)) in [(word(self, n, &['-']), self.wide(n, line)), a, (t.max(ew), t.max(e))].into_iter().enumerate() {
+                (least[i], most[i]) = (least[i].max(l), most[i].max(m));
             }
-            let o = doc.open(h, seen);
-            self.y += self.px(10.0);
-            let top = self.y;
-            let (_, mut bottom) = self.say(n, line, x, top, Some(name - gap), Align::Start);
-            let about = doc.about(&o.v);
-            self.words(&about, x + name, w - name - kind - gap, 12.0);
-            let s = o.v.get("schema").map(|s| doc.open(s, &o.seen));
-            let from = s.as_ref().map_or(&*o.v, |s| &*s.v);
-            let t = from.get("type").map(|t| match t {
-                Value::List(l) => l.iter().map(Value::scalar).collect::<Vec<_>>().join(""),
-                t => t.scalar(),
-            });
-            let (_, h) = self.say(&t.unwrap_or_default(), line, x + w - kind, top, Some(kind), Align::Start);
-            bottom = bottom.max(h);
-            if let Some(e) = s.as_ref().and_then(|s| s.v.get("example")).filter(|e| e.truthy()) {
-                let grey = SpanStyle { italic: true, color: Color::rgb(0x6b, 0x6b, 0x6b), ..line };
-                let (_, eh) = self.say(&format!("Example: {}", if e.is_map() { e.json(0) } else { sample::shown(e) }), grey, x + w - kind, top + h, Some(kind), Align::Start);
-                bottom = bottom.max(h + eh);
+        }
+        (self.face, self.weight, self.body) = old;
+        let c = columns(&least, &most, w);
+        self.heads(&[("Name", x, 12.0), ("Description", x + c[0], 12.0), ("Type", x + c[0] + c[1], 12.0)], x, w);
+        // Each cell stands in the middle of its row; all but the names have their room above alone.
+        let (pad, room) = (self.px(10.0), self.px(0.5));
+        for (n, about, t, e) in &rows {
+            let (top, at) = (self.y, self.out.items.len());
+            let (_, nh) = self.say(n, line, x, top + pad, Some(c[0] + room), Align::Start);
+            let second = self.out.items.len();
+            self.y = top + pad;
+            self.words(about, x + c[0], c[1] + room, Tone::HEADER);
+            let ah = self.y - top - pad;
+            let third = self.out.items.len();
+            let (_, mut th) = self.say(t, line, x + c[0] + c[1], top + pad, Some(c[2] + room), Align::Start);
+            if let Some(e) = e {
+                th += self.say(e, grey, x + c[0] + c[1], top + pad + th, Some(c[2] + room), Align::Start).1;
             }
-            self.y = self.y.max(top + bottom) + self.px(8.0);
+            let h = (nh + 2.0 * pad).max(ah + pad).max(th + pad);
+            for (range, own) in [(at..second, nh + pad), (second..third, ah), (third..self.out.items.len(), th)] {
+                for i in &mut self.out.items[range] {
+                    i.rect.y += (h - pad - own) / 2.0;
+                }
+            }
+            self.y = top + h;
         }
     }
 
@@ -753,7 +793,7 @@ impl Flow<'_> {
             }
             at += tw;
         }
-        self.y += self.px(18.0 + 13.0);
+        self.y += self.px(18.0 + if self.in_body { 12.0 } else { 16.0 });
         inside(self, schema);
         !schema
     }
@@ -774,10 +814,13 @@ impl Flow<'_> {
     /// A dark sheet with code on it. One that is long scrolls in itself.
     pub(super) fn sheet(&mut self, e: &Example, x: f32, w: f32, field: bool) {
         let pad = self.px(if field { 10.0 } else { 6.0 });
-        let style = self.fixed(12.0, if field { 600 } else { 700 }, Color::WHITE);
-        let mut r = Rich::plain(&e.text);
+        let style = SpanStyle { anywhere: !field, ..self.fixed(12.0, if field { 600 } else { 700 }, Color::WHITE) };
+        let text = stops(&e.text);
+        let mut r = Rich::plain(&text);
         if e.json {
-            json_marks(&e.text, &mut r);
+            json_marks(&text, &mut r);
+        } else if text.starts_with('<') {
+            xml_marks(&text, &mut r);
         }
         let l = self.shape(&r, style, Some(w - 2.0 * pad), Align::Start, 1.5);
         let whole = l.height() + 2.0 * pad;
@@ -862,6 +905,65 @@ fn schema_of<'a>(doc: &Doc, p: &'a Value) -> (Option<&'a Value>, Option<&'a str>
     match p.map("content").first() {
         Some((m, c)) => (c.get("schema"), Some(m)),
         None => (p.get("schema"), None),
+    }
+}
+
+/// A tab goes to the next eighth column, as on the page.
+fn stops(s: &str) -> std::borrow::Cow<'_, str> {
+    if !s.contains('\t') {
+        return s.into();
+    }
+    let mut out = String::with_capacity(s.len() * 2);
+    let mut column = 0;
+    for c in s.chars() {
+        match c {
+            '\t' => {
+                let n = 8 - column % 8;
+                out.extend(std::iter::repeat_n(' ', n));
+                column += n;
+            }
+            c => {
+                column = if c == '\n' { 0 } else { column + 1 };
+                out.push(c);
+            }
+        }
+    }
+    out.into()
+}
+
+/// The colours of XML: its head, remarks, tags with their values, signs by name.
+fn xml_marks(s: &str, r: &mut Rich) {
+    let mut paint = |from: usize, to: usize, c: Color| r.marks.push((from..to, Mark::Color(c)));
+    let mut at = 0;
+    while let Some(n) = s[at..].find(['<', '&']) {
+        let from = at + n;
+        let rest = &s[from..];
+        let end = |by: &str| rest.find(by).map_or(s.len(), |e| from + e + by.len());
+        at = if rest.starts_with("<!--") {
+            let to = end("-->");
+            paint(from, to, Color::rgb(0x88, 0x88, 0x88));
+            to
+        } else if rest.starts_with("<?") {
+            let to = end("?>");
+            paint(from, to, Color::rgb(0xfc, 0x9b, 0x9b));
+            to
+        } else if rest.starts_with('<') {
+            let to = end(">");
+            paint(from, to, Color::rgb(0x62, 0xc8, 0xf3));
+            let mut q = from;
+            while let Some(a) = s[q..to].find('"').map(|a| q + a) {
+                let b = s[a + 1..to].find('"').map_or(to, |b| a + b + 2);
+                paint(a, b, Color::rgb(0xa2, 0xfc, 0xa2));
+                q = b;
+            }
+            to
+        } else {
+            let long = rest.find(';').filter(|&e| e < 10 && !rest[..e].contains(char::is_whitespace)).map_or(1, |e| e + 1);
+            if long > 1 {
+                paint(from, from + long, Color::rgb(0xd3, 0x63, 0x63));
+            }
+            from + long
+        };
     }
 }
 

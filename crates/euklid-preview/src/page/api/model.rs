@@ -136,7 +136,7 @@ impl Flow<'_> {
                 self.said(&more, true, left, inner);
                 let about = doc.about(v);
                 if !about.is_empty() {
-                    self.words(&about, left, inner, 12.0);
+                    self.words(&about, left, inner, Tone::MODEL);
                 }
                 self.outside(v, left, inner);
                 if let Some(i) = v.get("items").filter(|i| i.is_map()) {
@@ -174,7 +174,7 @@ impl Flow<'_> {
         if !about.is_empty() {
             let h = row(self, "description:", true, true);
             let y = self.y;
-            self.words(&about, x + first, w - first, 12.0);
+            self.words(&about, x + first, w - first, Tone::MODEL);
             self.y = self.y.max(y + h);
         }
         if let Some((d, url)) = v.get("externalDocs").and_then(|d| Some((d, d.text("url")?))) {
@@ -254,7 +254,7 @@ impl Flow<'_> {
         self.said(&more, false, x, w);
         let about = doc.about(v);
         if !about.is_empty() {
-            self.words(&about, x, w, 12.0);
+            self.words(&about, x, w, Tone::MODEL);
         }
         self.outside(v, x, w);
         let look = v.map("xml");

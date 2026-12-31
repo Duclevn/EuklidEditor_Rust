@@ -91,9 +91,14 @@ fn words(p: &mut Page) -> String {
 fn picture(p: &mut Page, name: &str) {
     let Ok(dir) = std::env::var("SHOTS") else { return };
     p.clear_selection();
-    let (w, h) = (width(), (p.content_height().ceil() as u32).clamp(1, 12000));
-    p.resize(w, h, 1.0);
-    while p.work(Duration::from_secs(5)) {}
+    let w = width();
+    let mut h = 0;
+    // What is long in itself is known only once it is seen.
+    for _ in 0..3 {
+        h = (p.content_height().ceil() as u32).clamp(1, 12000);
+        p.resize(w, h, 1.0);
+        while p.work(Duration::from_secs(5)) {}
+    }
     let mut d = vec![0; (w * h * 4) as usize];
     p.paint(&mut euklid_paint::Canvas::new(&mut d, w, h));
     d.as_chunks_mut::<4>().0.iter_mut().for_each(|c| c[3] = 255);

@@ -3,7 +3,7 @@ use euklid_glyph::Look;
 use crate::{Canvas, Color, Rect};
 use parley::{
     Alignment, AlignmentOptions, BaselineShift, AlignmentBaseline, FontContext, FontFamily, FontStyle, FontWeight, InlineBox,
-    InlineBoxKind, LayoutContext, LineHeight, OverflowWrap, PositionedLayoutItem, StyleProperty, TextWrapMode, VerticalAlign,
+    InlineBoxKind, LayoutContext, LineHeight, OverflowWrap, PositionedLayoutItem, StyleProperty, TextWrapMode, VerticalAlign, WordBreak,
 };
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -122,11 +122,13 @@ pub struct SpanStyle {
     pub raise: f32,
     /// Room after each letter, in pixels.
     pub after: f32,
+    /// A line may end between any two letters. Counts for the whole text.
+    pub anywhere: bool,
 }
 
 impl SpanStyle {
     pub fn new(font: FontKind, size: f32, color: Color) -> Self {
-        Self { font, size, weight: 400, italic: false, color, underline: false, strike: false, raise: 0.0, after: 0.0 }
+        Self { font, size, weight: 400, italic: false, color, underline: false, strike: false, raise: 0.0, after: 0.0, anywhere: false }
     }
     pub fn bold(self) -> Self {
         Self { weight: 700, ..self }
@@ -383,6 +385,9 @@ impl TextEngine {
         }
         if base.strike {
             b.push_default(StyleProperty::Strikethrough(true));
+        }
+        if base.anywhere {
+            b.push_default(StyleProperty::WordBreak(WordBreak::BreakAll));
         }
         if line_height > 0.0 {
             b.push_default(LineHeight::FontSizeRelative(line_height));

@@ -311,6 +311,11 @@ export global Model {
     in property <bool> terminal-link;
     callback terminal-tab(int, int, length, length);
     callback terminal-tab-close(int);
+    // The tab whose name is typed now, and the name it begins with.
+    in property <int> terminal-renaming: -1;
+    in property <string> terminal-name;
+    // Whether the name is kept, and whether the shell takes the keys again.
+    callback terminal-rename(string, bool, bool);
     callback terminal-pointer(int, int, length, length, KeyboardModifiers);
     callback terminal-left();
     // Files that a command wrote, offered to the preview; empty for none.

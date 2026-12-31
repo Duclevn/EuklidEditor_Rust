@@ -151,7 +151,7 @@ fn examples_are_made_as_there() {
     // From here on it would go round in circles.
     assert_eq!(e("{\"$ref\":\"#/components/schemas/P\"}"), "{\n  \"p\": \"string\",\n  \"n\": 0\n}");
     let x = example("application/xml", "{\"$ref\":\"#/components/schemas/P\"}", "\"P\":{\"type\":\"object\",\"xml\":{\"name\":\"pet\"},\"properties\":{\"id\":{\"type\":\"integer\",\"xml\":{\"attribute\":true}},\"t\":{\"type\":\"array\",\"xml\":{\"wrapped\":true},\"items\":{\"type\":\"string\",\"example\":\"a<b\"}}}}");
-    assert_eq!(x, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<pet id=\"0\">\n\t<t>\n\t\t<t>a&lt;b</t>\n\t</t>\n</pet>");
+    assert_eq!(x, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<pet id=\"0\">\n        <t>\n                <t>a&lt;b</t>\n        </t>\n</pet>");
 }
 
 #[test]
@@ -169,6 +169,25 @@ fn a_huge_example_ends_and_says_so() {
     assert!(start.elapsed() < Duration::from_secs(20), "{:?}", start.elapsed());
 }
 
+/// JSON stands chosen in an answer that has it, whatever comes first. The body of a request begins with the first.
+#[test]
+fn json_comes_first_in_an_answer() {
+    let of = |a: &str, b: &str| format!(r#"{{"application/{a}":{{"example":"<{a}/>"}},"application/{b}":{{"example":{{"{b}":1}}}}}}"#);
+    let text = api(&format!(r#"{{"/a":{{"post":{{"requestBody":{{"content":{}}},"responses":{{"200":{{"description":"ok","content":{}}}}}}}}}}}"#, of("xml", "json"), of("xml", "json")), "");
+    let all = all_open(&text);
+    let (body, answer) = all.split_once("Responses").expect("both parts");
+    assert!(body.contains("</notagname>") && !body.contains("\"json\": 1"), "{body}");
+    assert!(answer.contains("\"json\": 1") && !answer.contains("notagname"), "{answer}");
+}
+/// Tabs were drawn as boxes; an example that is a text is read as YAML where YAML is asked for.
+#[test]
+fn xml_and_yaml_are_set_as_there() {
+    let pet = r#"{"type":"object","xml":{"name":"pet"},"properties":{"name":{"type":"string"}}}"#;
+    let shown = example("application/xml", pet, "");
+    assert!(shown.contains("\n        <name>string</name>\n"), "{shown}");
+    let shown = all_open(&api(r#"{"/a":{"get":{"responses":{"200":{"description":"ok","content":{"application/yaml":{"example":"a: 1\nb: [2]\n"}}}}}}}"#, ""));
+    assert!(shown.contains("a: 1\nb:\n  - 2"), "{shown}");
+}
 #[test]
 fn a_choice_changes_what_is_shown() {
     let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/apis/kitchen-3.0.yaml")).unwrap();

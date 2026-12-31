@@ -150,6 +150,8 @@ pub struct App {
     pub untitled: u32,
     /// Menus that have a title of their own in the bar.
     titles_shown: usize,
+    /// The terminal whose name is typed now.
+    pub renaming: Option<u64>,
     /// The window is under 700 px wide.
     compact: bool,
     pub closed: Vec<crate::documents::Closed>,
@@ -284,6 +286,7 @@ impl App {
             history: History::new(10, 100),
             untitled: 0,
             compact: false,
+            renaming: None,
             titles_shown: commands::TITLES.len(),
             closed: vec![],
             terminals: vec![],

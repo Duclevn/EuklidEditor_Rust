@@ -732,25 +732,16 @@ impl App {
                 self.new_terminal(Some(s), f);
             }
             "terminal.renameTab" => {
+                if !self.model().get_show_terminal() {
+                    self.show_terminal(true);
+                }
                 let t = &self.terminals[self.terminal];
-                let id = t.id;
-                let now = if t.custom_title.is_empty() { self.terminal_label(self.terminal) } else { t.custom_title.clone() };
-                self.dialog(crate::app::Dialog {
-                    default: 0,
-                    title: "Rename the terminal".into(),
-                    text: "Leave the name empty to show the shell's own title.".into(),
-                    buttons: vec!["Rename".into(), "Cancel".into()],
-                    input: Some(now),
-                    warning: false,
-                    links: vec![],
-                    answer: Box::new(move |a, i, text| {
-                        if let (Some(0), Some(t)) = (i, a.terminals.iter_mut().find(|t| t.id == id)) {
-                            t.custom_title = text.trim().chars().take(28).collect();
-                        }
-                        a.touch_chrome();
-                        a.focus(Place::Terminal);
-                    }),
-                });
+                let name = if t.custom_title.is_empty() { self.terminal_label(self.terminal) } else { t.custom_title.clone() };
+                self.renaming = None;
+                self.model().set_terminal_renaming(-1);
+                self.model().set_terminal_name(name.into());
+                self.renaming = Some(self.terminals[self.terminal].id);
+                self.touch_chrome();
             }
             "terminal.closeOtherTabs" => self.close_terminals(Some(self.terminals[self.terminal].id)),
             "terminal.closeAllTabs" => self.close_terminals(None),

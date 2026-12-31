@@ -529,6 +529,18 @@ impl App {
     pub fn terminal_label(&self, i: usize) -> String {
         labels(&self.terminals).swap_remove(i)
     }
+    /// The name typed in the tab itself; an empty one gives back the shell's own title.
+    pub fn name_terminal(&mut self, text: &str, keep: bool, back: bool) {
+        // Taking the field away tells that it lost the focus.
+        let Some(id) = self.renaming.take() else { return };
+        if let Some(t) = self.terminals.iter_mut().find(|t| t.id == id).filter(|_| keep) {
+            t.custom_title = text.trim().chars().take(28).collect();
+        }
+        self.touch_chrome();
+        if back {
+            self.focus(Place::Terminal);
+        }
+    }
     pub fn refresh_terminal_tabs(&mut self) {
         let infos = self
             .terminals
@@ -556,6 +568,8 @@ impl App {
             .collect();
         update_tabs(&self.term_tabs, infos);
         let m = self.model();
+        let renaming = self.renaming.and_then(|id| self.terminals.iter().position(|t| t.id == id));
+        m.set_terminal_renaming(renaming.map_or(-1, |i| i as i32));
         m.set_terminal_named(self.terminals.iter().any(|t| !t.custom_title.is_empty()));
         m.set_terminal_full(self.terminals.len() >= MOST_TABS);
         m.set_terminal_running(self.terminals.get(self.terminal).is_some_and(|t| t.term.is_running()));

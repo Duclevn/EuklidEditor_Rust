@@ -375,6 +375,30 @@ def a_narrow_window(w):
     assert text_of(w) == "m%E1%BB%99t"
 
 
+def a_terminal_gets_a_name(w):
+    w.start()
+    w.key("ctrl+shift+t")
+    time.sleep(1.5)
+    def rename(name, *k):
+        w.key("ctrl+shift+p")
+        time.sleep(0.3)
+        w.type("Rename Terminal Tab")
+        w.key("Return")
+        time.sleep(0.3)
+        w.type(name)
+        w.key(*k)
+        time.sleep(0.3)
+    # The keys go to the shell again when the name is done, also when it is given up.
+    rename("bản dựng", "Return")
+    w.type("echo a > one.txt")
+    w.key("Return")
+    rename("khác", "Escape")
+    w.type("echo b > two.txt")
+    w.key("Return")
+    time.sleep(0.5)
+    assert (w.work / "one.txt").exists() and (w.work / "two.txt").exists(), w.said()
+
+
 def the_terminal(w):
     w.start()
     w.key("ctrl+shift+t")

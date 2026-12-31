@@ -96,6 +96,7 @@ their licence does not allow it.
 | PlantUML, diagrams of seven projects that no correction was made for | 396 | the words of all that 1.1.1 draws are there | 5 mistakes here, corrected since. 18 are drawn only here (1.1.1 gives up or takes more than 25 s); a `par2` stands below what is before it, where 1.1.1 draws it over that |
 | SVG, 1,211 files that no correction was made for | 1,211 | all but one kind (labels in HTML, corrected since) | what moves is shown at its start |
 | OpenAPI and Swagger, real APIs, the words of all operations opened | 198 | 174 to the last word, 18 more within 1 % | 6: in 3 1.1.1 shows less (a reference it refuses, `allOf` under a member named `properties`, errors of its own); two texts made for a pattern; one was the same in a second measurement |
+| OpenAPI and Swagger, other real APIs, the height of the page with all operations open, 600 and 900 px wide | 112 | 96 within 1 % (half within 0.13 %) | the rest shows addresses that 1.1.1 leaves out, or has long words by a tag |
 | The same, 148 other APIs that no correction was made for | 129 that 1.1.1 shows whole | 102 to the last word, 17 more within 1 % | 10: one mistake here, corrected since (a list of objects as the value of a field); 1.1.1 shows less or gives up on the others |
 | PDF, the test files of pdf.js, page by page against PDFium | 1,119 | 925, and 41 a hair apart | 48 look otherwise (colour curves for print, slanted fallback letters, damaged files); 88 look the same, but some of their letters are found or copied otherwise; 4 have a blank page; 8 open only here and 5 only in PDFium |
 | SVG: logos, flags, icons and drawings of programs | 639 | 614, and 14 a hair apart | 11: draw.io drawings with their texts in HTML, and two pictures one hundred times as tall as wide |
@@ -125,7 +126,7 @@ their licence does not allow it.
 ### The window
 
 - Dialogs, Settings, Compare and About stand inside the main window, not in windows of their own.
-- Menus that are taller than the window scroll.
+- Menus that are taller than the window scroll; Qt sets them in columns.
 - The User Guide opens as a tab; 1.1.1 has a window with a list of contents.
 - Reset Settings has a button "Reset, Shortcuts Too" in place of a box to tick.
 - `file.closeAll` is there as a command.
