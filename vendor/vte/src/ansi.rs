@@ -245,6 +245,9 @@ struct ProcessorState<T: Timeout> {
     /// Last processed character for repetition.
     preceding_char: Option<char>,
 
+    /// Euklid Editor: what a program asks for with DECRQSS.
+    asked: Option<String>,
+
     /// State for synchronized terminal updates.
     sync_state: SyncState<T>,
 }
@@ -516,6 +519,12 @@ pub trait Handler {
     fn move_down_freely(&mut self, lines: usize) {
         self.move_down(lines);
     }
+
+    /// Euklid Editor: DECRQSS.
+    fn report_setting(&mut self, _asked: &str) {}
+
+    /// Euklid Editor: `CSI ? 6 n`.
+    fn report_cursor_extended(&mut self) {}
 
     /// Euklid Editor: `CSI ! p`.
     fn soft_reset(&mut self) {}
@@ -1325,21 +1334,24 @@ where
     }
 
     #[inline]
-    fn hook(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: char) {
-        debug!(
-            "[unhandled hook] params={:?}, ints: {:?}, ignore: {:?}, action: {:?}",
-            params, intermediates, ignore, action
-        );
+    fn hook(&mut self, _params: &Params, intermediates: &[u8], ignore: bool, action: char) {
+        self.state.preceding_char = None;
+        // Euklid Editor: DECRQSS, what is set now.
+        self.state.asked = (!ignore && intermediates == [b'$'] && action == 'q').then(String::new);
     }
 
     #[inline]
     fn put(&mut self, byte: u8) {
-        debug!("[unhandled put] byte={:?}", byte);
+        if let Some(a) = self.state.asked.as_mut().filter(|a| a.len() < 8) {
+            a.push(byte as char);
+        }
     }
 
     #[inline]
     fn unhook(&mut self) {
-        debug!("[unhandled unhook]");
+        if let Some(a) = self.state.asked.take() {
+            self.handler.report_setting(&a);
+        }
     }
 
     #[inline]
@@ -1721,6 +1733,7 @@ where
                     unhandled!()
                 }
             },
+            ('n', [b'?']) if next_param_or(0) == 6 => handler.report_cursor_extended(),
             ('n', []) => handler.device_status(next_param_or(0) as usize),
             ('P', []) => handler.delete_chars(next_param_or(1) as usize),
             ('p', [b'$']) => {

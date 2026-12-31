@@ -196,6 +196,12 @@ impl<T> Storage<T> {
 
     /// Update the raw storage buffer.
     #[inline]
+    /// Euklid Editor: the same, with another number of rows on the screen.
+    pub fn replace_all(&mut self, vec: Vec<Row<T>>, visible_lines: usize) {
+        self.replace_inner(vec);
+        self.visible_lines = visible_lines;
+    }
+
     pub fn replace_inner(&mut self, vec: Vec<Row<T>>) {
         self.len = vec.len();
         self.inner = vec;

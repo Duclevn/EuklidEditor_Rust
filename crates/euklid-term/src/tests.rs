@@ -708,6 +708,7 @@ fn picture(t: &Terminal) -> serde_json::Value {
         "x": g.cursor.point.column.0, "y": g.cursor.point.line.0,
         "rows": screen().map(row).collect::<Vec<_>>(), "at": screen().map(looks).collect::<Vec<_>>(),
         "hist": (1..=history.min(30)).rev().map(|l| row(Line(-l))).collect::<Vec<_>>(),
+        "wraps": screen().map(|l| g[Point::new(l, Column(columns - 1))].flags.contains(Flags::WRAPLINE) as u8).collect::<Vec<_>>(),
         "alt": m.contains(TermMode::ALT_SCREEN),
         "modes": [m.contains(TermMode::APP_CURSOR), m.contains(TermMode::APP_KEYPAD), m.contains(TermMode::BRACKETED_PASTE), m.contains(TermMode::INSERT), mouse, m.contains(TermMode::ORIGIN), m.contains(TermMode::FOCUS_IN_OUT), m.contains(TermMode::LINE_WRAP)],
     })
@@ -718,6 +719,98 @@ pub(crate) fn sized(columns: usize, rows: usize, t: &mut Terminal) {
     let (w, h) = ((columns as f32 + 0.5) * t.cell_w + left + pad + 14.0, (rows as f32 + 0.5) * t.cell_h + 2.0 * pad);
     t.resize(w as u32, h as u32, 1.0);
     assert_eq!(t.columns_rows(), (columns, rows));
+}
+
+/// Lines that wrap anew take the blank rows below; the row that the console names for its cursor stays the right one.
+#[test]
+fn another_size() {
+    let new = |pulls: bool, text: &str| {
+        let mut t = Terminal::new(Appearance { scrollback: 1000, ..Default::default() }, Rc::new(TermTheme::default()));
+        t.term.pulls_history = pulls;
+        sized(30, 8, &mut t);
+        t.feed(text.as_bytes(), &mut vec![]);
+        t
+    };
+    let state = |t: &Terminal| (t.screen_text(), t.term.grid().cursor.point.line.0, t.term.grid().cursor.point.column.0, t.scroll_state().0);
+    for pulls in [true, false] {
+        let mut t = new(pulls, "012345678901234567890123456789\r\nPS> ");
+        sized(20, 8, &mut t);
+        assert_eq!(state(&t), ("012345678901234567890123456789\nPS>".into(), 2, 4, 0));
+        sized(40, 3, &mut t);
+        assert_eq!(state(&t), ("012345678901234567890123456789\nPS>".into(), 1, 4, 0));
+    }
+    // More rows: from the history, or blank ones where a console believes them blank.
+    let many: String = (0..20).map(|n| format!("line {n}\r\n")).collect::<String>() + "PS> ";
+    let mut t = new(true, &many);
+    sized(30, 10, &mut t);
+    assert_eq!((state(&t).1, t.screen_text().lines().next().unwrap()), (9, "line 11"));
+    let mut t = new(false, &many);
+    sized(30, 10, &mut t);
+    assert_eq!((state(&t).1, t.screen_text().lines().next().unwrap()), (7, "line 13"));
+}
+
+/// Whatever the sizes, no letter is lost or doubled, and the cursor stays on its letter.
+#[test]
+fn many_sizes_keep_every_letter() {
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut next = move |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    for round in 0..300 {
+        let mut t = Terminal::new(Appearance { scrollback: 4000, ..Default::default() }, Rc::new(TermTheme::default()));
+        t.term.pulls_history = round % 2 == 0;
+        sized(10 + next(60), 4 + next(20), &mut t);
+        let mut lines = vec![];
+        for n in 0..next(40) {
+            let piece = ["漢字", "ab c", "ề", "x", "👩\u{200d}💻", "-----------", "\x1b[31mr\x1b[0m"];
+            lines.push(format!("{n}:{}", (0..next(40)).map(|_| piece[next(piece.len())]).collect::<String>()));
+        }
+        t.feed((lines.join("\r\n") + "\r\n@").as_bytes(), &mut vec![]);
+        // On the sign, not behind it.
+        t.feed(b"\x08", &mut vec![]);
+        let letters = |t: &Terminal| t.all_text().replace(['\n', ' '], "");
+        let before = letters(&t);
+        for _ in 0..12 {
+            let (c, r) = (2 + next(120), 1 + next(40));
+            sized(c, r, &mut t);
+            assert_eq!(letters(&t), before, "round {round}, {c} x {r}");
+            let g = t.term.grid();
+            assert_eq!(g[g.cursor.point].c, '@', "round {round}, {c} x {r}\n{}", t.screen_text());
+            if t.term.pulls_history {
+                let whole = t.output_lines(5000).iter().filter(|l| !l.text.trim().is_empty()).count();
+                assert_eq!(whole, lines.len() + 1);
+            }
+        }
+    }
+}
+
+/// What xterm.js 6 answers to the questions of programs, and so what 1.1.1 did.
+#[test]
+fn answers_to_programs() {
+    for (asked, answer) in [
+        ("\x1b[6n", "\x1b[1;3R"),
+        ("\x1b[5n", "\x1b[0n"),
+        ("\x1b[c", "\x1b[?1;2c"),
+        ("\x1b[0c", "\x1b[?1;2c"),
+        ("\x1b[>c", "\x1b[>0;276;0c"),
+        ("\x1b[?6n", "\x1b[?1;3R"),
+        ("\x1b[?2004$p", "\x1b[?2004;2$y"),
+        ("\x1b[?25$p", "\x1b[?25;1$y"),
+        ("\x1b[?1049$p", "\x1b[?1049;2$y"),
+        ("\x1b[4$p", "\x1b[4;2$y"),
+        ("\x1bP$qm\x1b\\", "\x1bP1$r0m\x1b\\"),
+        ("\x1bP$qr\x1b\\", "\x1bP1$r1;24r\x1b\\"),
+        ("\x1bP$q q\x1b\\", "\x1bP1$r1 q\x1b\\"),
+        ("\x1bP$q\"p\x1b\\", "\x1bP1$r61;1\"p\x1b\\"),
+    ] {
+        let mut t = Terminal::new(Appearance::default(), Rc::new(TermTheme::default()));
+        sized(80, 24, &mut t);
+        t.feed(format!("ab{asked}").as_bytes(), &mut vec![]);
+        assert_eq!(String::from_utf8_lossy(&t.said.borrow()), answer, "{asked:?}");
+    }
 }
 
 /// Plays sequences written by chance and writes the screens they leave, for `EUKLID_CASES=file EUKLID_SCREENS=file`.
@@ -750,6 +843,7 @@ fn sequences_by_chance_as_in_xterm() {
 fn played(case: &serde_json::Value) -> Terminal {
     let n = |v: &serde_json::Value| v.as_u64().unwrap() as usize;
     let mut t = Terminal::new(Appearance { scrollback: 1000, ..Default::default() }, Rc::new(TermTheme::default()));
+    t.term.pulls_history = case["win"] != true;
     sized(n(&case["c"]), n(&case["r"]), &mut t);
     for s in case["s"].as_array().unwrap() {
         match s.as_str() {

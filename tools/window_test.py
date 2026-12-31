@@ -253,9 +253,11 @@ class Agent:
         size = bytes([0x80 | len(data)]) if len(data) < 126 else b"\xfe" + struct.pack(">H", len(data))
         self.s.sendall(b"\x81" + size + bytes(4) + data)
 
-    def pressed(self, key):
+    def pressed(self, key, before=None):
         """The answer to a key. One pressed right after the change came up does nothing, and a busy computer shows it late."""
         for _ in range(4):
+            if before:
+                before()
             time.sleep(1)
             self.window.key(key)
             if (said := self.answer(1.5)) is not None:
@@ -308,8 +310,7 @@ def a_change_is_reviewed(w):
     # A look at another file, and back by the status bar.
     w.open("b.txt")
     assert agent.answer(0.5) is None, "to look elsewhere is no answer"
-    w.click(*REVIEW_WAITS)
-    assert (said := agent.pressed("ctrl+Return")) == ["FILE_SAVED", "one\nTWO\n"], said
+    assert (said := agent.pressed("ctrl+Return", lambda: w.click(*REVIEW_WAITS))) == ["FILE_SAVED", "one\nTWO\n"], said
     # Claude Code writes it now; for a program that does not, the editor does it a while later, with the ends of its lines.
     assert w.file("a.txt").read_bytes() == b"one\r\ntwo\r\n", "nobody writes under Claude Code's hands"
     w.until(lambda: w.file("a.txt").read_bytes() == b"one\r\nTWO\r\n", "the change in the file")

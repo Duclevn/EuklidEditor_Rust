@@ -223,6 +223,11 @@ impl Cell {
 
 impl GridCell for Cell {
     #[inline]
+    fn is_blank(&self) -> bool {
+        (self.c == ' ' || self.c == '\t') && !self.flags.contains(Flags::WIDE_CHAR_SPACER) && self.extra.as_ref().is_none_or(|e| e.zerowidth.is_empty())
+    }
+
+    #[inline]
     fn is_empty(&self) -> bool {
         (self.c == ' ' || self.c == '\t')
             && self.bg == Color::Named(NamedColor::Background)

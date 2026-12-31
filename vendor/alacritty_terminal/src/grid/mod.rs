@@ -10,6 +10,7 @@ use crate::index::{Column, Line, Point};
 use crate::term::cell::{Flags, ResetDiscriminant};
 use crate::vte::ansi::{CharsetIndex, StandardCharset};
 
+mod anew;
 pub mod resize;
 mod row;
 mod storage;
@@ -22,6 +23,11 @@ use self::storage::Storage;
 pub trait GridCell: Sized {
     /// Check if the cell contains any content.
     fn is_empty(&self) -> bool;
+
+    /// Euklid Editor: whether there is no letter in it, whatever its color.
+    fn is_blank(&self) -> bool {
+        self.is_empty()
+    }
 
     /// Perform an opinionated cell reset based on a template cell.
     fn reset(&mut self, template: &Self);

@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::System::Console::*;
 
-const CLEAN: &str = "\x1b[?1049l\x1b[?6l\x1b[?7h\x1b[4l\x1b[r\x1b[0m\x1b(B\x0f\x1b[?25h\x1b[H\x1b[2J\x1b[3J";
+const CLEAN: &str = "\x1b[?1049l\x1b[?6l\x1b[?7h\x1b[4l\x1b[r\x1b[0m\x1b(B\x0f\x1b[?25h\x1b[?5W\x1b[H\x1b[2J\x1b[3J";
 
 /// Runs inside of the console, started by the test below: writes what it is given and says what stands on the screen then.
 #[test]
@@ -23,7 +23,7 @@ fn inside_the_console() {
     unsafe {
         let mut mode = 0;
         GetConsoleMode(out, &mut mode);
-        SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING | ENABLE_PROCESSED_OUTPUT | ENABLE_WRAP_AT_EOL_OUTPUT);
+        SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING | ENABLE_PROCESSED_OUTPUT | ENABLE_WRAP_AT_EOL_OUTPUT | DISABLE_NEWLINE_AUTO_RETURN);
         SetConsoleOutputCP(65001);
     }
     let started = Instant::now();
@@ -148,6 +148,8 @@ fn read(p: &Path) -> Value {
     serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap()
 }
 
+/// Left out of the cases are the few where the console host errs itself: a wide character in the last column that it does not
+/// hand over, rows that it puts in a wrong order when the screen becomes much smaller.
 /// `EUKLID_CONSOLE_REPORT=file` keeps every step, to look at it elsewhere.
 #[test]
 fn the_console_and_this_terminal_show_the_same() {

@@ -123,6 +123,7 @@ their licence does not allow it.
 | Regular expressions, random | 40,000 | 34,141 | 5,850 are refused with a message; 9 others |
 | Terminal recordings of xterm.js | 65 | 65 | |
 | Terminal, sequences written by chance, each cell and its look beside xterm.js 6 | 7,000 | 99.2 % | the first round found 18 kinds of difference in rare sequences, all corrected. What is left: colours of blank cells in insert mode, wide characters without line wrap, tab stops and a saved cursor, which xterm.js keeps in a way of its own |
+| Terminal on Windows, against what the console host says it has on its screen (letters, cursor), with changes of size | 4,936 steps | 99.2 % | xterm.js 6 with the settings of 1.1.1 has 91 % of them. One real mistake was found here: a narrower pane pushed rows into the history while there were blank ones below, and what was typed then landed in a wrong row. What is left are mistakes of the console host itself |
 
 ## Settings and help
 
