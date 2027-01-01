@@ -31,6 +31,9 @@ def wrong(s, work):
         if len(tips) != len(set(tips)):
             out.append(f"group {i} has a file twice")
         f = g["file"]
+        if f and g["current"] >= len(g["tabs"]):
+            out.append(f"group {i} shows a file without a tab")
+            continue
         if f and f["path"] and f["text"] is not None and not g["tabs"][g["current"]]["modified"] and not g["notice"] and f["format"] == "UTF-8":
             try:
                 if Path(f["path"]).read_bytes().decode("utf-8", "replace") != f["text"]:
