@@ -126,7 +126,7 @@ their licence does not allow it.
 | Regions of code that fold in the same files: first line, last line and level | 187,006 | 99.7 % | nearly all in one sheet of icons whose brackets 1.1.1 counts below its lowest level. JavaScript and TypeScript 86.6 % of 15,341, for the texts in backquotes |
 | Terminal recordings of xterm.js | 65 | 65 | |
 | Terminal, sequences written by chance, each cell and its look beside xterm.js 6 | 7,000 | 99.2 % | the first round found 18 kinds of difference in rare sequences, all corrected. What is left: colours of blank cells in insert mode, wide characters without line wrap, tab stops and a saved cursor, which xterm.js keeps in a way of its own |
-| Terminal on Windows, against what the console host says it has on its screen (letters, cursor), with changes of size | 4,936 steps | 99.2 % | xterm.js 6 with the settings of 1.1.1 has 91 % of them. One real mistake was found here: a narrower pane pushed rows into the history while there were blank ones below, and what was typed then landed in a wrong row. What is left are mistakes of the console host itself |
+| Terminal on Windows, against what the console host says it has on its screen (letters, cursor), with changes of size | 4,936 steps | 99.2 % | xterm.js 6 with the settings of 1.1.1 has 91 % of them. One real mistake was found here: a narrower pane pushed rows into the history while there were blank ones below, and what was typed then landed in a wrong row. On 200 rows of sequences that were not used for it, case by case, 98.5 % are the same here and 93.6 % in xterm.js. What is left are mistakes of the console host itself |
 
 ## Settings and help
 

@@ -161,7 +161,7 @@ fn read(p: &Path) -> Value {
 
 /// Left out of the cases are the few where the console host errs itself: a wide character in the last column that it does not
 /// hand over, rows that it puts in a wrong order when the screen becomes much smaller, a line written twice after a full-screen
-/// program.
+/// program, a line break that it forgets after a letter in the last column.
 /// `EUKLID_CONSOLE_REPORT=file` keeps every step, to look at it elsewhere.
 #[test]
 fn the_console_and_this_terminal_show_the_same() {
@@ -190,10 +190,12 @@ fn the_console_and_this_terminal_show_the_same() {
                 };
                 let (theirs, ours, between) = inside.step(&write);
                 steps += 1;
-                // Where a hidden cursor went, or one in an empty row, the host may tell only with what it writes next: a
-                // place that is still wrong then counts.
-                let late = theirs != ours && theirs["rows"] == ours["rows"] && !std::mem::replace(&mut astray, true);
-                astray &= theirs != ours;
+                // Where a hidden cursor went the host does not tell, and where one is in an empty row now and then only with what
+                // it writes next: a place that is still wrong then counts.
+                let astray_now = theirs != ours && theirs["rows"] == ours["rows"];
+                let hidden = !inside.term.term.mode().contains(alacritty_terminal::term::TermMode::SHOW_CURSOR);
+                let late = astray_now && (hidden || !astray);
+                astray = astray_now && !hidden;
                 let same = theirs == ours || late;
                 report += &format!("{}\n", json!({"case": i, "step": k, "given": group, "same": same, "console": theirs, "ours": ours, "between": between}));
                 if !same && differs.is_none() {

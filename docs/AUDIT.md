@@ -11,7 +11,8 @@ not be run here; their public checklists were followed by hand.
 2. No part of the program is a browser engine, and nothing from the network is loaded by a preview.
 3. The largest debt is **size**: two functions of over 400 lines, and a program of 70 MB on Windows, where the engine for
    Mermaid takes most, about 13 MB.
-4. The window is tested by the real program: 33 runs in `tools/window_test.py`, every one of the 168 commands in one state
+4. The window is tested by the real program: 35 runs in `tools/window_test.py`, 46 in `tools/behaviour_test.py` after the
+   interface tests of 1.1.1, commands in any order checked against what the window shows in `tools/random_state.py`, every one of the 168 commands in one state
    after another in `tools/every_command.py`, keys and mouse at random in `tools/random_window.py`, files that are made,
    changed, renamed and killed at random in `tools/random_files.py`.
 5. **Windows** is a runner of GitHub: the tests, ConPTY, files, ways to end, times beside 1.1.1. Not seen there: a graphics
