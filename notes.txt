@@ -1,0 +1,75 @@
+screen modes: [(640, 480), (800, 600), (1024, 768), (1152, 864), (1280, 720), (1280, 800), (1280, 1024), (1366, 768), (1440, 900), (1600, 900), (1600, 1200), (1680, 1050), (1920, 1080)]
+set (1920, 1080) -> 0
+screen now: 1920 1080 dpi 96
+port: D:\a\EuklidEditor_Rust\EuklidEditor_Rust\target\release\euklid-editor.exe | 1.1.1: D:\a\EuklidEditor_Rust\EuklidEditor_Rust\old\EuklidEditor.exe
+new first_start ok
+old first_start ok
+new reading ok
+old reading ok
+new tools ok
+old tools ok
+new openapi ok
+old openapi ok
+new openapi_open ok
+old openapi_open ok
+new models ok
+old models ok
+new plain ok
+old plain ok
+new documents ok
+old documents ok
+new menus ok
+old menus ok
+new boxes ok
+old boxes ok
+new cmd in the terminal wrote: ['api', 'docs', 'listed-new.txt', 'package.json', 'README.md', 'src']
+new terminal done, but did not close by itself
+old cmd in the terminal wrote: ['api', 'docs', 'listed-old.txt', 'package.json', 'README.md', 'src']
+old terminal done, but did not close by itself
+new diagrams ok
+old diagrams ok
+new questions ok
+old questions ok
+new scaled ok
+old scaled ok
+new many_tabs ok
+old many_tabs ok
+new 20 tabs, just opened: memory: 64 MB in 1 processes
+new 20 tabs, each seen once: memory: 85 MB in 1 processes
+new memory_of_tabs ok
+old 20 tabs, just opened: memory: 481 MB in 8 processes
+old 20 tabs, each seen once: memory: 456 MB in 8 processes
+old memory_of_tabs ok
+new compare ok
+old compare ok
+new themes ok
+old themes ok
+new start until the window shows, s: [0.11, 0.12, 0.12]
+new README with its diagram, read: memory: 61 MB in 1 processes
+new wheel until a read document moves on the screen, ms: median 31.4, mean 30.9, 95 % 48.0, most 61.3; 0 of 60 without a change; one look takes 31.4
+new small memory: 48 MB in 1 processes
+new small: key until the window has drawn it, ms: median 3.8, mean 3.7, 95 % 4.6, most 5.0; 0 of 60 without a change; one look takes 0.1
+new small: key until it is on the screen, ms: median 30.8, mean 31.1, 95 % 47.6, most 61.8; 0 of 60 without a change; one look takes 30.8
+new 200k lines memory: 58 MB in 1 processes
+new 200k lines: key until the window has drawn it, ms: median 3.0, mean 3.2, 95 % 4.0, most 8.9; 2 of 60 without a change; one look takes 0.1
+new 200k lines: key until it is on the screen, ms: median 31.2, mean 33.0, 95 % 61.6, most 62.1; 2 of 60 without a change; one look takes 29.3
+new speed ok
+old start until the window shows, s: [0.16, 0.16, 0.26]
+old README with its diagram, read: memory: 455 MB in 8 processes
+old wheel until a read document moves on the screen, ms: median 31.5, mean 33.9, 95 % 47.7, most 48.1; 0 of 60 without a change; one look takes 31.5
+old small memory: 61 MB in 1 processes
+old small: key until the window has drawn it, ms: median 5.3, mean 5.4, 95 % 6.4, most 6.8; 0 of 60 without a change; one look takes 0.1
+old small: key until it is on the screen, ms: median 31.9, mean 32.9, 95 % 48.8, most 62.1; 0 of 60 without a change; one look takes 31.9
+old 200k lines memory: 72 MB in 1 processes
+old 200k lines: key until the window has drawn it, ms: median 8.0, mean 8.4, 95 % 10.1, most 16.3; 2 of 60 without a change; one look takes 0.1
+old 200k lines: key until it is on the screen, ms: median 31.6, mean 33.2, 95 % 61.9, most 62.4; 2 of 60 without a change; one look takes 29.5
+old speed ok
+screen modes: [(640, 480), (800, 600), (1024, 768), (1152, 864), (1280, 720), (1280, 800), (1280, 1024), (1366, 768), (1440, 900), (1600, 900), (1600, 1200), (1680, 1050), (1920, 1080)]
+set (1920, 1080) -> 0
+screen now: 1920 1080 dpi 96
+screen modes: [(640, 480), (800, 600), (1024, 768), (1152, 864), (1280, 720), (1280, 800), (1280, 1024), (1366, 768), (1440, 900), (1600, 900), (1600, 1200), (1680, 1050), (1920, 1080)]
+set (1920, 1080) -> 0
+screen now: 1920 1080 dpi 96
+screen modes: [(640, 480), (800, 600), (1024, 768), (1152, 864), (1280, 720), (1280, 800), (1280, 1024), (1366, 768), (1440, 900), (1600, 900), (1600, 1200), (1680, 1050), (1920, 1080)]
+set (1920, 1080) -> 0
+screen now: 1920 1080 dpi 96

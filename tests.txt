@@ -1,0 +1,1528 @@
+built in 816 s, 32 programs
+== euklid-app: euklid-editor
+running 25 tests
+test commands::tests::keys_are_well_formed_and_unique ... ok
+test commands::tests::menus_name_real_commands_once ... ok
+test commands::tests::user_keys_win ... ok
+test explorer::tests::natural_order ... ok
+test explorer::tests::folders_open_and_close ... ok
+test documents::tests::long_texts_change_in_one_place ... ok
+test settings_window::tests::a_draft_changes_only_its_own_lines ... ok
+test settings_window::tests::every_line_has_a_value ... ok
+test icons::tests::every_name_has_a_picture ... ok
+test explorer::tests::copies ... ok
+test single::tests::only_one_is_first ... ok
+test single::tests::places ... ok
+test tab_strip::tests::a_narrow_group_keeps_its_room_for_the_tabs ... ok
+test tab_strip::tests::its_buttons_bring_the_next_tab ... ok
+test shells::tests::finds_what_is_here ... ok
+test tab_strip::tests::tabs_shrink_before_they_scroll ... ok
+test tab_strip::tests::the_middle_goes ... ok
+test panels::panels_give_way_as_in_1_1_1 ... ok
+test terminals::tests::sizes_in_words ... ok
+test terminals::tests::the_most_telling_progress ... ok
+test theme::tests::everything_can_be_read ... ok
+test theme::tests::themes_are_complete ... ok
+test terminals::tests::names_of_tabs ... ok
+test tab_strip::tests::of_a_folder_the_end_stays ... ok
+test shells::tests::developer_prompts_from_vswhere ... ok
+
+successes:
+
+---- panels::panels_give_way_as_in_1_1_1 stdout ----
+11520 windows
+
+---- shells::tests::developer_prompts_from_vswhere stdout ----
+[
+    Shell {
+        name: "PowerShell 7",
+        program: "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+        arguments: [],
+        folder: "",
+        environment: [],
+        icon: "terminal",
+        own: false,
+    },
+    Shell {
+        name: "Windows PowerShell",
+        program: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        arguments: [],
+        folder: "",
+        environment: [],
+        icon: "terminal",
+        own: false,
+    },
+    Shell {
+        name: "Command Prompt",
+        program: "C:\\Windows\\system32\\cmd.exe",
+        arguments: [],
+        folder: "",
+        environment: [],
+        icon: "terminal",
+        own: false,
+    },
+    Shell {
+        name: "Git Bash",
+        program: "C:\\Program Files\\Git\\bin\\bash.exe",
+        arguments: [
+            "--login",
+            "-i",
+        ],
+        folder: "",
+        environment: [],
+        icon: "terminal",
+        own: false,
+    },
+]
+[
+    Shell {
+        name: "Developer Command Prompt for Visual Studio Enterprise 2026",
+        program: "C:\\Windows\\system32\\cmd.exe",
+        arguments: [
+            "/k",
+            "\"C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\Common7\\Tools\\VsDevCmd.bat\"",
+        ],
+        folder: "",
+        environment: [],
+        icon: "wrench",
+        own: false,
+    },
+    Shell {
+        name: "Developer PowerShell for Visual Studio Enterprise 2026",
+        program: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        arguments: [
+            "-NoExit",
+            "-Command",
+            "& { Import-Module \"C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\Common7\\Tools\\Microsoft.VisualStudio.DevShell.dll\"; Enter-VsDevShell 5a125ac1 -SkipAutomaticLocation }",
+        ],
+        folder: "",
+        environment: [],
+        icon: "wrench",
+        own: false,
+    },
+]
+
+
+successes:
+    commands::tests::keys_are_well_formed_and_unique
+    commands::tests::menus_name_real_commands_once
+    commands::tests::user_keys_win
+    documents::tests::long_texts_change_in_one_place
+    explorer::tests::copies
+    explorer::tests::folders_open_and_close
+    explorer::tests::natural_order
+    icons::tests::every_name_has_a_picture
+    panels::panels_give_way_as_in_1_1_1
+    settings_window::tests::a_draft_changes_only_its_own_lines
+    settings_window::tests::every_line_has_a_value
+    shells::tests::developer_prompts_from_vswhere
+    shells::tests::finds_what_is_here
+    single::tests::only_one_is_first
+    single::tests::places
+    tab_strip::tests::a_narrow_group_keeps_its_room_for_the_tabs
+    tab_strip::tests::its_buttons_bring_the_next_tab
+    tab_strip::tests::of_a_folder_the_end_stays
+    tab_strip::tests::tabs_shrink_before_they_scroll
+    tab_strip::tests::the_middle_goes
+    terminals::tests::names_of_tabs
+    terminals::tests::sizes_in_words
+    terminals::tests::the_most_telling_progress
+    theme::tests::everything_can_be_read
+    theme::tests::themes_are_complete
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
+== euklid-app: euklid-editor: ended with 0 after 1 s
+== euklid-core: editing
+running 12 tests
+test back_and_forward ... ok
+test closing_brackets ... ok
+test enter_in_markdown ... ok
+test indentation_of_a_file ... ok
+test json ... ok
+test comparing_lines ... ok
+test tables ... ok
+test tasks_and_headings ... ok
+test xml ... ok
+test base64_and_addresses ... ok
+test comparing_long_texts ... ok
+test large_and_deep_documents ... ok
+
+successes:
+
+successes:
+    back_and_forward
+    base64_and_addresses
+    closing_brackets
+    comparing_lines
+    comparing_long_texts
+    enter_in_markdown
+    indentation_of_a_file
+    json
+    large_and_deep_documents
+    tables
+    tasks_and_headings
+    xml
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+== euklid-core: editing: ended with 0 after 1 s
+== euklid-core: encodings
+running 6 tests
+test chosen_by_the_user ... ok
+test names ... ok
+test text_or_not ... ok
+test pages ... ok
+test any_text_is_exact_or_refused ... ok
+test any_bytes_come_back ... ok
+
+successes:
+
+successes:
+    any_bytes_come_back
+    any_text_is_exact_or_refused
+    chosen_by_the_user
+    names
+    pages
+    text_or_not
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s
+== euklid-core: encodings: ended with 0 after 1 s
+== euklid-core: euklid_core
+running 97 tests
+test auto_close::tests::rules ... ok
+test diff::tests::lines_and_endings ... ok
+test diff::tests::edits_make_the_other_text ... ok
+test diff::tests::rows_stay_level ... ok
+test diff::tests::simple_pairs ... ok
+test encoding::tests::code_pages_are_exact ... ok
+test encoding::tests::every_byte_comes_back ... ok
+test files::tests::a_file_is_the_same_by_any_of_its_names ... ok
+test diff::tests::as_short_as_can_be ... ok
+test files::tests::a_new_name_never_covers_a_file ... ok
+test files::tests::sizes ... ok
+test files::tests::the_old_text_outlives_a_full_disk ... ok
+test files::tests::what_cannot_be_written_says_so_and_stays ... ok
+test files::tests::replaces_whole_files ... ok
+test find::tests::dialect ... ok
+test find::tests::replacements ... ok
+test formatting::tests::a_comment_among_declarations_may_hold_anything ... ok
+test diff::tests::long_and_hopeless ... ok
+test formatting::tests::json_documents ... ok
+test formatting::tests::json_problems ... ok
+test formatting::tests::xml_documents ... ok
+test fuzzy::tests::ranks_like_a_person ... ok
+test globs::tests::patterns ... ok
+processed file: C:\Users\user~1\AppData\Local\Temp\.tmp2sDwL8\?n.txt
+Successfully processed 1 files; Failed processing 0 files
+test ide::lock::tests::stale_files_go ... ok
+test ide::protocol::tests::answers_without_the_editor ... ok
+test ide::protocol::tests::checks_the_arguments_of_tools ... ok
+test ide::socket::tests::breaks_off_on_bad_frames ... ok
+test ide::socket::tests::frames_in_any_pieces ... ok
+test formatting::tests::deep ... ok
+test ide::tests::refuses_everyone_else ... ok
+test ide::tests::talks_with_a_client_that_has_the_token ... ok
+test files::tests::nobody_sees_half_a_file ... ok
+test indentation::tests::guesses ... ok
+test keybindings::tests::file ... ok
+test keybindings::tests::names ... ok
+test languages::tests::lookup ... ok
+test line_commands::tests::cases ... ok
+test line_commands::tests::commenting ... ok
+test line_commands::tests::copying_and_deleting ... ok
+test line_commands::tests::indenting ... ok
+test line_commands::tests::inserting_and_expanding ... ok
+test line_commands::tests::moving ... ok
+test line_commands::tests::tools ... ok
+test local_path::tests::forms ... ok
+test markdown_edit::tests::enter ... ok
+test markdown_edit::tests::fences ... ok
+test markdown_edit::tests::tables ... ok
+test markdown_edit::tests::tasks_and_headings ... ok
+test navigation::tests::walk ... ok
+test outline::tests::a_line_after_a_name ... ok
+test outline::tests::bounds ... ok
+test outline::tests::symbols_of_every_syntax ... ok
+test pcre::tests::signs_mean_what_they_did ... ok
+test pcre::tests::what_cannot_be_said_is_refused ... ok
+test preview_links::tests::files_beside_a_document ... ok
+test preview_links::tests::pages_on_the_web ... ok
+test search_files::tests::finds ... ok
+test search_files::tests::previews ... ok
+test search_files::tests::replaces ... ok
+test session::tests::a_damaged_list_does_not_take_the_texts_with_it ... ok
+test files::tests::windows_keeps_what_belongs_to_the_file ... ok
+test session::tests::a_write_that_fails_leaves_the_last_session ... ok
+test ide::tests::everyone_hears_of_the_end ... ok
+test session::tests::texts_without_a_list_come_back ... ok
+test session::tests::keeps_and_sweeps ... ok
+test settings::tests::reads_what_it_writes ... ok
+test settings::tests::rulers_from_text ... ok
+test settings::tests::what_a_hand_or_an_older_version_wrote ... ok
+test settings::tests::wrong_values_fall_back_alone ... ok
+test terminal::agents::tests::detects ... ok
+test terminal::agents::tests::quotes ... ok
+test terminal::agents::tests::references ... ok
+test terminal::links::tests::a_path_with_spaces_is_taken_whole_when_it_is_a_file ... ok
+test terminal::links::tests::addresses_that_may_open ... ok
+test terminal::links::tests::finds_files_and_addresses ... ok
+test terminal::links::tests::prompts ... ok
+test terminal::links::tests::resolves_only_local_files ... ok
+test terminal::profiles::tests::hiding_everything_shows_everything ... ok
+test terminal::profiles::tests::marks_only_an_interactive_powershell ... ok
+test terminal::profiles::tests::names_each_mistake_and_keeps_the_rest ... ok
+test terminal::profiles::tests::reads_every_field ... ok
+test terminal::profiles::tests::strips ... ok
+test terminal::profiles::tests::the_template_is_valid ... ok
+test terminal::typing::tests::blocks_of_shell_commands ... ok
+test terminal::typing::tests::changes_the_folder ... ok
+test terminal::typing::tests::dropped ... ok
+test terminal::typing::tests::references_and_notes ... ok
+test terminal::typing::tests::runs_a_file_in_each_shell ... ok
+test terminal::typing::tests::shells_and_files_that_run ... ok
+test terminal::typing::tests::typed_text ... ok
+test text_tools::tests::refusals ... ok
+test text_tools::tests::round_trips ... ok
+test workspace::tests::files_that_may_only_be_read_and_deep_folders_go ... ok
+Junction created for C:\Users\user~1\AppData\Local\Temp\.tmpN8nYtt\làm việc\elsewhere <<===>> C:\Users\user~1\AppData\Local\Temp\.tmpN8nYtt\ngoài
+Junction created for C:\Users\user~1\AppData\Local\Temp\.tmpN8nYtt\làm việc\a/b/deep <<===>> C:\Users\user~1\AppData\Local\Temp\.tmpN8nYtt\ngoài
+Junction created for C:\Users\user~1\AppData\Local\Temp\.tmpN8nYtt\làm việc\round <<===>> C:\Users\user~1\AppData\Local\Temp\.tmpN8nYtt\làm việc
+Junction created for C:\Users\user~1\AppData\Local\Temp\.tmpN8nYtt\làm việc\short <<===>> C:\Users\user~1\AppData\Local\Temp\.tmpN8nYtt\làm việc\a
+test workspace::tests::only_what_is_inside ... ok
+test settings::tests::a_broken_file_is_kept ... ok
+test session::tests::unsaved_texts_are_kept_whatever_their_number ... ok
+test ide::tests::those_that_say_nothing_keep_nobody_out ... ok
+
+successes:
+
+successes:
+    auto_close::tests::rules
+    diff::tests::as_short_as_can_be
+    diff::tests::edits_make_the_other_text
+    diff::tests::lines_and_endings
+    diff::tests::long_and_hopeless
+    diff::tests::rows_stay_level
+    diff::tests::simple_pairs
+    encoding::tests::code_pages_are_exact
+    encoding::tests::every_byte_comes_back
+    files::tests::a_file_is_the_same_by_any_of_its_names
+    files::tests::a_new_name_never_covers_a_file
+    files::tests::nobody_sees_half_a_file
+    files::tests::replaces_whole_files
+    files::tests::sizes
+    files::tests::the_old_text_outlives_a_full_disk
+    files::tests::what_cannot_be_written_says_so_and_stays
+    files::tests::windows_keeps_what_belongs_to_the_file
+    find::tests::dialect
+    find::tests::replacements
+    formatting::tests::a_comment_among_declarations_may_hold_anything
+    formatting::tests::deep
+    formatting::tests::json_documents
+    formatting::tests::json_problems
+    formatting::tests::xml_documents
+    fuzzy::tests::ranks_like_a_person
+    globs::tests::patterns
+    ide::lock::tests::stale_files_go
+    ide::protocol::tests::answers_without_the_editor
+    ide::protocol::tests::checks_the_arguments_of_tools
+    ide::socket::tests::breaks_off_on_bad_frames
+    ide::socket::tests::frames_in_any_pieces
+    ide::tests::everyone_hears_of_the_end
+    ide::tests::refuses_everyone_else
+    ide::tests::talks_with_a_client_that_has_the_token
+    ide::tests::those_that_say_nothing_keep_nobody_out
+    indentation::tests::guesses
+    keybindings::tests::file
+    keybindings::tests::names
+    languages::tests::lookup
+    line_commands::tests::cases
+    line_commands::tests::commenting
+    line_commands::tests::copying_and_deleting
+    line_commands::tests::indenting
+    line_commands::tests::inserting_and_expanding
+    line_commands::tests::moving
+    line_commands::tests::tools
+    local_path::tests::forms
+    markdown_edit::tests::enter
+    markdown_edit::tests::fences
+    markdown_edit::tests::tables
+    markdown_edit::tests::tasks_and_headings
+    navigation::tests::walk
+    outline::tests::a_line_after_a_name
+    outline::tests::bounds
+    outline::tests::symbols_of_every_syntax
+    pcre::tests::signs_mean_what_they_did
+    pcre::tests::what_cannot_be_said_is_refused
+    preview_links::tests::files_beside_a_document
+    preview_links::tests::pages_on_the_web
+    search_files::tests::finds
+    search_files::tests::previews
+    search_files::tests::replaces
+    session::tests::a_damaged_list_does_not_take_the_texts_with_it
+    session::tests::a_write_that_fails_leaves_the_last_session
+    session::tests::keeps_and_sweeps
+    session::tests::texts_without_a_list_come_back
+    session::tests::unsaved_texts_are_kept_whatever_their_number
+    settings::tests::a_broken_file_is_kept
+    settings::tests::reads_what_it_writes
+    settings::tests::rulers_from_text
+    settings::tests::what_a_hand_or_an_older_version_wrote
+    settings::tests::wrong_values_fall_back_alone
+    terminal::agents::tests::detects
+    terminal::agents::tests::quotes
+    terminal::agents::tests::references
+    terminal::links::tests::a_path_with_spaces_is_taken_whole_when_it_is_a_file
+    terminal::links::tests::addresses_that_may_open
+    terminal::links::tests::finds_files_and_addresses
+    terminal::links::tests::prompts
+    terminal::links::tests::resolves_only_local_files
+    terminal::profiles::tests::hiding_everything_shows_everything
+    terminal::profiles::tests::marks_only_an_interactive_powershell
+    terminal::profiles::tests::names_each_mistake_and_keeps_the_rest
+    terminal::profiles::tests::reads_every_field
+    terminal::profiles::tests::strips
+    terminal::profiles::tests::the_template_is_valid
+    terminal::typing::tests::blocks_of_shell_commands
+    terminal::typing::tests::changes_the_folder
+    terminal::typing::tests::dropped
+    terminal::typing::tests::references_and_notes
+    terminal::typing::tests::runs_a_file_in_each_shell
+    terminal::typing::tests::shells_and_files_that_run
+    terminal::typing::tests::typed_text
+    text_tools::tests::refusals
+    text_tools::tests::round_trips
+    workspace::tests::files_that_may_only_be_read_and_deep_folders_go
+    workspace::tests::only_what_is_inside
+
+test result: ok. 97 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.29s
+== euklid-core: euklid_core: ended with 0 after 5 s
+== euklid-core: formats
+running 2 tests
+test json_test_suite ... ok
+test xml_documents ... ok
+
+successes:
+
+---- json_test_suite stdout ----
+jsontestsuite: not here, see tools/collections.sh
+
+---- xml_documents stdout ----
+libxml2: not here, see tools/collections.sh
+resvg: not here, see tools/collections.sh
+XML: 0 documents, 0 refused, 0 otherwise
+
+
+successes:
+    json_test_suite
+    xml_documents
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== euklid-core: formats: ended with 0 after 0 s
+== euklid-core: killed
+running 3 tests
+test writer ... ok
+test a_file_is_the_old_or_the_new_one ... ok
+test unsaved_work_is_the_old_or_the_new_one ... ok
+
+successes:
+
+successes:
+    a_file_is_the_old_or_the_new_one
+    unsaved_work_is_the_old_or_the_new_one
+    writer
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.20s
+== euklid-core: killed: ended with 0 after 3 s
+== euklid-core: line_commands
+running 7 tests
+test cases ... ok
+test moving ... ok
+test copying_deleting_inserting ... ok
+test comments_and_indentation ... ok
+test tools_on_lines ... ok
+test tools_on_a_document ... ok
+test whole_lines ... ok
+
+successes:
+
+successes:
+    cases
+    comments_and_indentation
+    copying_deleting_inserting
+    moving
+    tools_on_a_document
+    tools_on_lines
+    whole_lines
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== euklid-core: line_commands: ended with 0 after 0 s
+== euklid-core: names
+running 9 tests
+test a_key_runs_one_command ... ok
+test keys_are_read_as_vs_code_writes_them ... ok
+test languages_by_name ... ok
+test letters_of_a_name ... ok
+test names_a_file_may_have ... ok
+test paths_after_a_rename ... ok
+test one_file_by_two_names ... ok
+test files_of_a_folder ... ok
+test symbols_of_a_file ... ok
+
+successes:
+
+successes:
+    a_key_runs_one_command
+    files_of_a_folder
+    keys_are_read_as_vs_code_writes_them
+    languages_by_name
+    letters_of_a_name
+    names_a_file_may_have
+    one_file_by_two_names
+    paths_after_a_rename
+    symbols_of_a_file
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+== euklid-core: names: ended with 0 after 0 s
+== euklid-core: search
+running 10 tests
+test below ... ok
+test it_stops_between_lines_and_matches ... ok
+test every_way_a_file_is_written ... ok
+test patterns ... ok
+test places_and_excerpts ... ok
+test what_is_asked ... ok
+test a_folder ... ok
+test what_replaces ... ok
+test like_a_plain_search ... ok
+test files_that_are_not_open ... ok
+
+successes:
+
+successes:
+    a_folder
+    below
+    every_way_a_file_is_written
+    files_that_are_not_open
+    it_stops_between_lines_and_matches
+    like_a_plain_search
+    patterns
+    places_and_excerpts
+    what_is_asked
+    what_replaces
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+== euklid-core: search: ended with 0 after 0 s
+== euklid-core: terminal_environment
+running 3 tests
+test a_path_after_an_installer ... ok
+test commands_on_a_path ... ok
+test what_a_shell_gets ... ok
+
+successes:
+
+successes:
+    a_path_after_an_installer
+    commands_on_a_path
+    what_a_shell_gets
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== euklid-core: terminal_environment: ended with 0 after 0 s
+== euklid-core: windows_only
+running 3 tests
+test folders_that_shells_report ... ok
+test no_file_of_the_workspace_is_reached_through_a_junction ... ok
+test command_prompt_takes_the_tool_from_the_path ... ok
+
+successes:
+
+successes:
+    command_prompt_takes_the_tool_from_the_path
+    folders_that_shells_report
+    no_file_of_the_workspace_is_reached_through_a_junction
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+== euklid-core: windows_only: ended with 0 after 0 s
+== euklid-edit: euklid_edit
+running 28 tests
+test buffer::tests::lines_and_graphemes ... ok
+test document::tests::many_edits_undo_as_one ... ok
+test document::tests::undo_joins_typing_and_knows_the_saved_state ... ok
+test document::tests::folds_and_marks ... ok
+test layout::tests::rows ... ok
+test document::tests::states_repair ... ok
+test tests::a_rectangle_is_pasted_as_a_block ... ok
+test tests::auto_closing ... ok
+test tests::brackets_find_each_other ... ok
+test tests::clipboard ... ok
+test tests::commands_and_tools ... ok
+test tests::comments_go_by_the_file ... ok
+test tests::composing_text ... ok
+test tests::cursors ... ok
+test tests::enter_and_indentation ... ok
+test tests::folding_hides_and_shows ... ok
+test tests::levels_of_folds ... ok
+test tests::mouse_selects ... ok
+test tests::moving_about ... ok
+test layout::tests::wrapping ... ok
+test layout::tests::positions ... ok
+test tests::raw_bytes_are_typed_as_they_are ... ok
+test tests::two_views_of_one_document ... ok
+test tests::typing_at_many_carets ... ok
+test tests::unikey_backspace_sequence ... ok
+test tests::wrapping_and_points ... ok
+test tests::paints_big_files_quickly ... ok
+test tests::a_far_bracket_is_found_in_pieces ... ok
+
+successes:
+
+---- tests::paints_big_files_quickly stdout ----
+open 87 MB: 536.0385ms
+jump to the end and paint: 12.6858ms
+a letter typed and painted: 13.496615ms
+a scrolled frame: 5.158035ms
+word wrap on: 323.2999ms
+
+
+successes:
+    buffer::tests::lines_and_graphemes
+    document::tests::folds_and_marks
+    document::tests::many_edits_undo_as_one
+    document::tests::states_repair
+    document::tests::undo_joins_typing_and_knows_the_saved_state
+    layout::tests::positions
+    layout::tests::rows
+    layout::tests::wrapping
+    tests::a_far_bracket_is_found_in_pieces
+    tests::a_rectangle_is_pasted_as_a_block
+    tests::auto_closing
+    tests::brackets_find_each_other
+    tests::clipboard
+    tests::commands_and_tools
+    tests::comments_go_by_the_file
+    tests::composing_text
+    tests::cursors
+    tests::enter_and_indentation
+    tests::folding_hides_and_shows
+    tests::levels_of_folds
+    tests::mouse_selects
+    tests::moving_about
+    tests::paints_big_files_quickly
+    tests::raw_bytes_are_typed_as_they_are
+    tests::two_views_of_one_document
+    tests::typing_at_many_carets
+    tests::unikey_backspace_sequence
+    tests::wrapping_and_points
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.47s
+== euklid-edit: euklid_edit: ended with 0 after 1 s
+== euklid-edit: like_the_original
+running 16 tests
+test bookmarks_go_with_their_lines ... ok
+test another_view_of_the_document ... ok
+test a_closed_region_opens_when_its_first_line_heads_it_no_more ... ok
+test a_formatted_text_keeps_the_caret_at_its_letter ... ok
+test brackets_close_and_wrap ... ok
+test enter_keeps_and_adds_indentation ... ok
+test folding_goes_by_levels ... ok
+test folds_never_change_the_text ... ok
+test line_commands_are_one_step ... ok
+test line_ends ... ok
+test many_places_at_once ... ok
+test the_next_of_the_same_word ... ok
+test columns_and_characters ... ok
+test undo_and_the_saved_state ... ok
+test cursors_on_other_lines ... ok
+test vietnamese_as_keyboards_send_it ... ok
+
+successes:
+
+successes:
+    a_closed_region_opens_when_its_first_line_heads_it_no_more
+    a_formatted_text_keeps_the_caret_at_its_letter
+    another_view_of_the_document
+    bookmarks_go_with_their_lines
+    brackets_close_and_wrap
+    columns_and_characters
+    cursors_on_other_lines
+    enter_keeps_and_adds_indentation
+    folding_goes_by_levels
+    folds_never_change_the_text
+    line_commands_are_one_step
+    line_ends
+    many_places_at_once
+    the_next_of_the_same_word
+    undo_and_the_saved_state
+    vietnamese_as_keyboards_send_it
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+== euklid-edit: like_the_original: ended with 0 after 0 s
+== euklid-edit: random
+running 3 tests
+test an_edited_text_looks_like_a_fresh_one ... ok
+test a_buffer_is_a_string ... ok
+test whatever_is_done_can_be_undone ... ok
+
+successes:
+
+successes:
+    a_buffer_is_a_string
+    an_edited_text_looks_like_a_fresh_one
+    whatever_is_done_can_be_undone
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.50s
+== euklid-edit: random: ended with 0 after 8 s
+== euklid-edit: samples
+running 3 tests
+test every_language_has_samples ... ok
+test folds_are_those_of_the_original ... ok
+test colours_are_those_of_the_original ... ok
+
+successes:
+
+successes:
+    colours_are_those_of_the_original
+    every_language_has_samples
+    folds_are_those_of_the_original
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+== euklid-edit: samples: ended with 0 after 0 s
+== euklid-edit: search
+running 15 tests
+test an_edit_moves_nothing_but_the_count ... ok
+test a_match_at_the_end_of_the_part ... ok
+test a_part_of_the_text ... ok
+test bookmarks ... ok
+test counting ... ok
+test groups ... ok
+test replacing_one_after_the_other ... ok
+test there_and_back ... ok
+test the_dialect ... ok
+test empty_matches ... ok
+test typing_looks_from_where_it_began ... ok
+test what_is_put_in_is_not_looked_through_and_is_one_step ... ok
+test too_much_is_refused_before_the_text_changes ... ok
+test more_than_are_counted_are_still_found ... ok
+test whatever_is_done_the_bar_tells_the_truth ... ok
+
+successes:
+
+successes:
+    a_match_at_the_end_of_the_part
+    a_part_of_the_text
+    an_edit_moves_nothing_but_the_count
+    bookmarks
+    counting
+    empty_matches
+    groups
+    more_than_are_counted_are_still_found
+    replacing_one_after_the_other
+    the_dialect
+    there_and_back
+    too_much_is_refused_before_the_text_changes
+    typing_looks_from_where_it_began
+    what_is_put_in_is_not_looked_through_and_is_one_step
+    whatever_is_done_the_bar_tells_the_truth
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+== euklid-edit: search: ended with 0 after 1 s
+== euklid-glyph: euklid_glyph
+running 1 test
+test tests::blending_keeps_its_ends ... ok
+
+successes:
+
+successes:
+    tests::blending_keeps_its_ends
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== euklid-glyph: euklid_glyph: ended with 0 after 0 s
+== euklid-paint: euklid_paint
+running 11 tests
+test canvas::tests::fill_respects_clip_and_blends ... ok
+test canvas::tests::scroll_moves_rows ... ok
+test canvas::tests::hex_colors ... ok
+test cells::tests::widths ... ok
+test surface::tests::a_new_size_starts_anew ... ok
+test text::tests::paints_text ... ok
+test cells::tests::paints_a_cluster_in_its_cell ... ok
+test text::tests::code_font_is_fixed_pitch_and_vietnamese_has_glyphs ... ok
+test text::tests::wraps_and_places_inline_boxes ... ok
+test surface::tests::keeps_what_a_whole_painting_gives ... ok
+test text::tests::signs_have_a_font ... ok
+
+successes:
+
+successes:
+    canvas::tests::fill_respects_clip_and_blends
+    canvas::tests::hex_colors
+    canvas::tests::scroll_moves_rows
+    cells::tests::paints_a_cluster_in_its_cell
+    cells::tests::widths
+    surface::tests::a_new_size_starts_anew
+    surface::tests::keeps_what_a_whole_painting_gives
+    text::tests::code_font_is_fixed_pitch_and_vietnamese_has_glyphs
+    text::tests::paints_text
+    text::tests::signs_have_a_font
+    text::tests::wraps_and_places_inline_boxes
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+== euklid-paint: euklid_paint: ended with 0 after 0 s
+== euklid-preview: any_order
+running 7 tests
+test pages_of_apis ... ok
+test portable_documents ... ok
+test pictures ... ok
+test pages_of_text ... ok
+test sites ... ok
+test tables ... ok
+test trees ... ok
+
+successes:
+
+---- pages_of_apis stdout ----
+apis: 59 rounds
+
+---- portable_documents stdout ----
+pdf: 160 rounds
+
+---- pictures stdout ----
+pictures: 87 rounds
+
+---- pages_of_text stdout ----
+pages: 149 rounds
+
+---- sites stdout ----
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+sites: 266 rounds
+
+---- tables stdout ----
+tables: 332 rounds
+
+---- trees stdout ----
+trees: 301 rounds
+
+
+successes:
+    pages_of_apis
+    pages_of_text
+    pictures
+    portable_documents
+    sites
+    tables
+    trees
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.05s
+== euklid-preview: any_order: ended with 0 after 6 s
+== euklid-preview: apis
+running 16 tests
+test a_choice_changes_what_is_shown ... ok
+test a_base_may_come_again_further_down ... ok
+test a_schema_that_is_shut_has_its_own_name ... ok
+test a_version_that_is_a_number_makes_no_api ... ok
+test an_example_of_xml_is_shown_as_it_is ... ok
+test broken_json_is_not_drawn_as_if_it_were_whole ... ok
+test examples_are_made_as_there ... ok
+test json_comes_first_in_an_answer ... ok
+test every_word_is_there ... ok
+test links_and_pictures_in_the_words_lead_nowhere ... ok
+test only_what_changed_is_laid_out_anew ... ok
+test references_to_elsewhere_are_refused ... ok
+test what_is_wrong_is_said_and_can_be_hidden ... ok
+test a_long_example_scrolls_in_itself ... ok
+test xml_and_yaml_are_set_as_there ... ok
+test a_huge_example_ends_and_says_so ... ok
+
+successes:
+
+successes:
+    a_base_may_come_again_further_down
+    a_choice_changes_what_is_shown
+    a_huge_example_ends_and_says_so
+    a_long_example_scrolls_in_itself
+    a_schema_that_is_shut_has_its_own_name
+    a_version_that_is_a_number_makes_no_api
+    an_example_of_xml_is_shown_as_it_is
+    broken_json_is_not_drawn_as_if_it_were_whole
+    every_word_is_there
+    examples_are_made_as_there
+    json_comes_first_in_an_answer
+    links_and_pictures_in_the_words_lead_nowhere
+    only_what_changed_is_laid_out_anew
+    references_to_elsewhere_are_refused
+    what_is_wrong_is_said_and_can_be_hidden
+    xml_and_yaml_are_set_as_there
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+== euklid-preview: apis: ended with 0 after 1 s
+== euklid-preview: collections
+running 4 tests
+test yaml_test_suite ... ok
+test commonmark ... ok
+test every_word_of_real_documents_is_shown ... ok
+test github_markdown ... ok
+
+successes:
+
+---- yaml_test_suite stdout ----
+yaml-test-suite: not here, see tools/collections.sh
+
+---- commonmark stdout ----
+commonmark-spec: not here, see tools/collections.sh
+
+---- every_word_of_real_documents_is_shown stdout ----
+documents: EUKLID_READMES names no folder with some
+
+---- github_markdown stdout ----
+cmark-gfm: not here, see tools/collections.sh
+cmark-gfm: not here, see tools/collections.sh
+cmark-gfm: not here, see tools/collections.sh
+
+
+successes:
+    commonmark
+    every_word_of_real_documents_is_shown
+    github_markdown
+    yaml_test_suite
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== euklid-preview: collections: ended with 0 after 0 s
+== euklid-preview: drawings
+running 9 tests
+test colors_however_they_are_written ... ok
+test a_drawing_may_bring_its_own_font ... ok
+test endless_variables ... ok
+test letters_from_css ... ok
+test rules_find_their_elements ... ok
+test sizes_places_and_the_page_from_css ... ok
+test html_inside ... ok
+test html_inside_without_end ... ok
+test any_style_is_survived ... ok
+
+successes:
+
+successes:
+    a_drawing_may_bring_its_own_font
+    any_style_is_survived
+    colors_however_they_are_written
+    endless_variables
+    html_inside
+    html_inside_without_end
+    letters_from_css
+    rules_find_their_elements
+    sizes_places_and_the_page_from_css
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.00s
+== euklid-preview: drawings: ended with 0 after 2 s
+== euklid-preview: euklid_preview
+running 52 tests
+test delimited::tests::a_long_cell_ends_between_letters ... ok
+test delimited::tests::quotes_and_line_breaks ... ok
+test delimited::tests::summaries_and_empty_lines_at_the_end ... ok
+test delimited::tests::separators ... ok
+test fields::tests::moments ... ok
+test format::tests::first_bytes ... ok
+test fields::tests::numbers_of_attributes ... ok
+test format::tests::formats ... ok
+test grid::tests::found_cells_come_into_view ... ok
+test grid::tests::a_table_is_read_chosen_and_copied ... ok
+test grid::tests::keys_walk_and_the_view_follows ... ok
+test html::tests::pages_become_blocks ... ok
+test markdown::tests::a_tilde_between_two_numbers_means_to ... ok
+test delimited::tests::hostile_texts ... ok
+test markdown::tests::blocks_in_the_cells_of_a_table ... ok
+test markdown::tests::formulas_and_money ... ok
+test markdown::tests::call_outs_of_three_kinds ... ok
+test markdown::tests::github_markdown ... ok
+test markdown::tests::front_matter_is_a_table ... ok
+test markdown::tests::names_of_headings ... ok
+test markdown::tests::what_would_run_or_swallow_is_words ... ok
+test delimited::tests::limits_and_counts ... ok
+test grid::tests::odd_tables ... ok
+test page::export::tests::what_is_seen_and_selected_leads_to_its_lines ... ok
+test page::export::tests::cuts_never_go_through_a_line ... ok
+test pdf::tests::a_highli*** ... ok
+test page::export::tests::a_short_and_a_long_document ... ok
+test pdf::tests::broken_files ... ok
+test pdf::tests::a_view ... ok
+test pdf::tests::layers_for_paper_stay_away ... ok
+test pdf::tests::fonts_with_a_wrong_table_of_glyphs ... ok
+test pdf::tests::pages_of_every_size ... ok
+test pdf::tests::text_that_no_map_explains ... ok
+test pdf::tests::words_and_links ... ok
+test pdf::tests::words_that_a_part_says_it_stands_for ... ok
+test pdf::tests::marks_without_a_picture_are_drawn ... ok
+test stage::tests::a_large_picture_fits_and_can_be_looked_at_closely ... ok
+test stage::tests::halves ... ok
+test structured::tests::numbers_are_as_javascript_writes_them ... ok
+test structured::tests::objects_are_as_javascript_has_them ... ok
+test page::export::tests::boxes_of_many_ranges ... ok
+test stage::tests::a_problem_leaves_the_last_drawing ... ok
+test tree::tests::a_filter_opens_and_dims ... ok
+test tree::tests::it_reads_as_in_the_original ... ok
+test tree::tests::a_new_text_keeps_the_folds_and_the_place ... ok
+test tree::tests::long_values_wrap ... ok
+test yaml::tests::documents_anchors_and_tags ... ok
+test tree::tests::it_folds_and_copies ... ok
+test yaml::tests::words_and_numbers ... ok
+test tree::tests::text_is_chosen_and_found ... ok
+test yaml::tests::mistakes_have_a_place ... ok
+test pdf::tests::a_closed_line_is_as_dark_as_an_open_one ... ok
+
+successes:
+
+successes:
+    delimited::tests::a_long_cell_ends_between_letters
+    delimited::tests::hostile_texts
+    delimited::tests::limits_and_counts
+    delimited::tests::quotes_and_line_breaks
+    delimited::tests::separators
+    delimited::tests::summaries_and_empty_lines_at_the_end
+    fields::tests::moments
+    fields::tests::numbers_of_attributes
+    format::tests::first_bytes
+    format::tests::formats
+    grid::tests::a_table_is_read_chosen_and_copied
+    grid::tests::found_cells_come_into_view
+    grid::tests::keys_walk_and_the_view_follows
+    grid::tests::odd_tables
+    html::tests::pages_become_blocks
+    markdown::tests::a_tilde_between_two_numbers_means_to
+    markdown::tests::blocks_in_the_cells_of_a_table
+    markdown::tests::call_outs_of_three_kinds
+    markdown::tests::formulas_and_money
+    markdown::tests::front_matter_is_a_table
+    markdown::tests::github_markdown
+    markdown::tests::names_of_headings
+    markdown::tests::what_would_run_or_swallow_is_words
+    page::export::tests::a_short_and_a_long_document
+    page::export::tests::boxes_of_many_ranges
+    page::export::tests::cuts_never_go_through_a_line
+    page::export::tests::what_is_seen_and_selected_leads_to_its_lines
+    pdf::tests::a_closed_line_is_as_dark_as_an_open_one
+    pdf::tests::a_highli***
+    pdf::tests::a_view
+    pdf::tests::broken_files
+    pdf::tests::fonts_with_a_wrong_table_of_glyphs
+    pdf::tests::layers_for_paper_stay_away
+    pdf::tests::marks_without_a_picture_are_drawn
+    pdf::tests::pages_of_every_size
+    pdf::tests::text_that_no_map_explains
+    pdf::tests::words_and_links
+    pdf::tests::words_that_a_part_says_it_stands_for
+    stage::tests::a_large_picture_fits_and_can_be_looked_at_closely
+    stage::tests::a_problem_leaves_the_last_drawing
+    stage::tests::halves
+    structured::tests::numbers_are_as_javascript_writes_them
+    structured::tests::objects_are_as_javascript_has_them
+    tree::tests::a_filter_opens_and_dims
+    tree::tests::a_new_text_keeps_the_folds_and_the_place
+    tree::tests::it_folds_and_copies
+    tree::tests::it_reads_as_in_the_original
+    tree::tests::long_values_wrap
+    tree::tests::text_is_chosen_and_found
+    yaml::tests::documents_anchors_and_tags
+    yaml::tests::mistakes_have_a_place
+    yaml::tests::words_and_numbers
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+== euklid-preview: euklid_preview: ended with 0 after 0 s
+== euklid-preview: following
+running 9 tests
+test a_page_without_a_width_is_looked_through_later ... ok
+test find_goes_on_from_where_it_began ... ok
+test a_heading_comes_to_the_top ... ok
+test forward_and_back ... ok
+test no_headings_and_nothing_at_all ... ok
+test what_is_chosen_and_found_goes_with_the_folds ... ok
+test a_long_document_is_followed_fast ... ok
+test a_long_list_is_one_list ... ok
+test many_small_things ... ok
+
+successes:
+
+---- many_small_things stdout ----
+"a\n\n" read 525.17ms  seen 708.65ms 
+"# a\n" read 852.92ms  seen 1.01s    
+"> a\n" read 55.57ms   seen 85.29ms  
+"- a\n" read 309.89ms  seen 447.15ms 
+"```\na\n```\n" read 171.00ms  seen 289.00ms 
+"    a\n" read 10.20ms   seen 46.12ms  
+"|a|b|\n|-|-|\n|1|2|\n\n" read 470.97ms  seen 618.51ms 
+"[a](b) " read 223.45ms  seen 290.29ms 
+"**a** " read 220.23ms  seen 347.16ms 
+"`a` " read 273.09ms  seen 506.70ms 
+"a\\\n" read 286.56ms  seen 359.79ms 
+"$a$ " read 344.89ms  seen 468.15ms 
+"![a](b)\n" read 185.29ms  seen 1.04s    
+"$$a$$\n\n" read 331.01ms  seen 376.76ms 
+"---\n" read 204.59ms  seen 266.38ms 
+"<b>a</b> " read 83.01ms   seen 217.88ms 
+"<div>\n\na\n\n</div>\n\n" read 100.61ms  seen 212.00ms 
+"~~a~~ " read 186.48ms  seen 242.77ms 
+"[^1]\n\n[^1]: a\n\n" read 1.24s     seen 1.38s    
+"- a\n  - b\n    - c\n" read 322.38ms  seen 473.14ms 
+"> > > a\n\n" read 531.34ms  seen 718.71ms 
+"&amp; " read 61.84ms   seen 82.40ms  
+"https://a.b/c " read 98.67ms   seen 183.10ms 
+"| a " read 1.62ms    seen 64.37ms  
+"*a_ " read 68.58ms   seen 134.33ms 
+"😀**a**" read 137.51ms  seen 349.24ms 
+"```rust\n+let a = 1;\n" read 6.94ms    seen 163.31ms 
+"```\n+a\n" read 28.73ms   seen 130.96ms 
+"1. a\n\n" read 366.14ms  seen 491.55ms 
+"<ul>\n+<li>a</li>\n" read 61.23ms   seen 173.13ms 
+"|a|b|\n|-|-|\n+|1|2|\n" read 507.43ms  seen 2.35s    
+
+
+successes:
+    a_heading_comes_to_the_top
+    a_long_document_is_followed_fast
+    a_long_list_is_one_list
+    a_page_without_a_width_is_looked_through_later
+    find_goes_on_from_where_it_began
+    forward_and_back
+    many_small_things
+    no_headings_and_nothing_at_all
+    what_is_chosen_and_found_goes_with_the_folds
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.15s
+== euklid-preview: following: ended with 0 after 8 s
+== euklid-preview: formulas
+running 3 tests
+test broken_formulas_say_so ... ok
+test formulas_stand_as_katex_sets_them ... ok
+test vietnamese_letters_keep_their_marks ... ok
+
+successes:
+
+successes:
+    broken_formulas_say_so
+    formulas_stand_as_katex_sets_them
+    vietnamese_letters_keep_their_marks
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+== euklid-preview: formulas: ended with 0 after 0 s
+== euklid-preview: mermaid
+running 3 tests
+test what_a_diagram_asks_for_comes_over_the_theme ... ok
+test words_of_a_page_inside_a_drawing_are_drawn ... ok
+test mermaids_own_samples_look_as_in_the_original ... ok
+
+successes:
+
+successes:
+    mermaids_own_samples_look_as_in_the_original
+    what_a_diagram_asks_for_comes_over_the_theme
+    words_of_a_page_inside_a_drawing_are_drawn
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+== euklid-preview: mermaid: ended with 0 after 1 s
+== euklid-preview: nonsense
+running 14 tests
+test apis ... ok
+test html_documents ... ok
+test drawings ... ok
+test formulas ... ok
+test markdown_documents ... ok
+test mermaid_diagrams ... ok
+test json_documents ... ok
+test pictures ... ok
+test portable_documents ... ok
+test open_apis ... ok
+test plantuml_diagrams ... ok
+test sites ... ok
+test yaml_documents ... ok
+test tables ... ok
+
+successes:
+
+---- apis stdout ----
+openapi: 315 documents, the slowest took 214 ms
+
+---- html_documents stdout ----
+html: 618 documents, the slowest took 36 ms
+
+---- drawings stdout ----
+svg: 3757 documents, the slowest took 212 ms
+
+---- formulas stdout ----
+katex: 871 documents, the slowest took 337 ms
+
+---- markdown_documents stdout ----
+markdown: 383 documents, the slowest took 84 ms
+
+---- mermaid_diagrams stdout ----
+mermaid: 284 documents, the slowest took 243 ms
+
+---- json_documents stdout ----
+json: 1783 documents, the slowest took 228 ms
+
+---- pictures stdout ----
+image: 20247 files, the slowest took 62.0879ms
+
+---- portable_documents stdout ----
+pdf: 2599 files, the slowest took 23.5171ms
+
+---- open_apis stdout ----
+apis: 13 documents, the slowest took 424 ms
+
+---- plantuml_diagrams stdout ----
+plantuml: 43 documents, the slowest took 483 ms
+
+---- sites stdout ----
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+ICU4X data error: No segmentation model for complex script: Chinese/Japanese
+html: 444 documents, the slowest took 109 ms
+
+---- yaml_documents stdout ----
+yaml: 457 documents, the slowest took 239 ms
+
+---- tables stdout ----
+csv: 391 documents, the slowest took 30 ms
+tsv: 648 documents, the slowest took 17 ms
+
+
+successes:
+    apis
+    drawings
+    formulas
+    html_documents
+    json_documents
+    markdown_documents
+    mermaid_diagrams
+    open_apis
+    pictures
+    plantuml_diagrams
+    portable_documents
+    sites
+    tables
+    yaml_documents
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.25s
+== euklid-preview: nonsense: ended with 0 after 10 s
+== euklid-preview: plantuml
+running 5 tests
+test a_drawing_fetches_no_file_and_no_address ... ok
+test notes_in_parts_beside_each_other ... ok
+test what_cannot_be_drawn_says_why ... ok
+test every_kind_of_diagram_stands_as_plantuml_draws_it ... ok
+test hostile_sources_end_with_a_word_not_with_the_program ... ok
+
+successes:
+
+successes:
+    a_drawing_fetches_no_file_and_no_address
+    every_kind_of_diagram_stands_as_plantuml_draws_it
+    hostile_sources_end_with_a_word_not_with_the_program
+    notes_in_parts_beside_each_other
+    what_cannot_be_drawn_says_why
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.29s
+== euklid-preview: plantuml: ended with 0 after 10 s
+== euklid-preview: sites
+running 28 tests
+test a_canvas_is_what_stands_in_it ... ok
+test a_caption_stands_ri*** ... ok
+test a_missing_picture_leaves_its_sign ... ok
+test a_report_in_vietnamese ... ok
+test a_form_shows_what_its_fields_hold ... ok
+test boxes_are_cut_to_a_shape ... ok
+test colours_of_a_gradient_stand_where_they_are_told ... ok
+test columns_of_a_table_go_by_what_they_hold ... ok
+test a_part_opens_and_shuts ... ok
+test lengths_in_colours_grow_with_the_screen ... ok
+test lines_go_round_a_float_and_no_further ... ok
+test lines_of_a_table_join ... ok
+test it_says_what_is_not_drawn_as_in_a_browser ... ok
+test a_page_is_read_like_the_others ... ok
+test padding_and_border_of_a_word_take_room ... ok
+test signs_of_a_list_as_the_page_wants_them ... ok
+test signs_of_lists_and_edges_have_the_place_and_colour_of_a_browser ... ok
+test nothing_is_asked_from_elsewhere ... ok
+test styles_of_the_page_are_followed ... ok
+test the_line_of_a_group_runs_through_its_title ... ok
+test the_ground_of_the_page_covers_all_of_it ... ok
+test what_fades_in_is_there ... ok
+test pictures_are_repeated_and_colours_run_as_told ... ok
+test what_an_older_engine_left_out_is_there ... ok
+test what_is_moved_from_its_place_is_drawn_there ... ok
+test what_is_not_shown_does_not_break_a_line ... ok
+test words_that_do_not_fit_end_in_three_dots ... ok
+test hostile_pages_end ... ok
+
+successes:
+
+---- hostile_pages_end stdout ----
+0: 3297 ms None
+1: 53 ms None
+2: 25 ms None
+3: 110 ms None
+4: 7 ms None
+5: 36 ms None
+6: 12 ms None
+7: 7 ms None
+8: 7 ms None
+9: 7 ms None
+10: 7 ms None
+11: 7 ms None
+12: 318 ms None
+13: 155 ms None
+14: 7 ms None
+15: 12 ms None
+16: 7 ms None
+17: 7 ms None
+18: 7 ms None
+19: 7 ms None
+20: 7 ms None
+21: 7 ms None
+
+
+successes:
+    a_canvas_is_what_stands_in_it
+    a_caption_stands_ri***
+    a_form_shows_what_its_fields_hold
+    a_missing_picture_leaves_its_sign
+    a_page_is_read_like_the_others
+    a_part_opens_and_shuts
+    a_report_in_vietnamese
+    boxes_are_cut_to_a_shape
+    colours_of_a_gradient_stand_where_they_are_told
+    columns_of_a_table_go_by_what_they_hold
+    hostile_pages_end
+    it_says_what_is_not_drawn_as_in_a_browser
+    lengths_in_colours_grow_with_the_screen
+    lines_go_round_a_float_and_no_further
+    lines_of_a_table_join
+    nothing_is_asked_from_elsewhere
+    padding_and_border_of_a_word_take_room
+    pictures_are_repeated_and_colours_run_as_told
+    signs_of_a_list_as_the_page_wants_them
+    signs_of_lists_and_edges_have_the_place_and_colour_of_a_browser
+    styles_of_the_page_are_followed
+    the_ground_of_the_page_covers_all_of_it
+    the_line_of_a_group_runs_through_its_title
+    what_an_older_engine_left_out_is_there
+    what_fades_in_is_there
+    what_is_moved_from_its_place_is_drawn_there
+    what_is_not_shown_does_not_break_a_line
+    words_that_do_not_fit_end_in_three_dots
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.45s
+== euklid-preview: sites: ended with 0 after 4 s
+== euklid-preview: words
+running 4 tests
+test sloppy_html_keeps_its_form ... ok
+test what_looks_like_a_tag_swallows_nothing ... ok
+test a_tag_that_ends_itself_does_not_go_deeper ... ok
+test no_word_of_html_is_lost_or_doubled ... ok
+
+successes:
+
+successes:
+    a_tag_that_ends_itself_does_not_go_deeper
+    no_word_of_html_is_lost_or_doubled
+    sloppy_html_keeps_its_form
+    what_looks_like_a_tag_swallows_nothing
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.85s
+== euklid-preview: words: ended with 0 after 1 s
+== euklid-syntax: euklid_syntax
+running 4 tests
+test tests::fences_name_their_language ... ok
+test tests::colours_the_original_does_not_have ... ok
+test tests::no_panics ... ok
+test tests::speed ... ok
+
+successes:
+
+---- tests::speed stdout ----
+38 MB/s
+
+
+successes:
+    tests::colours_the_original_does_not_have
+    tests::fences_name_their_language
+    tests::no_panics
+    tests::speed
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+== euklid-syntax: euklid_syntax: ended with 0 after 0 s
+== euklid-term: euklid_term
+running 31 tests
+test console_tests::inside_the_console ... ok
+test keys::tests::kitty_and_windows ... ok
+test keys::tests::xterm_sequences ... ok
+test scan::tests::finds_sequences_in_any_pieces ... ok
+test keys::tests::every_key_as_in_the_original ... ok
+test tests::a_program_that_ended_leaves_nothing ... ok
+test tests::another_size ... ok
+test tests::answers_to_programs ... ok
+test tests::boxes_have_no_gaps ... ok
+test tests::clearing_keeps_the_line_of_the_cursor ... ok
+test tests::feeds_and_marks ... ok
+test tests::lines_of_the_last_command ... ok
+test tests::finds_and_selects ... ok
+test tests::emoji_of_several_characters ... ok
+test tests::marks_survive_scrolling_and_wrapping ... ok
+test tests::many_sizes_keep_every_letter ... ok
+test tests::on_windows::a_real_shell ... ok
+test tests::on_windows::letters_of_every_kind ... ok
+test tests::nonsense ... ok
+test tests::on_windows::a_flood_and_a_close_in_the_middle ... ok
+test tests::on_windows::nothing_is_left_running ... ok
+test tests::on_windows::the_rest_after_cmd_c_stands_as_it_is ... ok
+test tests::pasting ... ok
+test tests::prompts_without_typed_text ... ok
+test tests::screens_to_compare ... ok
+test tests::sequences_by_chance_as_in_xterm ... ok
+test tests::the_recordings_of_xterm ... ok
+test tests::titles_are_one_plain_line ... ok
+test tests::on_windows::powershell_with_its_marks ... ok
+test tests::on_windows::the_first_size_and_ctrl_c_in_powershell ... ok
+test console_tests::the_console_and_this_terminal_show_the_same has been running for over 60 seconds
+test console_tests::the_console_and_this_terminal_show_the_same ... ok
+
+successes:
+
+---- tests::nonsense stdout ----
+175 rounds
+
+---- tests::on_windows::a_flood_and_a_close_in_the_middle stdout ----
+20,000 lines in 1.8538441s
+
+---- tests::on_windows::nothing_is_left_running stdout ----
+ended in 1.5090345s
+
+---- console_tests::the_console_and_this_terminal_show_the_same stdout ----
+6716 steps in 544 cases, 0 looked at again, 0 differ
+
+
+successes:
+    console_tests::inside_the_console
+    console_tests::the_console_and_this_terminal_show_the_same
+    keys::tests::every_key_as_in_the_original
+    keys::tests::kitty_and_windows
+    keys::tests::xterm_sequences
+    scan::tests::finds_sequences_in_any_pieces
+    tests::a_program_that_ended_leaves_nothing
+    tests::another_size
+    tests::answers_to_programs
+    tests::boxes_have_no_gaps
+    tests::clearing_keeps_the_line_of_the_cursor
+    tests::emoji_of_several_characters
+    tests::feeds_and_marks
+    tests::finds_and_selects
+    tests::lines_of_the_last_command
+    tests::many_sizes_keep_every_letter
+    tests::marks_survive_scrolling_and_wrapping
+    tests::nonsense
+    tests::on_windows::a_flood_and_a_close_in_the_middle
+    tests::on_windows::a_real_shell
+    tests::on_windows::letters_of_every_kind
+    tests::on_windows::nothing_is_left_running
+    tests::on_windows::powershell_with_its_marks
+    tests::on_windows::the_first_size_and_ctrl_c_in_powershell
+    tests::on_windows::the_rest_after_cmd_c_stands_as_it_is
+    tests::pasting
+    tests::prompts_without_typed_text
+    tests::screens_to_compare
+    tests::sequences_by_chance_as_in_xterm
+    tests::the_recordings_of_xterm
+    tests::titles_are_one_plain_line
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 246.94s
+== euklid-term: euklid_term: ended with 0 after 247 s
+443 tests passed; 0 of 32 programs failed

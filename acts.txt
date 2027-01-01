@@ -1,0 +1,77 @@
+ok      new the_x_of_the_window
+ok      old the_x_of_the_window
+ok      new alt_f4
+ok      old alt_f4
+ok      new ended_politely
+ok      old ended_politely
+new asked by Windows: 1, in 36 ms
+ok      new windows_shuts_down
+old asked by Windows: 1, in 73 ms
+ok      old windows_shuts_down
+ok      new killed
+ok      old killed
+new asks: []
+ok      new a_locked_file
+old asks: ['File Changed on Disk']
+ok      old a_locked_file
+new asks: [] file: b'a\r\n' still read-only: True
+ok      new a_read_only_file
+old asks: ['Save Failed'] file: b'a\r\n' still read-only: True
+ok      old a_read_only_file
+new asks: []
+ok      new a_file_without_rights
+old asks: ['Save Failed']
+ok      old a_file_without_rights
+new written: b'a\r\nx', hidden: True, stream: 'beside', same rights: True, same birth: True
+ok      new what_a_file_carries_stays
+old written: b'a\r\nx', hidden: True, stream: "[Errno 2] No such file or directory: 'C:\\\\orbit\\\\carries.txt:note'", same rights: True, same birth: True
+FAILED  old what_a_file_carries_stays - something of the file was lost
+new link still one: True, target: b'a\r\nx'
+ok      new a_link_stays_a_link
+old link still one: True, target: b'a\r\nx'
+ok      old a_link_stays_a_link
+new runs: ['OpenConsole.exe', 'PING.EXE', 'PING.EXE', 'pwsh.exe']
+new asks: [] ended without a question: False
+ok      new nothing_is_left_of_the_terminal
+old runs: ['OpenConsole.exe', 'PING.EXE', 'PING.EXE', 'msedgewebview2.exe', 'msedgewebview2.exe', 'msedgewebview2.exe', 'msedgewebview2.exe', 'msedgewebview2.exe', 'msedgewebview2.exe', 'pwsh.exe']
+old asks: ['Command Running'] ended without a question: False
+ok      old nothing_is_left_of_the_terminal
+new left after a kill: []
+ok      new nothing_is_left_after_a_kill
+old left after a kill: []
+ok      old nothing_is_left_after_a_kill
+new typed: Tiếng Việt: ấ ộ ữ Đ
+ok      new vietnamese_in_the_terminal
+old typed: Tiếng Việt: ấ ộ ữ Đ
+ok      old vietnamese_in_the_terminal
+ok      new an_input_program_that_takes_letters_back
+ok      old an_input_program_that_takes_letters_back
+new the second one ended: True; in front: 'two\r\n'
+ok      new two_windows_one_session
+old the second one ended: True; in front: 'two\r\n'
+ok      old two_windows_one_session
+new asks: []
+new after the change under unsaved text: 'new\r\nmine', on disk b'newer\r\n'
+ok      new replaced_by_another_program
+old asks: ['File Changed on Disk']
+old after the change under unsaved text: 'new\r\nmine', on disk b'newer\r\n'
+ok      old replaced_by_another_program
+new stopped by Ctrl+C: True
+ok      new ctrl_c_stops_a_program
+old stopped by Ctrl+C: True
+ok      old ctrl_c_stops_a_program
+new asks: [] written: None
+ok      new a_lost_folder
+old asks: ['Save Failed'] written: None
+ok      old a_lost_folder
+new left on the disk: 0
+new asks: [] the file: as it was beside it: []
+ok      new a_full_disk
+old left on the disk: 0
+old asks: ['Save Failed'] the file: as it was beside it: []
+ok      old a_full_disk
+new found after the end: {'old': 5, 'new': 5} beside it: []
+ok      new killed_while_saving
+old found after the end: {'old': 10, 'new': 0} beside it: ['whole.txt.~26793b1d.tmp', 'whole.txt.~5d85db07.tmp', 'whole.txt.~656b7035.tmp', 'whole.txt.~7da2f72b.tmp', 'whole.txt.~894a2a87.tmp', 'whole.txt.~b551bd2.tmp', 'whole.txt.~b6a2b7c8.tmp', 'whole.txt.~f5962faf.tmp', 'whole.txt.~fefb4b83.tmp']
+ok      old killed_while_saving
+failed: none

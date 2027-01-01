@@ -1,0 +1,4 @@
+ok      seed 1: 45 steps in 132 s
+ok      seed 2: 45 steps in 124 s
+ok      seed 3: 45 steps in 99 s
+failed: none
