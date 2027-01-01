@@ -209,6 +209,8 @@ pub struct App {
     pub mouse: (f32, f32),
     drag_timer: Timer,
     pub chrome_dirty: bool,
+    /// The settings were reset: the window keeps its place now, and the next start opens in the default one.
+    pub bounds_reset: bool,
     scheduled: bool,
     blink: Timer,
     idle: Timer,
@@ -331,6 +333,7 @@ impl App {
             mouse: (0.0, 0.0),
             drag_timer: Timer::default(),
             chrome_dirty: true,
+            bounds_reset: false,
             scheduled: false,
             blink: Timer::default(),
             idle: Timer::default(),
@@ -427,6 +430,7 @@ impl App {
             self.update_previews();
             self.sync_watches();
             self.keep_session_soon();
+            self.leave_what_is_gone();
         }
         // However the text was scrolled: by the wheel, by the caret, by a search.
         let top = self.active_view().map(|v| v.top_fraction());
@@ -437,6 +441,26 @@ impl App {
             self.paint_preview();
         }
         self.start_idle();
+    }
+
+    /// The preview goes when its text is read in its place, and with the last tab: the keys then belong to the text.
+    fn leave_what_is_gone(&mut self) {
+        let m = self.model();
+        let gone = match self.place {
+            Place::Preview => !m.get_show_preview(),
+            Place::Terminal => !m.get_show_terminal(),
+            _ => false,
+        };
+        if gone {
+            let bar = m.get_find_group();
+            self.place = Place::Editor(self.active);
+            self.find_follow();
+            let m = self.model();
+            let over = m.get_palette_open() || m.get_dialog_open() || m.get_settings_open();
+            if !over && (bar < 0 || self.model().get_find_group() != bar) {
+                self.focus(self.place);
+            }
+        }
     }
 
     /// Colours the rest of a long file while nothing else happens.
@@ -679,11 +703,13 @@ impl App {
         s.explorer_visible = m.get_show_side();
         s.workspace_path = self.explorer.root().map_or(String::new(), |p| p.to_string_lossy().into_owned());
         let w = self.ui.window();
-        s.window_maximized = w.is_maximized();
+        s.window_maximized = w.is_maximized() && !self.bounds_reset;
         if !w.is_maximized() && !w.is_fullscreen() && !w.is_minimized() {
             let k = w.scale_factor();
             let (p, z) = (w.position().to_logical(k), w.size().to_logical(k));
-            s.window_bounds = vec![p.x as f64, p.y as f64, z.width as f64, z.height as f64];
+            if !self.bounds_reset {
+                s.window_bounds = vec![p.x as f64, p.y as f64, z.width as f64, z.height as f64];
+            }
         }
         s.normalize();
         let _ = std::fs::create_dir_all(&self.config);
@@ -994,7 +1020,12 @@ impl App {
     // ---- The mouse ----
 
     /// 1 for a click, 2 for a double click and so on.
-    pub fn count_click(&mut self, x: f32, y: f32) -> u32 {
+    /// Only the left button makes a double click; another one in between ends it.
+    pub fn count_click(&mut self, button: i32, x: f32, y: f32) -> u32 {
+        if button != 0 {
+            self.clicks.at = None;
+            return 1;
+        }
         let now = Instant::now();
         let c = &mut self.clicks;
         let again = c.at.is_some_and(|t| now - t < Duration::from_millis(500)) && (x - c.place.0).abs() < 5.0 && (y - c.place.1).abs() < 5.0;
@@ -1464,6 +1495,15 @@ impl App {
                 self.raw = keys::raw(event);
             }
             E::MouseWheel { .. } => time::input(),
+            // The mouse's own buttons for it walk the places that the caret was at.
+            E::MouseInput { state, button: winit::event::MouseButton::Back | winit::event::MouseButton::Forward, .. } if state.is_pressed() => {
+                let m = self.model();
+                if !(m.get_dialog_open() || m.get_palette_open() || m.get_settings_open()) {
+                    let back = matches!(e, E::MouseInput { button: winit::event::MouseButton::Back, .. });
+                    self.travel(back);
+                    self.touch_chrome();
+                }
+            }
             E::RedrawRequested => {
                 // A window that is made in its last size never says that it was resized.
                 if self.titled.1 != self.ui.window().size().width {

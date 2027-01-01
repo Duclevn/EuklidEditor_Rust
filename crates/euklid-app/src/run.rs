@@ -106,6 +106,8 @@ impl App {
         let enabled = match id {
             _ if self.only() && !IN_DOCUMENT_ONLY.contains(&id) => false,
             "edit.replace" | "view.togglePreview" if self.only() => false,
+            // The terminal is searched whether or not a file is open.
+            "edit.find" if self.place == Place::Terminal && self.model().get_show_terminal() => true,
             "edit.copy" | "edit.selectAll" | "edit.find" | "edit.replace" | "edit.goToLine" => tab.is_some(),
             _ if reads && (id.starts_with("edit.") || id.starts_with("tools.base64") || id.starts_with("tools.url") || id == "language.select" || id == "file.saveWithEncoding" || id == "file.reopenWithEncoding") => false,
             "view.togglePreview" => tab.is_some_and(|t| t.live || crate::previews::can_render(&t.file.borrow())),

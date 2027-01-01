@@ -899,7 +899,7 @@ impl App {
         match (kind, button) {
             (0, 0) => {
                 self.close_menu();
-                let clicks = (self.count_click(x, y) - 1) % 3 + 1;
+                let clicks = (self.count_click(button, x, y) - 1) % 3 + 1;
                 let now = &mut self.panes[p].now;
                 match now.viewer() {
                     Some(v) => v.press(px, py, clicks),

@@ -85,6 +85,7 @@ impl App {
             "alone": alone,
             "zoom": m.get_zoom_text().as_str(),
             "readMode": self.settings.read_mode,
+            "theme": self.settings.theme_name,
             "side": !alone && m.get_show_side() && !m.get_side_hidden(),
             "sideView": m.get_side_view(),
             "tree": each(m.get_tree(), |r| json!([r.depth, r.name.as_str(), r.selected])),
@@ -100,6 +101,8 @@ impl App {
             "terminalTabs": each(m.get_terminal_tabs(), |t| json!({ "title": t.title.as_str(), "active": t.active, "modified": t.modified })),
             "terminalText": terminal.map(|t| t.term.screen_text()),
             "terminalFolder": terminal.and_then(|t| t.folder.as_ref()).map(|f| f.to_string_lossy().into_owned()),
+            "terminalLook": terminal.map(|t| json!({ "size": self.term_size, "cells": t.term.cells(), "grid": t.term.columns_rows(), "scroll": t.term.scroll_state(), "top": t.term.top_row(), "selection": t.term.selection(), "link": m.get_terminal_link(), "running": m.get_terminal_running(), "full": m.get_terminal_full() })),
+            "taskbar": crate::terminals::overall(self.terminals.iter().map(|t| t.progress)),
             "terminalNotice": m.get_terminal_notice().as_str(),
             "terminalOffer": m.get_terminal_offer().as_str(),
         });

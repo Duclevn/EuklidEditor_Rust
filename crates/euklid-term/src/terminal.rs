@@ -753,6 +753,16 @@ impl Terminal {
     pub fn scroll_state(&self) -> (usize, usize) {
         (self.term.grid().history_size(), self.term.grid().display_offset())
     }
+    /// The middle of the first cell, and how far the others are from it.
+    pub fn cells(&self) -> [f32; 4] {
+        let (x, y) = self.inset();
+        [x + self.cell_w / 2.0, y + self.cell_h / 2.0, self.cell_w, self.cell_h]
+    }
+    /// The row at the top of the view.
+    pub fn top_row(&self) -> String {
+        let l = Line(-(self.term.grid().display_offset() as i32));
+        self.text_between(l, l)
+    }
     pub fn scroll_to_offset(&mut self, offset: usize) {
         let d = offset as i32 - self.term.grid().display_offset() as i32;
         self.term.scroll_display(Scroll::Delta(d));

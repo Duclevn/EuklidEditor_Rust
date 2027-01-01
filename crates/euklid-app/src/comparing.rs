@@ -444,7 +444,7 @@ impl App {
     pub fn compare_pointer(&mut self, side: usize, kind: i32, button: i32, x: f32, y: f32, m: KeyboardModifiers) {
         let k = self.scale();
         let side = side.min(1);
-        let clicks = if kind == 0 { self.count_click(x, y) } else { 0 };
+        let clicks = if kind == 0 { self.count_click(button, x, y) } else { 0 };
         let dragging = self.drag.is_some_and(|d| d.0 == Place::Compare(side));
         let Some(c) = &mut self.compare else { return };
         let v = &mut c.views[side];
