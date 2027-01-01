@@ -364,6 +364,7 @@ impl App {
     }
     fn reset_settings(&mut self, keys_too: bool) {
         self.draft = None;
+        self.bounds_reset = true;
         self.ui.global::<Model>().set_settings_open(false);
         self.take_settings(self.settings.reset());
         self.apply_layout();

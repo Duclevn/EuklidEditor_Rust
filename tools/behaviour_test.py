@@ -1173,6 +1173,156 @@ def no_link(w):
     assert not list((w.base / "claude").glob("ide/*.lock"))
 
 
+def which_part_gives_way(w):
+    w.file("a.md", "# One\n\ntext\n")
+    w.file("b.txt", "b\n")
+    w.start()
+    size = lambda x, y=860: (w.tool("windowsize", w.place(), x, y), time.sleep(0.4))
+    w.open("a.md")
+    w.sees("the side bar", lambda s: s["side"])
+    size(760)
+    w.run_command("view.togglePreview")
+    w.sees("the part asked for last is shown, the side bar goes", lambda s: s["preview"] and not s["side"])
+    w.key("ctrl+shift+f")
+    w.sees("now the search", lambda s: s["side"] and s["sideView"] == 1 and not s["preview"])
+    w.open("b.txt")
+    w.open("a.md")
+    w.sees("still", lambda s: s["side"] and not s["preview"] and now(s)["live"][now(s)["current"]])
+    w.key("ctrl+b")
+    w.sees("without a side bar there is room", lambda s: not s["side"] and s["preview"])
+    w.key("ctrl+b")
+    w.sees("asked for", lambda s: s["side"] and not s["preview"])
+    w.run_command("view.togglePreview")
+    w.sees("a hidden preview is shown, not turned off", lambda s: s["preview"] and not s["side"])
+    w.key("ctrl+b")
+    w.sees("a hidden side bar as well", lambda s: s["side"] and not s["preview"])
+    w.run_command("view.togglePreview")
+    w.key("ctrl+shift+e")
+    w.sees("the files", lambda s: s["side"] and s["sideView"] == 0 and s["keys"] == "Tree")
+    size(1280)
+    w.sees("room for both", lambda s: s["side"] and s["preview"])
+    w.run_command("view.togglePreview")
+    w.sees("a preview in sight is turned off", lambda s: not s["preview"])
+    # As small as it goes, and back, with a terminal: what was asked for comes back.
+    w.run_command("view.togglePreview")
+    w.key("ctrl+shift+t")
+    w.sees("all parts", lambda s: s["side"] and s["preview"] and s["terminal"])
+    size(365, 300)
+    w.sees("the text alone", lambda s: not s["side"] and not s["preview"] and not s["terminal"])
+    kept = json.loads((w.config / "settings.json").read_text())
+    size(1280)
+    w.sees("all parts again", lambda s: s["side"] and s["preview"] and s["terminal"])
+    assert kept.get("explorerVisible", True), kept
+    size(700)
+    w.key("ctrl+b")
+    w.key("ctrl+b") if w.state()["side"] else None
+    w.sees("the side bar goes", lambda s: not s["side"])
+    size(1280)
+    w.stays("and stays away", lambda s: not s["side"])
+
+
+def all_as_at_first(w):
+    """Every setting back, and what stays."""
+    w.settings.update(editorFontSizePx=20, themeName="Light", explorerVisible=False, wordWrap=True, terminalPlacement="right", sessionFiles=[])
+    (w.config / "settings.json").write_text(json.dumps(w.settings))
+    w.file("a.txt", "one\n")
+    w.start()
+    w.open("a.txt")
+    w.type("x")
+    kept = lambda: json.loads((w.config / "settings.json").read_text())
+    s = w.sees("the chosen look", lambda s: s["theme"] == "Light" and not s["side"])
+    w.run_command("settings.reset")
+    w.answer("Reset all settings", "Cancel")
+    time.sleep(0.6)
+    assert kept()["themeName"] == "Light" and kept()["editorFontSizePx"] == 20
+    w.run_command("settings.reset")
+    w.answer("Reset all settings", "Reset")
+    w.sees("at once", lambda s: s["theme"] != "Light" and s["side"] and titles(s) == ["a.txt"] and now(s)["file"]["text"] == "xone\n" and "reset" in s["message"].lower())
+    w.until(lambda: kept()["editorFontSizePx"] != 20 and kept()["terminalPlacement"] != "right", "the defaults to be kept")
+    assert kept()["workspacePath"] == str(w.work)
+    assert (w.config / "keybindings.json").exists()
+    w.run_command("settings.reset")
+    w.answer("Reset all settings", "Reset, Shortcuts Too")
+    w.until(lambda: not (w.config / "keybindings.json").exists() and (w.config / "keybindings.json.bak").exists(), "the keys to be put aside")
+    w.key("ctrl+shift+p")
+    w.sees("the usual keys", lambda s: s["palette"])
+    w.key("Escape")
+    stop_kindly(w)
+    assert not kept().get("windowBounds"), "the next start opens in the default size"
+
+
+def picking_a_language_and_a_look(w):
+    w.file("a.txt", "# One\n\ntext\n")
+    w.start()
+    w.open("a.txt")
+    w.sees("text", lambda s: now(s)["file"]["language"] == "plaintext")
+    w.run_command("language.select")
+    w.type("markdown")
+    w.key("Return")
+    w.sees("another language", lambda s: now(s)["file"]["language"] == "markdown" and not s["preview"])
+    w.run_command("view.togglePreview")
+    w.sees("that can be shown", lambda s: s["preview"])
+    w.run_command("view.togglePreview")
+    first = w.state()["theme"]
+    w.run_command("theme.select")
+    s = w.sees("the looks, with the one in use marked", lambda s: s["palette"] and any(r["checked"] for r in s["palette"]["rows"]))
+    other = next(r["text"] for r in s["palette"]["rows"] if not r["checked"])
+    w.type(other)
+    w.key("Return")
+    w.sees("the picked one", lambda s: s["theme"] == other)
+    w.run_command("theme.select")
+    w.key("Down", "Down", "Escape")
+    w.stays("Escape changes nothing", lambda s: s["theme"] == other and not s["palette"])
+    w.run_command("edit.selectAll", "edit.transformToUppercase")
+    w.text("# ONE\n\nTEXT\n")
+    w.key("ctrl+z")
+    w.text("# One\n\ntext\n")
+
+
+def back_and_forward(w):
+    w.file("a.txt", "".join(f"line {i}\n" for i in range(1, 200)))
+    w.file("b.txt", "b\n")
+    w.usual_keys()
+    w.start()
+    w.open("a.txt")
+    w.key("ctrl+g")
+    w.type("150")
+    w.key("Return")
+    w.sees("there", lambda s: now(s)["file"]["selections"][0][0] == [150, 1])
+    w.open("b.txt")
+    w.key("alt+Left")
+    w.sees("the file before, and its place", lambda s: titles(s)[now(s)["current"]] == "a.txt" and now(s)["file"]["selections"][0][0] == [150, 1])
+    w.key("alt+Left")
+    w.sees("where the caret came from", lambda s: now(s)["file"]["selections"][0][0] == [1, 1])
+    w.click(700, 300, 9)
+    w.sees("the button of the mouse goes forward", lambda s: now(s)["file"]["selections"][0][0] == [150, 1])
+    w.click(700, 300, 8)
+    w.sees("and back", lambda s: now(s)["file"]["selections"][0][0] == [1, 1])
+    w.key("alt+Right", "alt+Right")
+    w.sees("the last one", lambda s: titles(s)[now(s)["current"]] == "b.txt")
+    w.key("alt+Left")
+    w.sees("a.txt again", lambda s: titles(s)[now(s)["current"]] == "a.txt")
+    # The middle button closes a tab, and two clicks beside the tabs make a new one.
+    w.tool("mousemove", "--window", w.place(), 340, 54, "click", 2)
+    w.sees("closed", lambda s: titles(s) == ["b.txt"])
+    w.tool("mousemove", "--window", w.place(), 900, 54, "click", "--repeat", 2, "--delay", 60, 1)
+    w.sees("a new one", lambda s: titles(s) == ["b.txt", "Untitled"])
+    w.open("a.txt")
+    w.key("F1")
+    s = w.sees("the guide", lambda s: "User Guide" in s["title"])
+    n = len(titles(s))
+    w.key("ctrl+1")
+    w.open("b.txt")
+    w.key("F1")
+    w.sees("once", lambda s: "User Guide" in s["title"] and len(titles(s)) == n)
+    w.key("ctrl+f")
+    w.type("terminal")
+    w.sees("it can be searched", lambda s: s["find"] and s["find"]["result"][:1].isdigit())
+    w.key("Escape")
+    w.type("x")
+    w.stays("and not be changed", lambda s: not any(t["modified"] for t in now(s)["tabs"]))
+
+
 def picks(w, *paths):
     """What the next dialog of the system answers; nothing for Cancel."""
     (w.base / "picked").write_text("\n".join(map(str, paths)))
@@ -1774,7 +1924,7 @@ TESTS = [start_page, two_groups, document_only, document_only_with_nothing_open,
          showing_and_measuring, other_windows_wait, claude_code_and_its_limits,
          names_for_files, a_page_on_paper, files_in_the_tree, a_preview_beside, from_part_to_part,
          agents_in_the_terminal, files_that_a_command_writes, shells_and_their_tabs,
-         what_an_agent_asks, no_link, a_preview_that_goes, marks_on_the_tabs, links_in_the_terminal, copying_in_the_terminal, from_command_to_command, stop_and_the_most_tabs, looking_in_the_terminal]
+         all_as_at_first, picking_a_language_and_a_look, back_and_forward, which_part_gives_way, what_an_agent_asks, no_link, a_preview_that_goes, marks_on_the_tabs, links_in_the_terminal, copying_in_the_terminal, from_command_to_command, stop_and_the_most_tabs, looking_in_the_terminal]
 
 
 def main():

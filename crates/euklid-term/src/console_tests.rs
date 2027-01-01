@@ -160,7 +160,8 @@ fn read(p: &Path) -> Value {
 }
 
 /// Left out of the cases are the few where the console host errs itself: a wide character in the last column that it does not
-/// hand over, rows that it puts in a wrong order when the screen becomes much smaller.
+/// hand over, rows that it puts in a wrong order when the screen becomes much smaller, a line written twice after a full-screen
+/// program.
 /// `EUKLID_CONSOLE_REPORT=file` keeps every step, to look at it elsewhere.
 #[test]
 fn the_console_and_this_terminal_show_the_same() {
@@ -174,7 +175,7 @@ fn the_console_and_this_terminal_show_the_same() {
         // The console host draws in a thread of its own, and errs now and then when that wakes between leaving a full-screen
         // program and what is written next. What this terminal does wrong is wrong each time.
         for last in [false, false, true] {
-            let mut differs = None;
+            let (mut differs, mut astray) = (None, false);
             let mut size = (case["c"].as_u64().unwrap() as usize, case["r"].as_u64().unwrap() as usize);
             sized(size.0, size.1, &mut inside.term);
             inside.step(&[CLEAN]);
@@ -189,7 +190,11 @@ fn the_console_and_this_terminal_show_the_same() {
                 };
                 let (theirs, ours, between) = inside.step(&write);
                 steps += 1;
-                let same = theirs == ours;
+                // Where a hidden cursor went, or one in an empty row, the host may tell only with what it writes next: a
+                // place that is still wrong then counts.
+                let late = theirs != ours && theirs["rows"] == ours["rows"] && !std::mem::replace(&mut astray, true);
+                astray &= theirs != ours;
+                let same = theirs == ours || late;
                 report += &format!("{}\n", json!({"case": i, "step": k, "given": group, "same": same, "console": theirs, "ours": ours, "between": between}));
                 if !same && differs.is_none() {
                     differs = Some(format!("case {i} step {k} {group}\n  console {theirs}\n  ours    {ours}\n  {between:?}"));

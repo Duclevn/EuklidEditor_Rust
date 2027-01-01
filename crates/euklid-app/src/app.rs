@@ -209,6 +209,8 @@ pub struct App {
     pub mouse: (f32, f32),
     drag_timer: Timer,
     pub chrome_dirty: bool,
+    /// The settings were reset: the window keeps its place now, and the next start opens in the default one.
+    pub bounds_reset: bool,
     scheduled: bool,
     blink: Timer,
     idle: Timer,
@@ -331,6 +333,7 @@ impl App {
             mouse: (0.0, 0.0),
             drag_timer: Timer::default(),
             chrome_dirty: true,
+            bounds_reset: false,
             scheduled: false,
             blink: Timer::default(),
             idle: Timer::default(),
@@ -700,11 +703,13 @@ impl App {
         s.explorer_visible = m.get_show_side();
         s.workspace_path = self.explorer.root().map_or(String::new(), |p| p.to_string_lossy().into_owned());
         let w = self.ui.window();
-        s.window_maximized = w.is_maximized();
+        s.window_maximized = w.is_maximized() && !self.bounds_reset;
         if !w.is_maximized() && !w.is_fullscreen() && !w.is_minimized() {
             let k = w.scale_factor();
             let (p, z) = (w.position().to_logical(k), w.size().to_logical(k));
-            s.window_bounds = vec![p.x as f64, p.y as f64, z.width as f64, z.height as f64];
+            if !self.bounds_reset {
+                s.window_bounds = vec![p.x as f64, p.y as f64, z.width as f64, z.height as f64];
+            }
         }
         s.normalize();
         let _ = std::fs::create_dir_all(&self.config);
@@ -1490,6 +1495,15 @@ impl App {
                 self.raw = keys::raw(event);
             }
             E::MouseWheel { .. } => time::input(),
+            // The mouse's own buttons for it walk the places that the caret was at.
+            E::MouseInput { state, button: winit::event::MouseButton::Back | winit::event::MouseButton::Forward, .. } if state.is_pressed() => {
+                let m = self.model();
+                if !(m.get_dialog_open() || m.get_palette_open() || m.get_settings_open()) {
+                    let back = matches!(e, E::MouseInput { button: winit::event::MouseButton::Back, .. });
+                    self.travel(back);
+                    self.touch_chrome();
+                }
+            }
             E::RedrawRequested => {
                 // A window that is made in its last size never says that it was resized.
                 if self.titled.1 != self.ui.window().size().width {

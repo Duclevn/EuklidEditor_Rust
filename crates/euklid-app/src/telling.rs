@@ -85,6 +85,7 @@ impl App {
             "alone": alone,
             "zoom": m.get_zoom_text().as_str(),
             "readMode": self.settings.read_mode,
+            "theme": self.settings.theme_name,
             "side": !alone && m.get_show_side() && !m.get_side_hidden(),
             "sideView": m.get_side_view(),
             "tree": each(m.get_tree(), |r| json!([r.depth, r.name.as_str(), r.selected])),
