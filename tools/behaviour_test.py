@@ -54,7 +54,7 @@ class Window(T.Window):
             except (IndexError, KeyError, TypeError, FileNotFoundError):
                 pass
             time.sleep(0.04)
-        raise AssertionError(f"{what}\n        " + json.dumps(short(s), ensure_ascii=False)[:1800])
+        raise AssertionError(f"{what}\n        " + json.dumps(short(s), ensure_ascii=False)[:1800] + "\n        " + repr(((s or {}).get("terminalText") or "")[-300:]))
 
     def stays(self, what, of, wait=0.5):
         time.sleep(wait)
@@ -627,14 +627,14 @@ def finding_in_files(w):
     w.sees("whole words", lambda s: "4 results" in s["search"]["message"])
     w.key("alt+c")
     w.sees("the case", lambda s: "3 results" in s["search"]["message"])
-    w.key("alt+c", "alt+w", "Escape")
+    w.key("alt+c", "alt+w", "alt+r")
     w.key("ctrl+a")
     w.type("(")
     w.sees("a bad pattern", lambda s: s["search"]["error"])
     w.key("ctrl+a")
     w.type("b.ta")
     w.sees("a good one", lambda s: "4 results" in s["search"]["message"] and not s["search"]["error"])
-    w.key("Escape")
+    w.key("alt+r")
     w.key("ctrl+a")
     w.type("beta")
     w.sees("words again", lambda s: "4 results" in s["search"]["message"])
@@ -652,7 +652,7 @@ def finding_in_files(w):
     w.key("alt+r", "ctrl+a")
     w.type("b.ta")
     w.sees("a pattern in Find", lambda s: s["find"]["result"].endswith("of 3"))
-    w.key("Escape")
+    w.key("alt+r")
     w.sees("and no pattern", lambda s: "o results" in s["find"]["result"])
 
 
@@ -1069,6 +1069,7 @@ def claude_code_and_its_limits(w):
     for bad in ("//server/share/x.txt", "a.txt", "\\\\server\\x"):
         said = say("openFile", filePath=bad)
         assert "true" not in str(said).lower() or "success" in str(said) and "false" in str(said).lower(), (bad, said)
+    say("openFile", filePath=str(w.work / "b.txt"), startText="ee")
     w.sees("the file, its words chosen, the keys still in the terminal", lambda s: now(s)["file"]["path"].endswith("b.txt") and now(s)["file"]["selections"][0] == [[1, 2], [1, 4]] and s["keys"] == "Terminal")
     big = "x" * (5 * 1024 * 1024 + 10)
     said = say("openDiff", old_file_path=path, new_file_path=path, new_file_contents=big, tab_name="big")
@@ -1545,7 +1546,8 @@ def agents_in_the_terminal(w):
     w.sees("a quote", lambda s: "new one" in s["terminalText"])
     w.key("Return", "ctrl+d")
     w.sees("it ended", lambda s: s["terminalText"].rstrip().endswith("#"))
-    time.sleep(1.5)
+    # What runs is looked at every two seconds, as in 1.1.1.
+    time.sleep(2.6)
     w.key("ctrl+3", "F6")
     w.sees("the keys are the window's again", lambda s: s["keys"] != "Terminal")
     w.key("ctrl+1")
